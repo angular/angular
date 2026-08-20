@@ -178,7 +178,8 @@ export type GuardResult = boolean | UrlTree | RedirectCommand;
  */
 export class RedirectCommand extends Error {
   constructor(
-    readonly redirectTo: UrlTree,
+    // TODO(v23): Allow string destination in 3p as well.
+    readonly redirectTo: UrlTree /* g3-only | `/${string}` */,
     readonly navigationBehaviorOptions?: NavigationBehaviorOptions,
   ) {
     super();
