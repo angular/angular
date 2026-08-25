@@ -546,6 +546,7 @@
       "getSecuritySensitiveSVGAnimationAttributeName",
       "getSelectedIndex",
       "getSelectedTNode",
+      "getStyleDeclaration",
       "getStyleHost",
       "getTIcu",
       "getTNode",
