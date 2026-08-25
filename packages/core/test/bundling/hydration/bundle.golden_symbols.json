@@ -68,6 +68,7 @@
       "generateHash",
       "getBaseElementHref",
       "getDOM",
+      "getStyleDeclaration",
       "hasAuthHeaders",
       "hasOutgoingCredentials",
       "hasUncacheableCacheControl",
