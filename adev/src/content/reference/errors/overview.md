@@ -49,6 +49,7 @@
 | `NG01203` | [Missing value accessor](errors/NG01203)                                             |
 | `NG01354` | [NgModel in child component cannot reach parent form](errors/NG01354)                |
 | `NG01902` | [Orphan field in signal forms](errors/NG01902)                                       |
+| `NG01904` | [Orphaned array field in signal forms](errors/NG01904)                               |
 | `NG02200` | [Missing Iterable Differ](errors/NG02200)                                            |
 | `NG02800` | [JSONP support in HttpClient configuration](errors/NG02800)                          |
 | `NG02802` | [Headers not transferred by HttpTransferCache](errors/NG02802)                       |
