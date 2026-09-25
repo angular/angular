@@ -7,12 +7,13 @@
  */
 
 import {PlatformNavigation, ViewportScroller} from '@angular/common';
-import {Component, inject, signal} from '@angular/core';
+import {Component, Injectable, inject, signal} from '@angular/core';
 import {ComponentFixture, TestBed} from '@angular/core/testing';
 import {By} from '@angular/platform-browser';
 import {firstValueFrom} from 'rxjs';
 import {filter} from 'rxjs/operators';
 import {
+  QueryParamsHandlingFn,
   Router,
   RouterLink,
   RouterModule,
@@ -20,6 +21,7 @@ import {
   provideRouter,
   withExperimentalPlatformNavigation,
   withInMemoryScrolling,
+  withRouterConfig,
 } from '../index';
 import {ROUTER_SCROLLER} from '../src/router_scroller';
 import {RouterTestingHarness} from '../testing';
@@ -479,6 +481,136 @@ describe('RouterLink', () => {
       await fixture.whenStable();
 
       expect(interceptedScroll).toEqual(['manual', 'after-transition']);
+    });
+  });
+
+  describe('with a queryParamsHandling function', () => {
+    it('updates when the current query params change', async () => {
+      @Component({
+        template: `
+          <a routerLink="/product" [queryParamsHandling]="(current) => ({q: current['q']})">
+            link
+          </a>
+        `,
+        imports: [RouterLink],
+      })
+      class WithLink {}
+      TestBed.configureTestingModule({
+        providers: [provideRouter([{path: '**', component: WithLink}])],
+      });
+
+      const harness = await RouterTestingHarness.create('/search?q=shoes&page=2');
+      const anchor = harness.fixture.nativeElement.querySelector('a');
+      expect(anchor.getAttribute('href')).toBe('/product?q=shoes');
+      await harness.navigateByUrl('/search?q=boots&page=3');
+      expect(anchor.getAttribute('href')).toBe('/product?q=boots');
+      await harness.navigateByUrl('/search?page=4');
+      expect(anchor.getAttribute('href')).toBe('/product');
+    });
+
+    it('updates when the current query params change with a default function', async () => {
+      @Component({
+        template: `<a routerLink="/product">link</a>`,
+        imports: [RouterLink],
+      })
+      class WithLink {}
+      TestBed.configureTestingModule({
+        providers: [
+          provideRouter(
+            [{path: '**', component: WithLink}],
+            withRouterConfig({
+              defaultQueryParamsHandling: (current) => ({lang: current['lang']}),
+            }),
+          ),
+        ],
+      });
+
+      const harness = await RouterTestingHarness.create('/search?lang=fr&q=shoes');
+      const anchor = harness.fixture.nativeElement.querySelector('a');
+      expect(anchor.getAttribute('href')).toBe('/product?lang=fr');
+      await harness.navigateByUrl('/search?lang=de&q=shoes');
+      expect(anchor.getAttribute('href')).toBe('/product?lang=de');
+    });
+
+    it('merges queryParams input on top of queryParamsHandling function result', async () => {
+      @Component({
+        template: `
+          <a
+            routerLink="/product"
+            [queryParams]="{tab: 'reviews'}"
+            [queryParamsHandling]="(current) => ({q: current['q']})"
+          >
+            link
+          </a>
+        `,
+        imports: [RouterLink],
+      })
+      class WithLink {}
+      TestBed.configureTestingModule({
+        providers: [provideRouter([{path: '**', component: WithLink}])],
+      });
+
+      const harness = await RouterTestingHarness.create('/search?q=shoes&page=2');
+      const anchor = harness.fixture.nativeElement.querySelector('a');
+      expect(anchor.getAttribute('href')).toBe('/product?q=shoes&tab=reviews');
+    });
+
+    it('updates when a signal read by the function changes', async () => {
+      @Component({
+        template: `<a routerLink="/search" [queryParamsHandling]="keepQuery">link</a>`,
+        imports: [RouterLink],
+      })
+      class WithLink {
+        page = signal(1);
+        keepQuery: QueryParamsHandlingFn = (current) => ({q: current['q'], page: this.page()});
+      }
+      TestBed.configureTestingModule({
+        providers: [provideRouter([{path: '**', component: WithLink}])],
+      });
+
+      const harness = await RouterTestingHarness.create();
+      const component = await harness.navigateByUrl('/search?q=shoes', WithLink);
+      const anchor = harness.fixture.nativeElement.querySelector('a');
+      expect(anchor.getAttribute('href')).toBe('/search?q=shoes&page=1');
+      component.page.set(2);
+      await harness.fixture.whenStable();
+      expect(anchor.getAttribute('href')).toBe('/search?q=shoes&page=2');
+    });
+
+    it('runs in the router injection context and reacts to signals on injected services', async () => {
+      @Injectable({providedIn: 'root'})
+      class ParamConfig {
+        readonly key = signal('lang');
+      }
+
+      @Component({
+        template: `<a routerLink="/product">link</a>`,
+        imports: [RouterLink],
+      })
+      class WithLink {}
+
+      TestBed.configureTestingModule({
+        providers: [
+          provideRouter(
+            [{path: '**', component: WithLink}],
+            withRouterConfig({
+              defaultQueryParamsHandling: (current) => {
+                const key = inject(ParamConfig).key();
+                return {[key]: current[key]};
+              },
+            }),
+          ),
+        ],
+      });
+
+      const config = TestBed.inject(ParamConfig);
+      const harness = await RouterTestingHarness.create('/search?lang=fr&region=eu');
+      const anchor = harness.fixture.nativeElement.querySelector('a');
+      expect(anchor.getAttribute('href')).toBe('/product?lang=fr');
+
+      config.key.set('region');
+      await harness.fixture.whenStable();
+      expect(anchor.getAttribute('href')).toBe('/product?region=eu');
     });
   });
 });
