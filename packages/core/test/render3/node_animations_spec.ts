@@ -17,6 +17,7 @@ import {ANIMATIONS, ID, LView, TVIEW} from '../../src/render3/interfaces/view';
 import {
   cancelLeavingNodes,
   clearReusedNode,
+  areLeaveAnimationsEnabled,
   clearViewDetachAnimations,
   enableAnimationRuntimeSupport,
   enableViewDetachAnimationsSupport,
@@ -143,8 +144,10 @@ describe('node animations runtime switch', () => {
 
       initViewDetachAnimations(lView);
       expect(lView[ANIMATIONS]!.detachedLeaveAnimationFns).toBeUndefined();
+      expect(areLeaveAnimationsEnabled()).toBe(false);
 
       enableViewDetachAnimationsSupport();
+      expect(areLeaveAnimationsEnabled()).toBe(true);
       initViewDetachAnimations(lView);
       expect(lView[ANIMATIONS]!.detachedLeaveAnimationFns).toEqual([]);
 
