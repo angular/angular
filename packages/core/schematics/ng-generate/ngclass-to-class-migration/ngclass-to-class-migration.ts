@@ -9,6 +9,7 @@
 import ts from 'typescript';
 import {
   confirmAsSerializable,
+  dedupeTemplateReplacements,
   ProgramInfo,
   projectFile,
   ProjectFile,
@@ -228,7 +229,7 @@ export class NgClassMigration extends TsurgeFunnelMigration<
     combinedData: NgClassCompilationUnitData,
   ): Promise<Serializable<NgClassCompilationUnitData>> {
     return confirmAsSerializable({
-      ngClassReplacements: combinedData.ngClassReplacements,
+      ngClassReplacements: dedupeTemplateReplacements(combinedData.ngClassReplacements),
       importReplacements: combinedData.importReplacements,
     });
   }

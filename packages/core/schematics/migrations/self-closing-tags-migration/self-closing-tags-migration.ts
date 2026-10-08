@@ -9,6 +9,7 @@
 import ts from 'typescript';
 import {
   confirmAsSerializable,
+  dedupeTemplateReplacements,
   ProgramInfo,
   projectFile,
   ProjectFile,
@@ -118,7 +119,7 @@ export class SelfClosingTagsMigration extends TsurgeFunnelMigration<
     combinedData: SelfClosingTagsCompilationUnitData,
   ): Promise<Serializable<SelfClosingTagsCompilationUnitData>> {
     const globalMeta: SelfClosingTagsCompilationUnitData = {
-      tagReplacements: combinedData.tagReplacements,
+      tagReplacements: dedupeTemplateReplacements(combinedData.tagReplacements),
     };
 
     return confirmAsSerializable(globalMeta);

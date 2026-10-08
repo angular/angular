@@ -105,4 +105,31 @@ describe('self-closing-tags migration', () => {
       '  -> Migrated 1 components to self-closing tags in 1 component files.',
     );
   });
+
+  it('should migrate an external template shared by multiple components once', async () => {
+    writeFile(
+      '/a.component.ts',
+      `
+      import {Component} from '@angular/core';
+      @Component({ templateUrl: './shared.html' })
+      export class A {}
+      `,
+    );
+    writeFile(
+      '/b.component.ts',
+      `
+      import {Component} from '@angular/core';
+      @Component({ templateUrl: './shared.html' })
+      export class B {}
+      `,
+    );
+    writeFile('/shared.html', '<my-cmp></my-cmp>');
+
+    await runMigration();
+
+    expect(tree.readContent('/shared.html')).toBe('<my-cmp />');
+    expect(logs.pop()).toBe(
+      '  -> Migrated 1 components to self-closing tags in 1 component files.',
+    );
+  });
 });

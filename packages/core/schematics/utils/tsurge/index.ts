@@ -15,3 +15,4 @@ export * from './helpers/serializable';
 export {getProgramInfoFromBaseInfo} from './helpers/create_program';
 export * from './project_paths';
 export {groupReplacementsByFile} from './helpers/group_replacements';
+export {dedupeTemplateReplacements} from './helpers/dedupe_template_replacements';

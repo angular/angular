@@ -16,6 +16,7 @@ describe('NgClass migration', () => {
   let runner: SchematicTestRunner;
   let host: TempScopedNodeJsSyncHost;
   let tree: UnitTestTree;
+  let logs: string[];
 
   function writeFile(filePath: string, contents: string) {
     host.sync.write(normalize(filePath), virtualFs.stringToFileBuffer(contents));
@@ -30,6 +31,8 @@ describe('NgClass migration', () => {
     runner = new SchematicTestRunner('test', collectionJsonPath);
     host = new TempScopedNodeJsSyncHost();
     tree = new UnitTestTree(new HostTree(host));
+    logs = [];
+    runner.logger.subscribe((log) => logs.push(log.message));
     writeFile('/tsconfig.json', '{}');
     writeFile(
       '/angular.json',
@@ -74,6 +77,99 @@ describe('NgClass migration', () => {
     const content = tree.readContent('/app.component.ts');
 
     expect(content).toContain('<div [class.admin]="isAdmin">');
+  });
+
+  it('should migrate an external template shared by multiple components once', async () => {
+    writeFile(
+      '/a.component.ts',
+      `
+        import {Component} from '@angular/core';
+        import {NgClass} from '@angular/common';
+        @Component({
+          imports: [NgClass],
+          templateUrl: './shared.html',
+        })
+        export class A {
+          isAdmin = true;
+        }
+      `,
+    );
+    writeFile(
+      '/b.component.ts',
+      `
+        import {Component} from '@angular/core';
+        import {NgClass} from '@angular/common';
+        @Component({
+          imports: [NgClass],
+          templateUrl: './shared.html',
+        })
+        export class B {
+          isAdmin = true;
+        }
+      `,
+    );
+    writeFile('/shared.html', `<div [ngClass]="{'admin': isAdmin}"></div>`);
+
+    await runMigration();
+
+    expect(tree.readContent('/shared.html')).toBe(`<div [class.admin]="isAdmin"></div>`);
+    expect(tree.readContent('/a.component.ts')).not.toContain('NgClass');
+    expect(tree.readContent('/b.component.ts')).not.toContain('NgClass');
+    expect(logs.pop()).toBe('  -> Migrated 1 ngClass to class in 2 files.');
+  });
+
+  it('should migrate an external template shared by projects with different root dirs once', async () => {
+    writeFile(
+      '/tsconfig.json',
+      JSON.stringify({compilerOptions: {rootDir: './src'}, files: ['src/a.component.ts']}),
+    );
+    writeFile('/tsconfig-2.json', JSON.stringify({files: ['src/b.component.ts']}));
+    writeFile(
+      '/angular.json',
+      JSON.stringify({
+        version: 1,
+        projects: {
+          a: {root: '', architect: {build: {options: {tsConfig: './tsconfig.json'}}}},
+          b: {root: '', architect: {build: {options: {tsConfig: './tsconfig-2.json'}}}},
+        },
+      }),
+    );
+    writeFile(
+      '/src/a.component.ts',
+      `
+        import {Component} from '@angular/core';
+        import {NgClass} from '@angular/common';
+        @Component({
+          imports: [NgClass],
+          templateUrl: './shared.html',
+        })
+        export class A {
+          isAdmin = true;
+        }
+      `,
+    );
+    writeFile(
+      '/src/b.component.ts',
+      `
+        import {Component} from '@angular/core';
+        import {NgClass} from '@angular/common';
+        @Component({
+          imports: [NgClass],
+          templateUrl: './shared.html',
+        })
+        export class B {
+          isAdmin = true;
+        }
+      `,
+    );
+    writeFile('/src/shared.html', `<div [ngClass]="{'admin': isAdmin}"></div>`);
+
+    await runMigration();
+
+    expect(tree.readContent('/src/shared.html')).toBe(`<div [class.admin]="isAdmin"></div>`);
+    expect(tree.readContent('/src/a.component.ts')).not.toContain('NgClass');
+    expect(tree.readContent('/src/b.component.ts')).not.toContain('NgClass');
+    expect(logs.pop()).toBe('  -> Migrated 1 ngClass to class in 2 files.');
   });
 
   it('should remove NgClass import when no longer needed', async () => {
