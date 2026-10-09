@@ -86,8 +86,9 @@ async function initWebMcpForm(
         debugging: false,
       },
       execute: async (args: Record<string, unknown> | unknown[]) => {
-        // Populate the form with changes from the agent.
-        node.value.set(args);
+        // Populate the form with changes from the agent. Properties which are not `required` are
+        // optional in the schema, so the agent may omit them and they must keep their value.
+        node.value.set(overlayValue(node.value(), args));
 
         // Trigger form submission.
         const success = await submit(formTree);
@@ -108,8 +109,43 @@ async function initWebMcpForm(
   );
 }
 
-/** Infers the JSON schema from a specific form field. */
-function inferSchemaFromFieldNode(node: FieldNode): JsonSchema | undefined {
+/**
+ * Overlays the `incoming` value from an agent on top of the `current` form value.
+ *
+ * Object properties which are missing (or `undefined`) in `incoming` keep their current value.
+ * Everything else, including arrays, is replaced as a whole.
+ */
+function overlayValue(current: unknown, incoming: unknown): unknown {
+  if (!isPlainObject(current) || !isPlainObject(incoming)) return incoming;
+
+  const entries: [string, unknown][] = [];
+  for (const [key, value] of Object.entries(incoming)) {
+    if (value === undefined) continue;
+    const currentValue = Object.hasOwn(current, key) ? current[key] : undefined;
+    entries.push([key, overlayValue(currentValue, value)]);
+  }
+
+  return {
+    ...current,
+    // `Object.fromEntries` defines own properties, so a `__proto__` key from the agent is inert.
+    ...Object.fromEntries(entries),
+  };
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  if (typeof value !== 'object' || value === null) return false;
+  const proto = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === null;
+}
+
+/**
+ * Infers the JSON schema from a specific form field.
+ *
+ * @param inArray Whether the field is (nested in) an array item. Arrays are replaced as a whole
+ *   rather than overlaid, so every property of an array item is `required`, otherwise the agent
+ *   could omit it and it would be dropped from the model.
+ */
+function inferSchemaFromFieldNode(node: FieldNode, inArray = false): JsonSchema | undefined {
   const value = node.value();
 
   // Primitive types.
@@ -127,7 +163,7 @@ function inferSchemaFromFieldNode(node: FieldNode): JsonSchema | undefined {
     const firstChild = node.structure.getChild('0');
     if (!firstChild) return undefined;
 
-    const itemSchema = inferSchemaFromFieldNode(firstChild);
+    const itemSchema = inferSchemaFromFieldNode(firstChild, /* inArray */ true);
     if (!itemSchema) return undefined;
 
     return {
@@ -143,12 +179,12 @@ function inferSchemaFromFieldNode(node: FieldNode): JsonSchema | undefined {
     const children = node.structure.children();
     for (const child of children) {
       const key = child.keyInParent();
-      const childSchema = inferSchemaFromFieldNode(child);
+      const childSchema = inferSchemaFromFieldNode(child, inArray);
       if (!childSchema) return undefined;
 
       properties[key] = childSchema;
 
-      if (child.required()) required.push(key.toString());
+      if (inArray || child.required()) required.push(key.toString());
     }
 
     return {
