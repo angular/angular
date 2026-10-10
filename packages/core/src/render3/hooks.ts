@@ -160,9 +160,10 @@ export function registerPostOrderHooks(tView: TView, tNode: TNode): void {
  */
 
 /**
- * Executes pre-order check hooks ( OnChanges, DoChanges) given a view where all the init hooks were
- * executed once. This is a light version of executeInitAndCheckPreOrderHooks where we can skip read
- * / write of the init-hooks related flags.
+ * Executes check hooks (OnChanges, DoCheck, AfterContentChecked, AfterViewChecked) given a view
+ * where the init phase these hooks belong to is over, even if the later init phases are not. This is
+ * a light version of executeInitAndCheckPreOrderHooks where we can skip read / write of the
+ * init-hooks related flags.
  * @param lView The LView where hooks are defined
  * @param hooks Hooks to be run
  * @param nodeIndex 3 cases depending on the value:

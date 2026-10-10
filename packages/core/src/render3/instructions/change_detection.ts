@@ -245,13 +245,16 @@ export function refreshView<T>(
       executeTemplate(tView, lView, templateFn, RenderFlags.Update, context);
     }
 
-    const hooksInitPhaseCompleted =
-      (flags & LViewFlags.InitPhaseStateMask) === InitPhaseState.InitPhaseCompleted;
+    // The init phase the view was in when this refresh started. It can be an intermediate one if a
+    // previous refresh was interrupted by an error, or if this refresh was triggered from one of
+    // the view's own hooks. The init hooks of the phases that are already over must not run again,
+    // but the check hooks of those phases still have to.
+    const initPhase = flags & LViewFlags.InitPhaseStateMask;
 
     // execute pre-order hooks (OnInit, OnChanges, DoCheck)
     // PERF WARNING: do NOT extract this to a separate function without running benchmarks
     if (!isInCheckNoChangesPass) {
-      if (hooksInitPhaseCompleted) {
+      if (initPhase !== InitPhaseState.OnInitHooksToBeRun) {
         const preOrderCheckHooks = tView.preOrderCheckHooks;
         if (preOrderCheckHooks !== null) {
           executeCheckHooks(lView, preOrderCheckHooks, null);
@@ -284,7 +287,7 @@ export function refreshView<T>(
     // execute content hooks (AfterContentInit, AfterContentChecked)
     // PERF WARNING: do NOT extract this to a separate function without running benchmarks
     if (!isInCheckNoChangesPass) {
-      if (hooksInitPhaseCompleted) {
+      if (initPhase > InitPhaseState.AfterContentInitHooksToBeRun) {
         const contentCheckHooks = tView.contentCheckHooks;
         if (contentCheckHooks !== null) {
           executeCheckHooks(lView, contentCheckHooks);
@@ -321,7 +324,7 @@ export function refreshView<T>(
     // execute view hooks (AfterViewInit, AfterViewChecked)
     // PERF WARNING: do NOT extract this to a separate function without running benchmarks
     if (!isInCheckNoChangesPass) {
-      if (hooksInitPhaseCompleted) {
+      if (initPhase === InitPhaseState.InitPhaseCompleted) {
         const viewCheckHooks = tView.viewCheckHooks;
         if (viewCheckHooks !== null) {
           executeCheckHooks(lView, viewCheckHooks);

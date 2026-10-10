@@ -61,9 +61,11 @@ export function selectIndexInternal(
   // Flush the initial hooks for elements in the view that have been added up to this point.
   // PERF WARNING: do NOT extract this to a separate function without running benchmarks
   if (!checkNoChangesMode) {
-    const hooksInitPhaseCompleted =
-      (lView[FLAGS] & LViewFlags.InitPhaseStateMask) === InitPhaseState.InitPhaseCompleted;
-    if (hooksInitPhaseCompleted) {
+    // The `OnInit` hooks are done as soon as the view has left the first init phase, even if the
+    // later init phases have not completed yet (see `refreshView`).
+    const onInitPhaseCompleted =
+      (lView[FLAGS] & LViewFlags.InitPhaseStateMask) !== InitPhaseState.OnInitHooksToBeRun;
+    if (onInitPhaseCompleted) {
       const preOrderCheckHooks = tView.preOrderCheckHooks;
       if (preOrderCheckHooks !== null) {
         executeCheckHooks(lView, preOrderCheckHooks, index);

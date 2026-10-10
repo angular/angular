@@ -6,7 +6,7 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {CommonModule} from '@angular/common';
+import {CommonModule, NgClass, NgTemplateOutlet} from '@angular/common';
 import {
   ChangeDetectionStrategy,
   AfterViewInit,
@@ -15,11 +15,16 @@ import {
   ContentChildren,
   Directive,
   DoCheck,
+  ErrorHandler,
+  EventEmitter,
+  inject,
   Input,
   NgModule,
   OnChanges,
+  Output,
   provideZoneChangeDetection,
   QueryList,
+  signal,
   SimpleChange,
   SimpleChanges,
   TemplateRef,
@@ -4521,5 +4526,266 @@ describe('non-regression', () => {
     expect(() => fixture.detectChanges()).not.toThrow();
     expect(hooks).toEqual(['ngOnChanges', 'ngDoCheck', 'ngAfterViewInit']);
     expect(fixture.nativeElement.textContent.trim()).toBe('1');
+  });
+});
+
+describe('check hooks after an interrupted init phase', () => {
+  let log: string[];
+  let errors: unknown[];
+
+  @Component({
+    selector: 'child',
+    template: '{{label}}',
+    changeDetection: ChangeDetectionStrategy.OnPush,
+  })
+  class Child implements OnChanges, DoCheck {
+    @Input() value = 0;
+    label = '';
+
+    ngOnChanges() {
+      log.push(`ngOnChanges(${this.value})`);
+      this.label = `value: ${this.value}`;
+    }
+    ngOnInit() {
+      log.push('ngOnInit');
+    }
+    ngDoCheck() {
+      log.push('ngDoCheck');
+    }
+    ngAfterContentInit() {
+      log.push('ngAfterContentInit');
+    }
+    ngAfterContentChecked() {
+      log.push('ngAfterContentChecked');
+    }
+    ngAfterViewInit() {
+      log.push('ngAfterViewInit');
+    }
+    ngAfterViewChecked() {
+      log.push('ngAfterViewChecked');
+    }
+  }
+
+  // Throws as long as it has no user.
+  @Component({selector: 'user-name', template: '{{name()}}'})
+  class UserName {
+    @Input() user: {name: string} | undefined;
+
+    name() {
+      if (this.user === undefined) {
+        throw new Error('No user');
+      }
+      return this.user.name;
+    }
+  }
+
+  beforeEach(() => {
+    log = [];
+    errors = [];
+    TestBed.configureTestingModule({
+      rethrowApplicationErrors: false,
+      providers: [{provide: ErrorHandler, useValue: {handleError: (e: unknown) => errors.push(e)}}],
+    });
+  });
+
+  it('should update `NgTemplateOutlet` and `NgClass` after a sibling component threw during the first refresh', async () => {
+    @Component({
+      template: `
+        <ng-template #loading>loading</ng-template>
+        <ng-template #ready>ready</ng-template>
+        <div id="status" [ngClass]="status()">
+          <ng-container [ngTemplateOutlet]="status() === 'ready' ? ready : loading" />
+        </div>
+        <user-name [user]="user()" />
+      `,
+      imports: [NgClass, NgTemplateOutlet, UserName],
+    })
+    class App {
+      readonly status = signal('loading');
+      readonly user = signal<{name: string} | undefined>(undefined);
+    }
+
+    const fixture = TestBed.createComponent(App);
+    await fixture.whenStable();
+
+    const element: HTMLElement = fixture.nativeElement;
+    const status = element.querySelector('#status')!;
+    expect(errors.length).toBe(1);
+    expect(status.className).toBe('loading');
+    expect(status.textContent!.trim()).toBe('loading');
+
+    fixture.componentInstance.status.set('ready');
+    fixture.componentInstance.user.set({name: 'Angular'});
+    await fixture.whenStable();
+
+    expect(errors.length).toBe(1);
+    expect(element.querySelector('user-name')!.textContent).toBe('Angular');
+    expect(status.className).toBe('ready');
+    expect(status.textContent!.trim()).toBe('ready');
+  });
+
+  it('should run the check hooks after a sibling component threw during the first refresh', async () => {
+    @Component({
+      template: '<child [value]="value()" />|<user-name [user]="user()" />',
+      imports: [Child, UserName],
+    })
+    class App {
+      readonly value = signal(1);
+      readonly user = signal<{name: string} | undefined>(undefined);
+    }
+
+    const fixture = TestBed.createComponent(App);
+    await fixture.whenStable();
+
+    // The first refresh of the `App` view stops when `UserName` throws, after the content hooks.
+    expect(errors.length).toBe(1);
+    expect(log).toEqual([
+      'ngOnChanges(1)',
+      'ngOnInit',
+      'ngDoCheck',
+      'ngAfterContentInit',
+      'ngAfterContentChecked',
+    ]);
+
+    log = [];
+    fixture.componentInstance.value.set(2);
+    fixture.componentInstance.user.set({name: 'Angular'});
+    await fixture.whenStable();
+
+    expect(errors.length).toBe(1);
+    expect(log).toEqual([
+      'ngOnChanges(2)',
+      'ngDoCheck',
+      'ngAfterContentChecked',
+      'ngAfterViewInit',
+      'ngAfterViewChecked',
+    ]);
+    expect(fixture.nativeElement.textContent).toBe('value: 2|Angular');
+  });
+
+  it('should run the pre-order check hooks after a content hook threw during the first refresh', async () => {
+    let shouldThrow = true;
+
+    @Directive({selector: '[throwsOnce]'})
+    class ThrowsOnce {
+      ngAfterContentInit() {
+        if (shouldThrow) {
+          shouldThrow = false;
+          throw new Error('Content hook error');
+        }
+      }
+    }
+
+    @Component({
+      template: '<child [value]="value()" /><div throwsOnce></div>',
+      imports: [Child, ThrowsOnce],
+    })
+    class App {
+      readonly value = signal(1);
+    }
+
+    const fixture = TestBed.createComponent(App);
+    await fixture.whenStable();
+
+    expect(errors.length).toBe(1);
+    expect(log).toEqual([
+      'ngOnChanges(1)',
+      'ngOnInit',
+      'ngDoCheck',
+      'ngAfterContentInit',
+      'ngAfterContentChecked',
+    ]);
+
+    log = [];
+    fixture.componentInstance.value.set(2);
+    await fixture.whenStable();
+
+    expect(errors.length).toBe(1);
+    expect(log).toEqual([
+      'ngOnChanges(2)',
+      'ngDoCheck',
+      'ngAfterContentChecked',
+      'ngAfterViewInit',
+      'ngAfterViewChecked',
+    ]);
+    expect(fixture.nativeElement.textContent).toBe('value: 2');
+  });
+
+  it('should run `ngOnChanges` of a root component after its first refresh threw', async () => {
+    @Component({template: '{{name()}}'})
+    class Greeting implements OnChanges {
+      @Input() user: {name: string} | undefined;
+
+      ngOnChanges() {
+        log.push(`ngOnChanges(${this.user?.name})`);
+      }
+
+      name() {
+        if (this.user === undefined) {
+          throw new Error('No user');
+        }
+        return this.user.name;
+      }
+    }
+
+    const fixture = TestBed.createComponent(Greeting);
+    await fixture.whenStable();
+
+    // The root view stops when the component's own view throws, after its content hooks.
+    expect(errors.length).toBe(1);
+
+    fixture.componentRef.setInput('user', {name: 'Angular'});
+    await fixture.whenStable();
+
+    expect(errors.length).toBe(1);
+    expect(log).toEqual(['ngOnChanges(Angular)']);
+    expect(fixture.nativeElement.textContent).toBe('Angular');
+  });
+
+  it('should run the pre-order check hooks when a content hook re-enters change detection during the first refresh', async () => {
+    @Directive({selector: '[notifier]'})
+    class Notifier {
+      @Output() ready = new EventEmitter<void>();
+
+      ngAfterContentInit() {
+        this.ready.emit();
+      }
+    }
+
+    @Component({
+      template: '<child [value]="value()" /><div notifier (ready)="onReady()"></div>',
+      imports: [Child, Notifier],
+    })
+    class App {
+      readonly value = signal(1);
+      private readonly cdr = inject(ChangeDetectorRef);
+
+      onReady() {
+        this.value.set(2);
+        log.push('nested start');
+        this.cdr.detectChanges();
+        log.push('nested end');
+      }
+    }
+
+    const fixture = TestBed.createComponent(App);
+    await fixture.whenStable();
+
+    expect(errors).toEqual([]);
+    expect(log).toEqual([
+      'ngOnChanges(1)',
+      'ngOnInit',
+      'ngDoCheck',
+      'ngAfterContentInit',
+      'ngAfterContentChecked',
+      'nested start',
+      'ngOnChanges(2)',
+      'ngDoCheck',
+      'ngAfterContentChecked',
+      'ngAfterViewInit',
+      'ngAfterViewChecked',
+      'nested end',
+    ]);
+    expect(fixture.nativeElement.textContent).toBe('value: 2');
   });
 });
