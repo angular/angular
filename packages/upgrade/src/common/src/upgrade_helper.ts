@@ -157,13 +157,26 @@ export class UpgradeHelper {
   prepareTransclusion(): ILinkFn | undefined {
     const transclude = this.directive.transclude;
     const contentChildNodes = this.extractChildNodes();
+
+    // Angular has rendered this content and keeps updating it, so AngularJS must not compile it.
+    // `ng-non-bindable` makes `$compile` skip each of these elements and everything inside them.
+    // They are only marked when they are transcluded.
+    const attachNodes = (nodes: Node[], scope: IScope, cloneAttachFn: ICloneAttachFunction) => {
+      nodes.forEach((node) => {
+        if (node.nodeType === Node.ELEMENT_NODE) {
+          Element.prototype.setAttribute.call(node, 'ng-non-bindable', '');
+        }
+      });
+      return cloneAttachFn(nodes, scope);
+    };
+
     const attachChildrenFn: ILinkFn = (scope, cloneAttachFn) => {
       // Since AngularJS v1.5.8, `cloneAttachFn` will try to destroy the transclusion scope if
       // `$template` is empty. Since the transcluded content comes from Angular, not AngularJS,
       // there will be no transclusion scope here.
       // Provide a dummy `scope.$destroy()` method to prevent `cloneAttachFn` from throwing.
       scope = scope || {$destroy: () => undefined};
-      return cloneAttachFn!($template, scope);
+      return attachNodes($template, scope, cloneAttachFn!);
     };
     let $template = contentChildNodes;
 
@@ -211,7 +224,7 @@ export class UpgradeHelper {
           .forEach((slotName) => {
             const nodes = slots[slotName];
             slots[slotName] = (scope: IScope, cloneAttach: ICloneAttachFunction) => {
-              return cloneAttach!(nodes, scope);
+              return attachNodes(nodes, scope, cloneAttach);
             };
           });
       }
