@@ -3092,6 +3092,175 @@ withEachNg1Version(() => {
 
         expect(multiTrim(element.textContent, true)).toBe('ng2(ng1(x(baz1)|default(qux2)))');
       });
+
+      it('should not compile projected content as an AngularJS template', async () => {
+        // Define `ng1Component`
+        // `ng-if` links the `<select>` after Angular has rendered the option, and `ngOptions` then
+        // compiles the empty option that it finds in it.
+        const ng1Component: angular.IComponent = {
+          transclude: true,
+          bindings: {options: '<'},
+          template:
+            '<select ng-if="$ctrl.options.length" ng-model="$ctrl.value"' +
+            ' ng-options="o.id as o.label for o in $ctrl.options" ng-transclude></select>',
+        };
+
+        // Define `Ng1ComponentFacade`
+        @Directive({selector: 'ng1'})
+        class Ng1ComponentFacade extends UpgradeComponent {
+          @Input() options: any;
+          constructor(elementRef: ElementRef, injector: Injector) {
+            super('ng1', elementRef, injector);
+          }
+        }
+
+        // Define `Ng2Component`
+        @Component({
+          selector: 'ng2',
+          imports: [Ng1ComponentFacade],
+          template: '<ng1 [options]="options"><option value="">{{ label }}</option></ng1>',
+        })
+        class Ng2Component {
+          options = [{id: 1, label: 'One'}];
+          label = '{{ $root.notATemplate() }}';
+        }
+
+        // Define `ng1Module`
+        const notATemplate = jasmine.createSpy('notATemplate');
+        const ng1Module = angular
+          .module_('ng1Module', [])
+          .component('ng1', ng1Component)
+          .directive('ng2', downgradeComponent({component: Ng2Component}))
+          .run([
+            '$rootScope',
+            ($rootScope: angular.IRootScopeService) => ($rootScope['notATemplate'] = notATemplate),
+          ]);
+
+        // Define `Ng2Module`
+        @NgModule({imports: [BrowserModule, UpgradeModule]})
+        class Ng2Module {
+          ngDoBootstrap() {}
+        }
+
+        // Bootstrap
+        const element = html('<div><ng2></ng2></div>');
+
+        const adapter = await bootstrap(platformBrowserDynamic(), Ng2Module, element, ng1Module);
+        $digest(adapter);
+        $digest(adapter);
+
+        expect(notATemplate).not.toHaveBeenCalled();
+        expect(element.querySelector('option[value=""]')!.textContent).toBe(
+          '{{ $root.notATemplate() }}',
+        );
+      });
+
+      it('should not compile content re-projected from a downgraded component', async () => {
+        // Define `ng1Component`
+        const ng1Component: angular.IComponent = {
+          transclude: true,
+          bindings: {options: '<'},
+          template:
+            '<select ng-model="$ctrl.value"' +
+            ' ng-options="o.id as o.label for o in $ctrl.options" ng-transclude></select>',
+        };
+
+        // Define `Ng1ComponentFacade`
+        @Directive({selector: 'ng1'})
+        class Ng1ComponentFacade extends UpgradeComponent {
+          @Input() options: any;
+          constructor(elementRef: ElementRef, injector: Injector) {
+            super('ng1', elementRef, injector);
+          }
+        }
+
+        // Define `Ng2Component`
+        @Component({
+          selector: 'ng2',
+          imports: [Ng1ComponentFacade],
+          template: '<ng1 [options]="options"><ng-content></ng-content></ng1>',
+        })
+        class Ng2Component {
+          options = [{id: 1, label: 'One'}];
+        }
+
+        // Define `ng1Module`
+        const notATemplate = jasmine.createSpy('notATemplate');
+        const ng1Module = angular
+          .module_('ng1Module', [])
+          .component('ng1', ng1Component)
+          .directive('ng2', downgradeComponent({component: Ng2Component}))
+          .run([
+            '$rootScope',
+            ($rootScope: angular.IRootScopeService) => {
+              $rootScope['notATemplate'] = notATemplate;
+              $rootScope['label'] = '{{ $root.notATemplate() }}';
+            },
+          ]);
+
+        // Define `Ng2Module`
+        @NgModule({imports: [BrowserModule, UpgradeModule]})
+        class Ng2Module {
+          ngDoBootstrap() {}
+        }
+
+        // Bootstrap
+        const element = html('<div><ng2><option value="">{{ label }}</option></ng2></div>');
+
+        const adapter = await bootstrap(platformBrowserDynamic(), Ng2Module, element, ng1Module);
+        $digest(adapter);
+        $digest(adapter);
+
+        expect(notATemplate).not.toHaveBeenCalled();
+        expect(element.querySelector('option[value=""]')!.textContent).toBe(
+          '{{ $root.notATemplate() }}',
+        );
+      });
+
+      it('should mark projected elements that shadow `setAttribute`', async () => {
+        // Define `ng1Component`
+        const ng1Component: angular.IComponent = {
+          transclude: true,
+          template: '<div ng-transclude></div>',
+        };
+
+        // Define `Ng1ComponentFacade`
+        @Directive({selector: 'ng1'})
+        class Ng1ComponentFacade extends UpgradeComponent {
+          constructor(elementRef: ElementRef, injector: Injector) {
+            super('ng1', elementRef, injector);
+          }
+        }
+
+        // Define `Ng2Component`
+        // The input shadows the form's `setAttribute`.
+        @Component({
+          selector: 'ng2',
+          imports: [Ng1ComponentFacade],
+          template: '<ng1><form><input name="setAttribute"></form></ng1>',
+        })
+        class Ng2Component {}
+
+        // Define `ng1Module`
+        const ng1Module = angular
+          .module_('ng1Module', [])
+          .component('ng1', ng1Component)
+          .directive('ng2', downgradeComponent({component: Ng2Component}));
+
+        // Define `Ng2Module`
+        @NgModule({imports: [BrowserModule, UpgradeModule, Ng2Component]})
+        class Ng2Module {
+          ngDoBootstrap() {}
+        }
+
+        // Bootstrap
+        const element = html('<div><ng2></ng2></div>');
+
+        const adapter = await bootstrap(platformBrowserDynamic(), Ng2Module, element, ng1Module);
+        $digest(adapter);
+
+        expect(element.querySelector('form')!.hasAttribute('ng-non-bindable')).toBe(true);
+      });
     });
 
     describe('lifecycle hooks', () => {
