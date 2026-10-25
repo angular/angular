@@ -1110,6 +1110,82 @@ describe('completions', () => {
           );
         });
 
+        it('should return completions for an input named like a DOM event', () => {
+          const {templateFile} = setup(`<div dir [tog]></div>`, '', {
+            'Dir': `
+              @Directive({
+                selector: '[dir]',
+                inputs: ['toggle'],
+                standalone: false,
+              })
+              export class Dir {
+                toggle!: string;
+              }
+            `,
+          });
+          templateFile.moveCursorToText('[tog¦]');
+
+          const completions = templateFile.getCompletionsAtPosition();
+          expectContain(
+            completions,
+            unsafeCastDisplayInfoKindToScriptElementKind(DisplayInfoKind.PROPERTY),
+            ['toggle'],
+          );
+        });
+
+        it('should return both an input and a DOM event with the same name', () => {
+          const {templateFile} = setup(`<div dir ></div>`, '', {
+            'Dir': `
+              @Directive({
+                selector: '[dir]',
+                inputs: ['toggle'],
+                standalone: false,
+              })
+              export class Dir {
+                toggle!: string;
+              }
+            `,
+          });
+          templateFile.moveCursorToText('<div dir ¦>');
+
+          const completions = templateFile.getCompletionsAtPosition();
+          expectContain(
+            completions,
+            unsafeCastDisplayInfoKindToScriptElementKind(DisplayInfoKind.PROPERTY),
+            ['[toggle]'],
+          );
+          expectContain(completions, DisplayInfoKind.EVENT, ['(toggle)']);
+          expect(
+            toText(templateFile.getCompletionEntryDetails('[toggle]')!.displayParts),
+          ).toContain('Dir.toggle');
+          expect(toText(templateFile.getCompletionEntryDetails('(toggle)')!.displayParts)).toEqual(
+            '',
+          );
+        });
+
+        it('should prefer an output over a DOM event with the same name', () => {
+          const {templateFile} = setup(`<div dir ></div>`, '', {
+            'Dir': `
+              @Directive({
+                selector: '[dir]',
+                outputs: ['toggle'],
+                standalone: false,
+              })
+              export class Dir {
+                toggle!: any;
+              }
+            `,
+          });
+          templateFile.moveCursorToText('<div dir ¦>');
+
+          const completions = templateFile.getCompletionsAtPosition();
+          const toggleEntries = completions!.entries.filter((entry) => entry.name === '(toggle)');
+          expect(toggleEntries.length).toBe(1);
+          expect(
+            toText(templateFile.getCompletionEntryDetails('(toggle)')!.displayParts),
+          ).toContain('Dir.toggle');
+        });
+
         it('should return completion for input coming from a host directive', () => {
           const {templateFile} = setup(`<input dir my>`, '', {
             'Dir': `

@@ -51,6 +51,7 @@ import {
   AttributeCompletionKind,
   buildAnimationCompletionEntries,
   buildAttributeCompletionTable,
+  getAttributeCompletion,
   getAttributeCompletionSymbol,
 } from './attribute_completions';
 import {
@@ -1164,7 +1165,7 @@ export class CompletionBuilder<N extends TmplAstNode | AST> {
         this.tsLS,
         false /* includeExternalModule. Avoid getting the global completion item from the tsLs */,
       );
-      const completion = attrTable.get(name);
+      const completion = getAttributeCompletion(attrTable, name, kind === 'event');
       if (completion === undefined) {
         return undefined;
       }
@@ -1300,7 +1301,7 @@ export class CompletionBuilder<N extends TmplAstNode | AST> {
     this: ElementAttributeCompletionBuilder,
     attribute: string,
   ): ts.Symbol | undefined {
-    const {name} = stripBindingSugar(attribute);
+    const {name, kind} = stripBindingSugar(attribute);
 
     let element: TmplAstElement | TmplAstTemplate;
     if (this.node instanceof TmplAstElement || this.node instanceof TmplAstTemplate) {
@@ -1323,11 +1324,11 @@ export class CompletionBuilder<N extends TmplAstNode | AST> {
       true,
     );
 
-    if (!attrTable.has(name)) {
+    const completion = getAttributeCompletion(attrTable, name, kind === 'event');
+    if (completion === undefined) {
       return undefined;
     }
 
-    const completion = attrTable.get(name)!;
     return (
       getAttributeCompletionSymbol(
         completion.kind,
