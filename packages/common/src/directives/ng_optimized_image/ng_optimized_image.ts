@@ -852,19 +852,85 @@ function assertNotBase64Image(dir: NgOptimizedImage) {
 }
 
 /**
- * Verifies that the 'sizes' only includes responsive values.
+ * Matches the dimensions used in the `sizes` attribute and captures their unit,
+ * e.g. `px` for `500px` or `vw` for `33.3vw`. Unitless numbers are not matched.
+ */
+const SOURCE_SIZE_DIMENSION = /(?:\d*\.)?\d+([a-z]+|%)/gi;
+
+/**
+ * Matches the start of a source size that has a media condition, e.g. `(max-width: 768px) 100vw`
+ * or `not (max-width: 768px) 100vw`. A source size value never starts with a parenthesis (math
+ * functions start with their name), so there is no need to rely on the whitespace that separates
+ * the media condition from the value, which is optional.
+ */
+const MEDIA_CONDITION_START = /^(?:not\s+)?\(/i;
+
+/**
+ * Verifies that the `sizes` attribute doesn't describe a fixed-size image.
+ *
+ * Setting `sizes` switches the automatic `srcset` generation to responsive mode, which emits a
+ * width descriptor for each configured breakpoint. A fixed-size image (e.g. `sizes="500px"`) is
+ * better served by omitting `sizes`: the `srcset` then gets exact `1x`/`2x` density descriptors
+ * based on the `width` input, instead of candidates snapped to the nearest breakpoint.
+ *
+ * Only pixel values without any media condition are rejected, since that is the case which
+ * omitting `sizes` covers. Pixel values that depend on a media condition are allowed, even if
+ * there are no other kinds of values: `sizes="(min-width: 768px) 500px, 300px"` can't be
+ * expressed by omitting `sizes`, and `sizes="(min-width: 768px) 500px"` implicitly falls back to
+ * `100vw` when the condition doesn't match.
  */
 function assertNoComplexSizes(dir: NgOptimizedImage) {
-  let sizes = dir.sizes;
-  if (sizes?.match(/((\)|,)\s|^)\d+px/)) {
+  const sizes = dir.sizes;
+  if (!sizes) {
+    return;
+  }
+
+  const sourceSizes = splitOnTopLevelCommas(sizes);
+  if (sourceSizes.some((sourceSize) => MEDIA_CONDITION_START.test(sourceSize.trim()))) {
+    return;
+  }
+
+  const units = Array.from(sizes.matchAll(SOURCE_SIZE_DIMENSION), (match) =>
+    match[1].toLowerCase(),
+  );
+  // Percentages are not valid in `sizes`, so they don't count as responsive values. The same
+  // goes for the `auto` keyword, which the directive prepends to lazy-loaded images anyway.
+  const hasOtherValues = units.some((unit) => unit !== 'px' && unit !== '%');
+
+  if (units.includes('px') && !hasOtherValues) {
     throw new RuntimeError(
       RuntimeErrorCode.INVALID_INPUT,
-      `${imgDirectiveDetails(dir.ngSrc, false)} \`sizes\` was set to a string including ` +
-        `pixel values. For automatic \`srcset\` generation, \`sizes\` must only include responsive ` +
-        `values, such as \`sizes="50vw"\` or \`sizes="(min-width: 768px) 50vw, 100vw"\`. ` +
-        `To fix this, modify the \`sizes\` attribute, or provide your own \`ngSrcset\` value directly.`,
+      `${imgDirectiveDetails(dir.ngSrc, false)} \`sizes\` was set to a string that only ` +
+        `includes pixel values and has no media conditions. For automatic \`srcset\` ` +
+        `generation, \`sizes\` must describe a responsive image, such as \`sizes="50vw"\` or ` +
+        `\`sizes="(min-width: 768px) 500px, 100vw"\`. ` +
+        `To fix this, remove the \`sizes\` attribute for fixed-size images, include responsive ` +
+        `values or media conditions in \`sizes\`, or provide your own \`ngSrcset\` value directly.`,
     );
   }
+}
+
+/**
+ * Splits a `sizes` attribute into its source sizes, skipping the commas nested in parentheses
+ * (e.g. the ones that separate the arguments of `min(500px, 50vw)`).
+ */
+function splitOnTopLevelCommas(sizes: string): string[] {
+  const parts: string[] = [];
+  let depth = 0;
+  let start = 0;
+  for (let i = 0; i < sizes.length; i++) {
+    const char = sizes[i];
+    if (char === '(') {
+      depth++;
+    } else if (char === ')' && depth > 0) {
+      depth--;
+    } else if (char === ',' && depth === 0) {
+      parts.push(sizes.slice(start, i));
+      start = i + 1;
+    }
+  }
+  parts.push(sizes.slice(start));
+  return parts;
 }
 
 function assertValidPlaceholder(dir: NgOptimizedImage, imageLoader: ImageLoader) {
