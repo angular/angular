@@ -35,6 +35,7 @@ import {
   Pipe,
   PipeTransform,
   provideZoneChangeDetection,
+  provideZonelessChangeDetection,
   QueryList,
   Sanitizer,
   SecurityContext,
@@ -3505,6 +3506,71 @@ describe('runtime i18n', () => {
     expect(fixture.nativeElement.querySelector('div').getAttribute('title')).toBe(
       'translatedText value',
     );
+  });
+
+  describe('attribute bindings inside ICU cases', () => {
+    beforeEach(() => {
+      TestBed.configureTestingModule({providers: [provideZonelessChangeDetection()]});
+    });
+
+    it('should set an attribute binding when it is the only binding in the case', async () => {
+      @Component({
+        template: `<div i18n>
+          {count(), plural, =0 {none} other {<span title="{{ title() }}">item</span>}}
+        </div>`,
+      })
+      class App {
+        readonly count = signal(0);
+        readonly title = signal('first');
+      }
+
+      const fixture = TestBed.createComponent(App);
+      fixture.componentInstance.count.set(1);
+      await fixture.whenStable();
+      expect(fixture.nativeElement.querySelector('span').getAttribute('title')).toBe('first');
+    });
+
+    it('should update an attribute binding when only its value changes', async () => {
+      @Component({
+        template: `<div i18n>
+          {count(), plural, =0 {none} other {{{count()}} <span title="{{ title() }}">item</span>}}
+        </div>`,
+      })
+      class App {
+        readonly count = signal(1);
+        readonly title = signal('first');
+      }
+
+      const fixture = TestBed.createComponent(App);
+      await fixture.whenStable();
+      const span: HTMLElement = fixture.nativeElement.querySelector('span');
+      expect(span.getAttribute('title')).toBe('first');
+
+      fixture.componentInstance.title.set('second');
+      await fixture.whenStable();
+      expect(span.getAttribute('title')).toBe('second');
+    });
+
+    it('should update an attribute binding in a nested element', async () => {
+      @Component({
+        template: `<div i18n>
+          {count(), plural, =0 {none} other {<b><span title="{{ title() }}">item</span></b>}}
+        </div>`,
+      })
+      class App {
+        readonly count = signal(1);
+        readonly title = signal('first');
+      }
+
+      const fixture = TestBed.createComponent(App);
+      await fixture.whenStable();
+      const span: HTMLElement = fixture.nativeElement.querySelector('span');
+      expect(span.getAttribute('title')).toBe('first');
+
+      fixture.componentInstance.title.set('second');
+      await fixture.whenStable();
+      expect(span.getAttribute('title')).toBe('second');
+    });
   });
 
   describe('attribute sanitization', () => {
