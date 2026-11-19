@@ -75,7 +75,7 @@ const appModel = signal({
 });
 ```
 
-Separate models for different concerns makes forms easier to understand and reuse. Create multiple forms if you're managing distinct sets of data.
+Separate models for different concerns make forms easier to understand and reuse. Create multiple forms if you're managing distinct sets of data.
 
 ### Consider validation requirements
 
@@ -164,9 +164,9 @@ createAccountForm = form<CreateAccountFormModel>(
 Using this representation, all of the subfields we need now exist, and we can bind them using the `[formField]` directive in our template.
 
 ```html
-First: <input [formField]="createAccountForm.name.first" /> Last:
-<input [formField]="createAccountForm.name.last" /> Username:
-<input [formField]="createAccountForm.username" />
+First: <input [formField]="createAccountForm.name.first" />
+Last: <input [formField]="createAccountForm.name.last" />
+Username: <input [formField]="createAccountForm.username" />
 ```
 
 #### Fields that are conditionally hidden or unavailable
@@ -178,14 +178,22 @@ Name: <input type="text" />
 
 <section>
   <h2>Payment Info</h2>
-  <input type="radio" /> Credit Card @if (/* credit card selected */) {
-  <section>
-    Card Number <input type="text" /> Security Code <input type="text" /> Expiration
-    <input type="text" />
-  </section>
+  <input type="radio" /> Credit Card
+  @if (/* credit card selected */) {
+    <section>
+      Card Number
+      <input type="text" /> Security Code
+      <input type="text" /> Expiration
+      <input type="text" />
+    </section>
   }
-  <input type="radio" /> Bank Account @if (/* bank account selected */) {
-  <section>Account Number <input type="text" /> Routing Number <input type="text" /></section>
+  <input type="radio" /> Bank Account
+  @if (/* bank account selected */) {
+    <section>
+      Account Number
+      <input type="text" /> Routing Number
+      <input type="text" />
+    </section>
   }
 </section>
 ```
