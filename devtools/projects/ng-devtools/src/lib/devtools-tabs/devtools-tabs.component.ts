@@ -93,6 +93,8 @@ export class DevToolsTabsComponent {
 
   protected readonly signalGraphEnabled = (): boolean => this.supportedApis().signals;
   protected readonly showCommentNodes: WritableSignal<boolean> = this.settings.showCommentNodes;
+  protected readonly showHydrationOverlays: WritableSignal<boolean> =
+    this.settings.showHydrationOverlays;
   protected readonly activeTab: WritableSignal<string> = this.settings.activeTab;
 
   protected readonly componentExplorerView: WritableSignal<ComponentExplorerView | null> =
@@ -201,5 +203,9 @@ export class DevToolsTabsComponent {
 
   toggleInspectorState(): void {
     this.inspectorRunning.update((state) => !state);
+  }
+
+  toggleHydrationOverlays(): void {
+    this.showHydrationOverlays.update((enabled) => !enabled);
   }
 }
