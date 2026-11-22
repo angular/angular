@@ -330,7 +330,25 @@ export class FieldNode implements FieldState<unknown> {
    * @param value Optional value to set to the form. If not passed, the value will not be changed.
    */
   reset(value?: unknown): void {
-    untracked(() => this._reset(value));
+    untracked(() => {
+      const fieldManager = this.structure.fieldManager;
+      fieldManager.ensureInitialLogicMaterialized(this.structure.root.structure);
+      const onReset = fieldManager.onReset;
+      if (onReset !== undefined) {
+        onReset(this, () => this._reset(value));
+      } else {
+        this._reset(value);
+      }
+    });
+  }
+
+  /**
+   * Resets interaction state (`dirty`, `touched`, `controlValue`, and control bindings) on this
+   * node and its descendants without triggering link re-baselining.
+   * @internal
+   */
+  resetInteractionState(): void {
+    untracked(() => this._reset());
   }
 
   private _reset(value?: unknown) {
