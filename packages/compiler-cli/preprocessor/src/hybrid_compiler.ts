@@ -101,6 +101,12 @@ function isSourceOrConfigFile(filePath: string): boolean {
   return /\.(?:[cm]?[jt]sx?|json)$/i.test(filePath);
 }
 
+function isEditableSourceFile(filePath: string): boolean {
+  return (
+    isSourceOrConfigFile(filePath) && !isDeclarationFilePath(filePath) && !/\.json$/i.test(filePath)
+  );
+}
+
 export interface IAnalyzer {
   analyze(): AsyncIterable<nga.CompilationChunk>;
   analyzeOptimized(): AsyncIterable<nga.CompilationChunk>;
@@ -323,6 +329,12 @@ export class HybridCompiler {
   private readonly knownVirtualFiles = new Set<string>();
   private readonly templateStyleUrlsByFile = new Map<string, string[]>();
   private readonly metadataByFile = new Map<string, nga.AnalysisResult>();
+  /**
+   * Compiled entrypoints invalidated on the analyzer before a delta pass has run. Keeping their
+   * prior `metadataByFile` entries intact lets `resolveDeltaChunk` hydrate `{unchanged: true}`
+   * peer stubs (including local-mode extra imports) while on-demand readers bypass stale cache.
+   */
+  private readonly staleMetadataFiles = new Set<string>();
   private readonly lastChunkByFile = new Map<string, nga.CompilationChunk>();
   private readonly componentTemplateConsumers = new Map<string, Set<string>>();
   private readonly ngContentSignatureByFile = new Map<string, string>();
@@ -543,6 +555,7 @@ export class HybridCompiler {
     this.forgetDiagnosticsOf(filePath);
     this.fileCache.delete(filePath);
     this.metadataByFile.delete(filePath);
+    this.staleMetadataFiles.delete(filePath);
     this.knownVirtualFiles.delete(filePath);
     this.lastChunkByFile.delete(filePath);
     this.processedFiles.delete(filePath);
@@ -561,6 +574,7 @@ export class HybridCompiler {
     if (result.idKind === 'virtual') {
       this.knownVirtualFiles.add(result.filePath);
     }
+    this.staleMetadataFiles.delete(result.filePath);
     if (this.metadataByFile.get(result.filePath) === result) {
       return;
     }
@@ -574,6 +588,7 @@ export class HybridCompiler {
   private invalidateCachedFile(filePath: string): void {
     this.fileCache.delete(filePath);
     this.metadataByFile.delete(filePath);
+    this.staleMetadataFiles.delete(filePath);
   }
 
   private recordComponentTemplateConsumers(filePath: string, result: nga.AnalysisResult): void {
@@ -743,7 +758,7 @@ export class HybridCompiler {
   }
 
   async init() {
-    const iterator = this.optimize ? this.analyzer.analyzeOptimized() : this.analyzer.analyze();
+    const iterator = this.optimize ? this.analyzeOptimized() : this.analyze();
     for await (const _ of iterator) {
     }
   }
@@ -829,9 +844,28 @@ export class HybridCompiler {
     invalidatedTsFiles: readonly string[],
     canonicalPaths?: readonly string[],
   ): void {
+    const mayHaveUncanonicalSourceUpdate =
+      canonicalPaths === undefined &&
+      updates.some(
+        (u) =>
+          u.idKind !== 'virtual' &&
+          !this.knownVirtualFiles.has(u.filePath) &&
+          isEditableSourceFile(u.filePath) &&
+          !this.lastChunkByFile.has(u.filePath),
+      );
     this.recordCanonicalInvalidations(updates, canonicalPaths);
     for (const filePath of invalidatedTsFiles) {
-      this.invalidateCachedFile(filePath);
+      if (this.lastChunkByFile.has(filePath)) {
+        if (mayHaveUncanonicalSourceUpdate) {
+          this.fileCache.delete(filePath);
+          this.processedFiles.delete(filePath);
+        }
+        if (this.metadataByFile.has(filePath)) {
+          this.staleMetadataFiles.add(filePath);
+        }
+      } else {
+        this.invalidateCachedFile(filePath);
+      }
     }
   }
 
@@ -904,19 +938,67 @@ export class HybridCompiler {
     return update;
   }
 
+  /**
+   * Hydrates `unchanged: true` delta stubs emitted by `ng-analyze` from cached `metadataByFile`.
+   *
+   * TODO(ngp): remove once template compilation moves into Rust and unchanged peer metadata no
+   * longer crosses the Rust-JS IPC boundary.
+   */
+  private async resolveDeltaChunk(
+    chunk: nga.CompilationChunk,
+    isOptimized: boolean,
+  ): Promise<nga.CompilationChunk> {
+    if (!chunk.files.some((f) => f.unchanged)) {
+      return chunk;
+    }
+    const files = await Promise.all(
+      chunk.files.map(async (f) => {
+        if (!f.unchanged) {
+          return f;
+        }
+        // `getMetadataForFile` always computes optimized metadata (`is_optimized: true`), which
+        // omits `localCompilationExtraImports`. Only allow that fallback for optimized delta
+        // streams so local-mode passes fail closed if cached metadata is missing.
+        const hydrated =
+          this.metadataByFile.get(f.filePath) ??
+          (isOptimized
+            ? await this.analyzer.getMetadataForFile(
+                f.idKind === 'virtual' ? {id: f.filePath, idKind: 'virtual'} : f.filePath,
+              )
+            : null);
+        if (!hydrated) {
+          throw new Error(`Failed to hydrate unchanged delta stub for ${f.filePath}`);
+        }
+        return hydrated;
+      }),
+    );
+    return {
+      files,
+      staticEdges: chunk.staticEdges,
+      removedFiles: chunk.removedFiles,
+    };
+  }
+
   private async runUpdate(applyUpdate: () => Promise<string[]>): Promise<void> {
     try {
       const invalidatedTsFiles = await applyUpdate();
-      for (const filePath of invalidatedTsFiles) {
-        this.invalidateCachedFile(filePath);
-      }
+      const streamedInDelta = new Set<string>();
       const iterator = this.optimize
         ? this.analyzer.analyzeOptimizedDelta()
         : this.analyzer.analyzeDelta();
-      for await (const chunk of iterator) {
-        if (chunk.files.length > 0 || (chunk.removedFiles && chunk.removedFiles.length > 0)) {
-          for (const file of chunk.files) {
-            this.invalidateCachedFile(file.filePath);
+      for await (const rawChunk of iterator) {
+        if (
+          rawChunk.files.length > 0 ||
+          (rawChunk.removedFiles && rawChunk.removedFiles.length > 0)
+        ) {
+          const chunk = await this.resolveDeltaChunk(rawChunk, this.optimize);
+          for (const file of rawChunk.files) {
+            streamedInDelta.add(file.filePath);
+            if (!file.unchanged) {
+              this.invalidateCachedFile(file.filePath);
+            } else if (!this.incrementalEnabled) {
+              this.fileCache.delete(file.filePath);
+            }
           }
           for (const removed of chunk.removedFiles ?? []) {
             this.invalidateCachedFile(removed);
@@ -924,11 +1006,18 @@ export class HybridCompiler {
           this.pendingDeltaChunks.push(chunk);
         }
       }
+      for (const filePath of invalidatedTsFiles) {
+        if (!this.lastChunkByFile.has(filePath) && !streamedInDelta.has(filePath)) {
+          this.invalidateCachedFile(filePath);
+        }
+      }
+      this.staleMetadataFiles.clear();
     } catch (error) {
       // A failed update may stop partway through, so there's no telling which cached analyses are
       // stale. Drop them all.
       this.fileCache.clear();
       this.metadataByFile.clear();
+      this.staleMetadataFiles.clear();
       this.pendingDeltaChunks.length = 0;
       throw error;
     }
@@ -958,6 +1047,7 @@ export class HybridCompiler {
       this.recordFullChunk(chunk);
       yield chunk;
     }
+    this.staleMetadataFiles.clear();
   }
 
   private recordDeltaChunk(chunk: nga.CompilationChunk, yieldedFiles: Set<string>): boolean {
@@ -1002,15 +1092,16 @@ export class HybridCompiler {
   }
 
   analyzeDelta(): AsyncIterable<nga.CompilationChunk> {
-    return this.deltaAsync(this.analyzer.analyzeDelta());
+    return this.deltaAsync(this.analyzer.analyzeDelta(), /* isOptimized= */ false);
   }
 
   analyzeOptimizedDelta(): AsyncIterable<nga.CompilationChunk> {
-    return this.deltaAsync(this.analyzer.analyzeOptimizedDelta());
+    return this.deltaAsync(this.analyzer.analyzeOptimizedDelta(), /* isOptimized= */ true);
   }
 
   private async *deltaAsync(
     chunks: AsyncIterable<nga.CompilationChunk>,
+    isOptimized: boolean,
   ): AsyncGenerator<nga.CompilationChunk, void, unknown> {
     const yieldedFiles = new Set<string>();
     for (const chunk of this.pendingDeltaChunks.splice(0)) {
@@ -1018,11 +1109,13 @@ export class HybridCompiler {
         yield chunk;
       }
     }
-    for await (const chunk of chunks) {
+    for await (const rawChunk of chunks) {
+      const chunk = await this.resolveDeltaChunk(rawChunk, isOptimized);
       if (this.recordDeltaChunk(chunk, yieldedFiles)) {
         yield chunk;
       }
     }
+    this.staleMetadataFiles.clear();
     yield* this.drainJsDirtyChunks(yieldedFiles);
   }
 
@@ -1034,6 +1127,7 @@ export class HybridCompiler {
       if (!this.incrementalEnabled) {
         this.fileCache.clear();
         this.metadataByFile.clear();
+        this.staleMetadataFiles.clear();
         this.lastChunkByFile.clear();
         this.processedFiles.clear();
         this.analysisDiagnosticsBySource.clear();
@@ -1112,7 +1206,13 @@ export class HybridCompiler {
 
   /** Returns the latest cached `AnalysisResult` for `filePath`, or queries the analyzer if needed. */
   async getCachedMetadata(filePath: string): Promise<nga.AnalysisResult | null> {
-    return this.metadataByFile.get(filePath) ?? (await this.analyzer.getMetadataForFile(filePath));
+    if (!this.staleMetadataFiles.has(filePath)) {
+      const cached = this.metadataByFile.get(filePath);
+      if (cached !== undefined) {
+        return cached;
+      }
+    }
+    return this.analyzer.getMetadataForFile(filePath);
   }
 
   async getTcbForFile(filePath: string): Promise<string | null> {
@@ -1188,7 +1288,13 @@ export class HybridCompiler {
    */
   async ensureBound(filePath: string): Promise<FileAnalysis> {
     const cached = this.fileCache.get(filePath);
-    if (cached && cached.preparedTcbData !== undefined && this.metadataByFile.has(filePath)) {
+    if (
+      cached &&
+      cached.preparedTcbData !== undefined &&
+      this.metadataByFile.has(filePath) &&
+      !this.staleMetadataFiles.has(filePath) &&
+      this.pendingDeltaChunks.length === 0
+    ) {
       return cached;
     }
     const result = await this.getCachedMetadata(filePath);

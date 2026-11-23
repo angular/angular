@@ -11,6 +11,7 @@ import * as path from 'path';
 import {resolveFixtureNodeModules, resolveWasmBinding} from './utils.js';
 import {createAnalyzer} from '../api.js';
 import {HybridCompiler} from '../src/hybrid_compiler.js';
+import {createTracer} from '../src/perf.js';
 import type {ProcessedFile} from '../src/processor.js';
 import {buildTypeCheckingConfig} from '../src/tcb.js';
 import {FileUpdateType} from '../src/types.js';
@@ -51,6 +52,7 @@ async function createSession(
   verifyReusedProcessedFiles = false,
   incremental = true,
   extraFiles: Record<string, string> = {},
+  optimize = true,
 ) {
   const tmpBase = process.env['TEST_TMPDIR'] || path.resolve(process.cwd(), '.tmp');
   const root = path.resolve(tmpBase, 'processed_file_reuse', testName);
@@ -59,17 +61,19 @@ async function createSession(
   for (const [name, content] of Object.entries({...FILES, ...extraFiles})) {
     await fs.writeFile(path.join(root, name), content);
   }
+  const tracer = createTracer();
   const analyzer = await createAnalyzer(path.join(root, 'tsconfig.json'), {
     backend: 'wasm',
     wasmBinding: resolveWasmBinding(),
-    optimize: true,
+    optimize,
     nodeModulesPathOverride: resolveFixtureNodeModules(),
   });
   const compiler = new HybridCompiler(analyzer, {
-    optimize: true,
+    optimize,
     tcbConfig: buildTypeCheckingConfig({strictTemplates: true}),
     verifyReusedProcessedFiles,
     incremental,
+    tracer,
   });
 
   /** Runs a full build first, then a delta pass per call via `compiler.compile()`. */
@@ -82,7 +86,7 @@ async function createSession(
   };
   const edit = (name: string, content: string) =>
     compiler.updateFileContent([{filePath: path.join(root, name), content}]);
-  return {compiler, analyzer, root, build, edit};
+  return {compiler, analyzer, tracer, root, build, edit};
 }
 
 describe('HybridCompiler processed output reuse', () => {
@@ -113,6 +117,172 @@ describe('HybridCompiler processed output reuse', () => {
 
     expect(streamedFiles).toEqual(['b.component.ts']);
     analyzer.close();
+  });
+
+  it('hydrates unchanged peer stubs and reuses peer outputs in multi-file NgModule chunks', async () => {
+    const {analyzer, build, edit} = await createSession('ngmodule_peer_stubs', false, true, {
+      'tsconfig.json': JSON.stringify({
+        compilerOptions: {},
+        files: ['cmp_a.ts', 'cmp_b.ts', 'app.module.ts'],
+      }),
+      'cmp_a.html': '<p>a v1</p>',
+      'cmp_a.ts': `
+        import {Component} from '@angular/core';
+        @Component({selector: 'cmp-a', templateUrl: './cmp_a.html', standalone: false})
+        export class CmpA {}
+      `,
+      'cmp_b.ts': `
+        import {Component} from '@angular/core';
+        @Component({selector: 'cmp-b', template: '<cmp-a></cmp-a>', standalone: false})
+        export class CmpB {}
+      `,
+      'app.module.ts': `
+        import {NgModule} from '@angular/core';
+        import {CmpA} from './cmp_a';
+        import {CmpB} from './cmp_b';
+        @NgModule({declarations: [CmpA, CmpB], exports: [CmpA, CmpB]})
+        export class AppModule {}
+      `,
+    });
+    const first = await build();
+
+    await edit('cmp_a.html', '<p>a v2</p>');
+    const second = await build();
+
+    expect(second.get('cmp_a.ts')).not.toBe(first.get('cmp_a.ts'));
+    expect(second.get('cmp_a.ts')!.magicString.toString()).toContain('a v2');
+    expect(second.get('cmp_b.ts')).toBe(first.get('cmp_b.ts'));
+    expect(second.get('app.module.ts')).toBe(first.get('app.module.ts'));
+    analyzer.close();
+  });
+
+  it('preserves local-mode extra imports and reuses unchanged NgModule peers across updateFileContent and applyInvalidations', async () => {
+    const makeLocalFiles = (peerATemplate: string, serviceComment: string, dtsComment: string) => ({
+      'tsconfig.json': JSON.stringify({
+        compilerOptions: {},
+        angularCompilerOptions: {
+          compilationMode: 'experimental-local',
+          generateExtraImportsInLocalMode: true,
+        },
+        files: ['ext.d.ts', 'shared.service.ts', 'peer_a.ts', 'peer_b.ts', 'app.module.ts'],
+      }),
+      'ext.d.ts': `
+        ${dtsComment}
+        import * as i0 from '@angular/core';
+        export declare class ExtDir {
+          static ɵdir: i0.ɵɵDirectiveDeclaration<ExtDir, '[extDir]', never, {}, {}, never, never, false, never>;
+        }
+        export declare class ExtModule {
+          static ɵmod: i0.ɵɵNgModuleDeclaration<ExtModule, [typeof ExtDir], never, [typeof ExtDir]>;
+        }
+      `,
+      'shared.service.ts': `
+        ${serviceComment}
+        import {Injectable} from '@angular/core';
+        @Injectable({providedIn: 'root'})
+        export class SharedService {
+          value = 1;
+        }
+      `,
+      'peer_a.ts': `
+        import {Component} from '@angular/core';
+        import {SharedService} from './shared.service';
+        @Component({selector: 'peer-a', template: '${peerATemplate}', standalone: false})
+        export class PeerA {
+          constructor(readonly s: SharedService) {}
+        }
+      `,
+      'peer_b.ts': `
+        import {Component} from '@angular/core';
+        import {SharedService} from './shared.service';
+        @Component({selector: 'peer-b', template: '<peer-a></peer-a>', standalone: false})
+        export class PeerB {
+          constructor(readonly s: SharedService) {}
+        }
+      `,
+      'app.module.ts': `
+        import {NgModule} from '@angular/core';
+        import {ExtModule} from './ext';
+        import {PeerA} from './peer_a';
+        import {PeerB} from './peer_b';
+        @NgModule({imports: [ExtModule], declarations: [PeerA, PeerB], exports: [PeerA, PeerB]})
+        export class AppModule {}
+      `,
+    });
+
+    const initialFiles = makeLocalFiles('<p>a v1</p>', '// svc v1', '// dts v1');
+    const {compiler, analyzer, tracer, root, build} = await createSession(
+      'local_mode_ngmodule_peers',
+      false,
+      true,
+      initialFiles,
+      /* optimize */ false,
+    );
+    try {
+      const first = await build();
+      expect(first.get('peer_b.ts')!.magicString.toString()).toContain('// @ts-ignore');
+      expect(first.get('peer_b.ts')!.magicString.toString()).toContain("import './ext';");
+
+      // Edit `.d.ts` + peer A + shared service through `updateFileContent`.
+      const v2Files = makeLocalFiles('<p>a v2</p>', '// svc v2', '// dts v2');
+      for (const name of ['ext.d.ts', 'shared.service.ts', 'peer_a.ts'] as const) {
+        await fs.writeFile(path.join(root, name), v2Files[name]);
+      }
+      tracer.take();
+      await compiler.updateFileContent([
+        {filePath: path.join(root, 'ext.d.ts'), content: v2Files['ext.d.ts']},
+        {filePath: path.join(root, 'shared.service.ts'), content: v2Files['shared.service.ts']},
+        {filePath: path.join(root, 'peer_a.ts'), content: v2Files['peer_a.ts']},
+      ]);
+      const second = await build();
+      const reusedAfterUpdate = tracer.take().summary.node.counters['FilesReused'] ?? 0;
+
+      expect(reusedAfterUpdate).toBeGreaterThan(0);
+      expect(second.get('peer_b.ts')).toBe(first.get('peer_b.ts'));
+      expect(second.get('peer_b.ts')!.magicString.toString()).toContain('// @ts-ignore');
+      expect(second.get('peer_a.ts')!.magicString.toString()).toContain('a v2');
+
+      // Edit `.d.ts` + peer A + shared service through `analyzer.invalidateFiles` + `applyInvalidations`.
+      const v3Files = makeLocalFiles('<p>a v3</p>', '// svc v3', '// dts v3');
+      const changedPaths = ['ext.d.ts', 'shared.service.ts', 'peer_a.ts'].map((name) =>
+        path.join(root, name),
+      );
+      await fs.writeFile(path.join(root, 'ext.d.ts'), v3Files['ext.d.ts']);
+      await fs.writeFile(path.join(root, 'shared.service.ts'), v3Files['shared.service.ts']);
+      await fs.writeFile(path.join(root, 'peer_a.ts'), v3Files['peer_a.ts']);
+      const changes = changedPaths.map((filePath) => ({
+        filePath,
+        updateType: FileUpdateType.Changed,
+      }));
+      const canonical = await analyzer.canonicalPaths?.(changedPaths);
+      const invalidated = await analyzer.invalidateFiles(changes);
+      compiler.applyInvalidations(changes, invalidated, canonical);
+      tracer.take();
+      const third = await build();
+      const reusedAfterApply = tracer.take().summary.node.counters['FilesReused'] ?? 0;
+
+      // Compare warm peer output against a fresh cold local-mode compilation.
+      const cold = await createSession(
+        'local_mode_ngmodule_peers_cold',
+        false,
+        true,
+        v3Files,
+        /* optimize */ false,
+      );
+      try {
+        const coldOut = await cold.build();
+        expect(reusedAfterApply).toBeGreaterThan(0);
+        expect(third.get('peer_b.ts')).toBe(second.get('peer_b.ts'));
+        expect(third.get('peer_b.ts')!.magicString.toString()).toBe(
+          coldOut.get('peer_b.ts')!.magicString.toString(),
+        );
+        expect(third.get('peer_a.ts')!.magicString.toString()).toContain('a v3');
+      } finally {
+        cold.analyzer.close();
+      }
+    } finally {
+      analyzer.close();
+    }
   });
 
   it("reprocesses a component when a dependency's public API changes", async () => {

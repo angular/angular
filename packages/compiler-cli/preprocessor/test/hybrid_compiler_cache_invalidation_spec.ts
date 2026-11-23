@@ -9,7 +9,7 @@
 import * as fs from 'node:fs/promises';
 import * as path from 'path';
 import {resolveFixtureNodeModules, resolveWasmBinding, TestFile} from './utils.js';
-import {createAnalyzer} from '../api.js';
+import {createAnalyzer, FileUpdateType} from '../api.js';
 import {HybridCompiler} from '../src/hybrid_compiler.js';
 import {buildTypeCheckingConfig} from '../src/tcb.js';
 
@@ -189,6 +189,53 @@ describe('HybridCompiler fileCache invalidation', () => {
       expect(await compiler.getTcbForFile(cmpPath)).toContain('_t1.first');
     } finally {
       compiler.analyzer.close();
+    }
+  });
+
+  it('evicts stale sourceContent when applyInvalidations receives a symlinked .ts path without canonicalPaths', async () => {
+    const tmpBase = process.env['TEST_TMPDIR'] || path.resolve(process.cwd(), '.tmp');
+    const baseDir = path.resolve(tmpBase, 'Cache_Invalidation', 'symlink_apply_invalidations');
+    await fs.rm(baseDir, {recursive: true, force: true});
+    const realRoot = path.join(baseDir, 'real');
+    const linkRoot = path.join(baseDir, 'link');
+    await fs.mkdir(realRoot, {recursive: true});
+    await fs.symlink(realRoot, linkRoot, 'dir');
+
+    const canonicalRoot = await fs.realpath(realRoot);
+    const appPath = path.join(canonicalRoot, 'app.ts');
+    const symlinkAppPath = path.join(linkRoot, 'app.ts');
+    await fs.writeFile(
+      path.join(canonicalRoot, 'tsconfig.json'),
+      JSON.stringify({compilerOptions: {}, files: ['app.ts']}),
+    );
+    await fs.writeFile(appPath, componentSource('<p>v1</p>'));
+
+    const analyzer = await createAnalyzer(path.join(canonicalRoot, 'tsconfig.json'), {
+      backend: 'wasm',
+      wasmBinding: resolveWasmBinding(),
+      optimize: true,
+      nodeModulesPathOverride: resolveFixtureNodeModules(),
+    });
+    const compiler = new HybridCompiler(analyzer, {
+      optimize: true,
+      tcbConfig: buildTypeCheckingConfig({strictTemplates: true}),
+    });
+    try {
+      const first = await compiler.compile();
+      expect(first.get(appPath)!.magicString.toString()).toContain('v1');
+
+      const updated = componentSource('<p>v2-updated-template</p>');
+      await fs.writeFile(appPath, updated);
+      const changes = [{filePath: symlinkAppPath, updateType: FileUpdateType.Changed}];
+      const invalidated = await analyzer.invalidateFiles(changes);
+      compiler.applyInvalidations(changes, invalidated);
+
+      const second = await compiler.compile();
+      expect(second.get(appPath)!.magicString.toString()).toContain('v2-updated-template');
+      expect(second.get(appPath)!.magicString.toString()).not.toContain('v1');
+    } finally {
+      analyzer.close();
+      await fs.rm(baseDir, {recursive: true, force: true});
     }
   });
 });

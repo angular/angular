@@ -418,3 +418,22 @@ for (const {optimize} of [{optimize: true}, {optimize: false}]) {
     });
   });
 }
+
+describe('HybridCompiler local-mode delta stub hydration', () => {
+  it('fails closed when an unchanged delta stub lacks cached metadata in local mode', async () => {
+    const analyzer = new ScriptedAnalyzer();
+    analyzer.getMetadataForFile = async () => resultFor('/app/peer.ts');
+    analyzer.analyzeDelta = async function* (): AsyncGenerator<CompilationChunk> {
+      yield {files: [{...resultFor('/app/peer.ts'), unchanged: true}]};
+    };
+    const compiler = new HybridCompiler(analyzer, {optimize: false});
+
+    await expectAsync(
+      (async () => {
+        for await (const _chunk of compiler.analyzeDelta()) {
+          // Consume delta chunks.
+        }
+      })(),
+    ).toBeRejectedWithError(/Failed to hydrate unchanged delta stub/);
+  });
+});
