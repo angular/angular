@@ -96,7 +96,6 @@ impl<Fs: ResourceResolverFs + Send + Sync + 'static> AnalysisHost for DefaultFsH
                     id_kind: IdKind::Path,
                     format,
                     external: false,
-                    code: None,
                 }
             });
         futures::future::ready(Ok(resolved)).boxed()
@@ -111,14 +110,16 @@ impl<Fs: ResourceResolverFs + Send + Sync + 'static> AnalysisHost for DefaultFsH
         let path = Path::new(id.as_str());
         let result = match self.fs.read_to_string(path) {
             Ok(code) => {
-                let (code, format): (Arc<str>, Option<ModuleFormat>) = match kind {
-                    LoadKind::Module => (Arc::from(code), ModuleFormat::from_path(path)),
+                let code: Arc<str> = match kind {
+                    // No format: the engine infers it from the extension, and stating it here
+                    // would override one a `FileUpdate` supplied for the file.
+                    LoadKind::Module => Arc::from(code),
                     // Drop a leading BOM, as `resolve_resource` does via `ResourceResolver`.
                     LoadKind::Template | LoadKind::Style => {
-                        (Arc::from(code.strip_prefix('\u{feff}').unwrap_or(&code)), None)
+                        Arc::from(code.strip_prefix('\u{feff}').unwrap_or(&code))
                     }
                 };
-                Ok(Some(LoadedModule { code, format }))
+                Ok(Some(LoadedModule { code, format: None }))
             }
             Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(None),
             Err(err) => Err(HostError::from(err)),
@@ -214,7 +215,6 @@ mod tests {
         assert_eq!(local.id_kind, IdKind::Path);
         assert_eq!(local.format, Some(ModuleFormat::Ts));
         assert!(!local.external);
-        assert_eq!(local.code, None);
 
         let pkg = host
             .resolve(ResolveRequest::new(
@@ -359,7 +359,8 @@ mod tests {
             .unwrap()
             .expect("expected module to load");
         assert_eq!(&*loaded_mod.code, "export const v = 1;");
-        assert_eq!(loaded_mod.format, Some(ModuleFormat::Tsx));
+        // The engine infers `tsx` from the extension; the host doesn't restate it.
+        assert_eq!(loaded_mod.format, None);
 
         let loaded_tpl = host
             .load(

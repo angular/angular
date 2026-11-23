@@ -18,7 +18,6 @@ use crate::compiler::decorators::ng_module::optimize_ng_module;
 use crate::query::keys::{CachedResult, QueryKey, QueryValue};
 use crate::query::{FileId, FileIdInterner, QueryContext};
 use crate::resource_registry::ResourceRegistry;
-use crate::utils::is_ts_source;
 use crate::{ClassInfo, FileData, NgModuleComponentMap};
 
 /// Cheap-to-clone handle to the [`QueryEngine`] that is captured into every query body. Sub-queries
@@ -330,54 +329,92 @@ impl QueryEngine {
 
     /// Intern a module a host or direct-entry `ModuleRef` reported. The authoritative `id_kind`
     /// wins over the kind the module was interned with before (preserving any existing `external`
-    /// flag), and whatever was computed under the previous kind is evicted
+    /// flag and `format`), and whatever was computed under the previous kind is evicted
     /// ([`Self::kind_changed`]).
     pub fn intern_resolved(
         &self,
         id: &crate::host::ModuleId,
         id_kind: crate::host::IdKind,
     ) -> FileId {
-        self.intern_resolved_tracked(id, id_kind, None).0
+        self.intern_resolved_tracked(id, id_kind, None, None).0
     }
 
-    /// [`Self::intern_resolved`], optionally recording `external` and reporting whether the host's
-    /// `id_kind` replaced the kind the module was interned with before. A replaced `id_kind` or
-    /// `external` flag evicts what was computed under the previous one.
-    fn intern_resolved_tracked(
+    /// [`Self::intern_resolved`], optionally recording `external` and `format`, and reporting
+    /// whether the host's `id_kind` replaced the kind the module was interned with before. A
+    /// replaced `id_kind`, `external` flag, or effective [`crate::host::ModuleFormat`] evicts what
+    /// was computed under the previous one. A resolution's `format` doesn't replace one the
+    /// module's content stated (a load's or a `FileUpdate`'s) unless `id_kind` changes.
+    pub(crate) fn intern_resolved_tracked(
         &self,
         id: &crate::host::ModuleId,
         id_kind: crate::host::IdKind,
         external: Option<bool>,
+        format: Option<crate::host::ModuleFormat>,
     ) -> (FileId, bool) {
+        let (file_id, kind_changed, _) =
+            self.intern_resolved_inner(id, id_kind, external, format);
+        (file_id, kind_changed)
+    }
+
+    fn intern_resolved_inner(
+        &self,
+        id: &crate::host::ModuleId,
+        id_kind: crate::host::IdKind,
+        external: Option<bool>,
+        format: Option<crate::host::ModuleFormat>,
+    ) -> (FileId, bool, Vec<QueryKey>) {
         let backing = match id_kind {
             crate::host::IdKind::Path => self.host.resolve_backing_path(Path::new(id.as_str())),
             crate::host::IdKind::Virtual => None,
         };
-        let (file_id, previous_kind, changed) = match (backing, external) {
-            (Some(backing), Some(ext)) => self.interner.intern_authoritative_module_tracked(
+        let (file_id, previous_kind, changed) = match backing {
+            Some(backing) => self.interner.intern_authoritative_with_meta(
                 crate::host::ModuleId::from_path(&backing).as_str(),
                 crate::host::IdKind::Path,
-                ext,
+                external,
+                format,
             ),
-            (Some(backing), None) => {
-                let (fid, prev) = self.interner.intern_authoritative(
-                    crate::host::ModuleId::from_path(&backing).as_str(),
-                    crate::host::IdKind::Path,
-                );
-                (fid, prev, prev.is_some())
-            }
-            (None, Some(ext)) => self
+            None => self
                 .interner
-                .intern_authoritative_module_tracked(id.as_str(), id_kind, ext),
-            (None, None) => {
-                let (fid, prev) = self.interner.intern_authoritative(id.as_str(), id_kind);
-                (fid, prev, prev.is_some())
-            }
+                .intern_authoritative_with_meta(id.as_str(), id_kind, external, format),
         };
-        if changed {
-            self.kind_changed(file_id);
+        let evicted = if changed {
+            self.kind_changed(file_id)
+        } else {
+            Vec::new()
+        };
+        (file_id, previous_kind.is_some(), evicted)
+    }
+
+    /// Intern the module a `FileUpdate` names, as [`Self::intern_resolved`] does, and record the
+    /// `format` it supplied as the format of the module's new content. Like a format a load
+    /// states, it takes precedence over what host resolutions report, and a change to the module's
+    /// effective format evicts what was computed under the previous one ([`Self::kind_changed`]).
+    /// Returns `(file_id, evicted_keys)` so callers can report invalidated dependents.
+    pub(crate) fn intern_updated(
+        &self,
+        id: &crate::host::ModuleId,
+        id_kind: crate::host::IdKind,
+        format: Option<crate::host::ModuleFormat>,
+    ) -> (FileId, Vec<QueryKey>) {
+        let (file_id, _, mut evicted) = self.intern_resolved_inner(id, id_kind, None, None);
+        if let Some(format) = format {
+            if self.interner.record_update_format(file_id, format) {
+                evicted.extend(self.kind_changed(file_id));
+            }
         }
-        (file_id, previous_kind.is_some())
+        (file_id, evicted)
+    }
+
+    /// Clear `file_id`'s content format (and resolved format when `clear_resolved` is `true`, e.g.
+    /// on deletion), evicting dependent queries via [`Self::kind_changed`] if its effective format
+    /// changed.
+    pub(crate) fn clear_file_format(&self, file_id: FileId, clear_resolved: bool) -> Vec<QueryKey> {
+        if self.interner.clear_format(file_id, clear_resolved) {
+            self.kind_changed(file_id)
+        } else {
+            Vec::new()
+        }
     }
 
     pub fn validation_context(
@@ -416,6 +453,46 @@ impl QueryEngine {
 
     pub fn lookup_external(&self, id: FileId) -> bool {
         self.interner.lookup_external(id)
+    }
+
+    pub fn lookup_format(&self, id: FileId) -> Option<crate::host::ModuleFormat> {
+        self.interner.lookup_format(id)
+    }
+
+    pub fn lookup_effective_format(&self, id: FileId) -> Option<crate::host::ModuleFormat> {
+        self.interner.lookup_effective_format(id)
+    }
+
+    pub fn is_dts_file(&self, id: FileId) -> bool {
+        self.interner
+            .try_lookup_effective_format(id)
+            .is_some_and(crate::host::ModuleFormat::is_dts)
+    }
+
+    pub(crate) fn non_standard_declaration_files(&self) -> Vec<String> {
+        self.interner.non_standard_declaration_files()
+    }
+
+    /// Record the `format` stated by a module load (`LoadResult.format`), evicting importers that
+    /// read a different effective format before and bumping `kind_epoch` so in-flight queries on
+    /// those importers do not cache stale results.
+    fn record_parsed_format(&self, file_id: FileId, format: crate::host::ModuleFormat) {
+        if self.interner.record_parsed_format(file_id, format) {
+            let importers = self.resolution_cache.importers_of(file_id);
+            if !importers.is_empty() {
+                let mut kind_changes = self.kind_changes.write().unwrap();
+                let epoch = self.kind_epoch.load(Ordering::SeqCst) + 1;
+                // Record each importer (not `file_id` itself, so the active `ParseFile(file_id)`
+                // does not re-run) before evicting and publishing `epoch`.
+                for &imp_id in &importers {
+                    if imp_id != file_id {
+                        kind_changes.insert(imp_id, epoch);
+                    }
+                }
+                self.evict_importers_preserving_parse(importers);
+                self.kind_epoch.store(epoch, Ordering::SeqCst);
+            }
+        }
     }
 
     pub fn lookup_module(&self, id: FileId) -> (crate::host::ModuleId, crate::host::IdKind) {
@@ -473,6 +550,7 @@ impl QueryEngine {
                     &resolved.id,
                     resolved.id_kind,
                     Some(resolved.external),
+                    resolved.format,
                 );
                 kind_changed = changed;
                 Ok(Some((target_id, resolved)))
@@ -485,9 +563,9 @@ impl QueryEngine {
         // before resolutions were cached, rather than be served this answer. Until a later lookup
         // is memoized, `importer` is not indexed under the target.
         //
-        // One that only changed the target's `external` flag is memoized: a path interned before
-        // its first resolution starts out non-external, the answer already carries the flag, and
-        // an importer other than the target is not re-run to ask again.
+        // One that only changed the target's `external` flag or `format` is memoized: an entry
+        // interned before its first resolution starts out with defaults, the answer already carries
+        // the authoritative metadata, and importers do not need to re-ask the host.
         if !kind_changed {
             self.resolution_cache
                 .insert(importer, key, outcome.clone(), generation);
@@ -545,6 +623,9 @@ impl QueryEngine {
     }
 
     pub(crate) fn get_interned_file_id(&self, path: &Path) -> Option<FileId> {
+        if self.interner.is_empty() {
+            return None;
+        }
         self.interner.get_if_interned(path).or_else(|| {
             self.host
                 .resolve_backing_path(path)
@@ -625,17 +706,18 @@ impl QueryEngine {
     /// Importers with a cached resolution to `file_id` hold a [`crate::host::ResolvedModule`]
     /// reporting the previous kind, so those resolutions and the queries derived from them are
     /// evicted too.
-    fn kind_changed(&self, file_id: FileId) {
+    fn kind_changed(&self, file_id: FileId) -> Vec<QueryKey> {
         let mut kind_changes = self.kind_changes.write().unwrap();
         let epoch = self.kind_epoch.load(Ordering::SeqCst) + 1;
         kind_changes.insert(file_id, epoch);
         let importers = self.resolution_cache.remove_deleted_target(file_id);
         // Also drops the resolutions cached for `file_id` as an importer.
-        self.invalidate_file_id(file_id);
-        self.evict_importers_preserving_parse(importers);
+        let mut evicted = self.invalidate_file_id(file_id);
+        evicted.extend(self.evict_importers_preserving_parse(importers));
         // Publish the epoch only after the eviction, so a query that starts at it can't read a
         // result computed under the previous kind.
         self.kind_epoch.store(epoch, Ordering::SeqCst);
+        evicted
     }
 
     /// The current kind epoch, noted by a query run when it starts.
@@ -745,10 +827,7 @@ impl QueryEngine {
             && evicted_keys
                 .iter()
                 .all(|key| *key == QueryKey::AmbientModuleFiles)
-            && self
-                .interner
-                .try_lookup_path(file_id)
-                .is_some_and(|path| crate::utils::is_dts(&path))
+            && self.is_dts_file(file_id)
     }
 
     /// Evict only the syntactic/semantic/wire queries of `path` after an external template or
@@ -1503,15 +1582,27 @@ impl QueryEngine {
         self.host.is_synchronous()
     }
 
+    /// Whether `path`'s extension rules it out as a module, for a path no format was recorded for
+    /// (a host resolution or load, or a `FileUpdate`, is authoritative over the extension). A
+    /// synchronous host infers formats from extensions alone, so the path needs a TS/JS extension,
+    /// while an asynchronous host may still supply a format when loading a custom extension (e.g.
+    /// `.ng`), so only well-known asset and config extensions are ruled out.
+    pub(crate) fn is_excluded_by_extension(&self, path: &Path) -> bool {
+        if self.host.is_synchronous() {
+            return !crate::utils::is_ts_file(path);
+        }
+        crate::utils::is_known_non_module_asset(path)
+    }
+
     /// Drive `AnalyzeFileWire` for `file_id` and return its wire metadata, or `None` when `file_id`
     /// is a non-module path or cannot be loaded from the host.
     pub async fn get_metadata_for_file_id(
         self: &Arc<Self>,
         file_id: FileId,
     ) -> Option<crate::AnalysisResult> {
-        let (_, id_kind) = self.lookup_module(file_id);
-        if id_kind == crate::host::IdKind::Path
-            && !crate::utils::is_ts_file(&self.lookup_path(file_id))
+        if self.lookup_kind(file_id) == crate::host::IdKind::Path
+            && self.lookup_format(file_id).is_none()
+            && self.is_excluded_by_extension(&self.lookup_path(file_id))
         {
             return None;
         }
@@ -1616,10 +1707,7 @@ impl QueryEngine {
         let (module_id, id_kind) = self.lookup_module(file_id);
         let file_path = self.lookup_path(file_id);
         let external = self.lookup_external(file_id);
-        // TODO(ngp-host-h6): reuse inline `ResolvedModule::code` only from an answer the host just
-        // gave, not from `ResolutionCache` (which memoizes `ResolvedModule` across edits to the
-        // target and would otherwise serve stale text).
-        let (source_text, host_format, cache_key, loaded) = match self
+        let (source_text, effective_format, cache_key, loaded) = match self
             .host
             .load(&module_id, crate::host::LoadKind::Module, external)
             .await
@@ -1630,16 +1718,42 @@ impl QueryEngine {
             // the bulk of a request's analysis time. Reuse the parse across analyzers while the
             // file's text is unchanged.
             Ok(Some(loaded)) => {
-                let is_dts_path =
-                    id_kind == crate::host::IdKind::Path && crate::utils::is_dts(&file_path);
-                let cache_key =
-                    is_dts_path.then(|| shared_dts_parse_cache::SourceKey::of(&loaded.code));
-                if let Some(key) = &cache_key {
-                    if let Some(parsed) = shared_dts_parse_cache::get(&file_path, key) {
-                        return parsed;
+                let effective = loaded
+                    .format
+                    .or_else(|| self.lookup_format(file_id))
+                    .or_else(|| {
+                        (id_kind == crate::host::IdKind::Path)
+                            .then(|| crate::host::ModuleFormat::from_path(&file_path))
+                            .flatten()
+                    })
+                    .or_else(|| {
+                        (id_kind == crate::host::IdKind::Virtual
+                            && (self.host.is_synchronous() || self.host.has_overlay(&module_id)))
+                            .then_some(crate::host::ModuleFormat::Ts)
+                    });
+                if let Some(fmt) = effective {
+                    if let Some(load_fmt) = loaded.format {
+                        self.record_parsed_format(file_id, load_fmt);
                     }
+                    let is_dts_path = id_kind == crate::host::IdKind::Path && fmt.is_dts();
+                    let cache_key =
+                        is_dts_path.then(|| shared_dts_parse_cache::SourceKey::of(&loaded.code));
+                    if let Some(key) = &cache_key {
+                        if let Some(parsed) = shared_dts_parse_cache::get(&file_path, key) {
+                            return parsed;
+                        }
+                    }
+                    (loaded.code.to_string(), Some(fmt), cache_key, true)
+                } else {
+                    #[allow(clippy::print_stderr)]
+                    {
+                        eprintln!(
+                            "Warning: Failed to read '{}': module format is required",
+                            module_id
+                        );
+                    }
+                    (String::new(), None, None, false)
                 }
-                (loaded.code.to_string(), loaded.format, cache_key, true)
             }
             Ok(None) => {
                 // Warn before falling back to an empty parse so unreadable files are not silently skipped.
@@ -1663,21 +1777,15 @@ impl QueryEngine {
         };
         let cache_entry = cache_key.map(|key| (file_path.clone(), key));
 
-        // TODO(ngp-host-h6): fall back to `ResolvedModule::format` when `LoadedModule::format` is `None`.
-        let source_type = match id_kind {
-            crate::host::IdKind::Path => oxc_span::SourceType::from_path(&file_path)
-                .ok()
-                .or_else(|| host_format.map(crate::host::ModuleFormat::to_oxc_source_type))
-                .unwrap_or_else(oxc_span::SourceType::ts),
-            crate::host::IdKind::Virtual => host_format
-                .map(crate::host::ModuleFormat::to_oxc_source_type)
-                .unwrap_or_else(oxc_span::SourceType::ts),
-        };
+        let source_type = effective_format
+            .map(crate::host::ModuleFormat::to_oxc_source_type)
+            .unwrap_or_else(oxc_span::SourceType::ts);
 
         let owner = crate::ParsedFileOwner {
             file_path,
             source_text,
             loaded,
+            format: effective_format,
             allocator: oxc_allocator::Allocator::default(),
         };
 
@@ -1706,7 +1814,7 @@ impl QueryEngine {
             }
         });
 
-        let counter = if crate::utils::is_dts(&parsed.borrow_owner().file_path) {
+        let counter = if effective_format.is_some_and(crate::host::ModuleFormat::is_dts) {
             crate::perf::Counter::DtsFilesParsed
         } else {
             crate::perf::Counter::TsFilesParsed
@@ -1727,22 +1835,11 @@ impl QueryEngine {
         ctx: &QueryContext,
     ) -> Arc<FileData> {
         let parsed = ctx.parse_file(file_id).await;
-        let (module_id, id_kind) = self.lookup_module(file_id);
+        let module_id = self.lookup_id(file_id);
         let file_path = self.lookup_path(file_id);
+        let parsed_format = parsed.lock().unwrap().borrow_owner().format;
 
-        let is_dts_file = match id_kind {
-            crate::host::IdKind::Path => crate::utils::is_dts(&file_path),
-            crate::host::IdKind::Virtual => {
-                let guard = parsed.lock().unwrap();
-                guard
-                    .borrow_dependent()
-                    .program
-                    .source_type
-                    .is_typescript_definition()
-            }
-        };
-
-        if is_dts_file {
+        if parsed_format.is_some_and(crate::host::ModuleFormat::is_dts) {
             let (converter, result, errors) = {
                 let guard = parsed.lock().unwrap();
                 let source_text = &guard.borrow_owner().source_text;
@@ -1763,6 +1860,7 @@ impl QueryEngine {
             return Arc::new(FileData {
                 file_id,
                 file_path,
+                format: parsed_format,
                 converter,
                 imports_end: 0,
                 classes: result.classes,
@@ -1840,13 +1938,10 @@ impl QueryEngine {
                 if resolved.external {
                     return None;
                 }
-                let is_program_ts_source = match resolved.id_kind {
-                    crate::host::IdKind::Path => is_ts_source(Path::new(resolved.id.as_str())),
-                    crate::host::IdKind::Virtual => resolved
-                        .format
-                        .is_some_and(crate::host::ModuleFormat::is_ts_source),
-                };
-                is_program_ts_source.then(|| self.lookup_path(target_id))
+                ctx.effective_or_parsed_format(target_id)
+                    .await
+                    .is_some_and(crate::host::ModuleFormat::is_ts_source)
+                    .then(|| self.lookup_path(target_id))
             }))
         };
 
@@ -1873,6 +1968,7 @@ impl QueryEngine {
         Arc::new(FileData {
             file_id,
             file_path,
+            format: parsed_format,
             converter,
             imports_end: analysis.imports_end,
             classes: analysis.classes,
@@ -2069,11 +2165,11 @@ impl QueryEngine {
                     .map(|&file_id| ctx.analyze_file_syntax(file_id)),
             )
             .await;
-            program_files.extend(
-                frontier
-                    .drain(..)
-                    .filter(|&file_id| !self.lookup_external(file_id)),
-            );
+            for (file_id, file) in frontier.drain(..).zip(syntax.iter()) {
+                if !self.lookup_external(file_id) && !file.is_dts() {
+                    program_files.push(file_id);
+                }
+            }
             frontier = syntax
                 .iter()
                 .flat_map(|file| file.program_dependencies())
@@ -5399,7 +5495,6 @@ mod tests {
                 id_kind: IdKind::Virtual,
                 format: Some(ModuleFormat::Ts),
                 external: false,
-                code: None,
             },
         );
 
@@ -5510,7 +5605,6 @@ mod tests {
                 id_kind: IdKind::Virtual,
                 format: Some(ModuleFormat::Dts),
                 external: true,
-                code: None,
             },
         );
         resolutions.insert(
@@ -5520,7 +5614,6 @@ mod tests {
                 id_kind: IdKind::Virtual,
                 format: Some(ModuleFormat::Ts),
                 external: true,
-                code: None,
             },
         );
 
@@ -5629,17 +5722,22 @@ mod tests {
 
         let lib = "/kind_change_rerun/lib.ts";
         // `lib.ts` is interned as a path, as a bare-string root would be. Its syntax analysis
-        // resolves its own import, for which the host reports `reported_kind`.
+        // resolves its own import, for which the host reports `reported_kind`. The host loads it
+        // without a format: a path is then read as TypeScript by its extension, while a virtual ID
+        // takes the declaration format its resolution reports.
         let analyze = |reported_kind: IdKind| {
+            let reported_format = match reported_kind {
+                IdKind::Path => None,
+                IdKind::Virtual => Some(ModuleFormat::Dts),
+            };
             let mut resolutions = HashMap::new();
             resolutions.insert(
                 (lib.to_owned(), "./lib".to_owned()),
                 ResolvedModule {
                     id: ModuleId::new(lib),
                     id_kind: reported_kind,
-                    format: Some(ModuleFormat::Dts),
+                    format: reported_format,
                     external: false,
-                    code: None,
                 },
             );
             let mut modules = HashMap::new();
@@ -5652,7 +5750,7 @@ mod tests {
                          @Component({ selector: 'lib-cmp', template: '' })\n\
                          export class LibCmp {}\n",
                     ),
-                    format: Some(ModuleFormat::Dts),
+                    format: None,
                 },
             );
             let host = Arc::new(AsyncMemoryHost {
@@ -5820,7 +5918,6 @@ mod tests {
                     id_kind: IdKind::Path,
                     format: Some(ModuleFormat::Ts),
                     external: false,
-                    code: None,
                 },
             );
         }
@@ -5979,7 +6076,6 @@ mod tests {
                 id_kind: IdKind::Path,
                 format: Some(ModuleFormat::Ts),
                 external: false,
-                code: None,
             },
         );
         resolutions.insert(
@@ -5989,7 +6085,6 @@ mod tests {
                 id_kind: IdKind::Path,
                 format: Some(ModuleFormat::Ts),
                 external: true,
-                code: None,
             },
         );
         resolutions.insert(
@@ -6002,7 +6097,6 @@ mod tests {
                 id_kind: IdKind::Path,
                 format: Some(ModuleFormat::Ts),
                 external: true,
-                code: None,
             },
         );
         resolutions.insert(
@@ -6012,7 +6106,6 @@ mod tests {
                 id_kind: IdKind::Path,
                 format: Some(ModuleFormat::Ts),
                 external: true,
-                code: None,
             },
         );
         resolutions.insert(
@@ -6025,7 +6118,6 @@ mod tests {
                 id_kind: IdKind::Path,
                 format: Some(ModuleFormat::Dts),
                 external: true,
-                code: None,
             },
         );
 
@@ -6039,7 +6131,6 @@ mod tests {
                 id_kind: IdKind::Path,
                 format: Some(ModuleFormat::Ts),
                 external: true,
-                code: None,
             },
         );
         resolutions.insert(
@@ -6052,7 +6143,6 @@ mod tests {
                 id_kind: IdKind::Path,
                 format: Some(ModuleFormat::Ts),
                 external: true,
-                code: None,
             },
         );
         resolutions.insert(
@@ -6065,7 +6155,6 @@ mod tests {
                 id_kind: IdKind::Path,
                 format: Some(ModuleFormat::Ts),
                 external: true,
-                code: None,
             },
         );
 
@@ -6320,7 +6409,6 @@ mod tests {
                 id_kind: IdKind::Virtual,
                 format: Some(ModuleFormat::Ts),
                 external: false,
-                code: None,
             },
         );
         resolutions.insert(
@@ -6330,7 +6418,6 @@ mod tests {
                 id_kind: IdKind::Virtual,
                 format: Some(ModuleFormat::Ts),
                 external: false,
-                code: None,
             },
         );
         resolutions.insert(
@@ -6343,7 +6430,6 @@ mod tests {
                 id_kind: IdKind::Path,
                 format: Some(ModuleFormat::Ts),
                 external: false,
-                code: None,
             },
         );
         resolutions.insert(
@@ -6353,7 +6439,6 @@ mod tests {
                 id_kind: IdKind::Path,
                 format: Some(ModuleFormat::Ts),
                 external: false,
-                code: None,
             },
         );
         resolutions.insert(
@@ -6363,7 +6448,6 @@ mod tests {
                 id_kind: IdKind::Virtual,
                 format: Some(ModuleFormat::Ts),
                 external: false,
-                code: None,
             },
         );
         resolutions.insert(
@@ -6373,7 +6457,6 @@ mod tests {
                 id_kind: IdKind::Virtual,
                 format: Some(ModuleFormat::Ts),
                 external: false,
-                code: None,
             },
         );
         // `/@ext/ui` is registered only from `app_mod` (`IdKind::Virtual`), not from `ext_ui_mod`,
@@ -6385,7 +6468,6 @@ mod tests {
                 id_kind: IdKind::Path,
                 format: Some(ModuleFormat::Ts),
                 external: true,
-                code: None,
             },
         );
         resolutions.insert(
@@ -6398,7 +6480,6 @@ mod tests {
                 id_kind: IdKind::Path,
                 format: Some(ModuleFormat::Ts),
                 external: true,
-                code: None,
             },
         );
         resolutions.insert(
@@ -6411,7 +6492,6 @@ mod tests {
                 id_kind: IdKind::Path,
                 format: Some(ModuleFormat::Ts),
                 external: true,
-                code: None,
             },
         );
         resolutions.insert(
@@ -6424,7 +6504,6 @@ mod tests {
                 id_kind: IdKind::Path,
                 format: Some(ModuleFormat::Ts),
                 external: true,
-                code: None,
             },
         );
         // The bare `@ext/bare-ui` is likewise registered only from `app_mod`, so its barrel is
@@ -6436,7 +6515,6 @@ mod tests {
                 id_kind: IdKind::Path,
                 format: Some(ModuleFormat::Ts),
                 external: true,
-                code: None,
             },
         );
         resolutions.insert(
@@ -6449,7 +6527,6 @@ mod tests {
                 id_kind: IdKind::Path,
                 format: Some(ModuleFormat::Ts),
                 external: true,
-                code: None,
             },
         );
         resolutions.insert(
@@ -6462,7 +6539,6 @@ mod tests {
                 id_kind: IdKind::Path,
                 format: Some(ModuleFormat::Ts),
                 external: true,
-                code: None,
             },
         );
         resolutions.insert(
@@ -6475,7 +6551,6 @@ mod tests {
                 id_kind: IdKind::Path,
                 format: Some(ModuleFormat::Ts),
                 external: true,
-                code: None,
             },
         );
 
@@ -6739,7 +6814,6 @@ mod tests {
                 id_kind,
                 format: Some(crate::host::ModuleFormat::Ts),
                 external: false,
-                code: None,
             })))
         }
 
@@ -6838,7 +6912,6 @@ mod tests {
                 id_kind: IdKind::Virtual,
                 format: Some(ModuleFormat::Dts),
                 external: false,
-                code: None,
             },
         );
         let mut modules = HashMap::new();
@@ -6938,7 +7011,6 @@ mod tests {
                 id_kind: IdKind::Path,
                 format: Some(ModuleFormat::Dts),
                 external: false,
-                code: None,
             },
         );
         // `pkg-a` is nested under `pkg-wrapper/node_modules`, so neither `/app/app.ts` nor the
@@ -6950,7 +7022,6 @@ mod tests {
                 id_kind: IdKind::Path,
                 format: Some(ModuleFormat::Dts),
                 external: false,
-                code: None,
             },
         );
         resolutions.insert(
@@ -6960,7 +7031,6 @@ mod tests {
                 id_kind: IdKind::Path,
                 format: Some(ModuleFormat::Dts),
                 external: false,
-                code: None,
             },
         );
         resolutions.insert(
@@ -6970,7 +7040,6 @@ mod tests {
                 id_kind: IdKind::Path,
                 format: Some(ModuleFormat::Dts),
                 external: false,
-                code: None,
             },
         );
 
@@ -7131,7 +7200,6 @@ mod tests {
                 id_kind: IdKind::Path,
                 format: Some(ModuleFormat::Ts),
                 external: false,
-                code: None,
             },
         );
         resolutions.insert(
@@ -7145,7 +7213,6 @@ mod tests {
                 id_kind: IdKind::Path,
                 format: Some(ModuleFormat::Ts),
                 external: false,
-                code: None,
             },
         );
 
@@ -7280,7 +7347,6 @@ mod tests {
                 id_kind: IdKind::Path,
                 format: Some(ModuleFormat::Ts),
                 external: false,
-                code: None,
             },
         );
         let evicted = engine.clear_resolution_cache();
@@ -7372,7 +7438,6 @@ mod tests {
                 id_kind: IdKind::Path,
                 format: Some(ModuleFormat::Ts),
                 external: true,
-                code: None,
             },
         );
         let engine = QueryEngine::new_default_with_host(
@@ -7457,7 +7522,6 @@ mod tests {
                 id_kind: IdKind::Path,
                 format: Some(ModuleFormat::Ts),
                 external: false,
-                code: None,
             },
         );
 
@@ -7581,7 +7645,6 @@ mod tests {
                             id_kind: IdKind::Path,
                             format: ModuleFormat::from_path(Path::new(target)),
                             external: false,
-                            code: None,
                         },
                     )
                 })
@@ -7656,6 +7719,221 @@ mod tests {
         fn canonicalize_path(&self, path: &Path) -> Option<PathBuf> {
             self.canonical_paths.get(path).cloned()
         }
+    }
+
+    /// A format a module's load states takes precedence over the one its resolutions report: a
+    /// later importer's resolution, still reporting the resolve format, neither replaces it nor
+    /// evicts the module's parse.
+    #[test]
+    fn resolution_does_not_replace_the_format_a_load_stated() {
+        use crate::host::ModuleFormat::{Ts, Tsx};
+        use crate::host::{IdKind, LoadedModule, ModuleId, ResolvedModule};
+
+        const IMPORTER: &str = "import {X} from './x';\nexport const Y = X;\n";
+        const JSX: &str = "export const X = <div />;\n";
+        let (a, b, x) = ("/fmt/a.ts", "/fmt/b.ts", "/fmt/x.ts");
+        let mut resolutions = HashMap::new();
+        for importer in [a, b] {
+            let resolved = ResolvedModule {
+                id: ModuleId::new(x),
+                id_kind: IdKind::Path,
+                format: Some(Ts),
+                external: false,
+            };
+            resolutions.insert((importer.to_owned(), "./x".to_owned()), resolved);
+        }
+        let module = |code: &str, format| LoadedModule {
+            code: Arc::from(code),
+            format: Some(format),
+        };
+        let modules = HashMap::from([
+            (a.to_owned(), module(IMPORTER, Ts)),
+            (b.to_owned(), module(IMPORTER, Ts)),
+            (x.to_owned(), module(JSX, Tsx)),
+        ]);
+        let host = Arc::new(LoadTrackingHost {
+            resolutions,
+            modules,
+            canonical_paths: HashMap::new(),
+            load_calls: Mutex::new(Vec::new()),
+        });
+        let engine = QueryEngine::new_default_with_host(
+            host.clone(),
+            Arc::new(ResourceRegistry::default()),
+            Arc::new(RwLock::new(Vec::new())),
+        );
+        let [a_id, b_id, x_id] = [a, b, x].map(|path| engine.intern_path(path));
+
+        // `a` resolves `x` as `ts` before `x`'s load says `tsx`. When `b` then resolves `x` as
+        // `ts`, `x` keeps the load's format and its parse.
+        let ctx = QueryContext::new(engine.clone());
+        block_on_with_timeout(async move {
+            ctx.analyze_file_syntax(a_id).await;
+            ctx.parse_file(x_id).await;
+            ctx.analyze_file_syntax(b_id).await;
+            ctx.parse_file(x_id).await;
+        });
+
+        assert_eq!(engine.lookup_effective_format(x_id), Some(Tsx));
+        let loads = host.loaded();
+        assert_eq!(loads.iter().filter(|id| *id == x).count(), 1, "{loads:?}");
+    }
+
+    /// End-to-end check with `BatchingHost`:
+    /// 1. A `LoadResult.format` survives a later importer's `ResolveResult.format` and a
+    ///    subsequent format-less overlay update.
+    /// 2. A `LoadResult` with `format: None` on a standard path does not latch `content_format`,
+    ///    so a later `ResolveResult.format` still overrides the path extension.
+    #[test]
+    fn batching_host_preserves_load_format_and_allows_resolve_after_fallback_load() {
+        use crate::host::ModuleFormat::{Ts, Tsx};
+        use crate::host::{
+            BatchingHost, HostBatchResults, HostRequestBatch, IdKind, ModuleId, WireLoadResult,
+            WireResolveResult, WireSlotOutcome,
+        };
+
+        fn drive<T: Send + 'static>(
+            fut: impl std::future::Future<Output = T> + Send + 'static,
+            host: &BatchingHost,
+            answer: &impl Fn(HostRequestBatch) -> HostBatchResults,
+        ) -> T {
+            let (tx, rx) = std::sync::mpsc::channel();
+            std::thread::spawn(move || {
+                let _ = tx.send(futures::executor::block_on(fut));
+            });
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+            loop {
+                match rx.try_recv() {
+                    Ok(val) => return val,
+                    Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                        panic!("batching query thread panicked");
+                    }
+                    Err(std::sync::mpsc::TryRecvError::Empty) => {}
+                }
+                if let Some(batch) = host.take_pending_batch() {
+                    host.provide_results(batch.id, answer(batch)).unwrap();
+                    continue;
+                }
+                assert!(
+                    std::time::Instant::now() < deadline,
+                    "batching future timed out with no pending host batch"
+                );
+                std::thread::sleep(std::time::Duration::from_micros(200));
+            }
+        }
+
+        let host = Arc::new(BatchingHost::new());
+        let engine = QueryEngine::new_default_with_host(
+            host.clone(),
+            Arc::new(ResourceRegistry::default()),
+            Arc::new(RwLock::new(Vec::new())),
+        );
+        let (a, b, c, x, entry) = (
+            "/bfmt/a.ts",
+            "/bfmt/b.ts",
+            "/bfmt/c.ts",
+            "/bfmt/x.ts",
+            "/bfmt/entry.ts",
+        );
+        let [a_id, b_id, c_id, x_id, entry_id] =
+            [a, b, c, x, entry].map(|path| engine.intern_path(path));
+
+        let answer = |batch: HostRequestBatch| {
+            let resolve = batch
+                .resolve
+                .into_iter()
+                .map(|req| match req.specifier.as_str() {
+                    "./x" => Some(WireSlotOutcome::Ok(WireResolveResult {
+                        id: ModuleId::from(x),
+                        id_kind: IdKind::Path,
+                        format: Some(Ts),
+                        external: false,
+                        code: None,
+                    })),
+                    "./entry" => Some(WireSlotOutcome::Ok(WireResolveResult {
+                        id: ModuleId::from(entry),
+                        id_kind: IdKind::Path,
+                        format: Some(Tsx),
+                        external: false,
+                        code: None,
+                    })),
+                    _ => None,
+                })
+                .collect();
+            let load = batch
+                .load
+                .into_iter()
+                .map(|req| match req.id.as_str() {
+                    p if p == a || p == b => Some(WireSlotOutcome::Ok(WireLoadResult {
+                        code: "import {X} from './x';\nexport const Y = X;\n".to_string(),
+                        format: None,
+                    })),
+                    p if p == c => Some(WireSlotOutcome::Ok(WireLoadResult {
+                        code: "import {E} from './entry';\nexport const Z = E;\n".to_string(),
+                        format: None,
+                    })),
+                    p if p == x => Some(WireSlotOutcome::Ok(WireLoadResult {
+                        code: "export const X = <div />;\n".to_string(),
+                        format: Some(Tsx),
+                    })),
+                    p if p == entry => Some(WireSlotOutcome::Ok(WireLoadResult {
+                        code: "export const E = 1;\n".to_string(),
+                        format: None,
+                    })),
+                    _ => None,
+                })
+                .collect();
+            HostBatchResults { resolve, load }
+        };
+
+        // 1. `a` resolves `x` as `ts`, `x` loads with `tsx`, `b` resolves `x` as `ts`, then a
+        //    format-less overlay update re-parses `x` — it must still parse as `tsx`.
+        let ctx1 = QueryContext::new(engine.clone());
+        drive(
+            async move {
+                ctx1.analyze_file_syntax(a_id).await;
+                ctx1.parse_file(x_id).await;
+                ctx1.analyze_file_syntax(b_id).await;
+            },
+            &host,
+            &answer,
+        );
+        host.upsert_overlay(
+            ModuleId::from(x),
+            Arc::from("export const X = <span />;\n"),
+            None,
+        );
+        engine.invalidate_file_id(x_id);
+        let ctx2 = QueryContext::new(engine.clone());
+        let parsed_x = drive(async move { ctx2.parse_file(x_id).await }, &host, &answer);
+        assert_eq!(engine.lookup_effective_format(x_id), Some(Tsx));
+        assert_eq!(parsed_x.lock().unwrap().borrow_owner().format, Some(Tsx));
+
+        // 2. `entry` loads with `format: None` (inferred `ts`), then `c` resolves `entry` as `tsx`.
+        let ctx3 = QueryContext::new(engine.clone());
+        let initial_entry = drive(
+            async move { ctx3.parse_file(entry_id).await },
+            &host,
+            &answer,
+        );
+        assert_eq!(initial_entry.lock().unwrap().borrow_owner().format, Some(Ts));
+        let ctx4 = QueryContext::new(engine.clone());
+        drive(
+            async move { ctx4.analyze_file_syntax(c_id).await },
+            &host,
+            &answer,
+        );
+        let ctx5 = QueryContext::new(engine.clone());
+        let updated_entry = drive(
+            async move { ctx5.parse_file(entry_id).await },
+            &host,
+            &answer,
+        );
+        assert_eq!(engine.lookup_effective_format(entry_id), Some(Tsx));
+        assert_eq!(
+            updated_entry.lock().unwrap().borrow_owner().format,
+            Some(Tsx)
+        );
     }
 
     fn local_engine(

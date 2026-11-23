@@ -202,6 +202,47 @@ impl QueryContext {
         }
     }
 
+    /// The format that decides whether `file_id` joins the program closure or an `@NgModule`
+    /// chunk: its effective format (recorded by a host resolution or load, a `FileUpdate`, or an
+    /// earlier parse, else a path's extension), or else the format it parses with.
+    ///
+    /// A host may supply a module's format only with its `LoadResult`, so a format that is still
+    /// unknown can only be learned by loading `file_id`. That costs a host `load` and makes this
+    /// query depend on `file_id`, so an edit to it re-runs the query.
+    pub async fn effective_or_parsed_format(
+        &self,
+        file_id: FileId,
+    ) -> Option<crate::host::ModuleFormat> {
+        if let Some(format) = self.engine.lookup_effective_format(file_id) {
+            return Some(format);
+        }
+        let (module_id, id_kind) = self.engine.lookup_module(file_id);
+        match id_kind {
+            // A path with no recorded format whose extension marks a non-module asset (`.json`,
+            // `.css`, ...; under a synchronous host, any file without a TS/JS extension) can't
+            // learn one by parsing: skip the host `load` and its "module format is required"
+            // warning, as `get_metadata_for_file_id` does.
+            crate::host::IdKind::Path
+                if self
+                    .engine
+                    .is_excluded_by_extension(&self.engine.lookup_path(file_id)) =>
+            {
+                return None;
+            }
+            // Mirrors `parse_file_body`: a synchronous or overlay-backed virtual module without an
+            // explicit format defaults to TypeScript without needing a parse.
+            crate::host::IdKind::Virtual
+                if self.engine.is_synchronous_host() || self.engine.host.has_overlay(&module_id) =>
+            {
+                return Some(crate::host::ModuleFormat::Ts);
+            }
+            _ => {}
+        }
+        let parsed = self.parse_file(file_id).await;
+        let guard = parsed.lock().unwrap();
+        guard.borrow_owner().format
+    }
+
     pub async fn ngmodule_exports_scope(
         &self,
         reference_id: ReferenceId,

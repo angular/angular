@@ -12,7 +12,24 @@ import {
   EmitterVisitorContext,
   ParseSourceSpan,
 } from '@angular/compiler';
-import type {SpanMetadata} from './types.js';
+import type {ModuleFormat, SpanMetadata} from './types.js';
+
+/**
+ * Whether `filePath` names a TypeScript source (`.ts`, `.tsx`, `.mts`, or `.cts`) rather than a
+ * declaration file. Mirrors `isDeclarationFilePath` in `compiler-utils.ts`, which imports this
+ * module and so cannot be imported here.
+ */
+function isTypeScriptSourcePath(filePath: string): boolean {
+  const isDeclarationFile =
+    filePath.endsWith('.d.ts') || filePath.endsWith('.d.mts') || filePath.endsWith('.d.cts');
+  return (
+    !isDeclarationFile &&
+    (filePath.endsWith('.ts') ||
+      filePath.endsWith('.tsx') ||
+      filePath.endsWith('.mts') ||
+      filePath.endsWith('.cts'))
+  );
+}
 
 /** A location in a source file that some printed text originates from. */
 export interface PrintedMapping {
@@ -171,6 +188,25 @@ export function escapeModuleSpecifier(specifier: string): string {
   return specifier.replace(/[\\']/g, '\\$&').replace(/\n/g, '\\n').replace(/\r/g, '\\r');
 }
 
+/** Options for an {@link ExpressionPrinter}. */
+export interface ExpressionPrinterOptions {
+  /**
+   * Module that generated `@angular/core` imports are redirected to while compiling
+   * `@angular/core` itself (`AnalysisResult.r3SymbolsSpecifier`).
+   */
+  r3SymbolsSpecifier?: string | null;
+  /**
+   * Names bound in the file that a generated namespace alias must avoid
+   * (`AnalysisResult.namespaceAliasConflicts`).
+   */
+  namespaceAliasConflicts?: ReadonlySet<string>;
+  /**
+   * The module's authoritative syntax format (`AnalysisResult.format`). When omitted, it is
+   * inferred from the file path's extension.
+   */
+  format?: ModuleFormat;
+}
+
 export class ExpressionPrinter {
   private moduleToNamespace = new Map<string, string>();
   /**
@@ -181,22 +217,26 @@ export class ExpressionPrinter {
   private sideEffectImports = new Set<string>();
   private usedNamespaces = new Set<string>();
   private generatedNamespaceCount = 0;
+  private readonly r3SymbolsSpecifier: string | null;
+  private readonly namespaceAliasConflicts: ReadonlySet<string>;
+  /**
+   * Whether TypeScript type syntax (`: Type`, `as []`, generic type arguments, and `// @ts-ignore`
+   * guards) may be emitted. Matches `ModuleFormat::is_ts_source()` in Rust (`'ts'` and `'tsx'`;
+   * neither `ExpressionPrinter` nor `AbstractEmitterVisitor` emits angle-bracket `<T>expr` casts).
+   */
   readonly emitTypes: boolean;
   private readonly exprVisitor: EmitterVisitor;
   private readonly typeVisitor: EmitterVisitor;
   /** Printed snippets that carry source mappings and haven't been claimed by an insertion yet. */
   private pendingSnippets: PrintedSnippet[] = [];
 
-  /**
-   * @param namespaceAliasConflicts Names bound in the file that a generated namespace alias
-   *     must avoid (`AnalysisResult.namespaceAliasConflicts`).
-   */
-  constructor(
-    filePath: string,
-    private readonly r3SymbolsSpecifier: string | null = null,
-    private readonly namespaceAliasConflicts: ReadonlySet<string> = new Set(),
-  ) {
-    this.emitTypes = filePath.endsWith('.ts') || filePath.endsWith('.mts');
+  constructor(filePath: string, options: ExpressionPrinterOptions = {}) {
+    this.r3SymbolsSpecifier = options.r3SymbolsSpecifier ?? null;
+    this.namespaceAliasConflicts = options.namespaceAliasConflicts ?? new Set();
+    this.emitTypes =
+      options.format !== undefined
+        ? options.format === 'ts' || options.format === 'tsx'
+        : isTypeScriptSourcePath(filePath);
     this.moduleToNamespace.set(CORE_MODULE, this.generateNamespaceAlias());
     this.exprVisitor = new EmitterVisitor(this);
     this.typeVisitor = new EmitterVisitor(this, true);

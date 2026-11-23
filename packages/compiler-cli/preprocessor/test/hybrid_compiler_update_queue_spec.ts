@@ -291,6 +291,30 @@ for (const {optimize} of [{optimize: true}, {optimize: false}]) {
       ]);
     });
 
+    it('starts incremental emit over when a declaration module without a .d.ts suffix is deleted', async () => {
+      // Only the format its update reported marks the virtual ID as a declaration file, and the
+      // deletion reports no format of its own.
+      const analyzer = new ScriptedAnalyzer();
+      const compiler = new HybridCompiler(analyzer, {optimize});
+      const declarationId = 'virtual:lib-dts';
+      await compiler.updateFileContent([
+        {
+          filePath: declarationId,
+          content: 'export declare const x: number;',
+          idKind: 'virtual',
+          format: 'dts',
+        },
+      ]);
+      compiler.recordSuccessfulEmit(['/app/a.ts']);
+      expect(compiler.createEmitFilter()('/app/a.ts')).toBeFalse();
+
+      await compiler.invalidateFiles([
+        {filePath: declarationId, updateType: FileUpdateType.Deleted, idKind: 'virtual'},
+      ]);
+
+      expect(compiler.createEmitFilter()('/app/a.ts')).toBeTrue();
+    });
+
     it('queues clearResolutionCache, evicts stale file caches, and records incremental changes', async () => {
       const analyzer = new ScriptedAnalyzer();
       analyzer.clearResolutionCache = async () => {

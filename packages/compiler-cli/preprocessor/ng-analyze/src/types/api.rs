@@ -111,6 +111,8 @@ pub struct AnalysisResult {
     pub file_path: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub id_kind: Option<crate::host::IdKind>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub format: Option<crate::host::ModuleFormat>,
     pub imports_end: u32, // byte position after the initial import block
     pub classes: Vec<ClassMetadata>,
     /// The file's static `import` declarations, in source order, so consumers never have to
@@ -251,6 +253,10 @@ pub struct FileUpdate {
     pub content: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub id_kind: Option<crate::host::IdKind>,
+    /// The format of `content`. Like `LoadResult.format`, it takes precedence over the format
+    /// host resolutions report until a later load or update states another.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub format: Option<crate::host::ModuleFormat>,
 }
 
 // https://microsoft.github.io/language-server-protocol/specifications/lsp/3.17/specification/#fileChangeType
@@ -416,6 +422,11 @@ pub struct CompilationChunk {
     /// Files that were in the program on the previous analysis pass and are no longer reachable.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub removed_files: Option<Vec<String>>,
+    /// Declaration files whose path alone does not identify them as `.d.ts` (virtual modules or
+    /// non-`.d.ts` paths with host format `dts`), surfaced so TS consumers can filter diagnostics
+    /// and handle incremental invalidations without seeing them in `files`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub declaration_files: Option<Vec<String>>,
 }
 
 #[cfg_attr(feature = "napi", napi(object))]

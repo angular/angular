@@ -10,6 +10,7 @@
 
 export type FileId = number;
 export type IdKind = 'path' | 'virtual';
+export type ModuleFormat = 'ts' | 'tsx' | 'dts' | 'js' | 'jsx';
 export type ModuleRef = string | {id: string; idKind?: IdKind};
 
 export function isVirtualModuleRef(ref: ModuleRef): boolean {
@@ -89,6 +90,7 @@ export interface AnalysisResult {
   fileId: FileId;
   filePath: string;
   idKind?: IdKind;
+  format?: ModuleFormat;
   importsEnd: number;
   classes: Array<ClassMetadata>;
   /**
@@ -281,6 +283,7 @@ export interface CompilationChunk {
   files: Array<AnalysisResult>;
   staticEdges?: Record<string, Array<FileId>>;
   removedFiles?: Array<string>;
+  declarationFiles?: Array<string>;
 }
 
 export interface ComponentImportEntryMetadata {
@@ -591,6 +594,11 @@ export interface FileUpdate {
   filePath: string;
   content: string;
   idKind?: IdKind;
+  /**
+   * The format of `content`. Like `LoadResult.format`, it takes precedence over the format host
+   * resolutions report until a later load or update states another.
+   */
+  format?: ModuleFormat;
 }
 
 export enum FileUpdateType {

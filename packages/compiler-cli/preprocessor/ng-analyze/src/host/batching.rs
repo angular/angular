@@ -4,7 +4,7 @@ use super::{
 };
 use futures::channel::oneshot;
 use futures::future::{FutureExt, Shared, WeakShared};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt;
 use std::sync::{Arc, Mutex, RwLock};
 
@@ -118,17 +118,31 @@ struct LoadLookupKey {
     external: bool,
 }
 
-#[derive(Clone, Copy, Debug, Default)]
-struct ResolvedMeta {
+#[derive(Clone, Debug)]
+struct OverlayEntry {
+    code: Arc<str>,
+    /// Explicit format supplied via `FileUpdate.format` (`None` when unset).
     format: Option<ModuleFormat>,
-    external: bool,
+}
+
+/// Normalize an [`IdKind::Path`] ID structurally so `BatchingHost` cache entries match the
+/// canonical keys `FileIdInterner` passes back to `load`. [`IdKind::Virtual`] IDs are opaque and
+/// kept verbatim.
+fn cache_key(id: &ModuleId, id_kind: IdKind) -> ModuleId {
+    match id_kind {
+        IdKind::Path => ModuleId::from_path(
+            crate::fs::normalize_path_structural(std::path::Path::new(id.as_str())).as_ref(),
+        ),
+        IdKind::Virtual => id.clone(),
+    }
 }
 
 #[derive(Default)]
 struct CachedModules {
-    overlay: HashMap<ModuleId, LoadedModule>,
-    inline_code: HashMap<ModuleId, LoadedModule>,
-    resolved_meta: HashMap<ModuleId, ResolvedMeta>,
+    overlay: HashMap<ModuleId, OverlayEntry>,
+    inline_code: HashMap<ModuleId, Arc<str>>,
+    /// IDs that a host resolution (or external load) marked `external: true`.
+    external_ids: HashSet<ModuleId>,
 }
 
 struct PendingResolveSlot {
@@ -226,38 +240,47 @@ impl BatchingHostInner {
         shared
     }
 
-    fn lookup_cached_load(&self, id: &ModuleId, kind: LoadKind) -> Option<LoadedModule> {
+    fn cached_raw_code(&self, id: &ModuleId) -> Option<Arc<str>> {
         let cache = self.cache.read().unwrap();
-        let entry = cache.overlay.get(id).or_else(|| cache.inline_code.get(id))?;
-        Some(format_loaded_module(entry.clone(), kind))
+        cache
+            .overlay
+            .get(id)
+            .map(|entry| Arc::clone(&entry.code))
+            .or_else(|| cache.inline_code.get(id).map(Arc::clone))
+    }
+
+    fn lookup_cached_load(&self, id: &ModuleId, kind: LoadKind) -> Option<LoadOutcome> {
+        let cache = self.cache.read().unwrap();
+        // Proactive overlay content wins over inline resolve content.
+        let (code, stated_format) = match cache.overlay.get(id) {
+            Some(overlay) => (Arc::clone(&overlay.code), overlay.format),
+            None => (Arc::clone(cache.inline_code.get(id)?), None),
+        };
+        Some(match kind {
+            LoadKind::Template | LoadKind::Style => Ok(Some(strip_resource_bom(code))),
+            LoadKind::Module => Ok(Some(LoadedModule {
+                code,
+                format: stated_format,
+            })),
+        })
     }
 
     fn effective_load_external(&self, id: &ModuleId, kind: LoadKind, external: bool) -> bool {
         if external || matches!(kind, LoadKind::Module) {
             return external;
         }
-        self.cache
-            .read()
-            .unwrap()
-            .resolved_meta
-            .get(id)
-            .is_some_and(|meta| meta.external)
+        self.cache.read().unwrap().external_ids.contains(id)
     }
 }
 
-fn format_loaded_module(module: LoadedModule, kind: LoadKind) -> LoadedModule {
-    match kind {
-        LoadKind::Module => module,
-        LoadKind::Template | LoadKind::Style => {
-            let stripped = match module.code.strip_prefix('\u{feff}') {
-                Some(rest) => Arc::from(rest),
-                None => module.code,
-            };
-            LoadedModule {
-                code: stripped,
-                format: None,
-            }
-        }
+fn strip_resource_bom(code: Arc<str>) -> LoadedModule {
+    let stripped = match code.strip_prefix('\u{feff}') {
+        Some(rest) => Arc::from(rest),
+        None => code,
+    };
+    LoadedModule {
+        code: stripped,
+        format: None,
     }
 }
 
@@ -294,12 +317,10 @@ impl BatchingHost {
     pub fn upsert_overlay(&self, id: ModuleId, code: Arc<str>, format: Option<ModuleFormat>) {
         let mut cache = self.inner.cache.write().unwrap();
         cache.inline_code.remove(&id);
-        let effective_format = format
-            .or_else(|| cache.overlay.get(&id).and_then(|m| m.format))
-            .or_else(|| cache.resolved_meta.get(&id).and_then(|m| m.format));
+        let effective_format = format.or_else(|| cache.overlay.get(&id).and_then(|m| m.format));
         cache.overlay.insert(
             id,
-            LoadedModule {
+            OverlayEntry {
                 code,
                 format: effective_format,
             },
@@ -320,9 +341,7 @@ impl BatchingHost {
 
     /// Cached module source text from the proactive overlay or inline resolve cache, if present.
     pub fn cached_module_code(&self, id: &ModuleId) -> Option<Arc<str>> {
-        self.inner
-            .lookup_cached_load(id, LoadKind::Module)
-            .map(|loaded| loaded.code)
+        self.inner.cached_raw_code(id)
     }
 
     /// Drain all requests queued in the current wave into a numbered [`HostRequestBatch`], or
@@ -447,42 +466,25 @@ impl BatchingHost {
                 None => Ok(None),
                 Some(WireSlotOutcome::Error { error }) => Err(HostError::new(error)),
                 Some(WireSlotOutcome::Ok(res)) => {
-                    let code = {
+                    {
                         let mut cache = self.inner.cache.write().unwrap();
-                        let prev_format =
-                            cache.resolved_meta.get(&res.id).and_then(|meta| meta.format);
-                        cache.resolved_meta.insert(
-                            res.id.clone(),
-                            ResolvedMeta {
-                                format: res.format.or(prev_format),
-                                external: res.external,
-                            },
-                        );
-                        if let Some(overlay_entry) = cache.overlay.get_mut(&res.id) {
-                            if overlay_entry.format.is_none() {
-                                overlay_entry.format = res.format;
-                            }
-                            Some(Arc::clone(&overlay_entry.code))
+                        let key = cache_key(&res.id, res.id_kind);
+                        if res.external {
+                            cache.external_ids.insert(key.clone());
                         } else {
-                            res.code.map(|text| {
-                                let arc: Arc<str> = Arc::from(text);
-                                cache.inline_code.insert(
-                                    res.id.clone(),
-                                    LoadedModule {
-                                        code: Arc::clone(&arc),
-                                        format: res.format,
-                                    },
-                                );
-                                arc
-                            })
+                            cache.external_ids.remove(&key);
                         }
-                    };
+                        if !cache.overlay.contains_key(&key) {
+                            if let Some(text) = res.code {
+                                cache.inline_code.insert(key, Arc::from(text));
+                            }
+                        }
+                    }
                     Ok(Some(ResolvedModule {
                         id: res.id,
                         id_kind: res.id_kind,
                         format: res.format,
                         external: res.external,
-                        code,
                     }))
                 }
             };
@@ -494,34 +496,25 @@ impl BatchingHost {
             let outcome = match item {
                 None => Ok(None),
                 Some(WireSlotOutcome::Error { error }) => Err(HostError::new(error)),
-                Some(WireSlotOutcome::Ok(res)) => {
-                    let format = if kind == LoadKind::Module {
-                        let mut cache = self.inner.cache.write().unwrap();
-                        if let Some(fmt) = res.format {
-                            cache
-                                .resolved_meta
-                                .entry(slot.key.id.clone())
-                                .or_insert(ResolvedMeta {
-                                    format: Some(fmt),
-                                    external: slot.key.external,
-                                })
-                                .format = Some(fmt);
-                            Some(fmt)
-                        } else {
-                            cache
-                                .resolved_meta
-                                .get(&slot.key.id)
-                                .and_then(|meta| meta.format)
+                Some(WireSlotOutcome::Ok(res)) => match kind {
+                    LoadKind::Template | LoadKind::Style => {
+                        Ok(Some(strip_resource_bom(Arc::from(res.code))))
+                    }
+                    LoadKind::Module => {
+                        if slot.key.external {
+                            self.inner
+                                .cache
+                                .write()
+                                .unwrap()
+                                .external_ids
+                                .insert(slot.key.id.clone());
                         }
-                    } else {
-                        res.format
-                    };
-                    let loaded = LoadedModule {
-                        code: Arc::from(res.code),
-                        format,
-                    };
-                    Ok(Some(format_loaded_module(loaded, kind)))
-                }
+                        Ok(Some(LoadedModule {
+                            code: Arc::from(res.code),
+                            format: res.format,
+                        }))
+                    }
+                },
             };
             let _ = slot.tx.send(outcome);
         }
@@ -547,7 +540,7 @@ impl AnalysisHost for BatchingHost {
 
     fn load(&self, id: &ModuleId, kind: LoadKind, external: bool) -> HostFuture<LoadOutcome> {
         if let Some(cached) = self.inner.lookup_cached_load(id, kind) {
-            return futures::future::ready(Ok(Some(cached))).boxed();
+            return futures::future::ready(cached).boxed();
         }
         let effective_external = self.inner.effective_load_external(id, kind, external);
         let inner = Arc::clone(&self.inner);
@@ -559,7 +552,7 @@ impl AnalysisHost for BatchingHost {
         async move {
             loop {
                 if let Some(cached) = inner.lookup_cached_load(&key.id, key.kind) {
-                    return Ok(Some(cached));
+                    return cached;
                 }
                 let rx = inner.enqueue_or_join_load(&key);
                 match rx.await {
@@ -593,19 +586,23 @@ impl AnalysisHost for BatchingHost {
             };
             let first_req = ResolveRequest::new(containing.clone(), first_spec, ImportKind::Static);
             if let Some(resolved) = host.resolve(first_req).await? {
+                let key = cache_key(&resolved.id, resolved.id_kind);
+                let code = host.inner.cached_raw_code(&key);
                 return Ok(Some(ResolvedResourceId {
                     id: resolved.id,
                     id_kind: resolved.id_kind,
-                    code: resolved.code,
+                    code,
                 }));
             }
             if !is_explicit {
                 let fallback_req = ResolveRequest::new(containing, url, ImportKind::Static);
                 if let Some(resolved) = host.resolve(fallback_req).await? {
+                    let key = cache_key(&resolved.id, resolved.id_kind);
+                    let code = host.inner.cached_raw_code(&key);
                     return Ok(Some(ResolvedResourceId {
                         id: resolved.id,
                         id_kind: resolved.id_kind,
-                        code: resolved.code,
+                        code,
                     }));
                 }
             }
@@ -616,6 +613,10 @@ impl AnalysisHost for BatchingHost {
 
     fn is_synchronous(&self) -> bool {
         false
+    }
+
+    fn has_overlay(&self, id: &ModuleId) -> bool {
+        BatchingHost::has_overlay(self, id)
     }
 
     fn clear_cache(&self) {
@@ -639,6 +640,16 @@ mod tests {
     use futures::task::LocalSpawnExt;
     use std::cell::RefCell;
     use std::rc::Rc;
+
+    /// Poll `fut` once without consuming it, returning its output if it is ready.
+    fn poll_once<T>(fut: &mut HostFuture<T>) -> Option<T> {
+        let waker = futures::task::noop_waker();
+        let mut cx = std::task::Context::from_waker(&waker);
+        match fut.as_mut().poll(&mut cx) {
+            std::task::Poll::Ready(value) => Some(value),
+            std::task::Poll::Pending => None,
+        }
+    }
 
     #[test]
     fn test_batching_host_dedupes_in_flight_requests_within_and_across_waves() {
@@ -950,7 +961,7 @@ mod tests {
     }
 
     #[test]
-    fn test_batching_host_overlay_wins_over_inline_code_and_retains_resolved_meta() {
+    fn test_batching_host_overlay_wins_over_inline_code_and_retains_external() {
         let host = BatchingHost::new();
         let mut pool = LocalPool::new();
         let spawner = pool.spawner();
@@ -1118,7 +1129,9 @@ mod tests {
             .as_ref()
             .unwrap()
             .clone();
-        assert_eq!(dts.format, Some(ModuleFormat::Dts));
+        // `WireLoadResult.format` was `None`, so `LoadedModule.format` stays `None` (allowing
+        // `QueryEngine` / `FileIdInterner` to own effective format resolution).
+        assert_eq!(dts.format, None);
 
         let css = css_loaded
             .borrow()
@@ -1131,9 +1144,7 @@ mod tests {
             .clone();
         assert_eq!(css.code.as_ref(), ".theme { color: blue; }");
 
-        // Clearing the host cache (e.g. on file create/delete or `clear_resolution_cache`) drops
-        // `inline_code` while keeping `resolved_meta`, so updating the virtual `.d.ts` overlay
-        // with `format: None` still preserves `ModuleFormat::Dts`.
+        // Clearing the host cache drops `inline_code` while keeping proactive overlays intact.
         host.clear_cache();
         host.upsert_overlay(
             virt_dts_id.clone(),
@@ -1146,6 +1157,186 @@ mod tests {
             .unwrap()
             .unwrap()
             .unwrap();
-        assert_eq!(updated_dts.format, Some(ModuleFormat::Dts));
+        assert_eq!(updated_dts.code.as_ref(), "export declare class VirtType2 {}");
+        assert_eq!(updated_dts.format, None);
+        assert!(host.has_overlay(&virt_dts_id));
+    }
+
+    #[test]
+    fn batching_host_forwards_load_format_and_prefers_overlay_over_inline_code() {
+        let host = BatchingHost::new();
+
+        // `LoadResult.format` is forwarded verbatim without being mutated by `BatchingHost`.
+        let override_id = ModuleId::from("/app/override.js");
+        let mut l_override = host.load(&override_id, LoadKind::Module, false);
+        assert!(poll_once(&mut l_override).is_none());
+        let batch = host.take_pending_batch().unwrap();
+        host.provide_results(
+            batch.id,
+            HostBatchResults {
+                resolve: vec![],
+                load: vec![Some(WireSlotOutcome::Ok(WireLoadResult {
+                    code: "export const el = <div />;".into(),
+                    format: Some(ModuleFormat::Jsx),
+                }))],
+            },
+        )
+        .unwrap();
+        let loaded = poll_once(&mut l_override).unwrap().unwrap().unwrap();
+        assert_eq!(loaded.format, Some(ModuleFormat::Jsx));
+
+        // Inline resolve code serves module loads with `format: None` (so `FileIdInterner`'s
+        // `resolved_format` decides without latching `content_format`) and loses to overlays.
+        let virt_id = ModuleId::from("\0virtual:inline");
+        let mut r_fut = host.resolve(ResolveRequest::new(
+            ModuleId::from("/app/main.ts"),
+            "virtual:inline",
+            ImportKind::Static,
+        ));
+        assert!(poll_once(&mut r_fut).is_none());
+        let b2 = host.take_pending_batch().unwrap();
+        host.provide_results(
+            b2.id,
+            HostBatchResults {
+                resolve: vec![Some(WireSlotOutcome::Ok(WireResolveResult {
+                    id: virt_id.clone(),
+                    id_kind: IdKind::Virtual,
+                    format: Some(ModuleFormat::Ts),
+                    external: false,
+                    code: Some("export const INLINE = 1;".into()),
+                }))],
+                load: vec![],
+            },
+        )
+        .unwrap();
+        let _ = poll_once(&mut r_fut).unwrap().unwrap().unwrap();
+
+        let from_inline = host
+            .load(&virt_id, LoadKind::Module, false)
+            .now_or_never()
+            .unwrap()
+            .unwrap()
+            .unwrap();
+        assert_eq!(from_inline.code.as_ref(), "export const INLINE = 1;");
+        assert_eq!(from_inline.format, None);
+
+        host.upsert_overlay(
+            virt_id.clone(),
+            Arc::from("export const OVERLAY = 2;"),
+            Some(ModuleFormat::Tsx),
+        );
+        let from_overlay = host
+            .load(&virt_id, LoadKind::Module, false)
+            .now_or_never()
+            .unwrap()
+            .unwrap()
+            .unwrap();
+        assert_eq!(from_overlay.code.as_ref(), "export const OVERLAY = 2;");
+        assert_eq!(from_overlay.format, Some(ModuleFormat::Tsx));
+
+        // Removing the overlay drops both overlay and inline cache entries.
+        host.remove_overlay(&virt_id);
+        assert!(!host.has_overlay(&virt_id));
+        assert_eq!(host.cached_module_code(&virt_id), None);
+    }
+
+    #[test]
+    fn batching_host_normalizes_path_cache_keys_and_keeps_virtual_ids_verbatim() {
+        let host = BatchingHost::new();
+
+        // 1. A non-normalized `IdKind::Path` resolution with inline code and `external: true`
+        //    normalizes its cache key so canonical lookups from `FileIdInterner` hit it.
+        let mut r_path = host.resolve(ResolveRequest::new(
+            ModuleId::from("/app/main.ts"),
+            "./page.ng",
+            ImportKind::Static,
+        ));
+        assert!(poll_once(&mut r_path).is_none());
+        let b1 = host.take_pending_batch().unwrap();
+        host.provide_results(
+            b1.id,
+            HostBatchResults {
+                resolve: vec![Some(WireSlotOutcome::Ok(WireResolveResult {
+                    id: ModuleId::from("/app/./page.ng"),
+                    id_kind: IdKind::Path,
+                    format: Some(ModuleFormat::Ts),
+                    external: true,
+                    code: Some("export class PageCmp {}".into()),
+                }))],
+                load: vec![],
+            },
+        )
+        .unwrap();
+        let _ = poll_once(&mut r_path).unwrap().unwrap().unwrap();
+
+        let canonical_page = ModuleId::from("/app/page.ng");
+        let loaded = host
+            .load(&canonical_page, LoadKind::Module, false)
+            .now_or_never()
+            .unwrap()
+            .unwrap()
+            .unwrap();
+        assert_eq!(loaded.code.as_ref(), "export class PageCmp {}");
+
+        // After clearing `inline_code`, a resource load against the canonical path still sees
+        // `external: true` from `external_ids`.
+        host.clear_cache();
+        let mut l_res = host.load(&canonical_page, LoadKind::Template, false);
+        assert!(poll_once(&mut l_res).is_none());
+        let b2 = host.take_pending_batch().unwrap();
+        assert_eq!(b2.load.len(), 1);
+        assert!(b2.load[0].external);
+        host.cancel_pending();
+
+        // 2. `resolve_resource` matches a normalized overlay for non-normalized `IdKind::Path`,
+        //    while keeping `IdKind::Virtual` IDs containing `./` verbatim.
+        let canonical_tpl = ModuleId::from("/app/cmp.html");
+        host.upsert_overlay(canonical_tpl, Arc::from("<p>from overlay</p>"), None);
+        let virt_tpl = ModuleId::from("\0virtual:./cmp.html");
+        host.upsert_overlay(virt_tpl.clone(), Arc::from("<p>virtual overlay</p>"), None);
+
+        let mut rr_path = host.resolve_resource(
+            &ModuleId::from("/app/cmp.ts"),
+            "./cmp.html",
+            ResourceKind::Template,
+        );
+        let mut rr_virt = host.resolve_resource(
+            &ModuleId::from("/app/cmp.ts"),
+            "./virt.html",
+            ResourceKind::Template,
+        );
+        assert!(poll_once(&mut rr_path).is_none());
+        assert!(poll_once(&mut rr_virt).is_none());
+        let b3 = host.take_pending_batch().unwrap();
+        assert_eq!(b3.resolve.len(), 2);
+        host.provide_results(
+            b3.id,
+            HostBatchResults {
+                resolve: vec![
+                    Some(WireSlotOutcome::Ok(WireResolveResult {
+                        id: ModuleId::from("/app/./cmp.html"),
+                        id_kind: IdKind::Path,
+                        format: None,
+                        external: false,
+                        code: None,
+                    })),
+                    Some(WireSlotOutcome::Ok(WireResolveResult {
+                        id: virt_tpl.clone(),
+                        id_kind: IdKind::Virtual,
+                        format: None,
+                        external: false,
+                        code: None,
+                    })),
+                ],
+                load: vec![],
+            },
+        )
+        .unwrap();
+
+        let res_path = poll_once(&mut rr_path).unwrap().unwrap().unwrap();
+        assert_eq!(res_path.code.as_deref(), Some("<p>from overlay</p>"));
+        let res_virt = poll_once(&mut rr_virt).unwrap().unwrap().unwrap();
+        assert_eq!(res_virt.id, virt_tpl);
+        assert_eq!(res_virt.code.as_deref(), Some("<p>virtual overlay</p>"));
     }
 }
