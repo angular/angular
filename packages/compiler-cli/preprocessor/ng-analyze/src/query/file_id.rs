@@ -1,5 +1,5 @@
-use crate::host::{IdKind, ModuleId};
-use std::collections::HashMap;
+use crate::host::{IdKind, ModuleFormat, ModuleId};
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::RwLock;
 
@@ -16,6 +16,11 @@ struct InternedModule {
     id: ModuleId,
     kind: IdKind,
     external: bool,
+    /// Format reported by the host's `resolve` hook (or a direct entry), if any.
+    resolved_format: Option<ModuleFormat>,
+    /// Format stated by the module's content (`LoadResult.format` or `FileUpdate.format`), if any.
+    /// Takes precedence over `resolved_format` until cleared on invalidation or an `IdKind` change.
+    content_format: Option<ModuleFormat>,
     /// Filesystem path when it differs from `id`: a non-UTF-8 path (`id` is then lossy) or a
     /// module promoted to [`IdKind::Path`] whose verbatim `id` is not structurally normalized.
     path_override: Option<PathBuf>,
@@ -28,6 +33,61 @@ impl InternedModule {
             Some(path) => path.clone(),
             None => PathBuf::from(self.id.as_str()),
         }
+    }
+
+    /// The explicitly recorded format (`content_format` taking precedence over `resolved_format`).
+    fn recorded_format(&self) -> Option<ModuleFormat> {
+        self.content_format.or(self.resolved_format)
+    }
+
+    /// The recorded format, falling back to the extension of an [`IdKind::Path`] entry. Borrows
+    /// the path rather than going through [`Self::path`], which clones it: this runs under the
+    /// interner lock for every `is_dts_file` check and authoritative re-intern.
+    fn effective_format(&self) -> Option<ModuleFormat> {
+        self.recorded_format().or_else(|| {
+            if self.kind != IdKind::Path {
+                return None;
+            }
+            match &self.path_override {
+                Some(path) => ModuleFormat::from_path(path),
+                None => ModuleFormat::from_path(Path::new(self.id.as_str())),
+            }
+        })
+    }
+
+    /// Whether this entry is a declaration file whose path alone does not identify it as one
+    /// (either `IdKind::Virtual` or an `IdKind::Path` without a `.d.ts`/`.d.mts`/`.d.cts`
+    /// extension).
+    fn is_non_standard_dts(&self) -> bool {
+        if self.effective_format() != Some(ModuleFormat::Dts) {
+            return false;
+        }
+        match self.kind {
+            IdKind::Virtual => true,
+            IdKind::Path => {
+                let path = match &self.path_override {
+                    Some(path) => path.as_path(),
+                    None => Path::new(self.id.as_str()),
+                };
+                !crate::utils::is_dts(path)
+            }
+        }
+    }
+
+    /// Whether a host resolution reporting `format` leaves `resolved_format` unchanged.
+    fn keeps_resolved_format(&self, format: Option<ModuleFormat>) -> bool {
+        format.map_or(true, |fmt| self.resolved_format == Some(fmt))
+    }
+
+    /// Record the `format` a host resolution reported for this module (of unchanged kind). Returns
+    /// whether the effective format changed (which is `false` while `content_format` shadows it).
+    fn record_resolved_format(&mut self, format: Option<ModuleFormat>) -> bool {
+        let Some(fmt) = format else {
+            return false;
+        };
+        let previous = self.effective_format();
+        self.resolved_format = Some(fmt);
+        previous != self.effective_format()
     }
 }
 
@@ -51,6 +111,19 @@ struct InternerInner {
     exact_map: HashMap<ModuleId, FileId>,
     path_map: HashMap<PathBuf, FileId>,
     entries: Vec<InternedModule>,
+    /// Interned entries whose effective format is [`ModuleFormat::Dts`] without a standard
+    /// `.d.ts`/`.d.mts`/`.d.cts` path extension.
+    non_standard_dts: HashSet<FileId>,
+}
+
+impl InternerInner {
+    fn sync_non_standard_dts(&mut self, fid: FileId) {
+        if self.entries[fid as usize].is_non_standard_dts() {
+            self.non_standard_dts.insert(fid);
+        } else {
+            self.non_standard_dts.remove(&fid);
+        }
+    }
 }
 
 fn allocate_file_id(next_index: usize) -> FileId {
@@ -95,7 +168,7 @@ impl FileIdInterner {
     }
 
     pub fn intern_path(&self, path: impl AsRef<Path>) -> FileId {
-        self.intern_path_inner(path.as_ref(), false, None).0
+        self.intern_path_inner(path.as_ref(), false, None, None).0
     }
 
     /// Intern a module identifier with a caller-supplied [`IdKind`].
@@ -105,8 +178,8 @@ impl FileIdInterner {
     /// so the host's reported [`IdKind`] wins.
     pub fn intern_module(&self, id: &str, kind: IdKind) -> FileId {
         match kind {
-            IdKind::Path => self.intern_path_inner(Path::new(id), false, None).0,
-            IdKind::Virtual => self.intern_virtual(id, false, None).0,
+            IdKind::Path => self.intern_path_inner(Path::new(id), false, None, None).0,
+            IdKind::Virtual => self.intern_virtual(id, false, None, None).0,
         }
     }
 
@@ -114,13 +187,10 @@ impl FileIdInterner {
     ///
     /// If `id` was previously interned with a different [`IdKind`] (for example via a string entry
     /// point that defaulted to [`IdKind::Path`]), the authoritative `kind` wins while any existing
-    /// `external` flag is preserved, and the previous kind is returned so callers can invalidate
-    /// results computed under it.
+    /// `external` flag and `format` are preserved, and the previous kind is returned so callers can
+    /// invalidate results computed under it.
     pub fn intern_authoritative(&self, id: &str, kind: IdKind) -> (FileId, Option<IdKind>) {
-        let (fid, prev, _) = match kind {
-            IdKind::Path => self.intern_path_inner(Path::new(id), true, None),
-            IdKind::Virtual => self.intern_virtual(id, true, None),
-        };
+        let (fid, prev, _) = self.intern_authoritative_with_meta(id, kind, None, None);
         (fid, prev)
     }
 
@@ -145,9 +215,25 @@ impl FileIdInterner {
         kind: IdKind,
         external: bool,
     ) -> (FileId, Option<IdKind>, bool) {
+        self.intern_authoritative_with_meta(id, kind, Some(external), None)
+    }
+
+    /// Intern an authoritative `(id, kind)` with optional `external` and `format` metadata,
+    /// returning `(file_id, previous_kind, changed)` where `changed` is `true` when `kind`,
+    /// `external`, or the effective [`ModuleFormat`] differed from an existing interned entry.
+    ///
+    /// A host resolution's `format` doesn't replace one the module's content stated (see
+    /// [`Self::record_parsed_format`] and [`Self::record_update_format`]) unless `kind` changes.
+    pub fn intern_authoritative_with_meta(
+        &self,
+        id: &str,
+        kind: IdKind,
+        external: Option<bool>,
+        format: Option<ModuleFormat>,
+    ) -> (FileId, Option<IdKind>, bool) {
         match kind {
-            IdKind::Path => self.intern_path_inner(Path::new(id), true, Some(external)),
-            IdKind::Virtual => self.intern_virtual(id, true, Some(external)),
+            IdKind::Path => self.intern_path_inner(Path::new(id), true, external, format),
+            IdKind::Virtual => self.intern_virtual(id, true, external, format),
         }
     }
 
@@ -156,13 +242,17 @@ impl FileIdInterner {
         id: &str,
         authoritative: bool,
         external: Option<bool>,
+        format: Option<ModuleFormat>,
     ) -> (FileId, Option<IdKind>, bool) {
         {
             let read = self.inner.read().expect("FileIdInterner lock poisoned");
             if let Some(&fid) = read.exact_map.get(id) {
                 let entry = &read.entries[fid as usize];
                 let external_matches = external.map_or(true, |ext| entry.external == ext);
-                if !authoritative || (entry.kind == IdKind::Virtual && external_matches) {
+                let format_matches = entry.keeps_resolved_format(format);
+                if !authoritative
+                    || (entry.kind == IdKind::Virtual && external_matches && format_matches)
+                {
                     return (fid, None, false);
                 }
             }
@@ -176,7 +266,6 @@ impl FileIdInterner {
                 return (fid, None, false);
             }
             let previous = write.entries[fid as usize].kind;
-            let previous_external = write.entries[fid as usize].external;
             if previous != IdKind::Virtual {
                 log_id_kind_override(id, previous, IdKind::Virtual);
                 let path = write.entries[fid as usize].path();
@@ -189,14 +278,27 @@ impl FileIdInterner {
                 if let Some(ext) = external {
                     entry.external = ext;
                 }
+                // A kind change starts over: the format is the resolution's until the module is
+                // loaded under its new kind.
+                entry.content_format = None;
+                if let Some(fmt) = format {
+                    entry.resolved_format = Some(fmt);
+                }
                 entry.path_override = None;
+                write.sync_non_standard_dts(fid);
                 return (fid, Some(previous), true);
             }
+            let entry = &mut write.entries[fid as usize];
+            let mut changed = false;
             if let Some(ext) = external {
-                write.entries[fid as usize].external = ext;
-                return (fid, None, previous_external != ext);
+                if entry.external != ext {
+                    entry.external = ext;
+                    changed = true;
+                }
             }
-            return (fid, None, false);
+            changed |= entry.record_resolved_format(format);
+            write.sync_non_standard_dts(fid);
+            return (fid, None, changed);
         }
 
         let fid = allocate_file_id(write.entries.len());
@@ -205,9 +307,12 @@ impl FileIdInterner {
             id: module_id.clone(),
             kind: IdKind::Virtual,
             external: authoritative && external.unwrap_or(false),
+            resolved_format: authoritative.then_some(format).flatten(),
+            content_format: None,
             path_override: None,
         });
         write.exact_map.insert(module_id, fid);
+        write.sync_non_standard_dts(fid);
         (fid, None, false)
     }
 
@@ -216,6 +321,7 @@ impl FileIdInterner {
         path_ref: &Path,
         authoritative: bool,
         external: Option<bool>,
+        format: Option<ModuleFormat>,
     ) -> (FileId, Option<IdKind>, bool) {
         // Only a `Path` entry may short-circuit here. A `Virtual` entry spelled like the path must
         // not shadow the `Path` entry that owns its lookup key, so it is matched after `path_map`.
@@ -224,7 +330,10 @@ impl FileIdInterner {
             if let Some(&fid) = read.exact_map.get(raw_str) {
                 let entry = &read.entries[fid as usize];
                 let external_matches = external.map_or(true, |ext| entry.external == ext);
-                if entry.kind == IdKind::Path && (!authoritative || external_matches) {
+                let format_matches = entry.keeps_resolved_format(format);
+                if entry.kind == IdKind::Path
+                    && (!authoritative || (external_matches && format_matches))
+                {
                     return (fid, None, false);
                 }
             }
@@ -235,7 +344,9 @@ impl FileIdInterner {
             let read = self.inner.read().expect("FileIdInterner lock poisoned");
             if let Some(&fid) = read.path_map.get(&*key) {
                 let entry = &read.entries[fid as usize];
-                if !authoritative || external.map_or(true, |ext| entry.external == ext) {
+                let external_matches = external.map_or(true, |ext| entry.external == ext);
+                let format_matches = entry.keeps_resolved_format(format);
+                if !authoritative || (external_matches && format_matches) {
                     return (fid, None, false);
                 }
             } else if !authoritative {
@@ -253,13 +364,20 @@ impl FileIdInterner {
 
         let mut write = self.inner.write().expect("FileIdInterner lock poisoned");
         if let Some(&fid) = write.path_map.get(&*key) {
-            if let (true, Some(ext)) = (authoritative, external) {
-                if write.entries[fid as usize].external != ext {
-                    write.entries[fid as usize].external = ext;
-                    return (fid, None, true);
+            if !authoritative {
+                return (fid, None, false);
+            }
+            let entry = &mut write.entries[fid as usize];
+            let mut changed = false;
+            if let Some(ext) = external {
+                if entry.external != ext {
+                    entry.external = ext;
+                    changed = true;
                 }
             }
-            return (fid, None, false);
+            changed |= entry.record_resolved_format(format);
+            write.sync_non_standard_dts(fid);
+            return (fid, None, changed);
         }
         if is_valid_utf8 {
             let existing = path_ref
@@ -271,7 +389,6 @@ impl FileIdInterner {
                     return (fid, None, false);
                 }
                 let previous = write.entries[fid as usize].kind;
-                let previous_external = write.entries[fid as usize].external;
                 if previous != IdKind::Path {
                     let entry = &mut write.entries[fid as usize];
                     log_id_kind_override(entry.id.as_str(), previous, IdKind::Path);
@@ -279,16 +396,29 @@ impl FileIdInterner {
                     if let Some(ext) = external {
                         entry.external = ext;
                     }
+                    // A kind change starts over: the format is the resolution's until the module
+                    // is loaded under its new kind.
+                    entry.content_format = None;
+                    if let Some(fmt) = format {
+                        entry.resolved_format = Some(fmt);
+                    }
                     // Keep the host's verbatim ID, but give path math the normalized spelling.
                     entry.path_override = (entry.id != spelled_id).then_some(spelled_path);
                     write.path_map.insert(key.into_owned(), fid);
+                    write.sync_non_standard_dts(fid);
                     return (fid, Some(previous), true);
                 }
+                let entry = &mut write.entries[fid as usize];
+                let mut changed = false;
                 if let Some(ext) = external {
-                    write.entries[fid as usize].external = ext;
-                    return (fid, None, previous_external != ext);
+                    if entry.external != ext {
+                        entry.external = ext;
+                        changed = true;
+                    }
                 }
-                return (fid, None, false);
+                changed |= entry.record_resolved_format(format);
+                write.sync_non_standard_dts(fid);
+                return (fid, None, changed);
             }
         }
 
@@ -297,13 +427,95 @@ impl FileIdInterner {
             id: spelled_id.clone(),
             kind: IdKind::Path,
             external: authoritative && external.unwrap_or(false),
+            resolved_format: authoritative.then_some(format).flatten(),
+            content_format: None,
             path_override: (!is_valid_utf8).then_some(spelled_path),
         });
         if is_valid_utf8 {
             write.exact_map.insert(spelled_id, fid);
         }
         write.path_map.insert(key.into_owned(), fid);
+        write.sync_non_standard_dts(fid);
         (fid, None, false)
+    }
+
+    /// Record the `format` stated by a module load (`LoadResult.format`) as `id`'s content format,
+    /// returning `true` if `id` previously had a different effective [`ModuleFormat`] (e.g.
+    /// `LoadResult.format` overrode `ResolveResult.format` or a path extension).
+    pub fn record_parsed_format(&self, id: FileId, format: ModuleFormat) -> bool {
+        {
+            let read = self.inner.read().expect("FileIdInterner lock poisoned");
+            if read.entries[id as usize].content_format == Some(format) {
+                return false;
+            }
+        }
+        let mut write = self.inner.write().expect("FileIdInterner lock poisoned");
+        let entry = &mut write.entries[id as usize];
+        if entry.content_format == Some(format) {
+            return false;
+        }
+        let previous = entry.effective_format();
+        entry.content_format = Some(format);
+        write.sync_non_standard_dts(id);
+        previous.is_some_and(|previous| previous != format)
+    }
+
+    /// Record `format`, which a `FileUpdate` supplied with `id`'s new content, as the format of
+    /// that content, returning `true` if `id`'s effective [`ModuleFormat`] changed (including when
+    /// it had none).
+    pub fn record_update_format(&self, id: FileId, format: ModuleFormat) -> bool {
+        let mut write = self.inner.write().expect("FileIdInterner lock poisoned");
+        let entry = &mut write.entries[id as usize];
+        let previous = entry.effective_format();
+        entry.content_format = Some(format);
+        write.sync_non_standard_dts(id);
+        previous != Some(format)
+    }
+
+    /// Clear `content_format` for `id` (and `resolved_format` too when `clear_resolved` is `true`,
+    /// e.g. on `FileUpdateType::Deleted`), returning `true` if `id`'s effective format changed.
+    pub fn clear_format(&self, id: FileId, clear_resolved: bool) -> bool {
+        {
+            let read = self.inner.read().expect("FileIdInterner lock poisoned");
+            let entry = &read.entries[id as usize];
+            if entry.content_format.is_none()
+                && (!clear_resolved || entry.resolved_format.is_none())
+            {
+                return false;
+            }
+        }
+        let mut write = self.inner.write().expect("FileIdInterner lock poisoned");
+        let entry = &mut write.entries[id as usize];
+        let previous = entry.effective_format();
+        entry.content_format = None;
+        if clear_resolved {
+            entry.resolved_format = None;
+        }
+        let current = entry.effective_format();
+        write.sync_non_standard_dts(id);
+        previous != current
+    }
+
+    /// Sorted list of interned declaration file IDs whose path alone does not identify them as
+    /// declaration files (virtual modules or non-`.d.ts` paths with effective format `Dts`).
+    pub fn non_standard_declaration_files(&self) -> Vec<String> {
+        let read = self.inner.read().expect("FileIdInterner lock poisoned");
+        if read.non_standard_dts.is_empty() {
+            return Vec::new();
+        }
+        let mut out: Vec<String> = read
+            .non_standard_dts
+            .iter()
+            .map(|&fid| {
+                let entry = &read.entries[fid as usize];
+                match entry.kind {
+                    IdKind::Virtual => entry.id.as_str().to_owned(),
+                    IdKind::Path => crate::fs::path_to_string(entry.path()),
+                }
+            })
+            .collect();
+        out.sort_unstable();
+        out
     }
 
     /// Lookup the `PathBuf` corresponding to a `FileId`.
@@ -346,6 +558,33 @@ impl FileIdInterner {
             .get(id as usize)
             .map(|entry| entry.external)
             .expect("FileId out of bounds in FileIdInterner")
+    }
+
+    /// Lookup the explicitly recorded [`ModuleFormat`] for `id`, if any.
+    pub fn lookup_format(&self, id: FileId) -> Option<ModuleFormat> {
+        let read = self.inner.read().expect("FileIdInterner lock poisoned");
+        read.entries
+            .get(id as usize)
+            .map(InternedModule::recorded_format)
+            .expect("FileId out of bounds in FileIdInterner")
+    }
+
+    /// Lookup the effective [`ModuleFormat`] for `id`: host-recorded format first, falling back to
+    /// [`ModuleFormat::from_path`] only when `id` has [`IdKind::Path`].
+    pub fn lookup_effective_format(&self, id: FileId) -> Option<ModuleFormat> {
+        let read = self.inner.read().expect("FileIdInterner lock poisoned");
+        read.entries
+            .get(id as usize)
+            .map(InternedModule::effective_format)
+            .expect("FileId out of bounds in FileIdInterner")
+    }
+
+    /// Like [`Self::lookup_effective_format`], but `None` for an unknown or pseudo `FileId`.
+    pub fn try_lookup_effective_format(&self, id: FileId) -> Option<ModuleFormat> {
+        let read = self.inner.read().expect("FileIdInterner lock poisoned");
+        read.entries
+            .get(id as usize)
+            .and_then(InternedModule::effective_format)
     }
 
     /// Lookup both `(ModuleId, IdKind)` corresponding to a `FileId` under a single lock.
@@ -735,5 +974,167 @@ mod tests {
             (ext_id, Some(IdKind::Path))
         );
         assert!(interner.lookup_external(ext_id));
+    }
+
+    #[test]
+    fn test_authoritative_format_tracking() {
+        let interner = FileIdInterner::new();
+
+        // Without a recorded format, a path falls back to its extension and a virtual ID has none.
+        let ts = interner.intern_path("/app/a.ts");
+        assert_eq!(interner.lookup_format(ts), None);
+        assert_eq!(interner.lookup_effective_format(ts), Some(ModuleFormat::Ts));
+        let virt = interner.intern_module("\0virtual:x", IdKind::Virtual);
+        assert_eq!(interner.lookup_effective_format(virt), None);
+        assert_eq!(interner.try_lookup_effective_format(FileId::MAX), None);
+
+        // Recording the format the extension already implies is not a change.
+        assert_eq!(
+            interner.intern_authoritative_with_meta(
+                "/app/a.ts",
+                IdKind::Path,
+                None,
+                Some(ModuleFormat::Ts),
+            ),
+            (ts, None, false)
+        );
+        assert_eq!(interner.lookup_format(ts), Some(ModuleFormat::Ts));
+
+        // A different host format wins over the extension and is reported as a change.
+        assert_eq!(
+            interner.intern_authoritative_with_meta(
+                "/app/a.ts",
+                IdKind::Path,
+                None,
+                Some(ModuleFormat::Tsx),
+            ),
+            (ts, None, true)
+        );
+        assert_eq!(interner.lookup_effective_format(ts), Some(ModuleFormat::Tsx));
+
+        // Format-less authoritative interning and non-authoritative lookups preserve it.
+        assert_eq!(
+            interner.intern_authoritative_with_meta("/app/a.ts", IdKind::Path, Some(false), None),
+            (ts, None, false)
+        );
+        assert_eq!(interner.intern_path("/app/a.ts"), ts);
+        assert_eq!(interner.lookup_effective_format(ts), Some(ModuleFormat::Tsx));
+
+        // A first sighting records the host format (here, for a custom extension) without
+        // reporting a change, and a kind change preserves it.
+        let (card, previous, changed) = interner.intern_authoritative_with_meta(
+            "/app/card.ng",
+            IdKind::Path,
+            None,
+            Some(ModuleFormat::Ts),
+        );
+        assert_eq!((previous, changed), (None, false));
+        assert_eq!(interner.lookup_effective_format(card), Some(ModuleFormat::Ts));
+        assert_eq!(
+            interner.intern_authoritative("/app/card.ng", IdKind::Virtual),
+            (card, Some(IdKind::Path))
+        );
+        assert_eq!(interner.lookup_effective_format(card), Some(ModuleFormat::Ts));
+
+        // A format the load stated is a change only when it differs from a previous effective
+        // format: the first one observed for a format-less virtual ID is not.
+        assert!(!interner.record_parsed_format(virt, ModuleFormat::Dts));
+        assert_eq!(interner.lookup_effective_format(virt), Some(ModuleFormat::Dts));
+        assert_eq!(
+            interner.non_standard_declaration_files(),
+            vec!["\0virtual:x".to_string()]
+        );
+        assert!(!interner.record_parsed_format(virt, ModuleFormat::Dts));
+        assert!(interner.record_parsed_format(virt, ModuleFormat::Ts));
+        assert!(interner.non_standard_declaration_files().is_empty());
+
+        // For a path, a parsed format is compared against its extension.
+        let js = interner.intern_path("/app/b.js");
+        assert!(interner.record_parsed_format(js, ModuleFormat::Jsx));
+        assert!(!interner.record_parsed_format(js, ModuleFormat::Jsx));
+        let plain = interner.intern_path("/app/c.ts");
+        assert!(!interner.record_parsed_format(plain, ModuleFormat::Ts));
+
+        // Standard `.d.ts` paths are excluded from `non_standard_declaration_files`, while
+        // custom-extension paths and `.ts` paths overridden to `Dts` are included.
+        let std_dts = interner.intern_path("/app/std.d.ts");
+        assert!(!interner.record_parsed_format(std_dts, ModuleFormat::Dts));
+        let custom_dts = interner.intern_path("/app/lib.ngdts");
+        assert!(!interner.record_parsed_format(custom_dts, ModuleFormat::Dts));
+        assert_eq!(
+            interner.non_standard_declaration_files(),
+            vec!["/app/lib.ngdts".to_string()]
+        );
+    }
+
+    #[test]
+    fn test_content_format_takes_precedence_over_resolutions_and_clears_on_invalidation() {
+        use crate::host::ModuleFormat::{Dts, Js, Jsx, Ts, Tsx};
+
+        let interner = FileIdInterner::new();
+        let resolve = |id: &str, kind: IdKind, format: ModuleFormat| {
+            interner.intern_authoritative_with_meta(id, kind, None, Some(format))
+        };
+
+        // A load's format replaces the resolution's, and a later resolution updates
+        // `resolved_format` without overriding `content_format`.
+        let (x, _, _) = resolve("/app/x.ts", IdKind::Path, Ts);
+        assert!(interner.record_parsed_format(x, Tsx));
+        assert_eq!(resolve("/app/x.ts", IdKind::Path, Js), (x, None, false));
+        assert_eq!(interner.lookup_effective_format(x), Some(Tsx));
+
+        // Clearing `content_format` (e.g. on `FileUpdateType::Changed`) falls back to the latest
+        // `resolved_format` (`Js`), and clearing both (`Deleted`) falls back to the path extension.
+        assert!(interner.clear_format(x, false));
+        assert_eq!(interner.lookup_effective_format(x), Some(Js));
+        assert!(!interner.clear_format(x, false));
+        assert!(interner.clear_format(x, true));
+        assert_eq!(interner.lookup_format(x), None);
+        assert_eq!(interner.lookup_effective_format(x), Some(Ts));
+
+        // Until a load or an update states a format, resolutions replace `resolved_format`.
+        let (y, _, _) = resolve("/app/y.ts", IdKind::Path, Js);
+        assert_eq!(resolve("/app/y.ts", IdKind::Path, Jsx), (y, None, true));
+
+        // A load stating the resolution's own format still latches `content_format`.
+        let (z, _, _) = resolve("\0v:z", IdKind::Virtual, Ts);
+        assert!(!interner.record_parsed_format(z, Ts));
+        assert_eq!(resolve("\0v:z", IdKind::Virtual, Dts), (z, None, false));
+        assert_eq!(interner.lookup_effective_format(z), Some(Ts));
+
+        // An update's format replaces `content_format`, and clearing it exposes `resolved_format`.
+        assert!(interner.record_update_format(z, Dts));
+        assert!(!interner.record_update_format(z, Dts));
+        assert_eq!(interner.lookup_effective_format(z), Some(Dts));
+        assert_eq!(
+            interner.non_standard_declaration_files(),
+            vec!["\0v:z".to_string()]
+        );
+        // Clearing both on delete drops `Dts` from `non_standard_declaration_files`.
+        assert!(interner.clear_format(z, true));
+        assert_eq!(interner.lookup_effective_format(z), None);
+        assert!(interner.non_standard_declaration_files().is_empty());
+
+        let w = interner.intern_module("\0v:w", IdKind::Virtual);
+        assert!(interner.record_update_format(w, Ts));
+        assert_eq!(resolve("\0v:w", IdKind::Virtual, Js), (w, None, false));
+
+        // A kind change clears `content_format` and starts over from `resolved_format`.
+        assert!(interner.record_parsed_format(x, Tsx));
+        assert_eq!(
+            resolve("/app/x.ts", IdKind::Virtual, Ts),
+            (x, Some(IdKind::Path), true)
+        );
+        assert_eq!(interner.lookup_format(x), Some(Ts));
+        assert_eq!(resolve("/app/x.ts", IdKind::Virtual, Js), (x, None, true));
+
+        assert!(interner.record_update_format(x, Tsx));
+        assert_eq!(
+            interner.intern_authoritative("/app/x.ts", IdKind::Path),
+            (x, Some(IdKind::Virtual))
+        );
+        // `content_format` (`Tsx`) was cleared on kind change, exposing `resolved_format` (`Js`).
+        assert_eq!(interner.lookup_format(x), Some(Js));
+        assert_eq!(resolve("/app/x.ts", IdKind::Path, Ts), (x, None, true));
     }
 }

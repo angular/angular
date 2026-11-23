@@ -309,6 +309,7 @@ describe('binary operator @ts-ignore', () => {
 describe('ExpressionPrinter @angular/core import rewriting', () => {
   const defineInjectable = o.importExpr({name: 'ɵɵdefineInjectable', moduleName: '@angular/core'});
   const setClassMetadata = o.importExpr({name: 'ɵsetClassMetadata', moduleName: '@angular/core'});
+  const insideCore = {r3SymbolsSpecifier: '../r3_symbols'};
 
   it('should import @angular/core as is outside of core', () => {
     const printer = new ExpressionPrinter('app/service.ts');
@@ -320,7 +321,7 @@ describe('ExpressionPrinter @angular/core import rewriting', () => {
   });
 
   it('should redirect the import to r3_symbols.ts and keep the namespace alias', () => {
-    const printer = new ExpressionPrinter('core/src/di/injectable.ts', '../r3_symbols');
+    const printer = new ExpressionPrinter('core/src/di/injectable.ts', insideCore);
     expect(printer.print(defineInjectable)).toBe('i0.ɵɵdefineInjectable');
     expect(printer.getImportStatements()).toBe(
       "// @ts-ignore\nimport * as i0 from '../r3_symbols';",
@@ -328,14 +329,14 @@ describe('ExpressionPrinter @angular/core import rewriting', () => {
   });
 
   it('should rename symbols to their r3_symbols.ts export name', () => {
-    const printer = new ExpressionPrinter('core/src/di/injectable.ts', '../r3_symbols');
+    const printer = new ExpressionPrinter('core/src/di/injectable.ts', insideCore);
     expect(printer.print(setClassMetadata)).toBe('i0.setClassMetadata');
     const ngModuleFactory = o.importExpr({name: 'ɵNgModuleFactory', moduleName: '@angular/core'});
     expect(printer.print(ngModuleFactory)).toBe('i0.NgModuleFactory');
   });
 
   it('should rewrite symbols in type position as well', () => {
-    const printer = new ExpressionPrinter('core/src/di/injectable.ts', '../r3_symbols');
+    const printer = new ExpressionPrinter('core/src/di/injectable.ts', insideCore);
     const declaration = o.importExpr({
       name: 'ɵɵInjectableDeclaration',
       moduleName: '@angular/core',
@@ -350,7 +351,7 @@ describe('ExpressionPrinter @angular/core import rewriting', () => {
   });
 
   it('should reject symbols that core is not allowed to import', () => {
-    const printer = new ExpressionPrinter('core/src/di/injectable.ts', '../r3_symbols');
+    const printer = new ExpressionPrinter('core/src/di/injectable.ts', insideCore);
     const defineComponent = o.importExpr({name: 'ɵɵdefineComponent', moduleName: '@angular/core'});
     expect(() => printer.print(defineComponent)).toThrowError(
       'Importing unexpected symbol ɵɵdefineComponent while compiling @angular/core',
@@ -358,14 +359,16 @@ describe('ExpressionPrinter @angular/core import rewriting', () => {
   });
 
   it('should leave imports of other modules alone', () => {
-    const printer = new ExpressionPrinter('core/src/di/injectable.ts', '../r3_symbols');
+    const printer = new ExpressionPrinter('core/src/di/injectable.ts', insideCore);
     const injector = o.importExpr({name: 'Injector', moduleName: './injector'});
     expect(printer.print(injector)).toBe('i1.Injector');
     expect(printer.getImportStatements()).toBe("// @ts-ignore\nimport * as i1 from './injector';");
   });
 
   it('should avoid conflicting names in namespaceAliasConflicts without cross-prefix overlap', () => {
-    const printer = new ExpressionPrinter('app/service.ts', null, new Set(['i0', 'i0_1', 'i1']));
+    const printer = new ExpressionPrinter('app/service.ts', {
+      namespaceAliasConflicts: new Set(['i0', 'i0_1', 'i1']),
+    });
     const modA = o.importExpr({name: 'A', moduleName: './a'});
     const modB = o.importExpr({name: 'B', moduleName: './b'});
     expect(printer.print(defineInjectable)).toBe('i0_2.ɵɵdefineInjectable');
@@ -412,5 +415,30 @@ describe('ExpressionPrinter.getImportStatements', () => {
       `// @ts-ignore\nimport * as ${namespace} from '/@id/it\\'s\\\\virtual.ts';\n` +
         "// @ts-ignore\nimport '/@id/side\\\\effect.ts';",
     );
+  });
+});
+
+describe('ExpressionPrinter.emitTypes', () => {
+  it('uses authoritative ModuleFormat when supplied, overriding filePath extension', () => {
+    expect(new ExpressionPrinter('\0virtual:app', {format: 'ts'}).emitTypes).toBe(true);
+    expect(new ExpressionPrinter('/app/page.ng', {format: 'ts'}).emitTypes).toBe(true);
+    expect(new ExpressionPrinter('/app/cmp.ts', {format: 'tsx'}).emitTypes).toBe(true);
+    expect(new ExpressionPrinter('/app/cmp.js', {format: 'tsx'}).emitTypes).toBe(true);
+    expect(new ExpressionPrinter('/app/cmp.ts', {format: 'js'}).emitTypes).toBe(false);
+    expect(new ExpressionPrinter('/app/cmp.ts', {format: 'jsx'}).emitTypes).toBe(false);
+    expect(new ExpressionPrinter('/app/cmp.ts', {format: 'dts'}).emitTypes).toBe(false);
+  });
+
+  it('falls back to path extension when ModuleFormat is omitted', () => {
+    expect(new ExpressionPrinter('/app/a.ts').emitTypes).toBe(true);
+    expect(new ExpressionPrinter('/app/a.tsx').emitTypes).toBe(true);
+    expect(new ExpressionPrinter('/app/a.mts').emitTypes).toBe(true);
+    expect(new ExpressionPrinter('/app/a.cts').emitTypes).toBe(true);
+    expect(new ExpressionPrinter('/app/a.d.ts').emitTypes).toBe(false);
+    expect(new ExpressionPrinter('/app/a.d.mts').emitTypes).toBe(false);
+    expect(new ExpressionPrinter('/app/a.d.cts').emitTypes).toBe(false);
+    expect(new ExpressionPrinter('/app/a.js').emitTypes).toBe(false);
+    expect(new ExpressionPrinter('/app/a.jsx').emitTypes).toBe(false);
+    expect(new ExpressionPrinter('\0virtual:app').emitTypes).toBe(false);
   });
 });

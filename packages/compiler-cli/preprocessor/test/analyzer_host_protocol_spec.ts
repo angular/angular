@@ -22,6 +22,8 @@ import {
   type ModuleFormat,
   type ResolveRequest,
   type ResolveResult,
+  type WasmHostFs,
+  type WasmInner,
 } from '../api.js';
 import {resolveFixtureNodeModules, resolveWasmBinding} from './utils.js';
 
@@ -909,6 +911,418 @@ export class ExtApp {}
       const content = await analyzer.getFileContent(extDtsPath);
       expect(content).toBe(extDtsContent);
       expect(observedLoadRequests).toEqual([{id: extDtsPath, kind: 'module', external: true}]);
+    } finally {
+      analyzer.close();
+    }
+  });
+
+  it('compiles mixed-format apps (ts, tsx, jsx, js, virtual dts, custom .ng) with zero WasmHostFs calls', async () => {
+    const wasmSpec = resolveWasmBinding();
+    const req = createRequire(import.meta.url);
+    const wasmMod = req(wasmSpec) as {
+      WasmAnalyzer: new (
+        optionsJson: string,
+        hostFs?: WasmHostFs | null,
+        useBatchingHost?: boolean,
+      ) => WasmInner;
+    };
+
+    const wasmFsCalls: string[] = [];
+    const recordFsCall = (op: string, p: string): never => {
+      wasmFsCalls.push(`${op}:${p}`);
+      throw new Error(`Unexpected WasmHostFs.${op}(${p}) in host mode`);
+    };
+    const spyHostFs: WasmHostFs = {
+      read: (p) => recordFsCall('read', p),
+      metadata: (p) => recordFsCall('metadata', p),
+      symlinkMetadata: (p) => recordFsCall('symlinkMetadata', p),
+      readLink: (p) => recordFsCall('readLink', p),
+      canonicalize: (p) => recordFsCall('canonicalize', p),
+      readDir: (p) => recordFsCall('readDir', p),
+    };
+
+    const virtDtsId = '\0virtual:ui-dts';
+    const virtTsId = '\0virtual:typed-cmp';
+    const sources = new Map<string, {code: string; format?: ModuleFormat}>([
+      [
+        '/h6/app.ng',
+        {
+          format: 'ts',
+          code: `import {NgModule} from '@angular/core';
+import {CardCmp} from './card';
+import {VirtDtsDir} from 'virtual:ui-dts';
+import {VirtTypedCmp} from 'virtual:typed-cmp';
+
+@NgModule({
+  declarations: [CardCmp],
+  imports: [VirtDtsDir, VirtTypedCmp],
+  exports: [CardCmp],
+})
+export class AppModule {}
+`,
+        },
+      ],
+      [
+        '/h6/card.ng',
+        {
+          format: 'ts',
+          code: `import {Component, signal} from '@angular/core';
+
+@Component({
+  selector: 'app-card',
+  standalone: false,
+  template: '<div virtDtsDir><virt-typed></virt-typed></div>',
+})
+export class CardCmp {
+  count = signal(0);
+}
+`,
+        },
+      ],
+      [
+        virtTsId,
+        {
+          format: 'ts',
+          code: `import {Component, signal} from '@angular/core';
+
+@Component({
+  selector: 'virt-typed',
+  template: '<span>{{ label() }}</span>',
+})
+export class VirtTypedCmp {
+  label = signal('ok');
+}
+`,
+        },
+      ],
+      [
+        '/h6/tsx_in_ts.ts',
+        {
+          format: 'tsx',
+          code: `import {Component, signal} from '@angular/core';
+
+const banner = <aside className="tsx">banner</aside>;
+
+@Component({
+  selector: 'tsx-cmp',
+  template: '<p>tsx</p>',
+})
+export class TsxInTsCmp {
+  flag = signal(1);
+  view = banner;
+}
+`,
+        },
+      ],
+      [
+        '/h6/jsx_in_js.js',
+        {
+          format: 'jsx',
+          code: `import {Component, signal} from '@angular/core';
+
+export const footer = <footer>ok</footer>;
+
+@Component({
+  selector: 'jsx-cmp',
+  template: '<p>jsx</p>',
+})
+export class JsxInJsCmp {
+  flag = signal(1);
+}
+`,
+        },
+      ],
+      [
+        '/h6/plain.js',
+        {
+          // Deliberately omit `format` to exercise `ModuleFormat::from_path` fallback for `idKind: 'path'`.
+          code: `export const PLAIN = 42;\n`,
+        },
+      ],
+    ]);
+
+    const virtDtsCode = `import * as i0 from '@angular/core';
+export declare class VirtDtsDir {
+  static ɵdir: i0.ɵɵDirectiveDeclaration<VirtDtsDir, '[virtDtsDir]', never, {}, {}, never, never, true, never>;
+}
+`;
+
+    const {host: tsFallbackHost} = createTsTestHost(new Map(), resolveFixtureNodeModules());
+    const host: AnalyzerHost = {
+      async resolve(requests) {
+        const fallback = await tsFallbackHost.resolve(requests);
+        return requests.map((r, idx): ResolveResult | null => {
+          if (r.specifier === './card') {
+            return {id: '/h6/card.ng', idKind: 'path', format: 'ts'};
+          }
+          if (r.specifier === 'virtual:ui-dts') {
+            return {
+              id: virtDtsId,
+              idKind: 'virtual',
+              format: 'dts',
+              external: true,
+              code: virtDtsCode,
+            };
+          }
+          if (r.specifier === 'virtual:typed-cmp') {
+            return {id: virtTsId, idKind: 'virtual', format: 'ts'};
+          }
+          return fallback[idx] as ResolveResult | null;
+        });
+      },
+      async load(requests) {
+        const fallback = await tsFallbackHost.load(requests);
+        return requests.map((r, idx): LoadResult | null => {
+          const entry = sources.get(r.id);
+          if (entry !== undefined) {
+            return entry.format !== undefined
+              ? {code: entry.code, format: entry.format}
+              : {code: entry.code};
+          }
+          return fallback[idx] as LoadResult | null;
+        });
+      },
+    };
+
+    // BatchingHost refuses to attach a WasmHostFs bridge (`NoopFs` is wired unconditionally), and
+    // `createAnalyzer({host})` cannot take a `hostFs` either, which is what guarantees the compile
+    // below never touches a host filesystem.
+    expect(() => new wasmMod.WasmAnalyzer(JSON.stringify({}), spyHostFs, true)).toThrowMatching(
+      (err: unknown) => String(err).includes('host_fs cannot be combined with BatchingHost'),
+    );
+    expect(wasmFsCalls).toEqual([]);
+
+    const analyzer = await createAnalyzer({
+      host,
+      wasmBinding: wasmSpec,
+      entryPoints: ['/h6/app.ng', '/h6/tsx_in_ts.ts', '/h6/jsx_in_js.js', '/h6/plain.js'],
+      optimize: true,
+    });
+
+    try {
+      const compiler = new HybridCompiler(analyzer, {optimize: true, rootDir: '/h6'});
+      const out = await compiler.compile();
+
+      expect(compiler.getDiagnostics()).toEqual([]);
+
+      // Custom `.ng` files and virtual `'ts'` module get `emitTypes === true` (`as []` on signal debugName).
+      const cardJs = out.get('/h6/card.ng')!.magicString.toString();
+      expect(cardJs).toContain('ɵɵdefineComponent');
+      expect(cardJs).toContain('VirtDtsDir');
+      expect(cardJs).toContain('VirtTypedCmp');
+      expect(cardJs).toContain('as []');
+
+      const virtTypedJs = out.get(virtTsId)!.magicString.toString();
+      expect(virtTypedJs).toContain('ɵɵdefineComponent');
+      expect(virtTypedJs).toContain('as []');
+
+      // `.ts` file overridden by host to `format: 'tsx'` parses JSX cleanly and keeps `emitTypes === true`.
+      const tsxJs = out.get('/h6/tsx_in_ts.ts')!.magicString.toString();
+      expect(tsxJs).toContain('ɵɵdefineComponent');
+      expect(tsxJs).toContain('as []');
+      expect(tsxJs).toContain(': i0.ɵɵComponentDeclaration<');
+      expect(tsxJs).not.toContain('/* @ts-ignore */');
+
+      // `.js` file overridden by host to `format: 'jsx'` parses JSX cleanly and suppresses TS syntax.
+      const jsxJs = out.get('/h6/jsx_in_js.js')!.magicString.toString();
+      expect(jsxJs).toContain('ɵɵdefineComponent');
+      expect(jsxJs).toContain('/* @ts-ignore */');
+      expect(jsxJs).not.toContain('as []');
+
+      expect(out.has('/h6/plain.js')).toBe(true);
+    } finally {
+      analyzer.close();
+    }
+  });
+
+  it('rejects virtual and custom-extension module loads without format while standard paths fall back', async () => {
+    const virtMissingId = '\0virtual:no-format';
+    const customMissingId = '/h6/no-format.ng';
+    const stdFallbackId = '/h6/fallback.mts';
+
+    const {host: tsFallbackHost} = createTsTestHost(new Map(), resolveFixtureNodeModules());
+    const host: AnalyzerHost = {
+      resolve: (requests) => tsFallbackHost.resolve(requests),
+      async load(requests) {
+        const fallback = await tsFallbackHost.load(requests);
+        return requests.map((r, idx): LoadResult | null => {
+          if (r.id === virtMissingId || r.id === customMissingId || r.id === stdFallbackId) {
+            return {
+              code: `import {Component} from '@angular/core';
+@Component({selector: 'x-cmp', template: ''})
+export class XCmp {}
+`,
+            };
+          }
+          return fallback[idx] as LoadResult | null;
+        });
+      },
+    };
+
+    const analyzer = await createAnalyzer({
+      host,
+      wasmBinding: resolveWasmBinding(),
+      entryPoints: [stdFallbackId],
+      optimize: true,
+    });
+
+    try {
+      const virtMeta = await analyzer.getMetadataForFile({id: virtMissingId, idKind: 'virtual'});
+      expect(virtMeta).toBeNull();
+
+      const customMeta = await analyzer.getMetadataForFile(customMissingId);
+      expect(customMeta).toBeNull();
+
+      const stdMeta = await analyzer.getMetadataForFile(stdFallbackId);
+      expect(stdMeta).not.toBeNull();
+      expect(stdMeta?.format).toBe('ts');
+      expect(stdMeta?.classes.map((c) => c.className)).toEqual(['XCmp']);
+    } finally {
+      analyzer.close();
+    }
+  });
+
+  it('surfaces non-standard declarationFiles on chunks and clears latched load format on Changed', async () => {
+    const virtDtsId = '\0virtual:lib-types';
+    const dynamicNgId = '/h6/dynamic.ng';
+    const appPath = '/h6/app.ts';
+    const otherPath = '/h6/other.ts';
+
+    let dynamicAsDts = true;
+    const virtDtsCode = `import * as i0 from '@angular/core';
+export declare class VirtLibDir {
+  static ɵdir: i0.ɵɵDirectiveDeclaration<VirtLibDir, '[virtLib]', never, {}, {}, never, never, true, never>;
+}
+`;
+    const appCode = `import {Component} from '@angular/core';
+import {VirtLibDir} from 'virtual:lib-types';
+import {DynamicItem} from './dynamic.ng';
+
+export const REF = DynamicItem;
+
+@Component({
+  selector: 'app-root',
+  imports: [VirtLibDir],
+  template: '<div virtLib></div>',
+})
+export class AppCmp {}
+`;
+    const otherCode = `import {Component} from '@angular/core';
+@Component({selector: 'other-cmp', template: '<p>other</p>'})
+export class OtherCmp {}
+`;
+
+    const {host: tsFallbackHost} = createTsTestHost(new Map(), resolveFixtureNodeModules());
+    const host: AnalyzerHost = {
+      async resolve(requests) {
+        const fallback = await tsFallbackHost.resolve(requests);
+        return requests.map((r, idx): ResolveResult | null => {
+          if (r.specifier === 'virtual:lib-types') {
+            return {
+              id: virtDtsId,
+              idKind: 'virtual',
+              format: 'dts',
+              external: true,
+              code: virtDtsCode,
+            };
+          }
+          if (r.specifier === './dynamic.ng') {
+            return {id: dynamicNgId, idKind: 'path', format: 'ts'};
+          }
+          return fallback[idx] as ResolveResult | null;
+        });
+      },
+      async load(requests) {
+        const fallback = await tsFallbackHost.load(requests);
+        return requests.map((r, idx): LoadResult | null => {
+          if (r.id === appPath) {
+            return {code: appCode, format: 'ts'};
+          }
+          if (r.id === otherPath) {
+            return {code: otherCode, format: 'ts'};
+          }
+          if (r.id === dynamicNgId) {
+            return dynamicAsDts
+              ? {code: 'export declare class DynamicItem {}', format: 'dts'}
+              : {
+                  // No `format` on load: relies on `ResolveResult.format: 'ts'` after the
+                  // previously latched `LoadResult.format: 'dts'` is cleared on `Changed`.
+                  code: `import {Component} from '@angular/core';
+@Component({selector: 'dyn-item', template: '<span>live</span>'})
+export class DynamicItem {}
+`,
+                };
+          }
+          return fallback[idx] as LoadResult | null;
+        });
+      },
+    };
+
+    const analyzer = await createAnalyzer({
+      host,
+      wasmBinding: resolveWasmBinding(),
+      entryPoints: [appPath, otherPath],
+      optimize: true,
+    });
+
+    try {
+      const seenDeclarationFiles: string[] = [];
+      for await (const chunk of analyzer.analyzeOptimized()) {
+        if (chunk.declarationFiles) {
+          seenDeclarationFiles.push(...chunk.declarationFiles);
+        }
+      }
+      expect(seenDeclarationFiles).toContain(virtDtsId);
+      expect(seenDeclarationFiles).toContain(dynamicNgId);
+      expect(seenDeclarationFiles.some((p) => p.endsWith('.d.ts'))).toBe(false);
+
+      const compiler = new HybridCompiler(analyzer, {
+        optimize: true,
+        incremental: true,
+        rootDir: '/h6',
+      });
+      const initial = await compiler.compile();
+      expect(initial.has(appPath)).toBe(true);
+      expect(initial.has(otherPath)).toBe(true);
+      expect(initial.has(dynamicNgId)).toBe(false);
+
+      compiler.incremental.recordSuccessfulEmit(initial.keys());
+      expect(compiler.incremental.createEmitFilter()(otherPath)).toBe(false);
+
+      // Invalidating the virtual `.d.ts` file without supplying `format` must still trigger a full
+      // incremental baseline reset because `chunk.declarationFiles` recorded it in `knownFormats`.
+      await compiler.invalidateFiles([
+        {filePath: virtDtsId, updateType: FileUpdateType.Changed, idKind: 'virtual'},
+      ]);
+      expect(compiler.incremental.createEmitFilter()(otherPath)).toBe(true);
+
+      // Transitioning a declaration module from `'dts'` -> `'ts'` via `updateFileContent` must also
+      // reset the incremental baseline rather than letting the new `'ts'` format mask the change.
+      compiler.incremental.recordSuccessfulEmit(initial.keys());
+      expect(compiler.incremental.createEmitFilter()(otherPath)).toBe(false);
+      await compiler.updateFileContent([
+        {
+          filePath: dynamicNgId,
+          content: 'export class DynamicItem {}\n',
+          format: 'ts',
+        },
+      ]);
+      expect(compiler.incremental.createEmitFilter()(otherPath)).toBe(true);
+
+      // Switching `dynamic.ng` from a load-overridden `'dts'` to a format-less load falls back to
+      // its resolved `'ts'` format once `Changed` clears the latched content format.
+      await compiler.updateFileContent([
+        {
+          filePath: dynamicNgId,
+          content: 'export declare class DynamicItem {}\n',
+          format: 'dts',
+        },
+      ]);
+      dynamicAsDts = false;
+      await compiler.invalidateFiles([{filePath: dynamicNgId, updateType: FileUpdateType.Changed}]);
+      const updated = await compiler.compile();
+      expect(updated.has(dynamicNgId)).toBe(true);
+      expect(updated.get(dynamicNgId)!.magicString.toString()).toContain('ɵɵdefineComponent');
     } finally {
       analyzer.close();
     }

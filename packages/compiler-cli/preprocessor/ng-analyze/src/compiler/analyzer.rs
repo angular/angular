@@ -3,7 +3,7 @@ use crate::query::keys::QueryKey;
 use crate::query::{FileId, QueryContext};
 use crate::resource_registry::ResourceRegistry;
 use crate::tsconfig_resolution;
-use crate::utils::{create_resolver_with_fs, is_compilation_root, is_ts_file, is_ts_source};
+use crate::utils::{create_resolver_with_fs, is_compilation_root, is_ts_file};
 use crate::{
     AnalysisResult, AnalyzerOptions, CompilationChunk, FileData, FileInvalidation, FileUpdate,
 };
@@ -579,11 +579,10 @@ impl Analyzer {
         let batching_host = Arc::new(crate::host::BatchingHost::new());
         if let Some(ref virtual_files) = options.virtual_files {
             for (id, content) in virtual_files {
-                let format = crate::host::ModuleFormat::from_path(Path::new(id));
                 batching_host.upsert_overlay(
                     crate::host::ModuleId::from(id.as_str()),
                     Arc::from(content.as_str()),
-                    format,
+                    None,
                 );
             }
         }
@@ -621,7 +620,8 @@ impl Analyzer {
         let roots_from_tsconfig = config.entry_points.is_none();
         let (entrypoints, virtual_entry_ids, dts_files) = match config.entry_points {
             Some(entry_points) => {
-                let (roots, virtual_ids) = compilation_roots(entry_points, &fs);
+                let (roots, virtual_ids) =
+                    compilation_roots(entry_points, &fs, batching_host.is_some());
                 let dts = tsconfig_dts_files(config.tsconfig_files);
                 (roots, virtual_ids, dts)
             }
@@ -1105,15 +1105,22 @@ impl Analyzer {
                         && (!self.engine.is_synchronous_host() || self.fs.metadata(&path).is_ok())
                 };
                 files_created |= !existed;
-                let file_id = self
-                    .engine
-                    .intern_resolved(&module_id, crate::host::IdKind::Virtual);
+                let (file_id, kind_evicted) = self.engine.intern_updated(
+                    &module_id,
+                    crate::host::IdKind::Virtual,
+                    update.format,
+                );
                 if let Some(batch_host) = &self.batching_host {
-                    batch_host.upsert_overlay(module_id, Arc::from(update.content.as_str()), None);
+                    batch_host.upsert_overlay(
+                        module_id,
+                        Arc::from(update.content.as_str()),
+                        update.format,
+                    );
                 } else if self.engine.is_synchronous_host() {
                     self.fs.upsert_file(path.clone(), update.content.clone());
                 }
                 paths_to_invalidate.push(update.file_path.clone());
+                self.push_evicted_paths(kind_evicted, &mut paths_to_invalidate);
                 self.handle_template_change(&path, &mut paths_to_invalidate);
                 let evicted = self.engine.invalidate_file_id(file_id);
                 self.push_evicted_paths(evicted, &mut paths_to_invalidate);
@@ -1136,10 +1143,18 @@ impl Analyzer {
                     files_created = true;
                     structural_paths.push(crate::fs::normalize_path(&norm_path).into_owned());
                 }
+                if update.format.is_some() {
+                    let (_, kind_evicted) = self.engine.intern_updated(
+                        &module_id,
+                        crate::host::IdKind::Path,
+                        update.format,
+                    );
+                    self.push_evicted_paths(kind_evicted, &mut paths_to_invalidate);
+                }
                 batch_host.upsert_overlay(
                     module_id.clone(),
                     Arc::from(update.content.as_str()),
-                    crate::host::ModuleFormat::from_path(&norm_path),
+                    update.format,
                 );
                 paths_to_invalidate.push(module_id.as_str().to_owned());
                 self.invalidate_changed_path(&norm_path, &mut paths_to_invalidate);
@@ -1154,6 +1169,14 @@ impl Analyzer {
             config_changed |= path
                 .extension()
                 .is_some_and(|ext| ext.eq_ignore_ascii_case("json"));
+            if update.format.is_some() {
+                let (_, kind_evicted) = self.engine.intern_updated(
+                    &crate::host::ModuleId::from_path(&path),
+                    crate::host::IdKind::Path,
+                    update.format,
+                );
+                self.push_evicted_paths(kind_evicted, &mut paths_to_invalidate);
+            }
             self.fs.upsert_file(path.clone(), update.content.clone());
 
             paths_to_invalidate.push(path.to_string_lossy().into_owned());
@@ -1211,12 +1234,15 @@ impl Analyzer {
                     self.engine.get_virtual_if_interned(&update.file_path)
                 };
                 if let Some(file_id) = file_id {
-                    if matches!(update.update_type, crate::FileUpdateType::Deleted) {
+                    let is_deleted = matches!(update.update_type, crate::FileUpdateType::Deleted);
+                    if is_deleted {
                         let evicted = self.engine.invalidate_deleted_file_id(file_id);
                         self.push_evicted_paths(evicted, &mut ts_paths_to_invalidate);
                     }
                     let evicted = self.engine.invalidate_file_id(file_id);
                     self.push_evicted_paths(evicted, &mut ts_paths_to_invalidate);
+                    let format_evicted = self.engine.clear_file_format(file_id, is_deleted);
+                    self.push_evicted_paths(format_evicted, &mut ts_paths_to_invalidate);
                 }
                 self.handle_template_change(&path, &mut ts_paths_to_invalidate);
                 continue;
@@ -1253,15 +1279,24 @@ impl Analyzer {
                 }
             }
 
-            if is_ts_file(&path) {
+            let interned_fid = self.engine.get_interned_file_id(&path);
+            let is_known_module = interned_fid
+                .and_then(|fid| self.engine.lookup_effective_format(fid))
+                .is_some();
+            if is_ts_file(&path) || is_known_module {
                 self.resource_registry.unregister_ts_file(&path);
                 ts_paths_to_invalidate.push(path.to_string_lossy().into_owned());
             }
-            if matches!(update.update_type, crate::FileUpdateType::Deleted) {
+            let is_deleted = matches!(update.update_type, crate::FileUpdateType::Deleted);
+            if is_deleted {
                 let evicted = self.engine.invalidate_deleted_file(&path);
                 self.push_evicted_paths(evicted, &mut ts_paths_to_invalidate);
             }
             self.invalidate_changed_path(&path, &mut ts_paths_to_invalidate);
+            if let Some(fid) = interned_fid {
+                let format_evicted = self.engine.clear_file_format(fid, is_deleted);
+                self.push_evicted_paths(format_evicted, &mut ts_paths_to_invalidate);
+            }
         }
 
         self.finalize_file_updates(
@@ -1357,11 +1392,12 @@ impl Analyzer {
         self.roots_from_tsconfig.store(false, Ordering::SeqCst);
         let mut invalidated_paths = Vec::new();
         let mut roots = Vec::new();
+        let allow_custom_ext = !self.engine.is_synchronous_host();
         for (id, kind) in validated {
             match kind {
                 crate::host::IdKind::Path => {
                     let path = PathBuf::from(id);
-                    if is_compilation_root(&path) {
+                    if is_root_path(&self.engine, &path, allow_custom_ext) {
                         roots.push(canonical_root(&path, &self.fs));
                     }
                 }
@@ -1460,8 +1496,15 @@ fn resolve_metadata_target(
         // Non-TS files (templates, stylesheets, JSON) and missing files return `None`, like
         // ngtsc's `TraitCompiler.recordFor`, rather than failing (the language service asks about
         // every open document, and a panic over N-API aborts the host) or degrading to an empty
-        // `AnalysisResult` indistinguishable from a classless file.
-        if !is_ts_file(path) {
+        // `AnalysisResult` indistinguishable from a classless file. A format recorded for the
+        // path (by a host resolution or load, or a `FileUpdate`) admits it whatever its
+        // extension; otherwise `QueryEngine::is_excluded_by_extension` decides.
+        if engine.is_excluded_by_extension(path)
+            && engine
+                .get_interned_file_id(path)
+                .and_then(|file_id| engine.lookup_format(file_id))
+                .is_none()
+        {
             return None;
         }
         if engine.is_synchronous_host() && !fs.metadata(path).is_ok_and(|m| m.is_file()) {
@@ -1573,18 +1616,44 @@ fn partition_tsconfig_files(
     (roots, dts_files)
 }
 
+fn is_valid_path_root(path: &Path, allow_custom_extensions: bool) -> bool {
+    if allow_custom_extensions {
+        crate::host::ModuleFormat::from_path(path) != Some(crate::host::ModuleFormat::Dts)
+            && !crate::utils::is_known_non_module_asset(path)
+    } else {
+        is_compilation_root(path)
+    }
+}
+
+/// Whether `path` is a compilation root. A format recorded for it (by a host resolution or load,
+/// or a `FileUpdate`) admits it whatever its extension, and otherwise [`is_valid_path_root`]
+/// decides. A recorded `dts` format excludes nothing the extension admits: it may be stale until
+/// the file is parsed again, and the coordinator skips a root that parses as a declaration file.
+fn is_root_path(
+    engine: &crate::query::QueryEngine,
+    path: &Path,
+    allow_custom_extensions: bool,
+) -> bool {
+    is_valid_path_root(path, allow_custom_extensions)
+        || engine
+            .get_interned_file_id(path)
+            .and_then(|file_id| engine.lookup_format(file_id))
+            .is_some_and(crate::host::ModuleFormat::is_compilation_root)
+}
+
 /// The compilation roots among `entries`, canonicalizing [`ResolvedEntryPoint::Path`] entries
 /// through `fs` and passing [`ResolvedEntryPoint::Virtual`] IDs through verbatim.
 fn compilation_roots(
     entries: Vec<ResolvedEntryPoint>,
     fs: &OverlayFileSystem,
+    allow_custom_extensions: bool,
 ) -> (Vec<PathBuf>, Vec<String>) {
     let mut roots = Vec::new();
     let mut virtual_ids = Vec::new();
     for entry in entries {
         match entry {
             ResolvedEntryPoint::Path(path) => {
-                if is_compilation_root(&path) {
+                if is_valid_path_root(&path, allow_custom_extensions) {
                     roots.push(canonical_root(&path, fs));
                 }
             }
@@ -2074,6 +2143,14 @@ async fn run_coordinator<S, LA, FutLA, P, FutP>(
                     if cancel_token.is_cancelled() {
                         return;
                     }
+                    let file_id = local_res.file_id;
+                    if local_res.is_dts() {
+                        let _ = event_sender
+                            .clone()
+                            .send(CoordinatorEvent::SkippedNonRoot { file_id })
+                            .await;
+                        return;
+                    }
                     let _ = event_sender
                         .clone()
                         .send(CoordinatorEvent::DepsDiscovered {
@@ -2084,7 +2161,6 @@ async fn run_coordinator<S, LA, FutLA, P, FutP>(
                     if cancel_token.is_cancelled() {
                         return;
                     }
-                    let file_id = local_res.file_id;
                     let is_dirty = match &delta_dirty {
                         Some(dirty) => {
                             dirty.contains(&file_id)
@@ -2121,6 +2197,7 @@ async fn run_coordinator<S, LA, FutLA, P, FutP>(
     };
 
     let mut valid_entrypoints = Vec::new();
+    let allow_custom_ext = !engine.is_synchronous_host();
     for entry in entrypoints {
         let virtual_fid = entry
             .to_str()
@@ -2131,7 +2208,7 @@ async fn run_coordinator<S, LA, FutLA, P, FutP>(
             }
             continue;
         }
-        if !is_compilation_root(&entry) {
+        if !is_root_path(&engine, &entry, allow_custom_ext) {
             continue;
         }
         // Dedupe on the case-folded path, but keep the caller's spelling.
@@ -2154,6 +2231,7 @@ async fn run_coordinator<S, LA, FutLA, P, FutP>(
 
     let mut event_receiver = event_receiver.fuse();
     let mut cancel_fut = cancel_token.clone().fuse();
+    let mut sent_declaration_files = HashSet::new();
     loop {
         if cancel_token.is_cancelled() {
             while pending_tasks.next().await.is_some() {}
@@ -2171,6 +2249,7 @@ async fn run_coordinator<S, LA, FutLA, P, FutP>(
                     &mut pending_tasks,
                     &spawn_file_task,
                     &mut uf,
+                    &mut sent_declaration_files,
                     &final_sender,
                     group_chunks_by_ng_module,
                 );
@@ -2196,6 +2275,7 @@ async fn run_coordinator<S, LA, FutLA, P, FutP>(
                     &mut pending_tasks,
                     &spawn_file_task,
                     &mut uf,
+                    &mut sent_declaration_files,
                     &final_sender,
                     group_chunks_by_ng_module,
                 );
@@ -2214,10 +2294,13 @@ async fn run_coordinator<S, LA, FutLA, P, FutP>(
             files.sort_by_key(|f| f.file_id);
             if !files.is_empty() {
                 let static_edges = compute_intra_chunk_static_edges(&engine, &files);
+                let declaration_files =
+                    take_unsent_declaration_files(&engine, &mut sent_declaration_files);
                 let _ = snd.unbounded_send(Ok(crate::CompilationChunk {
                     files,
                     static_edges,
                     removed_files: None,
+                    declaration_files,
                 }));
             }
         }
@@ -2236,12 +2319,28 @@ async fn run_coordinator<S, LA, FutLA, P, FutP>(
                 .collect();
             removed.sort_unstable();
             if !removed.is_empty() {
+                let declaration_files =
+                    take_unsent_declaration_files(&engine, &mut sent_declaration_files);
                 let _ = snd.unbounded_send(Ok(crate::CompilationChunk {
                     files: Vec::new(),
                     static_edges: None,
                     removed_files: Some(removed),
+                    declaration_files,
                 }));
             }
+        }
+    }
+
+    if let Some(snd) = &final_sender {
+        if let Some(declaration_files) =
+            take_unsent_declaration_files(&engine, &mut sent_declaration_files)
+        {
+            let _ = snd.unbounded_send(Ok(crate::CompilationChunk {
+                files: Vec::new(),
+                static_edges: None,
+                removed_files: None,
+                declaration_files: Some(declaration_files),
+            }));
         }
     }
 
@@ -2314,6 +2413,9 @@ pub enum CoordinatorEvent {
     DepsDiscovered {
         deps: Vec<PathBuf>,
     },
+    SkippedNonRoot {
+        file_id: FileId,
+    },
     FileCompleted {
         file_id: FileId,
         result: Result<crate::AnalysisResult, String>,
@@ -2332,6 +2434,7 @@ fn handle_coordinator_event(
     pending_tasks: &mut FuturesUnordered<futures::future::RemoteHandle<()>>,
     spawn_file_task: &impl Fn(PathBuf) -> futures::future::RemoteHandle<()>,
     uf: &mut UnionFind,
+    sent_declaration_files: &mut HashSet<String>,
     final_sender: &Option<
         futures::channel::mpsc::UnboundedSender<Result<crate::CompilationChunk, String>>,
     >,
@@ -2352,13 +2455,19 @@ fn handle_coordinator_event(
                     }
                     continue;
                 }
-                if is_ts_file(&dep) && seen.insert(crate::fs::normalize_path(&dep).into_owned()) {
+                // `analyze_file_syntax_body` already filtered `program_dependencies` to modules
+                // whose authoritative `ModuleFormat` satisfies `is_ts_source()`, so custom
+                // path extensions (e.g. `.ng` with `format: 'ts'`) are spawned here too.
+                if seen.insert(crate::fs::normalize_path(&dep).into_owned()) {
                     let file_id = engine.intern_path(&dep);
                     if !engine.lookup_external(file_id) && visited_file_ids.insert(file_id) {
                         pending_tasks.push(spawn_file_task(dep));
                     }
                 }
             }
+        }
+        CoordinatorEvent::SkippedNonRoot { file_id } => {
+            visited_file_ids.remove(&file_id);
         }
         CoordinatorEvent::FileCompleted {
             file_id,
@@ -2373,6 +2482,7 @@ fn handle_coordinator_event(
                 chunk_info,
                 is_dirty,
                 uf,
+                sent_declaration_files,
                 final_sender,
                 group_chunks_by_ng_module,
             );
@@ -2545,16 +2655,8 @@ pub(crate) async fn extract_chunk_info(
                     if engine.lookup_external(r.file) {
                         continue;
                     }
-                    let is_source = match engine.lookup_kind(r.file) {
-                        crate::host::IdKind::Path => is_ts_source(&engine.lookup_path(r.file)),
-                        crate::host::IdKind::Virtual => {
-                            let parsed = ctx.parse_file(r.file).await;
-                            let guard = parsed.lock().unwrap();
-                            let st = guard.borrow_dependent().program.source_type;
-                            st.is_typescript() && !st.is_typescript_definition()
-                        }
-                    };
-                    if is_source {
+                    let target_format = ctx.effective_or_parsed_format(r.file).await;
+                    if target_format.is_some_and(crate::host::ModuleFormat::is_ts_source) {
                         declared_file_ids.push(r.file);
                     }
                 }
@@ -2603,6 +2705,19 @@ async fn resolved_ng_module_declarations(
     completed.get_optional()
 }
 
+fn take_unsent_declaration_files(
+    engine: &crate::QueryEngine,
+    sent: &mut HashSet<String>,
+) -> Option<Vec<String>> {
+    let unsent: Vec<String> = engine
+        .non_standard_declaration_files()
+        .into_iter()
+        .filter(|id| sent.insert(id.clone()))
+        .collect();
+    (!unsent.is_empty()).then_some(unsent)
+}
+
+#[allow(clippy::too_many_arguments)]
 fn handle_completed_file(
     engine: &Arc<crate::QueryEngine>,
     file_id: FileId,
@@ -2610,6 +2725,7 @@ fn handle_completed_file(
     chunk_info: FileChunkInfo,
     is_dirty: bool,
     uf: &mut UnionFind,
+    sent_declaration_files: &mut HashSet<String>,
     final_sender: &Option<
         futures::channel::mpsc::UnboundedSender<Result<crate::CompilationChunk, String>>,
     >,
@@ -2628,10 +2744,13 @@ fn handle_completed_file(
     if !group_by_ng_module || !chunk_info.has_non_standalone {
         if is_dirty {
             if let Some(snd) = final_sender {
+                let declaration_files =
+                    take_unsent_declaration_files(engine, sent_declaration_files);
                 let _ = snd.unbounded_send(Ok(crate::CompilationChunk {
                     files: vec![res],
                     static_edges: None,
                     removed_files: None,
+                    declaration_files,
                 }));
             }
         }
@@ -2698,10 +2817,12 @@ fn handle_completed_file(
             .collect();
         let static_edges = compute_intra_chunk_static_edges(engine, &files);
         if let Some(snd) = final_sender {
+            let declaration_files = take_unsent_declaration_files(engine, sent_declaration_files);
             let _ = snd.unbounded_send(Ok(crate::CompilationChunk {
                 files,
                 static_edges,
                 removed_files: None,
+                declaration_files,
             }));
         }
     }
@@ -2789,6 +2910,7 @@ mod chunk_order_tests {
         let (sender, receiver) = futures::channel::mpsc::unbounded();
         let final_sender = Some(sender);
         let mut uf = UnionFind::new();
+        let mut sent_declaration_files = HashSet::new();
         for path in order {
             let (result, chunk_info) = optimized_result(&engine, path);
             handle_completed_file(
@@ -2798,6 +2920,7 @@ mod chunk_order_tests {
                 chunk_info,
                 true,
                 &mut uf,
+                &mut sent_declaration_files,
                 &final_sender,
                 true,
             );
@@ -3276,6 +3399,122 @@ mod entry_point_tests {
         assert!(err.contains("c1.component.ts"), "{err}");
     }
 
+    /// A format supplied with a `FileUpdate` is authoritative over the extension under a
+    /// synchronous host too, for metadata and for compilation roots alike.
+    #[test]
+    fn update_format_admits_custom_extension_under_synchronous_host() {
+        use crate::host::ModuleFormat;
+
+        const MODULE_NG: &str = "/project/m.module.ng";
+        let analyzer = analyzer(&[
+            (
+                "/project/tsconfig.json",
+                r#"{"files": ["c1.component.ts"]}"#,
+            ),
+            ("/project/c1.component.ts", COMPONENT),
+            (MODULE_NG, MODULE),
+        ]);
+        let roots = vec![
+            "/project/c1.component.ts".to_string(),
+            MODULE_NG.to_string(),
+        ];
+
+        // Without a recorded format, only TS/JS extensions are modules or roots.
+        let unrecorded = analyzer.get_metadata_for_file(MODULE_NG.to_string());
+        assert!(unrecorded.is_none());
+        analyzer.set_entry_points_core(roots.clone()).unwrap();
+        assert!(!c1_has_module(&analyzer));
+
+        analyzer
+            .update_file_content_core(vec![FileUpdate {
+                file_path: MODULE_NG.to_string(),
+                content: MODULE.to_string(),
+                id_kind: None,
+                format: Some(ModuleFormat::Ts),
+            }])
+            .unwrap();
+        let meta = analyzer
+            .get_metadata_for_file(MODULE_NG.to_string())
+            .expect("metadata for a `.ng` module updated with format 'ts'");
+        assert_eq!(meta.format, Some(ModuleFormat::Ts));
+        assert_eq!(meta.classes[0].class_name.as_deref(), Some("MModule"));
+
+        analyzer.set_entry_points_core(roots).unwrap();
+        assert!(c1_has_module(&analyzer));
+    }
+
+    /// Under a synchronous host, a `FileUpdate` format that differs from a standard extension
+    /// holds through the next parse: `DefaultFsHost` doesn't restate the extension's format on
+    /// load, and a resolution's format can't replace one an update supplied.
+    #[test]
+    fn update_format_overrides_a_standard_extension_under_synchronous_host() {
+        use crate::host::ModuleFormat;
+
+        const C1: &str = "/project/c1.component.ts";
+        let analyzer = analyzer(&[
+            (
+                "/project/tsconfig.json",
+                r#"{"files": ["c1.component.ts"]}"#,
+            ),
+            (C1, COMPONENT),
+        ]);
+        let before = analyzer
+            .get_metadata_for_file(C1.to_string())
+            .expect("metadata for c1.component.ts");
+        assert_eq!(before.format, Some(ModuleFormat::Ts));
+
+        analyzer
+            .update_file_content_core(vec![FileUpdate {
+                file_path: C1.to_string(),
+                content: COMPONENT.to_string(),
+                id_kind: None,
+                format: Some(ModuleFormat::Tsx),
+            }])
+            .unwrap();
+        let after = analyzer
+            .get_metadata_for_file(C1.to_string())
+            .expect("metadata for c1.component.ts updated with format 'tsx'");
+        assert_eq!(after.format, Some(ModuleFormat::Tsx));
+    }
+
+    /// Changing a file's effective format via `FileUpdate.format` must still report its importers
+    /// in the returned invalidation list (not lose them inside `intern_updated`'s eviction).
+    #[test]
+    fn update_format_change_reports_invalidated_importers() {
+        use crate::host::ModuleFormat;
+
+        const C1: &str = "/project/c1.component.ts";
+        const M: &str = "/project/m.module.ts";
+        let analyzer = analyzer(&[
+            (
+                "/project/tsconfig.json",
+                r#"{"files": ["c1.component.ts", "m.module.ts"]}"#,
+            ),
+            (C1, COMPONENT),
+            (M, MODULE),
+        ]);
+
+        // Populate `m.module.ts`'s cached queries and resolution dependency on `c1.component.ts`.
+        assert!(analyzer.get_metadata_for_file(M.to_string()).is_some());
+
+        let invalidated = analyzer
+            .update_file_content_core(vec![FileUpdate {
+                file_path: C1.to_string(),
+                content: COMPONENT.to_string(),
+                id_kind: None,
+                format: Some(ModuleFormat::Tsx),
+            }])
+            .unwrap();
+        assert!(
+            invalidated.iter().any(|p| p == C1),
+            "expected {C1} in {invalidated:?}"
+        );
+        assert!(
+            invalidated.iter().any(|p| p == M),
+            "expected importer {M} in {invalidated:?}"
+        );
+    }
+
     /// A virtual ID shaped like a path, as bundlers hand out (`/@id/...`).
     const VIRTUAL_ID: &str = "/@id/virtual-entry";
 
@@ -3310,6 +3549,7 @@ mod entry_point_tests {
                 file_path: VIRTUAL_ID.to_string(),
                 content: COMPONENT.to_string(),
                 id_kind: Some(IdKind::Virtual),
+                format: None,
             }])
             .unwrap();
         let meta = engine
@@ -3409,6 +3649,7 @@ mod entry_point_tests {
                 file_path: "/project/tsconfig.json".to_string(),
                 content: r#"{"files": ["c1.component.ts", "b.d.ts"]}"#.to_string(),
                 id_kind: None,
+                format: None,
             }])
             .unwrap();
         assert_eq!(
@@ -3440,6 +3681,7 @@ mod entry_point_tests {
                 file_path: "/project/m.module.ts".to_string(),
                 content: MODULE.to_string(),
                 id_kind: None,
+                format: None,
             }])
             .unwrap();
         assert!(
@@ -3487,6 +3729,7 @@ mod entry_point_tests {
                 file_path: "/project/m.module.ts".to_string(),
                 content: MODULE.to_string(),
                 id_kind: None,
+                format: None,
             }])
             .unwrap();
         assert!(c1_has_module(&analyzer));
@@ -3547,6 +3790,7 @@ mod entry_point_tests {
                 file_path: "/project/m.module.ts".to_string(),
                 content: MODULE.to_string(),
                 id_kind: None,
+                format: None,
             }])
             .unwrap();
         assert!(!c1_has_module(&analyzer));
@@ -3573,6 +3817,7 @@ mod entry_point_tests {
                 file_path: "/project/m.module.ts".to_string(),
                 content: MODULE.to_string(),
                 id_kind: None,
+                format: None,
             }])
             .unwrap();
         assert!(!c1_has_module(&analyzer));
@@ -3695,6 +3940,7 @@ mod entry_point_tests {
                 file_path: "/project/r3_symbols.ts".to_string(),
                 content: "export const ITS_JUST_ANGULAR = false;".to_string(),
                 id_kind: None,
+                format: None,
             }])
             .unwrap();
         assert!(
@@ -3734,6 +3980,7 @@ mod entry_point_tests {
                 file_path: "/project/c2.component.html".to_string(),
                 content: "<p>v2</p>".to_string(),
                 id_kind: None,
+                format: None,
             }])
             .unwrap();
         assert!(
@@ -3812,6 +4059,7 @@ mod entry_point_tests {
                 file_path: "/project/c2.component.html".to_string(),
                 content: "<p>v2</p>".to_string(),
                 id_kind: None,
+                format: None,
             }])
             .unwrap();
         let delta_chunks = collect_chunks(
@@ -3912,6 +4160,7 @@ mod entry_point_tests {
                 file_path: "/project/other.ts".to_string(),
                 content: OTHER_WITH_IMPORTS.to_string(),
                 id_kind: None,
+                format: None,
             }])
             .unwrap();
         let delta = collect_chunks(
@@ -4028,6 +4277,7 @@ mod entry_point_tests {
                 file_path: "/project/ext/kit.d.ts".to_string(),
                 content: format!("{ext_kit}export declare const UNUSED: number;\n"),
                 id_kind: None,
+                format: None,
             }])
             .unwrap();
         let after_dts_edit = collect(
@@ -4051,6 +4301,7 @@ mod entry_point_tests {
                 file_path: "/project/sub_module.ts".to_string(),
                 content: sub_module("SubA, SubB, ExtKitModule"),
                 id_kind: None,
+                format: None,
             }])
             .unwrap();
         let after_sub_edit = collect(
@@ -4138,6 +4389,7 @@ mod entry_point_tests {
                 file_path: "/project/util.ts".to_string(),
                 content: "export const answer = 43;".to_string(),
                 id_kind: None,
+                format: None,
             }])
             .unwrap();
         assert_eq!(stale, vec!["/project/util.ts".to_string()]);
@@ -4189,6 +4441,7 @@ mod entry_point_tests {
                 file_path: "/project/m.module.ts".to_string(),
                 content: MODULE.to_string(),
                 id_kind: None,
+                format: None,
             }])
             .unwrap();
         assert!(!stale.contains(&"/project/c1.component.ts".to_string()));
@@ -4254,6 +4507,7 @@ mod entry_point_tests {
                 file_path: "/project/c2.component.html".to_string(),
                 content: "<p>v2</p>".to_string(),
                 id_kind: None,
+                format: None,
             }])
             .unwrap();
         analyzer
