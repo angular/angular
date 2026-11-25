@@ -107,12 +107,10 @@ interface ResourceState<T> extends ResourceProtoState<T> {
   stream: Signal<ResourceStreamItem<T>> | undefined;
 }
 
-type WrappedRequest = {
-  request?: unknown;
-  reload: number;
-  status?: ResourceInternalStatus;
-  error?: Error;
-};
+type WrappedRequest =
+  | {request: unknown; reload: number; status?: undefined; error?: undefined}
+  | {status: 'idle' | 'loading'; reload: 0; request?: undefined; error?: undefined}
+  | {error: Error; reload: 0; request?: undefined; status?: undefined};
 
 /**
  * Base class which implements `.value` as a `WritableSignal` by delegating `.set` and `.update`.
@@ -296,7 +294,8 @@ export class ResourceImpl<T, R> extends BaseWritableResource<T> implements Resou
       source: this.extRequest,
       // Compute the state of the resource given a change in status.
       computation: (extRequest, previous) => {
-        let {request, status, error} = extRequest;
+        const {request, error} = extRequest;
+        let status: ResourceInternalStatus | undefined = extRequest.status;
         let stream: Signal<ResourceStreamItem<T>> | undefined;
 
         if (error) {
@@ -326,7 +325,7 @@ export class ResourceImpl<T, R> extends BaseWritableResource<T> implements Resou
             status = request === undefined ? 'idle' : stream ? 'resolved' : 'loading';
           } else {
             status = request === undefined ? 'idle' : 'loading';
-            if (previous.value.extRequest.request === request) {
+            if (request !== undefined && previous.value.extRequest.request === request) {
               stream = previous.value.stream;
             }
           }
@@ -405,14 +404,15 @@ export class ResourceImpl<T, R> extends BaseWritableResource<T> implements Resou
   }
 
   override reload(): boolean {
-    // We don't want to restart in-progress loads.
-    const {status} = untracked(this.state);
-    if (status === 'idle' || status === 'loading') {
+    // We don't want to restart in-progress loads, or reload when params failed or produced no
+    // request.
+    const {status, extRequest} = untracked(this.state);
+    if (status === 'idle' || status === 'loading' || extRequest.request === undefined) {
       return false;
     }
 
     // Increment the request reload to trigger the `state` linked signal to switch us to `Reload`
-    this.extRequest.update(({request, reload}) => ({request, reload: reload + 1}));
+    this.extRequest.set({request: extRequest.request, reload: extRequest.reload + 1});
     return true;
   }
 
