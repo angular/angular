@@ -158,6 +158,8 @@ export interface WritableResource<T> extends Resource<T> {
    * made.
    *
    * @returns true if a reload was initiated, false if a reload was unnecessary or unsupported
+   * (for example, while already loading, when `params` produces `undefined`, or when `params`
+   * fails with an error such as a dependency error)
    */
   reload(): boolean;
 }
