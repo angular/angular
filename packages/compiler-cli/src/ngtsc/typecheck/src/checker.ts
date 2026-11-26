@@ -1570,8 +1570,8 @@ export class TemplateTypeCheckerImpl implements TemplateTypeChecker {
         }
       }
       // An appropriate identifier or namespace member expression is already in scope.
-      const symbolName = extractNameFromExpr(emitted.node) ?? emitted.node.getText();
-      return {kind, symbolName, isForwardReference};
+      const symbolName = extractNameFromExpr(emitted.node);
+      return symbolName === null ? null : {kind, symbolName, isForwardReference};
     } else if (
       emitted instanceof ExternalExpr &&
       emitted.value.moduleName !== null &&

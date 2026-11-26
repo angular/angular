@@ -70,6 +70,7 @@ import {
   refName,
   refToExpression,
   refToTypeExpression,
+  rootBindingName,
   stripIife,
   type MinimalDirectiveMeta,
 } from './compiler-utils.js';
@@ -586,7 +587,7 @@ function compileClasses(file: FileCompilation): string | null | undefined {
           for (const param of constructorParams) {
             const hasNgDecorators = param.decorators.some((d) => d.isAngular);
             if ((param.hasType || hasNgDecorators) && !param.isTypeOnly && param.typeName != null) {
-              eagerlyBoundNames.add(param.typeName.split('.')[0]);
+              eagerlyBoundNames.add(rootBindingName(param.typeName));
             }
           }
           const ctorExpr = buildJitCtorParametersExpr(constructorParams, s);
@@ -628,7 +629,7 @@ function compileClasses(file: FileCompilation): string | null | undefined {
     if (usesCtorDepsInFactory && Array.isArray(deps)) {
       for (const dep of deps) {
         if (dep.token instanceof o.ReadVarExpr) {
-          eagerlyBoundNames.add(dep.token.name.split('.')[0]);
+          eagerlyBoundNames.add(rootBindingName(dep.token.name));
         }
       }
     }
@@ -710,7 +711,7 @@ function compileClasses(file: FileCompilation): string | null | undefined {
       const hostMetadata = component.hostMetadata ?? [];
       for (const hd of hostDirectives ?? []) {
         if (hd.directive.localAlias !== undefined) {
-          eagerlyBoundNames.add(hd.directive.localAlias.split('.')[0]);
+          eagerlyBoundNames.add(rootBindingName(hd.directive.localAlias));
         }
       }
 
@@ -1185,7 +1186,7 @@ function compileClasses(file: FileCompilation): string | null | undefined {
         for (const ref of component.imports ?? []) {
           if (ref.localAlias !== undefined) {
             importedHere.add(ref.localAlias);
-            eagerDependencyNames.add(ref.localAlias.split('.')[0]);
+            eagerDependencyNames.add(rootBindingName(ref.localAlias));
           }
         }
         for (const ref of component.deferredImports ?? []) {
@@ -1200,14 +1201,14 @@ function compileClasses(file: FileCompilation): string | null | undefined {
           const local = decl.ref.localAlias;
           if (local === undefined) continue;
           if (filteredDeclarations.includes(decl)) {
-            eagerlyBoundNames.add(local.split('.')[0]);
+            eagerlyBoundNames.add(rootBindingName(local));
             // An explicitly deferred declaration only ends up here because the compiler fell
             // back to an eager dependency (used outside any `@defer` block, or in one whose
             // allow-list excludes it). The source still references it solely from
             // `deferredImports`, which ngtsc's tracker excuses, so this is not an eager
             // reference for NG8014 purposes.
             if (!decl.isExplicitlyDeferred) {
-              eagerlyReferencedNames.add(local.split('.')[0]);
+              eagerlyReferencedNames.add(rootBindingName(local));
             }
             continue;
           }
@@ -1226,7 +1227,7 @@ function compileClasses(file: FileCompilation): string | null | undefined {
         for (const ref of component?.imports ?? []) {
           const local = ref.localAlias;
           if (local === undefined || deferredHere.has(local)) continue;
-          eagerDependencyNames.add(local.split('.')[0]);
+          eagerDependencyNames.add(rootBindingName(local));
         }
       }
       for (const local of deferredHere) {
@@ -1262,7 +1263,7 @@ function compileClasses(file: FileCompilation): string | null | undefined {
         canDeferDeps && isRefDeferrable(ref) ? deferredImportOf(ref, importsByBinding) : null;
       const markNotDeferrable = (local: string | undefined) => {
         if (!canDeferDeps || local === undefined) return;
-        eagerlyBoundNames.add(local.split('.')[0]);
+        eagerlyBoundNames.add(rootBindingName(local));
         deferredOnlyNames.delete(local);
       };
 
@@ -1624,7 +1625,7 @@ function compileClasses(file: FileCompilation): string | null | undefined {
       const hostMetadata = directive.hostMetadata ?? [];
       for (const hd of hostDirectives ?? []) {
         if (hd.directive.localAlias !== undefined) {
-          eagerlyBoundNames.add(hd.directive.localAlias.split('.')[0]);
+          eagerlyBoundNames.add(rootBindingName(hd.directive.localAlias));
         }
       }
 
@@ -1847,7 +1848,7 @@ function compileClasses(file: FileCompilation): string | null | undefined {
       compiledClass.classMetadataStmt = classMetadataStmt;
       for (const param of constructorParams ?? []) {
         if (!param.isTypeOnly && param.typeName != null) {
-          const rootName = param.typeName.split('.')[0];
+          const rootName = rootBindingName(param.typeName);
           if (!perComponentDeferredDeps.some((d) => d.symbolName === rootName)) {
             eagerlyBoundNames.add(rootName);
           }

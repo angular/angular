@@ -201,6 +201,12 @@ export function typeToValue(
   }
 }
 
+/** Names that are bound inside of the factory function that is generated for a class. */
+const FACTORY_SCOPE_NAMES: ReadonlySet<string> = new Set([
+  '__ngFactoryType__',
+  '__ngConditionalFactory__',
+]);
+
 /**
  * Whether the code that is generated for `clazz` can refer to an import through its local name,
  * which requires that the name still resolves to the import where the class is declared.
@@ -210,18 +216,15 @@ function isReusableImport(
   clazz: ts.ClassDeclaration | null,
   checker: ts.TypeChecker,
 ): boolean {
-  // These names are bound inside of the factory function that is generated for the class.
-  const factoryNames = [
-    '__ngFactoryType__',
-    '__ngConditionalFactory__',
-    `${clazz?.name?.text}_Factory`,
-  ];
+  if (clazz === null) {
+    return false;
+  }
+  // The factory function that is generated for the class binds its own name as well.
+  if (FACTORY_SCOPE_NAMES.has(symbol.name) || symbol.name === `${clazz.name?.text}_Factory`) {
+    return false;
+  }
   const valueOrAlias = ts.SymbolFlags.Value | ts.SymbolFlags.Alias;
-  return (
-    clazz !== null &&
-    !factoryNames.includes(symbol.name) &&
-    checker.resolveName(symbol.name, clazz, valueOrAlias, false) === symbol
-  );
+  return checker.resolveName(symbol.name, clazz, valueOrAlias, false) === symbol;
 }
 
 /**

@@ -44,7 +44,7 @@ export class Reference<T extends ts.Node = ts.Node> {
   readonly bestGuessOwningModule: OwningModule | null;
 
   private identifiers: ts.Identifier[] = [];
-  private expressions: ts.Expression[] = [];
+  private expressions: ts.PropertyAccessExpression[] = [];
 
   /**
    * Indicates that the Reference was created synthetically, not as a result of natural value
@@ -134,10 +134,10 @@ export class Reference<T extends ts.Node = ts.Node> {
   }
 
   /**
-   * Record a module-scoped `ts.Expression` (such as a `ns.Foo` property access on a namespace
-   * import) by which it's valid to refer to this node within its source file.
+   * Record a module-scoped `ns.Foo` property access on a namespace import by which it's valid to
+   * refer to this node within its source file.
    */
-  addExpression(expr: ts.Expression): void {
+  addExpression(expr: ts.PropertyAccessExpression): void {
     this.expressions.push(expr);
   }
 
@@ -153,7 +153,7 @@ export class Reference<T extends ts.Node = ts.Node> {
    * Get a `ts.Expression` (either a local `ts.Identifier` or a recorded namespace property access
    * expression) within this `Reference` that can be used to refer to it in `context`, if any.
    */
-  getExpressionIn(context: ts.SourceFile): ts.Expression | null {
+  getExpressionIn(context: ts.SourceFile): ts.Identifier | ts.PropertyAccessExpression | null {
     return (
       this.getIdentityIn(context) ||
       this.expressions.find((expr) => expr.getSourceFile() === context) ||
