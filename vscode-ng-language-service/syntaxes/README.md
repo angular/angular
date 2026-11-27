@@ -32,6 +32,10 @@ Snapshot test cases are specified in [test/cases.json](./test/cases.json).
 - If an external grammar is needed (e.g. for HTML) is needed, a dummy grammar
   can be specified in [test/dummy/](./test/dummy) and will be automatically
   picked up by the grammar test driver.
+- Grammars are only injected into each other like they are in the editor when the language scope
+  of the test case is the HTML grammar (`text.html.derivative`). Such a test case can override the
+  dummy HTML grammar by listing its own one in `grammarFiles`, see
+  [test/grammars/](./test/grammars).
 - Each snapshot tests requires a language scope to test. Generally, this is the
   scope name of the grammar being tested (e.g. `inline-template.ng` for the
   inline template grammar). This scope will become the base name of the grammar

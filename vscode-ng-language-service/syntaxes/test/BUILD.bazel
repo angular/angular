@@ -26,6 +26,11 @@ filegroup(
 )
 
 filegroup(
+    name = "grammars",
+    srcs = glob(["grammars/**"]),
+)
+
+filegroup(
     name = "data",
     srcs = glob(["data/**"]),
 )
@@ -37,6 +42,7 @@ jasmine_test(
     data = [
         ":data",
         ":dummy",
+        ":grammars",
         ":tests",
         "//vscode-ng-language-service:node_modules/vscode-tmgrammar-test",
         "//vscode-ng-language-service:package_json",

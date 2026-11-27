@@ -37,8 +37,11 @@ function spawn(...args: Parameters<typeof cp.spawn>): Promise<number> {
 }
 
 async function snapshotTest({scopeName, grammarFiles, testFile}: TestCase): Promise<number> {
-  grammarFiles.push(...DUMMY_GRAMMARS);
-  const grammarOptions = grammarFiles.reduce((acc, file) => [...acc, '-g', file], [] as string[]);
+  // The dummy grammars go first so that a test case can override them with its own grammar.
+  const grammarOptions = [...DUMMY_GRAMMARS, ...grammarFiles].reduce(
+    (acc, file) => [...acc, '-g', file],
+    [] as string[],
+  );
 
   const resolvedTestFile = process.env.BUILD_WORKSPACE_DIRECTORY
     ? path.join(process.env.BUILD_WORKSPACE_DIRECTORY, 'vscode-ng-language-service', testFile)

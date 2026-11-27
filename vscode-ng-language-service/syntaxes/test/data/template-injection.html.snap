@@ -1,0 +1,370 @@
+><div title="{{ title }}">{{ text }}</div>
+#^^^^ text.html.derivative meta.tag.html
+#    ^ text.html.derivative meta.tag.html
+#     ^^^^^^ text.html.derivative meta.tag.html meta.attribute.html
+#           ^ text.html.derivative meta.tag.html meta.attribute.html string.quoted.double.html
+#            ^^ text.html.derivative meta.tag.html meta.attribute.html string.quoted.double.html punctuation.definition.block.ts
+#              ^ text.html.derivative meta.tag.html meta.attribute.html string.quoted.double.html expression.ng
+#               ^^^^^ text.html.derivative meta.tag.html meta.attribute.html string.quoted.double.html expression.ng variable.other.readwrite.ts
+#                    ^ text.html.derivative meta.tag.html meta.attribute.html string.quoted.double.html expression.ng
+#                     ^^ text.html.derivative meta.tag.html meta.attribute.html string.quoted.double.html punctuation.definition.block.ts
+#                       ^ text.html.derivative meta.tag.html meta.attribute.html string.quoted.double.html
+#                        ^ text.html.derivative meta.tag.html
+#                         ^^ text.html.derivative punctuation.definition.block.ts
+#                           ^ text.html.derivative expression.ng
+#                            ^^^^ text.html.derivative expression.ng variable.other.readwrite.ts
+#                                ^ text.html.derivative expression.ng
+#                                 ^^ text.html.derivative punctuation.definition.block.ts
+#                                   ^^^^^ text.html.derivative meta.tag.html
+#                                        ^ text.html.derivative meta.tag.html
+>
+><!-- Interpolation directly after the opening brace of a block -->
+#^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ text.html.derivative
+>@for (item of items; track item) {{{ item.value }}}
+#^ text.html.derivative control.block.ng keyword.control.block.transition.ng
+# ^^^ text.html.derivative control.block.ng keyword.control.block.kind.ng
+#    ^ text.html.derivative control.block.ng
+#     ^ text.html.derivative control.block.ng meta.brace.round.ts
+#      ^^^^ text.html.derivative control.block.ng control.block.expression.ng variable.other.constant.ng
+#          ^ text.html.derivative control.block.ng control.block.expression.ng
+#           ^^ text.html.derivative control.block.ng control.block.expression.ng keyword.operator.expression.of.ng
+#             ^ text.html.derivative control.block.ng control.block.expression.ng
+#              ^^^^^ text.html.derivative control.block.ng control.block.expression.ng variable.other.readwrite.ts
+#                   ^ text.html.derivative control.block.ng control.block.expression.ng punctuation.terminator.statement.ts
+#                    ^ text.html.derivative control.block.ng control.block.expression.ng
+#                     ^^^^^ text.html.derivative control.block.ng control.block.expression.ng keyword.control.track.ng
+#                          ^ text.html.derivative control.block.ng control.block.expression.ng
+#                           ^^^^ text.html.derivative control.block.ng control.block.expression.ng variable.other.readwrite.ts
+#                               ^ text.html.derivative control.block.ng meta.brace.round.ts
+#                                ^ text.html.derivative control.block.ng
+#                                 ^ text.html.derivative control.block.ng punctuation.definition.block.ts
+#                                  ^^ text.html.derivative control.block.ng control.block.body.ng punctuation.definition.block.ts
+#                                    ^ text.html.derivative control.block.ng control.block.body.ng expression.ng
+#                                     ^^^^ text.html.derivative control.block.ng control.block.body.ng expression.ng variable.other.object.ts
+#                                         ^ text.html.derivative control.block.ng control.block.body.ng expression.ng punctuation.accessor.ts
+#                                          ^^^^^ text.html.derivative control.block.ng control.block.body.ng expression.ng variable.other.property.ts
+#                                               ^ text.html.derivative control.block.ng control.block.body.ng expression.ng
+#                                                ^^ text.html.derivative control.block.ng control.block.body.ng punctuation.definition.block.ts
+#                                                  ^ text.html.derivative control.block.ng punctuation.definition.block.ts
+>
+>@if (a) { @for (item of items; track item) {{{ item.value }}} } @else {{{ fallback }}}
+#^ text.html.derivative control.block.ng keyword.control.block.transition.ng
+# ^^ text.html.derivative control.block.ng keyword.control.block.kind.ng
+#   ^ text.html.derivative control.block.ng
+#    ^ text.html.derivative control.block.ng meta.brace.round.ts
+#     ^ text.html.derivative control.block.ng control.block.expression.ng variable.other.readwrite.ts
+#      ^ text.html.derivative control.block.ng meta.brace.round.ts
+#       ^ text.html.derivative control.block.ng
+#        ^ text.html.derivative control.block.ng punctuation.definition.block.ts
+#         ^ text.html.derivative control.block.ng control.block.body.ng
+#          ^ text.html.derivative control.block.ng control.block.body.ng control.block.ng keyword.control.block.transition.ng
+#           ^^^ text.html.derivative control.block.ng control.block.body.ng control.block.ng keyword.control.block.kind.ng
+#              ^ text.html.derivative control.block.ng control.block.body.ng control.block.ng
+#               ^ text.html.derivative control.block.ng control.block.body.ng control.block.ng meta.brace.round.ts
+#                ^^^^ text.html.derivative control.block.ng control.block.body.ng control.block.ng control.block.expression.ng variable.other.constant.ng
+#                    ^ text.html.derivative control.block.ng control.block.body.ng control.block.ng control.block.expression.ng
+#                     ^^ text.html.derivative control.block.ng control.block.body.ng control.block.ng control.block.expression.ng keyword.operator.expression.of.ng
+#                       ^ text.html.derivative control.block.ng control.block.body.ng control.block.ng control.block.expression.ng
+#                        ^^^^^ text.html.derivative control.block.ng control.block.body.ng control.block.ng control.block.expression.ng variable.other.readwrite.ts
+#                             ^ text.html.derivative control.block.ng control.block.body.ng control.block.ng control.block.expression.ng punctuation.terminator.statement.ts
+#                              ^ text.html.derivative control.block.ng control.block.body.ng control.block.ng control.block.expression.ng
+#                               ^^^^^ text.html.derivative control.block.ng control.block.body.ng control.block.ng control.block.expression.ng keyword.control.track.ng
+#                                    ^ text.html.derivative control.block.ng control.block.body.ng control.block.ng control.block.expression.ng
+#                                     ^^^^ text.html.derivative control.block.ng control.block.body.ng control.block.ng control.block.expression.ng variable.other.readwrite.ts
+#                                         ^ text.html.derivative control.block.ng control.block.body.ng control.block.ng meta.brace.round.ts
+#                                          ^ text.html.derivative control.block.ng control.block.body.ng control.block.ng
+#                                           ^ text.html.derivative control.block.ng control.block.body.ng control.block.ng punctuation.definition.block.ts
+#                                            ^^ text.html.derivative control.block.ng control.block.body.ng control.block.ng control.block.body.ng punctuation.definition.block.ts
+#                                              ^ text.html.derivative control.block.ng control.block.body.ng control.block.ng control.block.body.ng expression.ng
+#                                               ^^^^ text.html.derivative control.block.ng control.block.body.ng control.block.ng control.block.body.ng expression.ng variable.other.object.ts
+#                                                   ^ text.html.derivative control.block.ng control.block.body.ng control.block.ng control.block.body.ng expression.ng punctuation.accessor.ts
+#                                                    ^^^^^ text.html.derivative control.block.ng control.block.body.ng control.block.ng control.block.body.ng expression.ng variable.other.property.ts
+#                                                         ^ text.html.derivative control.block.ng control.block.body.ng control.block.ng control.block.body.ng expression.ng
+#                                                          ^^ text.html.derivative control.block.ng control.block.body.ng control.block.ng control.block.body.ng punctuation.definition.block.ts
+#                                                            ^ text.html.derivative control.block.ng control.block.body.ng control.block.ng punctuation.definition.block.ts
+#                                                             ^ text.html.derivative control.block.ng control.block.body.ng
+#                                                              ^ text.html.derivative control.block.ng punctuation.definition.block.ts
+#                                                               ^ text.html.derivative
+#                                                                ^ text.html.derivative control.block.ng keyword.control.block.transition.ng
+#                                                                 ^^^^ text.html.derivative control.block.ng keyword.control.block.kind.ng
+#                                                                     ^ text.html.derivative control.block.ng
+#                                                                      ^ text.html.derivative control.block.ng punctuation.definition.block.ts
+#                                                                       ^^ text.html.derivative control.block.ng control.block.body.ng punctuation.definition.block.ts
+#                                                                         ^ text.html.derivative control.block.ng control.block.body.ng expression.ng
+#                                                                          ^^^^^^^^ text.html.derivative control.block.ng control.block.body.ng expression.ng variable.other.readwrite.ts
+#                                                                                  ^ text.html.derivative control.block.ng control.block.body.ng expression.ng
+#                                                                                   ^^ text.html.derivative control.block.ng control.block.body.ng punctuation.definition.block.ts
+#                                                                                     ^ text.html.derivative control.block.ng punctuation.definition.block.ts
+>
+><!-- Interpolation in an attribute of an element inside a block -->
+#^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ text.html.derivative
+>@if (a) { <div title="{{ title }}">{{ text }}</div> }
+#^ text.html.derivative control.block.ng keyword.control.block.transition.ng
+# ^^ text.html.derivative control.block.ng keyword.control.block.kind.ng
+#   ^ text.html.derivative control.block.ng
+#    ^ text.html.derivative control.block.ng meta.brace.round.ts
+#     ^ text.html.derivative control.block.ng control.block.expression.ng variable.other.readwrite.ts
+#      ^ text.html.derivative control.block.ng meta.brace.round.ts
+#       ^ text.html.derivative control.block.ng
+#        ^ text.html.derivative control.block.ng punctuation.definition.block.ts
+#         ^ text.html.derivative control.block.ng control.block.body.ng
+#          ^^^^ text.html.derivative control.block.ng control.block.body.ng meta.tag.html
+#              ^ text.html.derivative control.block.ng control.block.body.ng meta.tag.html
+#               ^^^^^^ text.html.derivative control.block.ng control.block.body.ng meta.tag.html meta.attribute.html
+#                     ^ text.html.derivative control.block.ng control.block.body.ng meta.tag.html meta.attribute.html string.quoted.double.html
+#                      ^^ text.html.derivative control.block.ng control.block.body.ng meta.tag.html meta.attribute.html string.quoted.double.html punctuation.definition.block.ts
+#                        ^ text.html.derivative control.block.ng control.block.body.ng meta.tag.html meta.attribute.html string.quoted.double.html expression.ng
+#                         ^^^^^ text.html.derivative control.block.ng control.block.body.ng meta.tag.html meta.attribute.html string.quoted.double.html expression.ng variable.other.readwrite.ts
+#                              ^ text.html.derivative control.block.ng control.block.body.ng meta.tag.html meta.attribute.html string.quoted.double.html expression.ng
+#                               ^^ text.html.derivative control.block.ng control.block.body.ng meta.tag.html meta.attribute.html string.quoted.double.html punctuation.definition.block.ts
+#                                 ^ text.html.derivative control.block.ng control.block.body.ng meta.tag.html meta.attribute.html string.quoted.double.html
+#                                  ^ text.html.derivative control.block.ng control.block.body.ng meta.tag.html
+#                                   ^^ text.html.derivative control.block.ng control.block.body.ng punctuation.definition.block.ts
+#                                     ^ text.html.derivative control.block.ng control.block.body.ng expression.ng
+#                                      ^^^^ text.html.derivative control.block.ng control.block.body.ng expression.ng variable.other.readwrite.ts
+#                                          ^ text.html.derivative control.block.ng control.block.body.ng expression.ng
+#                                           ^^ text.html.derivative control.block.ng control.block.body.ng punctuation.definition.block.ts
+#                                             ^^^^^ text.html.derivative control.block.ng control.block.body.ng meta.tag.html
+#                                                  ^ text.html.derivative control.block.ng control.block.body.ng meta.tag.html
+#                                                   ^ text.html.derivative control.block.ng control.block.body.ng
+#                                                    ^ text.html.derivative control.block.ng punctuation.definition.block.ts
+>
+>@switch (a) {
+#^ text.html.derivative control.block.ng keyword.control.block.transition.ng
+# ^^^^^^ text.html.derivative control.block.ng keyword.control.block.kind.ng
+#       ^ text.html.derivative control.block.ng
+#        ^ text.html.derivative control.block.ng meta.brace.round.ts
+#         ^ text.html.derivative control.block.ng control.block.expression.ng variable.other.readwrite.ts
+#          ^ text.html.derivative control.block.ng meta.brace.round.ts
+#           ^ text.html.derivative control.block.ng
+#            ^ text.html.derivative control.block.ng punctuation.definition.block.ts
+>  @case (1) { <div title="{{ title }}"></div> }
+#^^ text.html.derivative control.block.ng control.block.body.ng
+#  ^ text.html.derivative control.block.ng control.block.body.ng control.block.case.ng control.block.case.header.ng keyword.control.block.transition.ng
+#   ^^^^ text.html.derivative control.block.ng control.block.body.ng control.block.case.ng control.block.case.header.ng keyword.control.block.kind.ng
+#       ^ text.html.derivative control.block.ng control.block.body.ng control.block.case.ng control.block.case.header.ng
+#        ^ text.html.derivative control.block.ng control.block.body.ng control.block.case.ng control.block.case.header.ng meta.brace.round.ts
+#         ^ text.html.derivative control.block.ng control.block.body.ng control.block.case.ng control.block.case.header.ng control.block.expression.ng constant.numeric.decimal.ts
+#          ^ text.html.derivative control.block.ng control.block.body.ng control.block.case.ng control.block.case.header.ng meta.brace.round.ts
+#           ^ text.html.derivative control.block.ng control.block.body.ng control.block.case.ng control.block.case.header.ng
+#            ^ text.html.derivative control.block.ng control.block.body.ng control.block.case.ng punctuation.definition.block.ts
+#             ^ text.html.derivative control.block.ng control.block.body.ng control.block.case.ng control.block.body.ng
+#              ^^^^ text.html.derivative control.block.ng control.block.body.ng control.block.case.ng control.block.body.ng meta.tag.html
+#                  ^ text.html.derivative control.block.ng control.block.body.ng control.block.case.ng control.block.body.ng meta.tag.html
+#                   ^^^^^^ text.html.derivative control.block.ng control.block.body.ng control.block.case.ng control.block.body.ng meta.tag.html meta.attribute.html
+#                         ^ text.html.derivative control.block.ng control.block.body.ng control.block.case.ng control.block.body.ng meta.tag.html meta.attribute.html string.quoted.double.html
+#                          ^^ text.html.derivative control.block.ng control.block.body.ng control.block.case.ng control.block.body.ng meta.tag.html meta.attribute.html string.quoted.double.html punctuation.definition.block.ts
+#                            ^ text.html.derivative control.block.ng control.block.body.ng control.block.case.ng control.block.body.ng meta.tag.html meta.attribute.html string.quoted.double.html expression.ng
+#                             ^^^^^ text.html.derivative control.block.ng control.block.body.ng control.block.case.ng control.block.body.ng meta.tag.html meta.attribute.html string.quoted.double.html expression.ng variable.other.readwrite.ts
+#                                  ^ text.html.derivative control.block.ng control.block.body.ng control.block.case.ng control.block.body.ng meta.tag.html meta.attribute.html string.quoted.double.html expression.ng
+#                                   ^^ text.html.derivative control.block.ng control.block.body.ng control.block.case.ng control.block.body.ng meta.tag.html meta.attribute.html string.quoted.double.html punctuation.definition.block.ts
+#                                     ^ text.html.derivative control.block.ng control.block.body.ng control.block.case.ng control.block.body.ng meta.tag.html meta.attribute.html string.quoted.double.html
+#                                      ^ text.html.derivative control.block.ng control.block.body.ng control.block.case.ng control.block.body.ng meta.tag.html
+#                                       ^^^^^ text.html.derivative control.block.ng control.block.body.ng control.block.case.ng control.block.body.ng meta.tag.html
+#                                            ^ text.html.derivative control.block.ng control.block.body.ng control.block.case.ng control.block.body.ng meta.tag.html
+#                                             ^ text.html.derivative control.block.ng control.block.body.ng control.block.case.ng control.block.body.ng
+#                                              ^ text.html.derivative control.block.ng control.block.body.ng control.block.case.ng punctuation.definition.block.ts
+>  @default {{{ text }}}
+#^^ text.html.derivative control.block.ng control.block.body.ng
+#  ^ text.html.derivative control.block.ng control.block.body.ng control.block.case.ng control.block.case.header.ng keyword.control.block.transition.ng
+#   ^^^^^^^ text.html.derivative control.block.ng control.block.body.ng control.block.case.ng control.block.case.header.ng keyword.control.block.kind.ng
+#          ^ text.html.derivative control.block.ng control.block.body.ng control.block.case.ng control.block.case.header.ng
+#           ^ text.html.derivative control.block.ng control.block.body.ng control.block.case.ng punctuation.definition.block.ts
+#            ^^ text.html.derivative control.block.ng control.block.body.ng control.block.case.ng control.block.body.ng punctuation.definition.block.ts
+#              ^ text.html.derivative control.block.ng control.block.body.ng control.block.case.ng control.block.body.ng expression.ng
+#               ^^^^ text.html.derivative control.block.ng control.block.body.ng control.block.case.ng control.block.body.ng expression.ng variable.other.readwrite.ts
+#                   ^ text.html.derivative control.block.ng control.block.body.ng control.block.case.ng control.block.body.ng expression.ng
+#                    ^^ text.html.derivative control.block.ng control.block.body.ng control.block.case.ng control.block.body.ng punctuation.definition.block.ts
+#                      ^ text.html.derivative control.block.ng control.block.body.ng control.block.case.ng punctuation.definition.block.ts
+>}
+#^ text.html.derivative control.block.ng punctuation.definition.block.ts
+>
+><!-- Interpolation directly after the opening brace of an ICU case -->
+#^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ text.html.derivative
+>{count, plural, one {{{count}} item} other {{{count}} items}}
+#^ text.html.derivative meta.icu.ng punctuation.definition.block.ts
+# ^^^^^ text.html.derivative meta.icu.ng expression.ng variable.other.readwrite.ts
+#      ^ text.html.derivative meta.icu.ng punctuation.separator.comma.ts
+#       ^ text.html.derivative meta.icu.ng
+#        ^^^^^^ text.html.derivative meta.icu.ng keyword.control.icu.kind.ng
+#              ^ text.html.derivative meta.icu.ng punctuation.separator.comma.ts
+#               ^ text.html.derivative meta.icu.ng
+#                ^^^ text.html.derivative meta.icu.ng keyword.control.icu.case.ng
+#                   ^ text.html.derivative meta.icu.ng
+#                    ^ text.html.derivative meta.icu.ng punctuation.definition.block.ts
+#                     ^^ text.html.derivative meta.icu.ng meta.icu.case.body.ng punctuation.definition.block.ts
+#                       ^^^^^ text.html.derivative meta.icu.ng meta.icu.case.body.ng expression.ng variable.other.readwrite.ts
+#                            ^^ text.html.derivative meta.icu.ng meta.icu.case.body.ng punctuation.definition.block.ts
+#                              ^^^^^ text.html.derivative meta.icu.ng meta.icu.case.body.ng
+#                                   ^ text.html.derivative meta.icu.ng punctuation.definition.block.ts
+#                                    ^ text.html.derivative meta.icu.ng
+#                                     ^^^^^ text.html.derivative meta.icu.ng keyword.control.icu.case.ng
+#                                          ^ text.html.derivative meta.icu.ng
+#                                           ^ text.html.derivative meta.icu.ng punctuation.definition.block.ts
+#                                            ^^ text.html.derivative meta.icu.ng meta.icu.case.body.ng punctuation.definition.block.ts
+#                                              ^^^^^ text.html.derivative meta.icu.ng meta.icu.case.body.ng expression.ng variable.other.readwrite.ts
+#                                                   ^^ text.html.derivative meta.icu.ng meta.icu.case.body.ng punctuation.definition.block.ts
+#                                                     ^^^^^^ text.html.derivative meta.icu.ng meta.icu.case.body.ng
+#                                                           ^ text.html.derivative meta.icu.ng punctuation.definition.block.ts
+#                                                            ^ text.html.derivative meta.icu.ng punctuation.definition.block.ts
+>
+>{count, plural,
+#^ text.html.derivative meta.icu.ng punctuation.definition.block.ts
+# ^^^^^ text.html.derivative meta.icu.ng expression.ng variable.other.readwrite.ts
+#      ^ text.html.derivative meta.icu.ng punctuation.separator.comma.ts
+#       ^ text.html.derivative meta.icu.ng
+#        ^^^^^^ text.html.derivative meta.icu.ng keyword.control.icu.kind.ng
+#              ^ text.html.derivative meta.icu.ng punctuation.separator.comma.ts
+>  one
+#^^ text.html.derivative meta.icu.ng
+#  ^^^ text.html.derivative meta.icu.ng keyword.control.icu.case.ng
+>  {{{count}} item}
+#^^ text.html.derivative meta.icu.ng
+#  ^ text.html.derivative meta.icu.ng punctuation.definition.block.ts
+#   ^^ text.html.derivative meta.icu.ng meta.icu.case.body.ng punctuation.definition.block.ts
+#     ^^^^^ text.html.derivative meta.icu.ng meta.icu.case.body.ng expression.ng variable.other.readwrite.ts
+#          ^^ text.html.derivative meta.icu.ng meta.icu.case.body.ng punctuation.definition.block.ts
+#            ^^^^^ text.html.derivative meta.icu.ng meta.icu.case.body.ng
+#                 ^ text.html.derivative meta.icu.ng punctuation.definition.block.ts
+>  other
+#^^ text.html.derivative meta.icu.ng
+#  ^^^^^ text.html.derivative meta.icu.ng keyword.control.icu.case.ng
+>  {{{count}} items}
+#^^ text.html.derivative meta.icu.ng
+#  ^ text.html.derivative meta.icu.ng punctuation.definition.block.ts
+#   ^^ text.html.derivative meta.icu.ng meta.icu.case.body.ng punctuation.definition.block.ts
+#     ^^^^^ text.html.derivative meta.icu.ng meta.icu.case.body.ng expression.ng variable.other.readwrite.ts
+#          ^^ text.html.derivative meta.icu.ng meta.icu.case.body.ng punctuation.definition.block.ts
+#            ^^^^^^ text.html.derivative meta.icu.ng meta.icu.case.body.ng
+#                  ^ text.html.derivative meta.icu.ng punctuation.definition.block.ts
+>}
+#^ text.html.derivative meta.icu.ng punctuation.definition.block.ts
+>
+>{gender, select,
+#^ text.html.derivative meta.icu.ng punctuation.definition.block.ts
+# ^^^^^^ text.html.derivative meta.icu.ng expression.ng variable.other.readwrite.ts
+#       ^ text.html.derivative meta.icu.ng punctuation.separator.comma.ts
+#        ^ text.html.derivative meta.icu.ng
+#         ^^^^^^ text.html.derivative meta.icu.ng keyword.control.icu.kind.ng
+#               ^ text.html.derivative meta.icu.ng punctuation.separator.comma.ts
+>  male
+#^^ text.html.derivative meta.icu.ng
+#  ^^^^ text.html.derivative meta.icu.ng keyword.control.icu.case.ng
+>  {{count, plural, one {{{count}} man} other {{{count}} men}}}
+#^^ text.html.derivative meta.icu.ng
+#  ^ text.html.derivative meta.icu.ng punctuation.definition.block.ts
+#   ^ text.html.derivative meta.icu.ng meta.icu.case.body.ng meta.icu.ng punctuation.definition.block.ts
+#    ^^^^^ text.html.derivative meta.icu.ng meta.icu.case.body.ng meta.icu.ng expression.ng variable.other.readwrite.ts
+#         ^ text.html.derivative meta.icu.ng meta.icu.case.body.ng meta.icu.ng punctuation.separator.comma.ts
+#          ^ text.html.derivative meta.icu.ng meta.icu.case.body.ng meta.icu.ng
+#           ^^^^^^ text.html.derivative meta.icu.ng meta.icu.case.body.ng meta.icu.ng keyword.control.icu.kind.ng
+#                 ^ text.html.derivative meta.icu.ng meta.icu.case.body.ng meta.icu.ng punctuation.separator.comma.ts
+#                  ^ text.html.derivative meta.icu.ng meta.icu.case.body.ng meta.icu.ng
+#                   ^^^ text.html.derivative meta.icu.ng meta.icu.case.body.ng meta.icu.ng keyword.control.icu.case.ng
+#                      ^ text.html.derivative meta.icu.ng meta.icu.case.body.ng meta.icu.ng
+#                       ^ text.html.derivative meta.icu.ng meta.icu.case.body.ng meta.icu.ng punctuation.definition.block.ts
+#                        ^^ text.html.derivative meta.icu.ng meta.icu.case.body.ng meta.icu.ng meta.icu.case.body.ng punctuation.definition.block.ts
+#                          ^^^^^ text.html.derivative meta.icu.ng meta.icu.case.body.ng meta.icu.ng meta.icu.case.body.ng expression.ng variable.other.readwrite.ts
+#                               ^^ text.html.derivative meta.icu.ng meta.icu.case.body.ng meta.icu.ng meta.icu.case.body.ng punctuation.definition.block.ts
+#                                 ^^^^ text.html.derivative meta.icu.ng meta.icu.case.body.ng meta.icu.ng meta.icu.case.body.ng
+#                                     ^ text.html.derivative meta.icu.ng meta.icu.case.body.ng meta.icu.ng punctuation.definition.block.ts
+#                                      ^ text.html.derivative meta.icu.ng meta.icu.case.body.ng meta.icu.ng
+#                                       ^^^^^ text.html.derivative meta.icu.ng meta.icu.case.body.ng meta.icu.ng keyword.control.icu.case.ng
+#                                            ^ text.html.derivative meta.icu.ng meta.icu.case.body.ng meta.icu.ng
+#                                             ^ text.html.derivative meta.icu.ng meta.icu.case.body.ng meta.icu.ng punctuation.definition.block.ts
+#                                              ^^ text.html.derivative meta.icu.ng meta.icu.case.body.ng meta.icu.ng meta.icu.case.body.ng punctuation.definition.block.ts
+#                                                ^^^^^ text.html.derivative meta.icu.ng meta.icu.case.body.ng meta.icu.ng meta.icu.case.body.ng expression.ng variable.other.readwrite.ts
+#                                                     ^^ text.html.derivative meta.icu.ng meta.icu.case.body.ng meta.icu.ng meta.icu.case.body.ng punctuation.definition.block.ts
+#                                                       ^^^^ text.html.derivative meta.icu.ng meta.icu.case.body.ng meta.icu.ng meta.icu.case.body.ng
+#                                                           ^ text.html.derivative meta.icu.ng meta.icu.case.body.ng meta.icu.ng punctuation.definition.block.ts
+#                                                            ^ text.html.derivative meta.icu.ng meta.icu.case.body.ng meta.icu.ng punctuation.definition.block.ts
+#                                                             ^ text.html.derivative meta.icu.ng punctuation.definition.block.ts
+>  other {{{name}}}
+#^^ text.html.derivative meta.icu.ng
+#  ^^^^^ text.html.derivative meta.icu.ng keyword.control.icu.case.ng
+#       ^ text.html.derivative meta.icu.ng
+#        ^ text.html.derivative meta.icu.ng punctuation.definition.block.ts
+#         ^^ text.html.derivative meta.icu.ng meta.icu.case.body.ng punctuation.definition.block.ts
+#           ^^^^ text.html.derivative meta.icu.ng meta.icu.case.body.ng expression.ng variable.other.readwrite.ts
+#               ^^ text.html.derivative meta.icu.ng meta.icu.case.body.ng punctuation.definition.block.ts
+#                 ^ text.html.derivative meta.icu.ng punctuation.definition.block.ts
+>}
+#^ text.html.derivative meta.icu.ng punctuation.definition.block.ts
+>
+><!-- Interpolation in an attribute of an element inside an ICU case -->
+#^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ text.html.derivative
+>{count, plural, other {{{count}} <b title="{{ title }}">items</b>}}
+#^ text.html.derivative meta.icu.ng punctuation.definition.block.ts
+# ^^^^^ text.html.derivative meta.icu.ng expression.ng variable.other.readwrite.ts
+#      ^ text.html.derivative meta.icu.ng punctuation.separator.comma.ts
+#       ^ text.html.derivative meta.icu.ng
+#        ^^^^^^ text.html.derivative meta.icu.ng keyword.control.icu.kind.ng
+#              ^ text.html.derivative meta.icu.ng punctuation.separator.comma.ts
+#               ^ text.html.derivative meta.icu.ng
+#                ^^^^^ text.html.derivative meta.icu.ng keyword.control.icu.case.ng
+#                     ^ text.html.derivative meta.icu.ng
+#                      ^ text.html.derivative meta.icu.ng punctuation.definition.block.ts
+#                       ^^ text.html.derivative meta.icu.ng meta.icu.case.body.ng punctuation.definition.block.ts
+#                         ^^^^^ text.html.derivative meta.icu.ng meta.icu.case.body.ng expression.ng variable.other.readwrite.ts
+#                              ^^ text.html.derivative meta.icu.ng meta.icu.case.body.ng punctuation.definition.block.ts
+#                                ^ text.html.derivative meta.icu.ng meta.icu.case.body.ng
+#                                 ^^ text.html.derivative meta.icu.ng meta.icu.case.body.ng meta.tag.html
+#                                   ^ text.html.derivative meta.icu.ng meta.icu.case.body.ng meta.tag.html
+#                                    ^^^^^^ text.html.derivative meta.icu.ng meta.icu.case.body.ng meta.tag.html meta.attribute.html
+#                                          ^ text.html.derivative meta.icu.ng meta.icu.case.body.ng meta.tag.html meta.attribute.html string.quoted.double.html
+#                                           ^^ text.html.derivative meta.icu.ng meta.icu.case.body.ng meta.tag.html meta.attribute.html string.quoted.double.html punctuation.definition.block.ts
+#                                             ^ text.html.derivative meta.icu.ng meta.icu.case.body.ng meta.tag.html meta.attribute.html string.quoted.double.html expression.ng
+#                                              ^^^^^ text.html.derivative meta.icu.ng meta.icu.case.body.ng meta.tag.html meta.attribute.html string.quoted.double.html expression.ng variable.other.readwrite.ts
+#                                                   ^ text.html.derivative meta.icu.ng meta.icu.case.body.ng meta.tag.html meta.attribute.html string.quoted.double.html expression.ng
+#                                                    ^^ text.html.derivative meta.icu.ng meta.icu.case.body.ng meta.tag.html meta.attribute.html string.quoted.double.html punctuation.definition.block.ts
+#                                                      ^ text.html.derivative meta.icu.ng meta.icu.case.body.ng meta.tag.html meta.attribute.html string.quoted.double.html
+#                                                       ^ text.html.derivative meta.icu.ng meta.icu.case.body.ng meta.tag.html
+#                                                        ^^^^^ text.html.derivative meta.icu.ng meta.icu.case.body.ng
+#                                                             ^^^ text.html.derivative meta.icu.ng meta.icu.case.body.ng meta.tag.html
+#                                                                ^ text.html.derivative meta.icu.ng meta.icu.case.body.ng meta.tag.html
+#                                                                 ^ text.html.derivative meta.icu.ng punctuation.definition.block.ts
+#                                                                  ^ text.html.derivative meta.icu.ng punctuation.definition.block.ts
+>
+>@if (a) { {count, plural, other {{{count}} <b title="{{ title }}">items</b>}} }
+#^ text.html.derivative control.block.ng keyword.control.block.transition.ng
+# ^^ text.html.derivative control.block.ng keyword.control.block.kind.ng
+#   ^ text.html.derivative control.block.ng
+#    ^ text.html.derivative control.block.ng meta.brace.round.ts
+#     ^ text.html.derivative control.block.ng control.block.expression.ng variable.other.readwrite.ts
+#      ^ text.html.derivative control.block.ng meta.brace.round.ts
+#       ^ text.html.derivative control.block.ng
+#        ^ text.html.derivative control.block.ng punctuation.definition.block.ts
+#         ^ text.html.derivative control.block.ng control.block.body.ng
+#          ^ text.html.derivative control.block.ng control.block.body.ng meta.icu.ng punctuation.definition.block.ts
+#           ^^^^^ text.html.derivative control.block.ng control.block.body.ng meta.icu.ng expression.ng variable.other.readwrite.ts
+#                ^ text.html.derivative control.block.ng control.block.body.ng meta.icu.ng punctuation.separator.comma.ts
+#                 ^ text.html.derivative control.block.ng control.block.body.ng meta.icu.ng
+#                  ^^^^^^ text.html.derivative control.block.ng control.block.body.ng meta.icu.ng keyword.control.icu.kind.ng
+#                        ^ text.html.derivative control.block.ng control.block.body.ng meta.icu.ng punctuation.separator.comma.ts
+#                         ^ text.html.derivative control.block.ng control.block.body.ng meta.icu.ng
+#                          ^^^^^ text.html.derivative control.block.ng control.block.body.ng meta.icu.ng keyword.control.icu.case.ng
+#                               ^ text.html.derivative control.block.ng control.block.body.ng meta.icu.ng
+#                                ^ text.html.derivative control.block.ng control.block.body.ng meta.icu.ng punctuation.definition.block.ts
+#                                 ^^ text.html.derivative control.block.ng control.block.body.ng meta.icu.ng meta.icu.case.body.ng punctuation.definition.block.ts
+#                                   ^^^^^ text.html.derivative control.block.ng control.block.body.ng meta.icu.ng meta.icu.case.body.ng expression.ng variable.other.readwrite.ts
+#                                        ^^ text.html.derivative control.block.ng control.block.body.ng meta.icu.ng meta.icu.case.body.ng punctuation.definition.block.ts
+#                                          ^ text.html.derivative control.block.ng control.block.body.ng meta.icu.ng meta.icu.case.body.ng
+#                                           ^^ text.html.derivative control.block.ng control.block.body.ng meta.icu.ng meta.icu.case.body.ng meta.tag.html
+#                                             ^ text.html.derivative control.block.ng control.block.body.ng meta.icu.ng meta.icu.case.body.ng meta.tag.html
+#                                              ^^^^^^ text.html.derivative control.block.ng control.block.body.ng meta.icu.ng meta.icu.case.body.ng meta.tag.html meta.attribute.html
+#                                                    ^ text.html.derivative control.block.ng control.block.body.ng meta.icu.ng meta.icu.case.body.ng meta.tag.html meta.attribute.html string.quoted.double.html
+#                                                     ^^ text.html.derivative control.block.ng control.block.body.ng meta.icu.ng meta.icu.case.body.ng meta.tag.html meta.attribute.html string.quoted.double.html punctuation.definition.block.ts
+#                                                       ^ text.html.derivative control.block.ng control.block.body.ng meta.icu.ng meta.icu.case.body.ng meta.tag.html meta.attribute.html string.quoted.double.html expression.ng
+#                                                        ^^^^^ text.html.derivative control.block.ng control.block.body.ng meta.icu.ng meta.icu.case.body.ng meta.tag.html meta.attribute.html string.quoted.double.html expression.ng variable.other.readwrite.ts
+#                                                             ^ text.html.derivative control.block.ng control.block.body.ng meta.icu.ng meta.icu.case.body.ng meta.tag.html meta.attribute.html string.quoted.double.html expression.ng
+#                                                              ^^ text.html.derivative control.block.ng control.block.body.ng meta.icu.ng meta.icu.case.body.ng meta.tag.html meta.attribute.html string.quoted.double.html punctuation.definition.block.ts
+#                                                                ^ text.html.derivative control.block.ng control.block.body.ng meta.icu.ng meta.icu.case.body.ng meta.tag.html meta.attribute.html string.quoted.double.html
+#                                                                 ^ text.html.derivative control.block.ng control.block.body.ng meta.icu.ng meta.icu.case.body.ng meta.tag.html
+#                                                                  ^^^^^ text.html.derivative control.block.ng control.block.body.ng meta.icu.ng meta.icu.case.body.ng
+#                                                                       ^^^ text.html.derivative control.block.ng control.block.body.ng meta.icu.ng meta.icu.case.body.ng meta.tag.html
+#                                                                          ^ text.html.derivative control.block.ng control.block.body.ng meta.icu.ng meta.icu.case.body.ng meta.tag.html
+#                                                                           ^ text.html.derivative control.block.ng control.block.body.ng meta.icu.ng punctuation.definition.block.ts
+#                                                                            ^ text.html.derivative control.block.ng control.block.body.ng meta.icu.ng punctuation.definition.block.ts
+#                                                                             ^ text.html.derivative control.block.ng control.block.body.ng
+#                                                                              ^ text.html.derivative control.block.ng punctuation.definition.block.ts
+>

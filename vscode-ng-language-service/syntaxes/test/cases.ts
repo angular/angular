@@ -32,6 +32,29 @@ export const cases = [
     'testFile': 'syntaxes/test/data/template-blocks.html',
   },
   {
+    'name': 'icu syntax',
+    'scopeName': 'template.icu.ng',
+    'grammarFiles': [
+      'syntaxes/template-icu.json',
+      'syntaxes/expression.json',
+      'syntaxes/template.json',
+    ],
+    'testFile': 'syntaxes/test/data/template-icu.html',
+  },
+  {
+    // Uses an HTML grammar as the root so that the grammars are injected like in the editor.
+    'name': 'template syntax injected into HTML',
+    'scopeName': 'text.html.derivative',
+    'grammarFiles': [
+      'syntaxes/test/grammars/html-tags.tmLanguage-dummy.json',
+      'syntaxes/template.json',
+      'syntaxes/template-blocks.json',
+      'syntaxes/template-icu.json',
+      'syntaxes/expression.json',
+    ],
+    'testFile': 'syntaxes/test/data/template-injection.html',
+  },
+  {
     'name': 'tag syntax',
     'scopeName': 'template.tag.ng',
     'grammarFiles': [
