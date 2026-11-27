@@ -1,0 +1,25 @@
+{
+  "comment": "Dummy HTML TextMate grammar that tokenizes tags and their attributes, for use in testing",
+  "scopeName": "text.html.derivative",
+  "patterns": [
+    {
+      "begin": "</?[a-zA-Z][-a-zA-Z0-9]*",
+      "end": "/?>",
+      "name": "meta.tag.html",
+      "patterns": [
+        {
+          "begin": "[^\\s=/>\"]+=(?=\")",
+          "end": "(?<=\")",
+          "name": "meta.attribute.html",
+          "patterns": [
+            {
+              "begin": "\"",
+              "end": "\"",
+              "name": "string.quoted.double.html"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
