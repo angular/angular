@@ -13,7 +13,11 @@ import {
   ApplicationRef,
   Component,
   Injectable,
+  Injector,
+  makeStateKey,
   PLATFORM_ID,
+  resource,
+  TransferState,
   ɵIS_TESTING as IS_TESTING,
   ɵresetIncrementalHydrationEnabledWarnedForTests as resetIncrementalHydrationEnabledWarnedForTests,
   ɵSSR_CONTENT_INTEGRITY_MARKER as SSR_CONTENT_INTEGRITY_MARKER,
@@ -97,6 +101,21 @@ describe('provideClientHydration', () => {
       makeRequestAndExpectOne('/test-1', 'foo');
       // Do the same call, this time it should served from cache.
       makeRequestAndExpectNone('/test-1');
+    });
+
+    it(`should read resources from TransferState on the client`, () => {
+      globalThis['ngServerMode'] = undefined;
+      const key = makeStateKey<number>('resource-key');
+      TestBed.inject(TransferState).set(key, 123);
+
+      const res = resource({
+        loader: async () => 456,
+        id: key,
+        injector: TestBed.inject(Injector),
+      });
+
+      expect(res.status()).toBe('resolved');
+      expect(res.value()).toBe(123);
     });
   });
 
