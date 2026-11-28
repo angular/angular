@@ -16,11 +16,13 @@ import {
   EnvironmentProviders,
   ɵformatRuntimeError as formatRuntimeError,
   inject,
+  Injector,
   ɵIS_ENABLED_BLOCKING_INITIAL_NAVIGATION as IS_ENABLED_BLOCKING_INITIAL_NAVIGATION,
   makeEnvironmentProviders,
   Provider,
   provideStabilityDebugging,
   ɵRuntimeError as RuntimeError,
+  TransferState,
   ɵwithDomHydration as withDomHydration,
   ɵwithEventReplay,
   ɵwithI18nSupport,
@@ -292,7 +294,11 @@ export function provideClientHydration(
     providers,
     {
       provide: CACHE_ACTIVE,
-      useValue: {isActive: true},
+      useValue: {
+        isActive: true,
+        getTransferState: (injector: Injector) =>
+          injector.get(TransferState, undefined, {optional: true}) ?? undefined,
+      },
     },
     {
       provide: APP_BOOTSTRAP_LISTENER,

@@ -1306,7 +1306,16 @@ describe('with TransferState', () => {
 
   beforeEach(() => {
     TestBed.configureTestingModule({
-      providers: [TransferState, {provide: CACHE_ACTIVE, useValue: {isActive: true}}],
+      providers: [
+        TransferState,
+        {
+          provide: CACHE_ACTIVE,
+          useValue: {
+            isActive: true,
+            getTransferState: (injector: Injector) => injector.get(TransferState),
+          },
+        },
+      ],
     });
     transferState = TestBed.inject(TransferState);
   });
@@ -1364,5 +1373,25 @@ describe('with TransferState', () => {
     expect(testResource.status()).toBe('resolved');
     expect(testResource.value()).toBe(101112);
     expect(transferState.hasKey(makeStateKey(key))).toBeFalse();
+  });
+});
+
+describe('with TransferState but without hydration', () => {
+  it('should not read from TransferState on the client', async () => {
+    TestBed.configureTestingModule({
+      providers: [TransferState, {provide: CACHE_ACTIVE, useValue: {isActive: true}}],
+    });
+    const key = makeStateKey<number>('test-key');
+    TestBed.inject(TransferState).set(key, 123);
+
+    const testResource = resource({
+      loader: async () => 456,
+      id: key,
+      injector: TestBed.inject(Injector),
+    });
+
+    expect(testResource.status()).toBe('loading');
+    await flushMicrotasks();
+    expect(testResource.value()).toBe(456);
   });
 });

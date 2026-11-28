@@ -25,7 +25,15 @@ import {rxResource} from '../src';
 describe('rxResource()', () => {
   beforeEach(() => {
     TestBed.configureTestingModule({
-      providers: [{provide: CACHE_ACTIVE, useValue: {isActive: true}}],
+      providers: [
+        {
+          provide: CACHE_ACTIVE,
+          useValue: {
+            isActive: true,
+            getTransferState: (injector: Injector) => injector.get(TransferState),
+          },
+        },
+      ],
     });
   });
 
