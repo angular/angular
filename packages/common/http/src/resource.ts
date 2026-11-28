@@ -18,7 +18,6 @@ import {
   ResourceStreamItem,
   Signal,
   signal,
-  TransferState,
   type ValueEqualityFn,
   ɵRuntimeError,
   ɵRuntimeErrorCode,
@@ -240,7 +239,7 @@ function makeHttpResourceFn<TRaw>(responseType: ResponseType) {
     const injector = options?.injector ?? inject(Injector);
 
     const cacheOptions = injector.get(CACHE_OPTIONS, null, {optional: true});
-    const transferState = injector.get(TransferState, null, {optional: true});
+    const transferState = cacheOptions?.getTransferState(injector) ?? null;
     const originMap = injector.get(HTTP_TRANSFER_CACHE_ORIGIN_MAP, null, {optional: true});
 
     const getInitialStream = (req: HttpRequest<unknown> | undefined) => {
