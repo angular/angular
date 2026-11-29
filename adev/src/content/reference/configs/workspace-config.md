@@ -254,7 +254,7 @@ For details of those options and their possible values, see the [Angular CLI Ref
 
 ### Extra serve options
 
-The dev-server comes with its own set of options that generaly correspond to the options available for the [`ng serve`](cli/serve) command.
+The dev-server comes with its own set of options that generally correspond to the options available for the [`ng serve`](cli/serve) command.
 
 | Options properties | Details                                                                                                                                                                                                                   |
 | :----------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
