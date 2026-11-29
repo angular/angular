@@ -134,9 +134,9 @@ describe('keyvalue differ', function () {
     it('should not report changes for an unchanged Map with a NaN key', () => {
       m.set(Number.NaN, 'NaN');
       m.set(1, 'one');
-      const changes = differ.diff(m)!;
+      expect(differ.diff(m)).not.toBeNull();
       const addedKeys: number[] = [];
-      changes.forEachAddedItem((record) => addedKeys.push(record.key));
+      differ.forEachAddedItem((record) => addedKeys.push(record.key));
       expect(addedKeys).toEqual([Number.NaN, 1]);
 
       expect(differ.diff(m)).toBeNull();
