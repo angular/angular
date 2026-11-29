@@ -105,7 +105,7 @@ import {useAutoTick, timeout} from '@angular/private/testing';
         expect(record.controls['login'].asyncValidator).toBe(asyncValidator);
       });
     });
-    it('should create homogenous control arrays', () => {
+    it('should create homogeneous control arrays', () => {
       const a = b.array(['one', 'two', 'three']);
       expect(a.value).toEqual(['one', 'two', 'three']);
     });
