@@ -15,6 +15,7 @@ import {
   serializePath,
   UrlSegment,
   UrlSegmentGroup,
+  UrlTree,
 } from '../src/url_tree';
 
 describe('url serializer', () => {
@@ -511,6 +512,60 @@ describe('url serializer', () => {
 
       expect(url.serialize(tree)).toBe('/');
       expect(warn).toHaveBeenCalledOnceWith(protocolRelativeUrlWarning);
+    });
+
+    it('should fall back for a later double dot segment collapsing to protocol-relative path', () => {
+      const warn = spyOn(console, 'warn');
+      const tree = url.parse('/attacker.example/collect');
+      tree.root.children[PRIMARY_OUTLET].segments.unshift(
+        new UrlSegment('safe', {}),
+        new UrlSegment('..', {}),
+        new UrlSegment('', {}),
+      );
+
+      expect(url.serialize(tree)).toBe('/');
+      expect(warn).toHaveBeenCalledOnceWith(protocolRelativeUrlWarning);
+    });
+
+    // Outlet names are not encoded, so they can put characters into the serialized path that
+    // the WHATWG URL parser ignores (tabs, newlines) or treats as a slash (`\`).
+    for (const [description, outlet] of [
+      ['a backslash', '/../\\attacker.example'],
+      ['a tab', '/../\t/attacker.example'],
+      ['a newline', '/../\n/attacker.example'],
+      ['a carriage return', '/../\r/attacker.example'],
+      ['percent-encoded dots and a backslash', '/%2e%2E/\\attacker.example'],
+    ]) {
+      it(`should fall back for an outlet name with ${description} that would normalize to protocol-relative`, () => {
+        const warn = spyOn(console, 'warn');
+        const tree = new UrlTree(
+          new UrlSegmentGroup([], {
+            [outlet]: new UrlSegmentGroup([new UrlSegment('collect', {})], {}),
+          }),
+          {token: 'RESET_TOKEN'},
+        );
+
+        expect(url.serialize(tree)).toBe('/?token=RESET_TOKEN');
+        expect(warn).toHaveBeenCalledOnceWith(protocolRelativeUrlWarning);
+      });
+    }
+
+    it('should not construct a URL to check paths without adjacent slashes', () => {
+      const urlSpy = spyOn(globalThis, 'URL').and.callThrough();
+      const warn = spyOn(console, 'warn');
+
+      for (const path of [
+        '/',
+        '/one/two',
+        '/one;a=1/two?q=1#frag',
+        '/one/(left:three)',
+        '/./../one/%2e%2E/two',
+      ]) {
+        url.serialize(url.parse(path));
+      }
+
+      expect(urlSpy).not.toHaveBeenCalled();
+      expect(warn).not.toHaveBeenCalled();
     });
   });
 

@@ -501,12 +501,27 @@ export class DefaultUrlSerializer implements UrlSerializer {
 const DUMMY_BASE_URL = 'http://fake';
 
 /**
+ * Matches every serialized path that could resolve to an external origin or to a pathname
+ * starting with `//`. A path that does not match cannot, so it skips the `URL` parser.
+ *
+ * The WHATWG URL parser removes ASCII tabs and newlines anywhere in the input and treats `\` as
+ * `/` in special URLs. After that, a path starting with `/` resolves to another origin only if its
+ * second character is a slash, and its pathname starts with `//` only if its first path segment
+ * is empty, which takes two adjacent slashes somewhere in the path, whatever dot segments (`.`,
+ * `..`, `%2e`) surround them. So any `//`, backslash, tab or newline falls through to the parser.
+ */
+const MAYBE_PROTOCOL_RELATIVE = /\/\/|[\\\t\n\r]/;
+
+/**
  * Determines whether a serialized path would produce a protocol-relative URL when interpreted
  * by a browser or server. Under the WHATWG URL standard, paths starting with `//` or `/\`, or paths
  * where leading dot segments collapse to `//` (such as `/.//` or `/..//`), resolve to an external
  * origin or a protocol-relative pathname.
  */
 function isProtocolRelative(url: string): boolean {
+  if (!MAYBE_PROTOCOL_RELATIVE.test(url)) {
+    return false;
+  }
   try {
     const resolved = new URL(url, DUMMY_BASE_URL);
     return resolved.origin !== DUMMY_BASE_URL || resolved.pathname.startsWith('//');
