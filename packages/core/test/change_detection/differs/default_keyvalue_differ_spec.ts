@@ -131,6 +131,21 @@ describe('keyvalue differ', function () {
       );
     });
 
+    it('should not report changes for an unchanged Map with a NaN key', () => {
+      m.set(Number.NaN, 'NaN');
+      m.set(1, 'one');
+      const changes = differ.diff(m)!;
+      const addedKeys: number[] = [];
+      changes.forEachAddedItem((record) => addedKeys.push(record.key));
+      expect(addedKeys).toEqual([Number.NaN, 1]);
+
+      expect(differ.diff(m)).toBeNull();
+
+      const currentKeys: number[] = [];
+      differ.forEachItem((record) => currentKeys.push(record.key));
+      expect(currentKeys).toEqual([Number.NaN, 1]);
+    });
+
     it('should work regardless key order', () => {
       m.set('a', 0);
       m.set('b', 0);
