@@ -15,7 +15,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: angular/dev-infra/github-actions/google-internal-tests@f715124457316f652e0391b8c1893fcc29bae700 # main
+      - uses: angular/dev-infra/github-actions/google-internal-tests@58d8c8503c6172d011f47060d2c8902bc7b15b6c # main
         with:
           run-tests-guide-url: http://go/angular-g3sync-start
           github-token: ${{ secrets.GITHUB_TOKEN }}

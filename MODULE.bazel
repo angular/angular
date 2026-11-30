@@ -32,7 +32,7 @@ git_override(
 bazel_dep(name = "devinfra")
 git_override(
     module_name = "devinfra",
-    commit = "f715124457316f652e0391b8c1893fcc29bae700",
+    commit = "58d8c8503c6172d011f47060d2c8902bc7b15b6c",
     remote = "https://github.com/angular/dev-infra.git",
 )
 
@@ -46,7 +46,7 @@ git_override(
 bazel_dep(name = "rules_browsers")
 git_override(
     module_name = "rules_browsers",
-    commit = "7611cd557518a71345a152f9656078b7d621d4e4",
+    commit = "db5747820c5b48e99d4707c5562fc6eb7c649613",
     remote = "https://github.com/angular/rules_browsers.git",
 )
 
