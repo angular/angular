@@ -500,7 +500,7 @@ function prefixedWith(segmentGroup: UrlSegmentGroup, startIndex: number, command
     if (currentPathIndex > 0 && curr === undefined) break;
 
     if (curr && next && typeof next === 'object' && next.outlets === undefined) {
-      if (!compare(curr, next, path)) return noMatch;
+      if (!compare(curr, stringify(next), path)) return noMatch;
       currentCommandIndex += 2;
     } else {
       if (!compare(curr, {}, path)) return noMatch;
