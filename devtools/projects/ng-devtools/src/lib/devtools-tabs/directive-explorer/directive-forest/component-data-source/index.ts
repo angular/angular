@@ -219,12 +219,14 @@ export class ComponentDataSource extends DataSource<FlatNode> {
     );
     this.flattenedData.next(this.data);
 
-    movedItems.forEach((i) => {
-      this.nodeToFlat.set(i.original, i);
-      if (expandedNodes[i.id]) {
-        this.expansionModel.expand(i);
+    const movedNodesToExpand: FlatNode[] = [];
+    for (const node of movedItems) {
+      this.nodeToFlat.set(node.original, node);
+      if (expandedNodes[node.id]) {
+        movedNodesToExpand.push(node);
       }
-    });
+    }
+    this.expansionModel.expandMany(movedNodesToExpand);
     newItems.forEach((i) => (i.newItem = true));
     removedItems.forEach((i) => this.nodeToFlat.delete(i.original));
 

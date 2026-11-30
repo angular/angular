@@ -383,24 +383,19 @@ export class DirectiveForestComponent {
     this.forestRoot = this.dataSource.data[0];
 
     if (!this.initialized && forest && forest.length) {
-      for (const n of this.dataSource.data) {
-        if (!n.collapsedByDefault) {
-          this.expansionModel.expand(n);
-        } else {
-          this.expansionModel.collapse(n);
-        }
-      }
-
       this.initialized = true;
       result.newItems.forEach((item) => (item.newItem = false));
     }
-    // We want to expand them once they are rendered unless
-    // they are `collapsedByDefault`.
-    result.newItems.forEach((item) => {
-      if (!item.collapsedByDefault) {
-        this.expansionModel.expand(item);
+
+    const nodesToExpand: FlatNode[] = [];
+    for (const node of result.newItems) {
+      if (!node.collapsedByDefault) {
+        nodesToExpand.push(node);
       }
-    });
+    }
+
+    // Each expansion notification rebuilds the visible list for the whole forest.
+    this.expansionModel.expandMany(nodesToExpand);
     return result;
   }
 
@@ -459,7 +454,7 @@ export class DirectiveForestComponent {
   }
 
   private expandParents(): void {
-    this.parents.forEach((parent) => this.expansionModel.expand(parent));
+    this.expansionModel.expandMany(this.parents);
   }
 
   private handleViewportResize() {
