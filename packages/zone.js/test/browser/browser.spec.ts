@@ -3787,7 +3787,7 @@ describe('Zone Browser', function () {
         }
         const handler = (Zone as any)[zoneSymbol('unhandledPromiseRejectionHandler')];
 
-        let observedZoneName: string | null = null;
+        let observedZoneName: any = null;
         const listenerZone = Zone.root.fork({name: 'listener-zone'});
         const listener = () => {
           window.removeEventListener('unhandledrejection', listener);
