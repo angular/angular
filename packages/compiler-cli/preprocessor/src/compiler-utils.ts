@@ -556,9 +556,19 @@ export function refName(ref: nga.ReferenceMetadata): string {
   return name;
 }
 
+/**
+ * Name of the binding at the root of a possibly dotted reference: `ns` for `ns.Foo`, and `Foo` for
+ * `Foo`.
+ */
+export function rootBindingName(name: string): string {
+  const dot = name.indexOf('.');
+  return dot === -1 ? name : name.slice(0, dot);
+}
+
 export function refToExpression(ref: nga.ReferenceMetadata): o.Expression {
   if (ref.localAlias) {
-    return o.variable(ref.localAlias);
+    const [head, ...rest] = ref.localAlias.split('.');
+    return rest.reduce<o.Expression>((expr, prop) => expr.prop(prop), o.variable(head));
   }
   if (ref.consumerImport) {
     return new o.ExternalExpr({
