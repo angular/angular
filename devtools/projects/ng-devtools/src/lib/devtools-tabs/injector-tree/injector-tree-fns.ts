@@ -122,17 +122,11 @@ export function equalInjector(a: SerializedInjector, b: SerializedInjector): boo
   return a.id === b.id;
 }
 
-export function findExistingPath(
-  path: InjectorTreeNode[],
-  value: SerializedInjector,
-): InjectorTreeNode | null {
-  return path.find((injector) => equalInjector(injector.injector, value)) || null;
-}
-
 export function transformInjectorResolutionPathsIntoTree(
   injectorPaths: InjectorPath[],
 ): InjectorTreeNode {
   const injectorTree: InjectorTreeNode[] = [];
+  const childrenById = new Map<InjectorTreeNode[], Map<string, InjectorTreeNode>>();
   const injectorIdToNode = new Map<string, DevToolsNode>();
 
   for (const {path: injectorPath, node} of injectorPaths) {
@@ -142,7 +136,12 @@ export function transformInjectorResolutionPathsIntoTree(
       if (injector.type === 'element' && index === injectorPath.length - 1) {
         injectorIdToNode.set(injector.id, node);
       }
-      let existingPath = findExistingPath(currentLevel, injector);
+      let siblings = childrenById.get(currentLevel);
+      if (!siblings) {
+        siblings = new Map();
+        childrenById.set(currentLevel, siblings);
+      }
+      const existingPath = siblings.get(injector.id);
 
       if (existingPath) {
         currentLevel = existingPath.children;
@@ -161,6 +160,7 @@ export function transformInjectorResolutionPathsIntoTree(
       }
 
       next.injector.node = injectorIdToNode.get(next.injector.id);
+      siblings.set(injector.id, next);
       currentLevel.push(next);
       currentLevel = next.children;
     }
