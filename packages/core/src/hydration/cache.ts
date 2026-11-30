@@ -10,11 +10,11 @@ import {InjectionToken, Injector} from '../di';
 import type {TransferState} from '../transfer_state';
 
 /**
- * State of the transfer cache used by resources.
+ * State of the transfer cache.
  */
 export interface CacheState {
   isActive: boolean;
-  // Set by hydration, so that resources without it do not retain `TransferState`.
+  // Set by hydration, so that apps without it do not retain `TransferState`.
   getTransferState?: (injector: Injector) => TransferState | undefined;
 }
 
