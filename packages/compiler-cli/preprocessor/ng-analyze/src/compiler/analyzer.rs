@@ -173,13 +173,14 @@ impl std::future::Future for CancellationToken {
     }
 }
 
-/// Coordinates in-flight [`Analyzer::request_metadata_core`] tasks with state mutations
-/// (`update_file_content`, `invalidate_files`, `set_entry_points`, `clear_resolution_cache`).
+/// Coordinates in-flight [`Analyzer::request_metadata_core`] and
+/// [`Analyzer::request_resource_core`] tasks with state mutations (`update_file_content`,
+/// `invalidate_files`, `set_entry_points`, `clear_resolution_cache`).
 ///
-/// Before a mutation cancels parked host queries and updates overlays/caches, any active metadata
-/// attempt is aborted and its query future is dropped so it cannot hold pre-edit sub-queries open
+/// Before a mutation cancels parked host queries and updates overlays/caches, any active
+/// attempt is aborted and its future is dropped so it cannot hold pre-edit sub-queries open
 /// or write a stale `AnalyzeFileWire` entry after invalidation. Once the mutation finishes, parked
-/// metadata tasks wake and restart against the updated state.
+/// tasks wake and restart against the updated state.
 struct MetadataMutationState {
     inner: Mutex<MetadataMutationInner>,
     #[cfg(not(target_arch = "wasm32"))]
@@ -251,8 +252,8 @@ impl Drop for MetadataAttemptGuard {
     }
 }
 
-enum MetadataAttemptOutcome {
-    Done(Option<AnalysisResult>),
+enum MetadataAttemptOutcome<T> {
+    Done(T),
     Cancelled,
     Restart,
 }
@@ -848,28 +849,55 @@ impl Analyzer {
         &self,
         template_path: String,
     ) -> Option<Vec<crate::TemplateUsage>> {
-        let path = PathBuf::from(&template_path);
-        self.resource_registry
-            .get_components_for_template(&path)
-            .map(|v| {
-                v.into_iter()
-                    .map(|(ts_path, symbol_id)| crate::TemplateUsage {
-                        ts_file_path: ts_path.to_string_lossy().into_owned(),
-                        symbol_id: symbol_id.index() as u32,
-                    })
-                    .collect()
-            })
+        self.get_ts_file_for_template_ref_core(crate::host::ModuleRef::Path(template_path))
     }
 
-    /// Invalidate query-cache entries for every component TS file that references `path`.
-    fn handle_template_change(&self, path: &Path, invalidated_paths: &mut Vec<String>) {
-        let Some(affected) = self.resource_registry.get_components_for_template(path) else {
+    pub fn get_ts_file_for_template_ref_core(
+        &self,
+        template_ref: crate::host::ModuleRef,
+    ) -> Option<Vec<crate::TemplateUsage>> {
+        let components = match template_ref {
+            crate::host::ModuleRef::Explicit { id, id_kind } => self
+                .resource_registry
+                .get_components_for_resource(&crate::host::ModuleId::from(id.as_str()), id_kind),
+            crate::host::ModuleRef::Path(id) => {
+                let resource_id = crate::host::ModuleId::from(id.as_str());
+                self.resource_registry
+                    .get_components_for_resource(&resource_id, crate::host::IdKind::Path)
+                    .or_else(|| {
+                        self.resource_registry
+                            .get_components_for_resource(&resource_id, crate::host::IdKind::Virtual)
+                    })
+            }
+        }?;
+        Some(
+            components
+                .into_iter()
+                .map(|(owner_id, _owner_kind, symbol_id)| crate::TemplateUsage {
+                    ts_file_path: owner_id.to_string(),
+                    symbol_id: symbol_id.index() as u32,
+                })
+                .collect(),
+        )
+    }
+
+    /// Invalidate query-cache entries for every component that references `resource_id`.
+    fn handle_template_change(
+        &self,
+        resource_id: &crate::host::ModuleId,
+        resource_kind: crate::host::IdKind,
+        invalidated_paths: &mut Vec<String>,
+    ) {
+        let Some(affected) = self
+            .resource_registry
+            .get_components_for_resource(resource_id, resource_kind)
+        else {
             return;
         };
 
-        for (ts_path, _class_name) in affected {
-            invalidated_paths.push(ts_path.to_string_lossy().into_owned());
-            let evicted = self.engine.invalidate_resource_owner(&ts_path);
+        for (owner_id, owner_kind, _symbol_id) in affected {
+            invalidated_paths.push(owner_id.to_string());
+            let evicted = self.engine.invalidate_resource_owner(&owner_id, owner_kind);
             self.push_evicted_paths(evicted, invalidated_paths);
         }
     }
@@ -882,7 +910,8 @@ impl Analyzer {
     /// external template or stylesheet are evicted separately, since they read it through the
     /// resource registry rather than as a query dependency.
     fn invalidate_changed_path(&self, path: &Path, invalidated_paths: &mut Vec<String>) {
-        self.handle_template_change(path, invalidated_paths);
+        let resource_id = crate::host::ModuleId::from_path(path);
+        self.handle_template_change(&resource_id, crate::host::IdKind::Path, invalidated_paths);
         self.evict_file(path, invalidated_paths);
     }
 
@@ -932,9 +961,6 @@ impl Analyzer {
     /// asynchronous host, module text comes from [`crate::host::AnalysisHost::load`] and the
     /// filesystem is not authoritative, so synchronous callers fail fast while async WASM callers
     /// go through [`Self::lookup_host_file_content_core`] + `AnalyzerHost.load`.
-    ///
-    /// TODO: add a pump-driven equivalent of [`Self::read_resource_checked`] that goes through the
-    /// host so asynchronous hosts can serve `<link rel="stylesheet">` template resources.
     pub fn get_file_content_core(&self, file_path: String) -> Result<String, String> {
         self.ensure_synchronous_host()?;
         let path = PathBuf::from(&file_path);
@@ -1069,7 +1095,9 @@ impl Analyzer {
         explicit: Option<crate::host::IdKind>,
     ) -> crate::host::IdKind {
         explicit.unwrap_or_else(|| {
-            if self.engine.get_virtual_if_interned(id).is_some() {
+            if self.engine.get_virtual_if_interned(id).is_some()
+                || self.resource_registry.has_virtual_resource(id)
+            {
                 crate::host::IdKind::Virtual
             } else {
                 crate::host::IdKind::Path
@@ -1096,23 +1124,36 @@ impl Analyzer {
                 let path = PathBuf::from(&update.file_path);
                 let module_id = crate::host::ModuleId::from(update.file_path.as_str());
                 let prev_virtual_fid = self.engine.get_virtual_if_interned(&update.file_path);
+                let is_virtual_resource = self
+                    .resource_registry
+                    .has_virtual_resource(&update.file_path);
                 let existed = if let Some(batch_host) = &self.batching_host {
                     batch_host.has_overlay(&module_id)
                         || prev_virtual_fid
                             .is_some_and(|fid| self.engine.cached_parsed_source(fid).is_some())
+                        || is_virtual_resource
                 } else {
                     prev_virtual_fid.is_some()
                         && (!self.engine.is_synchronous_host() || self.fs.metadata(&path).is_ok())
                 };
                 files_created |= !existed;
-                let (file_id, kind_evicted) = self.engine.intern_updated(
-                    &module_id,
-                    crate::host::IdKind::Virtual,
-                    update.format,
-                );
+                let file_id = if prev_virtual_fid.is_some()
+                    || update.format.is_some()
+                    || !is_virtual_resource
+                {
+                    let (fid, kind_evicted) = self.engine.intern_updated(
+                        &module_id,
+                        crate::host::IdKind::Virtual,
+                        update.format,
+                    );
+                    self.push_evicted_paths(kind_evicted, &mut paths_to_invalidate);
+                    Some(fid)
+                } else {
+                    None
+                };
                 if let Some(batch_host) = &self.batching_host {
                     batch_host.upsert_overlay(
-                        module_id,
+                        module_id.clone(),
                         Arc::from(update.content.as_str()),
                         update.format,
                     );
@@ -1120,10 +1161,15 @@ impl Analyzer {
                     self.fs.upsert_file(path.clone(), update.content.clone());
                 }
                 paths_to_invalidate.push(update.file_path.clone());
-                self.push_evicted_paths(kind_evicted, &mut paths_to_invalidate);
-                self.handle_template_change(&path, &mut paths_to_invalidate);
-                let evicted = self.engine.invalidate_file_id(file_id);
-                self.push_evicted_paths(evicted, &mut paths_to_invalidate);
+                self.handle_template_change(
+                    &module_id,
+                    crate::host::IdKind::Virtual,
+                    &mut paths_to_invalidate,
+                );
+                if let Some(file_id) = file_id {
+                    let evicted = self.engine.invalidate_file_id(file_id);
+                    self.push_evicted_paths(evicted, &mut paths_to_invalidate);
+                }
                 continue;
             }
 
@@ -1138,7 +1184,10 @@ impl Analyzer {
                 };
                 let existed = batch_host.has_overlay(&module_id)
                     || interned_fid
-                        .is_some_and(|fid| self.engine.cached_parsed_source(fid).is_some());
+                        .is_some_and(|fid| self.engine.cached_parsed_source(fid).is_some())
+                    || self
+                        .resource_registry
+                        .has_resource(&module_id, crate::host::IdKind::Path);
                 if !existed {
                     files_created = true;
                     structural_paths.push(crate::fs::normalize_path(&norm_path).into_owned());
@@ -1213,25 +1262,34 @@ impl Analyzer {
             let kind = self.resolve_update_kind(&update.file_path, update.id_kind);
             if kind == crate::host::IdKind::Virtual {
                 let path = PathBuf::from(&update.file_path);
+                let module_id = crate::host::ModuleId::from(update.file_path.as_str());
+                let prev_virtual_fid = self.engine.get_virtual_if_interned(&update.file_path);
+                let is_pure_virtual_resource = prev_virtual_fid.is_none()
+                    && self
+                        .resource_registry
+                        .has_virtual_resource(&update.file_path);
                 if let Some(batch_host) = &self.batching_host {
-                    batch_host.remove_overlay(&crate::host::ModuleId::from(
-                        update.file_path.as_str(),
-                    ));
+                    batch_host.remove_overlay(&module_id);
                 } else {
                     self.fs.remove_virtual_file(&path);
                 }
-                self.resource_registry.unregister_ts_file(&path);
+                self.resource_registry
+                    .unregister_owner(&module_id, crate::host::IdKind::Virtual);
+                if matches!(update.update_type, crate::FileUpdateType::Deleted) {
+                    self.resource_registry.forget_virtual_resource(&module_id);
+                }
                 ts_paths_to_invalidate.push(update.file_path.clone());
                 let should_intern = update.id_kind == Some(crate::host::IdKind::Virtual)
+                    && !is_pure_virtual_resource
                     && (!matches!(update.update_type, crate::FileUpdateType::Deleted)
                         || self.engine.has_exact_interned(&update.file_path));
                 let file_id = if should_intern {
-                    Some(self.engine.intern_resolved(
-                        &crate::host::ModuleId::from(update.file_path.as_str()),
-                        crate::host::IdKind::Virtual,
-                    ))
+                    Some(
+                        self.engine
+                            .intern_resolved(&module_id, crate::host::IdKind::Virtual),
+                    )
                 } else {
-                    self.engine.get_virtual_if_interned(&update.file_path)
+                    prev_virtual_fid
                 };
                 if let Some(file_id) = file_id {
                     let is_deleted = matches!(update.update_type, crate::FileUpdateType::Deleted);
@@ -1244,7 +1302,11 @@ impl Analyzer {
                     let format_evicted = self.engine.clear_file_format(file_id, is_deleted);
                     self.push_evicted_paths(format_evicted, &mut ts_paths_to_invalidate);
                 }
-                self.handle_template_change(&path, &mut ts_paths_to_invalidate);
+                self.handle_template_change(
+                    &module_id,
+                    crate::host::IdKind::Virtual,
+                    &mut ts_paths_to_invalidate,
+                );
                 continue;
             }
 
@@ -1284,7 +1346,10 @@ impl Analyzer {
                 .and_then(|fid| self.engine.lookup_effective_format(fid))
                 .is_some();
             if is_ts_file(&path) || is_known_module {
-                self.resource_registry.unregister_ts_file(&path);
+                self.resource_registry.unregister_owner(
+                    &crate::host::ModuleId::from_path(&path),
+                    crate::host::IdKind::Path,
+                );
                 ts_paths_to_invalidate.push(path.to_string_lossy().into_owned());
             }
             let is_deleted = matches!(update.update_type, crate::FileUpdateType::Deleted);
@@ -1477,6 +1542,28 @@ impl Analyzer {
         spawner.spawn(task).map_err(|e| e.to_string())?;
         Ok(rx)
     }
+
+    /// Pump-driven counterpart of [`Self::read_resource_checked`] that also works on asynchronous
+    /// hosts: resolve and load `url` from `containing_file` on `spawner`, delivering the outcome
+    /// through the returned channel. Like it, this backs `<link rel="stylesheet">`, so the host
+    /// is always asked with [`crate::host::ResourceKind::Style`].
+    ///
+    /// Participates in the same mutation-restart lifecycle as [`Self::request_metadata_core`]: if
+    /// files, entry points, or resolutions change while a lookup is in flight, the running attempt
+    /// is aborted before caches are evicted and restarted once the mutation completes.
+    pub fn request_resource_core<S: Spawner>(
+        &self,
+        containing_file: String,
+        url: String,
+        spawner: S,
+    ) -> Result<oneshot::Receiver<Result<Option<crate::ResolvedResource>, String>>, String> {
+        let (tx, rx) = oneshot::channel();
+        let engine = Arc::clone(&self.engine);
+        let mutations = Arc::clone(&self.metadata_mutations);
+        let task = run_resource_request(engine, mutations, containing_file, url, tx);
+        spawner.spawn(task).map_err(|e| e.to_string())?;
+        Ok(rx)
+    }
 }
 
 fn resolve_metadata_target(
@@ -1518,12 +1605,18 @@ fn resolve_metadata_target(
     ))
 }
 
-async fn run_metadata_request(
-    engine: Arc<crate::query::QueryEngine>,
-    fs: OverlayFileSystem,
+/// Drive one request through the mutation-restart lifecycle shared by
+/// [`Analyzer::request_metadata_core`] and [`Analyzer::request_resource_core`], delivering its
+/// outcome through `tx`.
+///
+/// Each attempt first waits for any active mutation to finish, then asks `start` what to do.
+/// `Err(value)` answers the request at once. `Ok(future)` is raced against the receiver being
+/// dropped, which ends the request, and against the next mutation: the mutation has the future
+/// dropped before it evicts any cache, and the attempt starts over once the mutation completes.
+async fn run_restartable_request<T, Fut: std::future::Future<Output = T>>(
     mutations: Arc<MetadataMutationState>,
-    module_ref: crate::host::ModuleRef,
-    mut tx: oneshot::Sender<Result<Option<AnalysisResult>, String>>,
+    mut tx: oneshot::Sender<Result<T, String>>,
+    mut start: impl FnMut() -> Result<Fut, T>,
 ) {
     loop {
         let attempt = {
@@ -1551,14 +1644,16 @@ async fn run_metadata_request(
             }
         };
 
-        let Some(file_id) = resolve_metadata_target(&engine, &fs, &module_ref) else {
-            drop(attempt_guard);
-            let _ = tx.send(Ok(None));
-            return;
+        let fut = match start() {
+            Ok(fut) => fut,
+            Err(value) => {
+                drop(attempt_guard);
+                let _ = tx.send(Ok(value));
+                return;
+            }
         };
 
         let outcome = {
-            let fut = engine.get_metadata_for_file_id(file_id);
             let cancel = tx.cancellation();
             futures::pin_mut!(fut, cancel, abort);
             let stop = futures::future::select(cancel, abort);
@@ -1583,6 +1678,36 @@ async fn run_metadata_request(
             MetadataAttemptOutcome::Restart => continue,
         }
     }
+}
+
+async fn run_metadata_request(
+    engine: Arc<crate::query::QueryEngine>,
+    fs: OverlayFileSystem,
+    mutations: Arc<MetadataMutationState>,
+    module_ref: crate::host::ModuleRef,
+    tx: oneshot::Sender<Result<Option<AnalysisResult>, String>>,
+) {
+    run_restartable_request(mutations, tx, || {
+        // A target that is not an analyzable module is answered without running a query.
+        let Some(file_id) = resolve_metadata_target(&engine, &fs, &module_ref) else {
+            return Err(None);
+        };
+        Ok(engine.get_metadata_for_file_id(file_id))
+    })
+    .await;
+}
+
+async fn run_resource_request(
+    engine: Arc<crate::query::QueryEngine>,
+    mutations: Arc<MetadataMutationState>,
+    containing_file: String,
+    url: String,
+    tx: oneshot::Sender<Result<Option<crate::ResolvedResource>, String>>,
+) {
+    run_restartable_request(mutations, tx, || {
+        Ok(engine.read_resource(&containing_file, &url, crate::host::ResourceKind::Style))
+    })
+    .await;
 }
 
 /// Store `value` in `lock` and report whether it differed from the previous value.

@@ -86,8 +86,9 @@ export class NapiAnalyzer implements IAnalyzer {
     return this.analyzer.clearResolutionCache();
   }
 
-  async getTsFileForTemplate(templatePath: string): Promise<nga.TemplateUsage[] | null> {
-    return this.analyzer.getTsFileForTemplate(templatePath);
+  async getTsFileForTemplate(templatePath: nga.ModuleRef): Promise<nga.TemplateUsage[] | null> {
+    const path = nga.unwrapPathModuleRef(templatePath, 'NapiAnalyzer.getTsFileForTemplate');
+    return this.analyzer.getTsFileForTemplate(path);
   }
 
   async getFileContent(filePath: string): Promise<string> {

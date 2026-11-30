@@ -423,15 +423,14 @@ async fn complete_style_urls(
     for source in &mut sources {
         source.complete_with(ctx, foreign).await;
     }
-    let containing = ctx.lookup_id(reference_id.file);
-    let file_path = ctx.lookup_path(reference_id.file);
+    let (containing, owner_kind) = ctx.engine.lookup_module(reference_id.file);
     crate::analyzer::component::load_style_urls(&sources, c, ctx.host.as_ref(), &containing).await;
     for style_url in c.style_urls.iter().flatten() {
-        ctx.resource_registry.register_template(
-            std::path::PathBuf::from(&style_url.resolved_path),
-            file_path.clone(),
-            reference_id.symbol,
-        );
+        if style_url.is_missing {
+            ctx.record_file(crate::query::engine::UNRESOLVED_IMPORTS_FILE_ID);
+        }
+        ctx.resource_registry
+            .register_url(style_url, &containing, owner_kind, reference_id.symbol);
     }
 }
 
@@ -498,8 +497,7 @@ async fn complete_template_url(
         return;
     };
     source.url.complete_with(ctx, foreign).await;
-    let containing = ctx.lookup_id(reference_id.file);
-    let file_path = ctx.lookup_path(reference_id.file);
+    let (containing, owner_kind) = ctx.engine.lookup_module(reference_id.file);
     crate::analyzer::component::load_template_url(
         &source,
         c,
@@ -509,9 +507,13 @@ async fn complete_template_url(
     )
     .await;
     if let Some(template_url) = &c.template_url {
-        ctx.resource_registry.register_template(
-            std::path::PathBuf::from(&template_url.resolved_path),
-            file_path,
+        if template_url.is_missing {
+            ctx.record_file(crate::query::engine::UNRESOLVED_IMPORTS_FILE_ID);
+        }
+        ctx.resource_registry.register_url(
+            template_url,
+            &containing,
+            owner_kind,
             reference_id.symbol,
         );
     }
@@ -1110,6 +1112,7 @@ impl StyleUrlSource {
 pub struct UrlData {
     pub url: String,
     pub resolved_path: String,
+    pub id_kind: Option<crate::host::IdKind>,
     pub string_literal_span: Option<oxc_span::Span>,
     pub is_missing: bool,
 }
@@ -1119,6 +1122,7 @@ impl UrlData {
         crate::UrlMetadata {
             url: self.url.clone(),
             resolved_path: self.resolved_path.clone(),
+            id_kind: self.id_kind,
             string_literal_span: self
                 .string_literal_span
                 .map(|s| crate::types::metadata::SpanMetadata::new(s, converter)),

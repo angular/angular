@@ -11,7 +11,8 @@ mod default_fs;
 
 pub use batching::{
     BatchingHost, HostBatchResults, HostFileContentLookup, HostRequestBatch, WireLoadRequest,
-    WireLoadResult, WireResolveRequest, WireResolveResult, WireSlotOutcome,
+    WireLoadResult, WireResolveRequest, WireResolveResult, WireResourceRequest,
+    WireResourceResolveResult, WireSlotOutcome,
 };
 pub use default_fs::DefaultFsHost;
 
@@ -432,7 +433,8 @@ pub trait AnalysisHost: Send + Sync + 'static {
     /// Module loads must report a format unless the resolution already did (or `id` is an
     /// [`IdKind::Path`] module with a recognized extension). `external` echoes
     /// [`ResolvedModule::external`] so the host can read bundle-external modules directly instead
-    /// of running them through its pipeline.
+    /// of running them through its pipeline. Resource loads ([`LoadKind::Template`] and
+    /// [`LoadKind::Style`]) follow [`Self::resolve_resource`] and always pass `false`.
     fn load(
         &self,
         id: &ModuleId,

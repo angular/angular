@@ -106,7 +106,7 @@ class ScriptedAnalyzer implements IAnalyzer {
   async getMetadataForFile(file: ModuleRef): Promise<AnalysisResult | null> {
     return null;
   }
-  async getTsFileForTemplate(templatePath: string): Promise<TemplateUsage[] | null> {
+  async getTsFileForTemplate(templatePath: ModuleRef): Promise<TemplateUsage[] | null> {
     return null;
   }
   async getFileContent(filePath: string): Promise<string> {

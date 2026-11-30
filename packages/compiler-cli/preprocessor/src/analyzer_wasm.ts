@@ -60,7 +60,10 @@ export interface ResourceResolveResult {
   code?: string;
 }
 
-/** `external` echoes `ResolveResult.external` so the adapter can route external loads directly. */
+/**
+ * `external` echoes `ResolveResult.external` so the adapter can route external loads directly.
+ * It is always `false` for `'template'` and `'style'` loads, which follow `resolveResource`.
+ */
 export interface LoadRequest {
   id: string;
   kind: 'module' | 'template' | 'style';
@@ -85,12 +88,9 @@ export interface AnalyzerHost {
   /** Required. The bundler is the authority for content; there is no disk fallback. */
   load(requests: readonly LoadRequest[]): Promise<ReadonlyArray<LoadResult | HostItemError | null>>;
   /**
-   * Optional: defaults to normalizing bare relative URLs (`./`) and resolving relative to
-   * `containingFile` via `resolve`.
-   *
-   * TODO: Wire dedicated `resolveResource` batch dispatch across `BatchingHost` and
-   * `WasmAnalyzer` in a follow-up phase; `BatchingHost::resolve_resource` currently lowers
-   * resource URLs directly to `resolve`.
+   * Optional: resolves component `templateUrl`, `styleUrl`/`styleUrls`, and
+   * `<link rel="stylesheet">` URLs relative to `containingFile`. When omitted, `WasmAnalyzer`
+   * normalizes bare relative URLs (`./`) and falls back to `resolve`.
    */
   resolveResource?(
     requests: readonly ResourceRequest[],
@@ -120,14 +120,17 @@ export interface WasmInner {
   provide_host_results?(batchId: number, resultsJson: string): void;
   requestMetadata?(moduleRefJson: string): number;
   request_metadata?(moduleRefJson: string): number;
+  requestResource?(containingFile: string, url: string): number;
+  request_resource?(containingFile: string, url: string): number;
   getMetadataForFile?(filePath: string): string | undefined;
   get_metadata_for_file?(filePath: string): string | undefined;
   getFileContent?(filePath: string): string;
   get_file_content?(filePath: string): string;
   lookupHostFileContent?(filePath: string): string;
   lookup_host_file_content?(filePath: string): string;
-  getTsFileForTemplate?(templatePath: string): string | undefined;
-  get_ts_file_for_template?(templatePath: string): string | undefined;
+  /** `templateRef` is a plain path or a JSON-encoded `ModuleRef`. */
+  getTsFileForTemplate?(templateRef: string): string | undefined;
+  get_ts_file_for_template?(templateRef: string): string | undefined;
   readResource?(containingFile: string, url: string): string | undefined;
   read_resource?(containingFile: string, url: string): string | undefined;
   canonicalPaths?(pathsJson: string): string;
@@ -171,8 +174,15 @@ type WasmEvent =
     }
   | {
       id: number;
+      event: 'resourceResult';
+      data: nga.ResolvedResource | null;
+      error?: string;
+    }
+  | {
+      id: number;
       event: 'hostRequests';
       resolve: ResolveRequest[];
+      resolveResource?: ResourceRequest[];
       load: LoadRequest[];
     };
 
@@ -189,6 +199,11 @@ interface WasmStream {
 
 interface PendingMetadataRequest {
   resolve: (val: nga.AnalysisResult | null) => void;
+  reject: (err: Error) => void;
+}
+
+interface PendingResourceRequest {
+  resolve: (val: nga.ResolvedResource | null) => void;
   reject: (err: Error) => void;
 }
 
@@ -240,6 +255,36 @@ function normalizeResolveResult(slot: Record<string, unknown>): ResolveResult | 
   }
   if (external !== undefined) {
     normalized.external = external;
+  }
+  if (code !== undefined && code !== null) {
+    normalized.code = code;
+  }
+  return normalized;
+}
+
+/**
+ * Validates `slot` as a `ResourceResolveResult` and returns a clean wire object containing only
+ * the fields `WireResourceResolveResult` in `ng-analyze/src/host/batching.rs` consumes, or an
+ * error reason string.
+ */
+function normalizeResourceResolveResult(
+  slot: Record<string, unknown>,
+): ResourceResolveResult | string {
+  const id = slot['id'];
+  if (typeof id !== 'string') {
+    return "'id' must be a string";
+  }
+  const idKind = slot['idKind'];
+  if (idKind !== undefined && idKind !== null && idKind !== 'path' && idKind !== 'virtual') {
+    return "'idKind' must be 'path' or 'virtual'";
+  }
+  const code = slot['code'];
+  if (code !== undefined && code !== null && typeof code !== 'string') {
+    return "'code' must be a string";
+  }
+  const normalized: ResourceResolveResult = {id};
+  if (idKind !== undefined && idKind !== null) {
+    normalized.idKind = idKind;
   }
   if (code !== undefined && code !== null) {
     normalized.code = code;
@@ -326,11 +371,81 @@ async function settleHostSubBatch<Req, Res>(
   }
 }
 
+/**
+ * Fallback used when `AnalyzerHost.resolveResource` is omitted: normalizes bare relative URLs
+ * (`app.html` -> `./app.html`) and delegates to `AnalyzerHost.resolve`, retrying unprefixed bare
+ * URLs if the `./`-prefixed lookup returns `null` (so package or virtual resource specifiers
+ * still resolve).
+ */
+async function resolveResourcesViaResolveFallback(
+  host: AnalyzerHost,
+  requests: readonly ResourceRequest[],
+): Promise<ReadonlyArray<ResourceResolveResult | HostItemError | null>> {
+  if (requests.length === 0) {
+    return [];
+  }
+  const isExplicit = (url: string): boolean =>
+    url.startsWith('./') || url.startsWith('../') || url.startsWith('/');
+  const toResourceResult = (
+    slot: ResolveResult | HostItemError | null,
+  ): ResourceResolveResult | HostItemError | null => {
+    if (slot === null || 'error' in slot) {
+      return slot;
+    }
+    const res: ResourceResolveResult = {id: slot.id, idKind: slot.idKind};
+    if (slot.code !== undefined) {
+      res.code = slot.code;
+    }
+    return res;
+  };
+
+  const firstReqs: ResolveRequest[] = requests.map((req) => ({
+    importer: req.containingFile,
+    specifier: isExplicit(req.url) ? req.url : `./${req.url}`,
+    kind: 'import',
+    typeOnly: false,
+  }));
+  const firstResults = await settleHostSubBatch(
+    firstReqs,
+    (reqs) => host.resolve(reqs),
+    'resolve',
+    normalizeResolveResult,
+  );
+  const out = firstResults.map(toResourceResult);
+
+  const retryIndices: number[] = [];
+  const retryReqs: ResolveRequest[] = [];
+  for (let i = 0; i < requests.length; i++) {
+    if (out[i] === null && !isExplicit(requests[i].url)) {
+      retryIndices.push(i);
+      retryReqs.push({
+        importer: requests[i].containingFile,
+        specifier: requests[i].url,
+        kind: 'import',
+        typeOnly: false,
+      });
+    }
+  }
+  if (retryReqs.length > 0) {
+    const retryResults = await settleHostSubBatch(
+      retryReqs,
+      (reqs) => host.resolve(reqs),
+      'resolve',
+      normalizeResolveResult,
+    );
+    for (let j = 0; j < retryIndices.length; j++) {
+      out[retryIndices[j]] = toResourceResult(retryResults[j]);
+    }
+  }
+  return out;
+}
+
 export class WasmAnalyzer implements IAnalyzer {
   private inner: WasmInner;
   private host: AnalyzerHost | undefined;
   private streams = new Map<number, WasmStream>();
   private metadataRequests = new Map<number, PendingMetadataRequest>();
+  private resourceRequests = new Map<number, PendingResourceRequest>();
   private pendingHostBatches = 0;
   private microtaskScheduled = false;
   private pumpTimer: ReturnType<typeof setTimeout> | null = null;
@@ -350,7 +465,7 @@ export class WasmAnalyzer implements IAnalyzer {
   }
 
   private hasActivePumpWork(): boolean {
-    if (this.metadataRequests.size > 0) {
+    if (this.metadataRequests.size > 0 || this.resourceRequests.size > 0) {
       return true;
     }
     for (const stream of this.streams.values()) {
@@ -380,23 +495,35 @@ export class WasmAnalyzer implements IAnalyzer {
   private async fulfilHostBatch(
     batchId: number,
     resolveReqs: readonly ResolveRequest[],
+    resolveResourceReqs: readonly ResourceRequest[],
     loadReqs: readonly LoadRequest[],
   ): Promise<void> {
     const host = this.host;
     let resolveResults: ReadonlyArray<ResolveResult | HostItemError | null>;
+    let resolveResourceResults: ReadonlyArray<ResourceResolveResult | HostItemError | null>;
     let loadResults: ReadonlyArray<LoadResult | HostItemError | null>;
     if (!host) {
       const noHost = {error: 'No AnalyzerHost configured for hostRequests'};
       resolveResults = resolveReqs.map(() => noHost);
+      resolveResourceResults = resolveResourceReqs.map(() => noHost);
       loadResults = loadReqs.map(() => noHost);
     } else {
-      [resolveResults, loadResults] = await Promise.all([
+      const resolveResourcePromise = host.resolveResource
+        ? settleHostSubBatch(
+            resolveResourceReqs,
+            (reqs) => host.resolveResource!(reqs),
+            'resolveResource',
+            normalizeResourceResolveResult,
+          )
+        : resolveResourcesViaResolveFallback(host, resolveResourceReqs);
+      [resolveResults, resolveResourceResults, loadResults] = await Promise.all([
         settleHostSubBatch(
           resolveReqs,
           (reqs) => host.resolve(reqs),
           'resolve',
           normalizeResolveResult,
         ),
+        resolveResourcePromise,
         settleHostSubBatch(loadReqs, (reqs) => host.load(reqs), 'load', normalizeLoadResult),
       ]);
     }
@@ -406,20 +533,32 @@ export class WasmAnalyzer implements IAnalyzer {
       return;
     }
 
+    const payload: Record<string, unknown> = {
+      resolve: resolveResults,
+      load: loadResults,
+    };
+    if (resolveResourceResults.length > 0) {
+      payload['resolveResource'] = resolveResourceResults;
+    }
+
     try {
       this.invoke(
         this.inner.provideHostResults ?? this.inner.provide_host_results,
         'provideHostResults',
         batchId,
-        JSON.stringify({resolve: resolveResults, load: loadResults}),
+        JSON.stringify(payload),
       );
     } catch (err) {
       const wrapped = err instanceof Error ? err : new Error(String(err));
-      const abandoned = [...this.metadataRequests.keys()];
+      const abandoned = [...this.metadataRequests.keys(), ...this.resourceRequests.keys()];
       for (const pending of this.metadataRequests.values()) {
         pending.reject(wrapped);
       }
       this.metadataRequests.clear();
+      for (const pending of this.resourceRequests.values()) {
+        pending.reject(wrapped);
+      }
+      this.resourceRequests.clear();
       for (const [streamId, stream] of this.streams) {
         if (stream.ended) {
           continue;
@@ -446,7 +585,12 @@ export class WasmAnalyzer implements IAnalyzer {
   private dispatchEvent(event: WasmEvent): void {
     if (event.event === 'hostRequests') {
       this.pendingHostBatches++;
-      void this.fulfilHostBatch(event.id, event.resolve ?? [], event.load ?? []);
+      void this.fulfilHostBatch(
+        event.id,
+        event.resolve ?? [],
+        event.resolveResource ?? [],
+        event.load ?? [],
+      );
       return;
     }
 
@@ -454,6 +598,19 @@ export class WasmAnalyzer implements IAnalyzer {
       const pending = this.metadataRequests.get(event.id);
       if (pending) {
         this.metadataRequests.delete(event.id);
+        if (event.error !== undefined) {
+          pending.reject(new Error(event.error));
+        } else {
+          pending.resolve(event.data ?? null);
+        }
+      }
+      return;
+    }
+
+    if (event.event === 'resourceResult') {
+      const pending = this.resourceRequests.get(event.id);
+      if (pending) {
+        this.resourceRequests.delete(event.id);
         if (event.error !== undefined) {
           pending.reject(new Error(event.error));
         } else {
@@ -644,9 +801,9 @@ export class WasmAnalyzer implements IAnalyzer {
    * Drops the engine's receivers for requests and unended streams that were aborted after
    * `provideHostResults` failed.
    *
-   * Closing both active stream IDs and metadata request IDs ensures `active_stream_id` is cleared
-   * even when a stream consumer is paused at `yield`, so `cancel_current_analysis()` cancels all
-   * parked queries instead of leaving them stuck on the unanswered batch.
+   * Closing both active stream IDs and metadata/resource request IDs ensures `active_stream_id` is
+   * cleared even when a stream consumer is paused at `yield`, so `cancel_current_analysis()`
+   * cancels all parked queries instead of leaving them stuck on the unanswered batch.
    *
    * Best effort: this runs right after the engine failed, and every caller already has that
    * error.
@@ -733,11 +890,12 @@ export class WasmAnalyzer implements IAnalyzer {
     return JSON.parse(res) as string[];
   }
 
-  async getTsFileForTemplate(templatePath: string): Promise<nga.TemplateUsage[] | null> {
+  async getTsFileForTemplate(templatePath: nga.ModuleRef): Promise<nga.TemplateUsage[] | null> {
+    const arg = typeof templatePath === 'string' ? templatePath : JSON.stringify(templatePath);
     const res = this.invoke(
       this.inner.getTsFileForTemplate ?? this.inner.get_ts_file_for_template,
       'getTsFileForTemplate',
-      templatePath,
+      arg,
     );
     return res ? (JSON.parse(res) as nga.TemplateUsage[]) : null;
   }
@@ -790,6 +948,14 @@ export class WasmAnalyzer implements IAnalyzer {
   }
 
   async readResource(containingFile: string, url: string): Promise<nga.ResolvedResource | null> {
+    const requestResource = this.inner.requestResource ?? this.inner.request_resource;
+    if (requestResource) {
+      const id = this.invoke(requestResource, 'requestResource', containingFile, url);
+      return new Promise<nga.ResolvedResource | null>((resolve, reject) => {
+        this.resourceRequests.set(id, {resolve, reject});
+        this.schedulePump();
+      });
+    }
     const res = this.invoke(
       this.inner.readResource ?? this.inner.read_resource,
       'readResource',
@@ -825,6 +991,10 @@ export class WasmAnalyzer implements IAnalyzer {
       pending.reject(closeError);
     }
     this.metadataRequests.clear();
+    for (const pending of this.resourceRequests.values()) {
+      pending.reject(closeError);
+    }
+    this.resourceRequests.clear();
     for (const stream of this.streams.values()) {
       stream.ended = true;
       stream.error = closeError;

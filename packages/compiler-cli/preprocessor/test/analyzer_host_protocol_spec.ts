@@ -1327,4 +1327,326 @@ export class DynamicItem {}
       analyzer.close();
     }
   });
+
+  it('compiles templateUrl, styleUrls, and template <link rel="stylesheet"> via resolveResource with virtual IDs, inline code, and incremental recovery', async () => {
+    const appPath = '/h7/app.ts';
+    const tplId = '\0virtual:AppTpl';
+    const inlineCssId = '\0virtual:InlineCss';
+    const missingCssId = '/h7/missing.css';
+    const linkedVirtualCssId = '\0virtual:LinkedCss';
+    const linkedPathCssId = '/h7/linked-path.css';
+
+    const appSource = `import {Component} from '@angular/core';
+@Component({
+  selector: 'h7-app',
+  templateUrl: 'virtual:app.html',
+  styleUrls: ['./missing.css', 'virtual:inline.css'],
+})
+export class H7App {}
+`;
+
+    let missingCreated = false;
+    let tplText =
+      '<link rel="stylesheet" href="./linked-virtual.css">' +
+      '<link rel="stylesheet" href="./linked-path.css">' +
+      '<p>hello-v1</p>';
+    let linkedVirtualCss = '.linked-v1 { color: red; }';
+    const resourceLoadCalls: Array<{id: string; kind: string; external: boolean}> = [];
+    const resolveResourceCalls: Array<{containingFile: string; url: string; kind: string}> = [];
+
+    const {host: tsFallbackHost} = createTsTestHost(
+      new Map([[appPath, appSource]]),
+      resolveFixtureNodeModules(),
+    );
+    const host: AnalyzerHost = {
+      resolve: (requests) => tsFallbackHost.resolve(requests),
+      async resolveResource(requests) {
+        for (const r of requests) {
+          resolveResourceCalls.push({containingFile: r.containingFile, url: r.url, kind: r.kind});
+        }
+        return requests.map((r) => {
+          if (r.url === 'virtual:app.html' && r.kind === 'template') {
+            return {id: tplId, idKind: 'virtual'};
+          }
+          if (r.url === 'virtual:inline.css' && r.kind === 'style') {
+            return {id: inlineCssId, idKind: 'virtual', code: '.inline { display: block; }'};
+          }
+          if (r.url === './missing.css' && r.kind === 'style') {
+            return missingCreated ? {id: missingCssId, idKind: 'path'} : null;
+          }
+          if (r.url === './linked-virtual.css' && r.kind === 'style') {
+            return {id: linkedVirtualCssId, idKind: 'virtual'};
+          }
+          if (r.url === './linked-path.css' && r.kind === 'style') {
+            return {id: linkedPathCssId, idKind: 'path', code: '.path-link { margin: 1px; }'};
+          }
+          return null;
+        });
+      },
+      async load(requests) {
+        const fallback = await tsFallbackHost.load(requests);
+        return requests.map((r, idx): LoadResult | null => {
+          if (r.kind !== 'module') {
+            resourceLoadCalls.push({id: r.id, kind: r.kind, external: r.external});
+          }
+          if (r.id === tplId) {
+            return {code: tplText};
+          }
+          if (r.id === missingCssId && missingCreated) {
+            return {code: '.created-css { color: green; }'};
+          }
+          if (r.id === linkedVirtualCssId) {
+            return {code: linkedVirtualCss};
+          }
+          return fallback[idx] as LoadResult | null;
+        });
+      },
+    };
+
+    const analyzer = await createAnalyzer({
+      host,
+      wasmBinding: resolveWasmBinding(),
+      entryPoints: [appPath],
+      optimize: true,
+    });
+
+    try {
+      const compiler = new HybridCompiler(analyzer, {
+        optimize: true,
+        rootDir: '/h7',
+        enableTemplateSourceLocations: true,
+      });
+      const out1 = await compiler.compile();
+
+      // Missing `./missing.css` emits NG2008 (2008); everything else compiles.
+      expect(compiler.getDiagnostics().some((d) => d.code === 2008)).toBe(true);
+      const js1 = out1.get(appPath)!.magicString.toString();
+      expect(js1).toContain('hello-v1');
+      expect(js1).toContain("ɵɵattachSourceLocations('\\0virtual:AppTpl'");
+      expect(js1).toContain('.inline');
+      expect(js1).toContain('.linked-v1');
+      expect(js1).toContain('.path-link');
+
+      // Inline-code resources never hit `host.load`, and all resource loads pass `external: false`.
+      expect(resourceLoadCalls.some((c) => c.id === inlineCssId)).toBe(false);
+      expect(resourceLoadCalls.some((c) => c.id === linkedPathCssId)).toBe(false);
+      expect(resourceLoadCalls.every((c) => c.external === false)).toBe(true);
+      expect(resolveResourceCalls.some((c) => c.url === './linked-virtual.css')).toBe(true);
+
+      // Virtual template reverse lookup is exact (case-sensitive).
+      expect(
+        await compiler.getTsFileForTemplate({id: '\0virtual:apptpl', idKind: 'virtual'}),
+      ).toBeNull();
+      const usage = await compiler.getTsFileForTemplate({id: tplId, idKind: 'virtual'});
+      expect(usage?.tsFilePath).toBe(appPath);
+
+      // Creating `./missing.css` clears NG2008 via UNRESOLVED_IMPORTS_FILE_ID invalidation.
+      missingCreated = true;
+      await compiler.invalidateFiles([
+        {filePath: missingCssId, updateType: FileUpdateType.Created},
+      ]);
+      const out2 = await compiler.compile();
+      expect(compiler.getDiagnostics()).toEqual([]);
+      expect(out2.get(appPath)!.magicString.toString()).toContain('.created-css');
+
+      // Updating the virtual linked stylesheet (even without explicit idKind) invalidates cached output.
+      linkedVirtualCss = '.linked-v2 { color: blue; }';
+      await compiler.invalidateFiles([
+        {filePath: linkedVirtualCssId, updateType: FileUpdateType.Changed},
+      ]);
+      const out3 = await compiler.compile();
+      const js3 = out3.get(appPath)!.magicString.toString();
+      expect(js3).toContain('.linked-v2');
+      expect(js3).not.toContain('.linked-v1');
+
+      // Updating the virtual template via overlay invalidates and recompiles the owner component.
+      tplText = '<p>hello-v2</p>';
+      await compiler.updateFileContent([{filePath: tplId, content: '<p>hello-v2-overlay</p>'}]);
+      const out4 = await compiler.compile();
+      expect(out4.get(appPath)!.magicString.toString()).toContain('hello-v2-overlay');
+    } finally {
+      analyzer.close();
+    }
+  });
+
+  it('falls back to AnalyzerHost.resolve for resources and <link rel="stylesheet"> when resolveResource is omitted', async () => {
+    const appPath = '/h7fb/app.ts';
+    const tplPath = '/h7fb/app.html';
+    const pkgStyleId = '\0pkg:theme.css';
+    const linkedPath = '/h7fb/extra.css';
+
+    const appSource = `import {Component} from '@angular/core';
+@Component({
+  selector: 'h7-fb',
+  templateUrl: 'app.html',
+  styleUrls: ['pkg-theme/base.css'],
+})
+export class H7Fb {}
+`;
+
+    const {host: tsFallbackHost} = createTsTestHost(
+      new Map([[appPath, appSource]]),
+      resolveFixtureNodeModules(),
+    );
+    const host: AnalyzerHost = {
+      async resolve(requests) {
+        const fallback = await tsFallbackHost.resolve(requests);
+        return requests.map((r, idx): ResolveResult | null => {
+          if (r.specifier === './app.html') {
+            return {id: tplPath, idKind: 'path'};
+          }
+          if (r.specifier === 'pkg-theme/base.css') {
+            return {id: pkgStyleId, idKind: 'virtual', code: '.pkg-base { font-weight: bold; }'};
+          }
+          if (r.specifier === './extra.css') {
+            return {id: linkedPath, idKind: 'path'};
+          }
+          return fallback[idx] as ResolveResult | null;
+        });
+      },
+      async load(requests) {
+        const fallback = await tsFallbackHost.load(requests);
+        return requests.map((r, idx): LoadResult | null => {
+          if (r.id === tplPath) {
+            return {code: '<link rel="stylesheet" href="extra.css"><p>fb-tpl</p>'};
+          }
+          if (r.id === linkedPath) {
+            return {code: '.extra-link { padding: 2px; }'};
+          }
+          return fallback[idx] as LoadResult | null;
+        });
+      },
+    };
+
+    const analyzer = await createAnalyzer({
+      host,
+      wasmBinding: resolveWasmBinding(),
+      entryPoints: [appPath],
+      optimize: true,
+    });
+
+    try {
+      const compiler = new HybridCompiler(analyzer, {optimize: true, rootDir: '/h7fb'});
+      const out = await compiler.compile();
+      expect(compiler.getDiagnostics()).toEqual([]);
+      const js = out.get(appPath)!.magicString.toString();
+      expect(js).toContain('fb-tpl');
+      expect(js).toContain('.pkg-base');
+      expect(js).toContain('.extra-link');
+    } finally {
+      analyzer.close();
+    }
+  });
+
+  for (const optimize of [true, false]) {
+    it(`recovers unresolved <link rel="stylesheet"> resources across incremental builds (optimize=${optimize})`, async () => {
+      const appPath = '/h7linkrec/app.ts';
+      const virtCssId = '\0virtual:linked.css';
+      const pathCss = '/h7linkrec/path-linked.css';
+
+      const appSource = `import {Component} from '@angular/core';
+@Component({
+  selector: 'h7-link-rec',
+  template: '<link rel="stylesheet" href="./virt-linked.css"><link rel="stylesheet" href="./path-linked.css"><p>ok</p>',
+})
+export class H7LinkRec {}
+`;
+
+      let virtExists = false;
+      let pathExists = true;
+      let pathCssText = '.path-v1 { color: red; }';
+      let virtCssText = '.virt-v1 { color: blue; }';
+
+      const {host: tsFallbackHost} = createTsTestHost(
+        new Map([[appPath, appSource]]),
+        resolveFixtureNodeModules(),
+      );
+      const host: AnalyzerHost = {
+        resolve: (reqs) => tsFallbackHost.resolve(reqs),
+        async resolveResource(reqs) {
+          return reqs.map((req) => {
+            if (req.url === './virt-linked.css') {
+              return virtExists ? {id: virtCssId, idKind: 'virtual'} : null;
+            }
+            if (req.url === './path-linked.css') {
+              return pathExists ? {id: pathCss, idKind: 'path'} : null;
+            }
+            return null;
+          });
+        },
+        async load(reqs) {
+          const fallback = await tsFallbackHost.load(reqs);
+          return reqs.map((req, idx) => {
+            if (req.id === virtCssId) {
+              return virtExists ? {code: virtCssText} : null;
+            }
+            if (req.id === pathCss) {
+              return pathExists ? {code: pathCssText} : null;
+            }
+            return fallback[idx] ?? null;
+          });
+        },
+      };
+
+      const analyzer = await createAnalyzer({
+        host,
+        wasmBinding: resolveWasmBinding(),
+        entryPoints: [appPath],
+        optimize,
+      });
+
+      try {
+        const compiler = new HybridCompiler(analyzer, {
+          optimize,
+          incremental: true,
+          rootDir: '/h7linkrec',
+        });
+
+        // Build 1: virtual <link> is missing -> NG2008; path <link> resolves and emits CSS.
+        const out1 = await compiler.compile();
+        expect(compiler.getDiagnostics().map((d) => d.code)).toEqual([2008]);
+        const js1 = out1.get(appPath)!.magicString.toString();
+        expect(js1).toContain('.path-v1');
+        expect(js1).not.toContain('.virt-v1');
+
+        // Build 2: create the virtual <link> via updateFileContent with idKind: 'virtual'.
+        // NG2008 must clear and the virtual CSS must be emitted.
+        virtExists = true;
+        await compiler.updateFileContent([
+          {filePath: virtCssId, content: virtCssText, idKind: 'virtual'},
+        ]);
+        const out2 = await compiler.compile();
+        expect(compiler.getDiagnostics()).toEqual([]);
+        const js2 = out2.get(appPath)!.magicString.toString();
+        expect(js2).toContain('.virt-v1');
+        expect(js2).toContain('.path-v1');
+
+        // Build 3: delete the path <link> stylesheet -> NG2008 returns, CSS dropped.
+        pathExists = false;
+        await compiler.invalidateFiles([
+          {filePath: pathCss, updateType: FileUpdateType.Deleted, idKind: 'path'},
+        ]);
+        const out3 = await compiler.compile();
+        expect(compiler.getDiagnostics().map((d) => d.code)).toEqual([2008]);
+        const js3 = out3.get(appPath)!.magicString.toString();
+        expect(js3).toContain('.virt-v1');
+        expect(js3).not.toContain('.path-v1');
+
+        // Build 4: re-create the path <link> stylesheet -> NG2008 must clear and CSS return,
+        // even though pathCss is already in knownResources.
+        pathExists = true;
+        pathCssText = '.path-v2 { color: green; }';
+        await compiler.invalidateFiles([
+          {filePath: pathCss, updateType: FileUpdateType.Created, idKind: 'path'},
+        ]);
+        const out4 = await compiler.compile();
+        expect(compiler.getDiagnostics()).toEqual([]);
+        const js4 = out4.get(appPath)!.magicString.toString();
+        expect(js4).toContain('.virt-v1');
+        expect(js4).toContain('.path-v2');
+      } finally {
+        analyzer.close();
+      }
+    });
+  }
 });

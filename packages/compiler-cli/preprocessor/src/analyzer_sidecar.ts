@@ -385,8 +385,9 @@ export class SidecarAnalyzer implements IAnalyzer {
     return this.callRpc('clearResolutionCache', null);
   }
 
-  async getTsFileForTemplate(templatePath: string): Promise<TemplateUsage[] | null> {
-    return this.callRpc('getTsFileForTemplate', {templatePath});
+  async getTsFileForTemplate(templatePath: ModuleRef): Promise<TemplateUsage[] | null> {
+    const path = unwrapPathModuleRef(templatePath, 'SidecarAnalyzer.getTsFileForTemplate');
+    return this.callRpc('getTsFileForTemplate', {templatePath: path});
   }
 
   async getFileContent(filePath: string): Promise<string> {

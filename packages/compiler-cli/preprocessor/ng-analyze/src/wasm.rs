@@ -9,6 +9,7 @@ use std::sync::{Arc, Mutex};
 use wasm_bindgen::prelude::*;
 
 type MetadataReceiver = oneshot::Receiver<Result<Option<crate::AnalysisResult>, String>>;
+type ResourceReceiver = oneshot::Receiver<Result<Option<crate::ResolvedResource>, String>>;
 
 #[wasm_bindgen]
 pub struct WasmAnalyzer {
@@ -17,6 +18,7 @@ pub struct WasmAnalyzer {
     active_stream_id: Mutex<Option<u32>>,
     receivers: BTreeMap<u32, mpsc::UnboundedReceiver<Result<CompilationChunk, String>>>,
     metadata_receivers: BTreeMap<u32, MetadataReceiver>,
+    resource_receivers: BTreeMap<u32, ResourceReceiver>,
 }
 
 #[derive(serde::Serialize)]
@@ -35,10 +37,19 @@ enum WasmStreamEvent<'a> {
         #[serde(skip_serializing_if = "Option::is_none")]
         error: Option<&'a str>,
     },
+    #[serde(rename = "resourceResult")]
+    ResourceResult {
+        id: u32,
+        data: Option<&'a crate::ResolvedResource>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        error: Option<&'a str>,
+    },
     #[serde(rename = "hostRequests")]
     HostRequests {
         id: u32,
         resolve: &'a [crate::host::WireResolveRequest],
+        #[serde(rename = "resolveResource")]
+        resolve_resource: &'a [crate::host::WireResourceRequest],
         load: &'a [crate::host::WireLoadRequest],
     },
 }
@@ -105,6 +116,36 @@ impl WasmAnalyzer {
         };
         event.ok()
     }
+
+    fn poll_next_resource_event(&mut self) -> Option<String> {
+        let (id, outcome) =
+            self.resource_receivers
+                .iter_mut()
+                .find_map(|(&id, rx)| match rx.try_recv() {
+                    Ok(None) => None,
+                    Ok(Some(res)) => Some((id, Some(res))),
+                    Err(_) => Some((id, None)),
+                })?;
+        self.resource_receivers.remove(&id);
+        let failed = |error: &str| {
+            serde_json::to_string(&WasmStreamEvent::ResourceResult {
+                id,
+                data: None,
+                error: Some(error),
+            })
+        };
+        let event = match outcome {
+            Some(Ok(data)) => serde_json::to_string(&WasmStreamEvent::ResourceResult {
+                id,
+                data: data.as_ref(),
+                error: None,
+            })
+            .or_else(|err| failed(&err.to_string())),
+            Some(Err(err)) => failed(&err),
+            None => failed("Resource request cancelled"),
+        };
+        event.ok()
+    }
 }
 
 #[wasm_bindgen]
@@ -152,6 +193,7 @@ impl WasmAnalyzer {
             active_stream_id: Mutex::new(None),
             receivers: BTreeMap::new(),
             metadata_receivers: BTreeMap::new(),
+            resource_receivers: BTreeMap::new(),
         })
     }
 
@@ -205,16 +247,32 @@ impl WasmAnalyzer {
         Ok(id)
     }
 
-    /// Releases the stream or metadata request `id` when its consumer stops reading before it ends.
+    pub fn request_resource(
+        &mut self,
+        containing_file: String,
+        url: String,
+    ) -> Result<u32, String> {
+        let rx = self
+            .analyzer
+            .request_resource_core(containing_file, url, get_local_spawner())?;
+        let id = self.next_id;
+        self.next_id += 1;
+        self.resource_receivers.insert(id, rx);
+        Ok(id)
+    }
+
+    /// Releases the stream, metadata request, or resource request `id` when its consumer stops
+    /// reading before it ends.
     ///
     /// On synchronous hosts, dropping the receiver closes the channel while allowing the engine to
     /// finish populating caches (matching N-API `AnalysisIterator`). On asynchronous hosts, closing
-    /// the active stream (or the last in-flight metadata request) cancels parked queries and
-    /// pending host batches so subsequent requests never block on an abandoned batch. Closing a
-    /// stream that already ended, or an unknown id, does nothing.
+    /// the active stream (or the last in-flight metadata/resource request) cancels parked queries
+    /// and pending host batches so subsequent requests never block on an abandoned batch. Closing
+    /// a stream that already ended, or an unknown id, does nothing.
     pub fn close_stream(&mut self, id: u32) {
         self.receivers.remove(&id);
-        let removed_meta = self.metadata_receivers.remove(&id).is_some();
+        let removed_req = self.metadata_receivers.remove(&id).is_some()
+            || self.resource_receivers.remove(&id).is_some();
         let was_active_stream = {
             let mut active = self.active_stream_id.lock().unwrap();
             if *active == Some(id) {
@@ -229,9 +287,11 @@ impl WasmAnalyzer {
         }
         if was_active_stream {
             self.analyzer.cancel_current_analysis();
-        } else if removed_meta {
+        } else if removed_req {
             try_step_local_pool();
-            if self.active_stream_id.lock().unwrap().is_none() && self.metadata_receivers.is_empty()
+            if self.active_stream_id.lock().unwrap().is_none()
+                && self.metadata_receivers.is_empty()
+                && self.resource_receivers.is_empty()
             {
                 self.analyzer.cancel_current_analysis();
             }
@@ -280,8 +340,15 @@ impl WasmAnalyzer {
         batch_host.provide_results(batch_id, results)
     }
 
-    pub fn get_ts_file_for_template(&self, template_path: String) -> Option<String> {
-        let res = self.analyzer.get_ts_file_for_template_core(template_path)?;
+    /// Components that use the template or stylesheet named by `template_ref`, as a JSON
+    /// `TemplateUsage[]`. `template_ref` is a JSON-encoded `ModuleRef`; any string that does not
+    /// parse as one is treated as a plain path (`ModuleRef::Path`).
+    pub fn get_ts_file_for_template(&self, template_ref: String) -> Option<String> {
+        let template_ref = serde_json::from_str::<crate::host::ModuleRef>(&template_ref)
+            .unwrap_or(crate::host::ModuleRef::Path(template_ref));
+        let res = self
+            .analyzer
+            .get_ts_file_for_template_ref_core(template_ref)?;
         serde_json::to_string(&res).ok()
     }
 
@@ -332,6 +399,10 @@ impl WasmAnalyzer {
             return Some(event);
         }
 
+        if let Some(event) = self.poll_next_resource_event() {
+            return Some(event);
+        }
+
         let ids: Vec<u32> = self.receivers.keys().copied().collect();
         for id in ids {
             let Some(event) = self.try_poll_receiver(id) else {
@@ -344,6 +415,7 @@ impl WasmAnalyzer {
         serde_json::to_string(&WasmStreamEvent::HostRequests {
             id: batch.id,
             resolve: &batch.resolve,
+            resolve_resource: &batch.resolve_resource,
             load: &batch.load,
         })
         .ok()

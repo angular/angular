@@ -42,7 +42,8 @@ pub use host::{
     AnalysisHost, BatchingHost, DefaultFsHost, HostBatchResults, HostError, HostFileContentLookup,
     HostFuture, HostRequestBatch, IdKind, ImportKind, LoadKind, LoadedModule, ModuleFormat,
     ModuleId, ModuleRef, ResolveRequest, ResolvedModule, ResolvedResourceId, ResourceKind,
-    WireLoadRequest, WireLoadResult, WireResolveRequest, WireResolveResult, WireSlotOutcome,
+    WireLoadRequest, WireLoadResult, WireResolveRequest, WireResolveResult, WireResourceRequest,
+    WireResourceResolveResult, WireSlotOutcome,
 };
 pub use physical_fs::{DirEntry, PhysicalFs};
 pub use query::{QueryCtx, QueryEngine, QueryKey, QueryValue, ReferenceId};

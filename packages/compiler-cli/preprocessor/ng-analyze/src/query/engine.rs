@@ -830,11 +830,19 @@ impl QueryEngine {
             && self.is_dts_file(file_id)
     }
 
-    /// Evict only the syntactic/semantic/wire queries of `path` after an external template or
+    /// Evict only the syntactic/semantic/wire queries of `owner_id` after an external template or
     /// stylesheet it references changed, preserving `ParseFile`, `ComponentMapping`,
     /// `NgModuleScopeRegistry`, and all other files' cached queries.
-    pub fn invalidate_resource_owner(&self, path: &Path) -> Vec<QueryKey> {
-        let Some(file_id) = self.get_interned_file_id(path) else {
+    pub fn invalidate_resource_owner(
+        &self,
+        owner_id: &crate::host::ModuleId,
+        owner_kind: crate::host::IdKind,
+    ) -> Vec<QueryKey> {
+        let file_id = match owner_kind {
+            crate::host::IdKind::Path => self.get_interned_file_id(Path::new(owner_id.as_str())),
+            crate::host::IdKind::Virtual => self.get_virtual_if_interned(owner_id.as_str()),
+        };
+        let Some(file_id) = file_id else {
             return Vec::new();
         };
         [
@@ -1668,6 +1676,34 @@ impl QueryEngine {
         self.block_on_query(QueryContext::new(self.clone()).parse_file(file_id))
     }
 
+    /// Resolve and load a component resource through [`crate::host::AnalysisHost`].
+    pub async fn read_resource(
+        self: &Arc<Self>,
+        containing_file: &str,
+        url: &str,
+        kind: crate::host::ResourceKind,
+    ) -> Option<crate::ResolvedResource> {
+        let containing = self
+            .get_virtual_if_interned(containing_file)
+            .or_else(|| self.get_interned_file_id(Path::new(containing_file)))
+            .map(|id| self.lookup_id(id))
+            .unwrap_or_else(|| crate::host::ModuleId::from(containing_file));
+        let loaded =
+            crate::analyzer::resolve_and_load_resource(self.host.as_ref(), &containing, url, kind)
+                .await?;
+        if loaded.id_kind == crate::host::IdKind::Virtual {
+            // A resource read on demand has no owner in the registry, so nothing else would tell
+            // an update that omits its `IdKind` that this ID is virtual rather than a path.
+            let id = crate::host::ModuleId::from(loaded.id.as_str());
+            self.resource_registry.remember_virtual_resource(&id);
+        }
+        Some(crate::ResolvedResource {
+            resolved_path: loaded.id,
+            id_kind: Some(loaded.id_kind),
+            content: loaded.content,
+        })
+    }
+
     /// Synchronously resolve and load a component resource through [`crate::host::AnalysisHost`].
     ///
     /// Requires a synchronous host ([`crate::host::AnalysisHost::is_synchronous`]).
@@ -1677,25 +1713,10 @@ impl QueryEngine {
         url: &str,
         kind: crate::host::ResourceKind,
     ) -> Option<crate::ResolvedResource> {
-        let containing = self
-            .get_interned_file_id(Path::new(containing_file))
-            .map(|id| self.lookup_id(id))
-            .unwrap_or_else(|| crate::host::ModuleId::from(containing_file));
-        let host = Arc::clone(&self.host);
+        let engine = Arc::clone(self);
+        let containing_file = containing_file.to_owned();
         let url = url.to_owned();
-        self.block_on_query(async move {
-            let (resolved_path, content) = crate::analyzer::resolve_and_load_resource(
-                host.as_ref(),
-                &containing,
-                &url,
-                kind,
-            )
-            .await?;
-            Some(crate::ResolvedResource {
-                resolved_path,
-                content,
-            })
-        })
+        self.block_on_query(async move { engine.read_resource(&containing_file, &url, kind).await })
     }
 
     async fn parse_file_body(
@@ -1835,7 +1856,7 @@ impl QueryEngine {
         ctx: &QueryContext,
     ) -> Arc<FileData> {
         let parsed = ctx.parse_file(file_id).await;
-        let module_id = self.lookup_id(file_id);
+        let (module_id, id_kind) = self.lookup_module(file_id);
         let file_path = self.lookup_path(file_id);
         let parsed_format = parsed.lock().unwrap().borrow_owner().format;
 
@@ -1959,8 +1980,19 @@ impl QueryEngine {
         let resolved_dependencies: Vec<PathBuf> = static_resolved.into_iter().flatten().collect();
         let dynamic_dependencies: Vec<PathBuf> = dynamic_resolved.into_iter().flatten().collect();
 
+        if analysis.classes.iter().any(|cls| {
+            cls.as_component().is_some_and(|c| {
+                c.template_url.as_ref().is_some_and(|u| u.is_missing)
+                    || c.style_urls
+                        .as_ref()
+                        .is_some_and(|urls| urls.iter().any(|u| u.is_missing))
+            })
+        }) {
+            ctx.record_file(UNRESOLVED_IMPORTS_FILE_ID);
+        }
+
         self.resource_registry
-            .register_resources(&file_path, analysis.classes.iter());
+            .register_resources(&module_id, id_kind, analysis.classes.iter());
 
         let (class_index, symbol_index) =
             class_index_from_registrations(&file_path, &analysis.registrations);
@@ -7883,7 +7915,11 @@ mod tests {
                     _ => None,
                 })
                 .collect();
-            HostBatchResults { resolve, load }
+            HostBatchResults {
+                resolve,
+                load,
+                ..Default::default()
+            }
         };
 
         // 1. `a` resolves `x` as `ts`, `x` loads with `tsx`, `b` resolves `x` as `ts`, then a

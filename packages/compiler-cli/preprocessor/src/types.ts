@@ -952,8 +952,13 @@ export interface ResolvedHostDirectiveMetadata {
  * like the decorator's `templateUrl`/`styleUrls`.
  */
 export interface ResolvedResource {
-  /** The canonical path the URL resolved to, as `UrlMetadata.resolvedPath` reports it. */
+  /**
+   * The canonical path or virtual resource ID the URL resolved to, as `UrlMetadata.resolvedPath`
+   * reports it.
+   */
   resolvedPath: string;
+  /** Kind of `resolvedPath` (`'path'` or `'virtual'`). */
+  idKind?: IdKind;
   /** The file's text; absent when the resolved path could not be read (`NG2008`). */
   content?: string;
 }
@@ -1051,5 +1056,6 @@ export interface TypeRefMetadata {
 export interface UrlMetadata {
   url: string;
   resolvedPath: string;
+  idKind?: IdKind;
   stringLiteralSpan?: SpanMetadata;
 }

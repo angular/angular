@@ -331,6 +331,8 @@ pub struct UrlMetadata {
     pub url: String,
     pub resolved_path: String,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub id_kind: Option<crate::host::IdKind>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub string_literal_span: Option<SpanMetadata>,
 }
 

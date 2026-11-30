@@ -127,13 +127,14 @@ export interface IAnalyzer {
    * stale.
    */
   clearResolutionCache?(): Promise<string[]>;
-  getTsFileForTemplate(templatePath: string): Promise<nga.TemplateUsage[] | null>;
+  getTsFileForTemplate(templatePath: nga.ModuleRef): Promise<nga.TemplateUsage[] | null>;
   getFileContent(filePath: string): Promise<string>;
   /**
    * Resolves `url` from `containingFile` exactly as the analyzer resolves a component's
    * `templateUrl`/`styleUrls` (`rootDirs`, virtual overlay, preprocessor-extension fallback)
    * and reads it. `null` when the URL cannot be resolved at all; a result without `content`
-   * when it resolved to a file that cannot be read.
+   * when it resolved to a file that cannot be read. It backs `<link rel="stylesheet">`, so a
+   * host-backed analyzer asks `AnalyzerHost.resolveResource` with `kind: 'style'`.
    */
   readResource(containingFile: string, url: string): Promise<nga.ResolvedResource | null>;
   /**
@@ -328,6 +329,7 @@ export class HybridCompiler {
   private readonly knownResources = new Set<string>();
   private readonly knownVirtualFiles = new Set<string>();
   private readonly templateStyleUrlsByFile = new Map<string, string[]>();
+  private readonly unresolvedTemplateStyleFiles = new Set<string>();
   private readonly metadataByFile = new Map<string, nga.AnalysisResult>();
   private readonly knownFormats = new Map<string, nga.ModuleFormat>();
   private readonly lastChunkByFile = new Map<string, nga.CompilationChunk>();
@@ -577,6 +579,7 @@ export class HybridCompiler {
     this.currentProcessedFiles.delete(filePath);
     this.currentProcessErrors.delete(filePath);
     this.templateStyleUrlsByFile.delete(filePath);
+    this.unresolvedTemplateStyleFiles.delete(filePath);
     this.ngContentSignatureByFile.delete(filePath);
     this.jsDirtyFiles.delete(filePath);
     this.componentTemplateConsumers.delete(filePath);
@@ -625,11 +628,19 @@ export class HybridCompiler {
       if (cls.className) {
         ngContentParts.push(`${cls.className}:${this.ngContentSignatureOf(component)}`);
       }
-      if (component.templateUrl) {
+      if (component.templateUrl?.resolvedPath) {
         this.knownResources.add(component.templateUrl.resolvedPath);
+        if (component.templateUrl.idKind === 'virtual') {
+          this.knownVirtualFiles.add(component.templateUrl.resolvedPath);
+        }
       }
       for (const styleUrl of component.styleUrls ?? []) {
-        this.knownResources.add(styleUrl.resolvedPath);
+        if (styleUrl.resolvedPath) {
+          this.knownResources.add(styleUrl.resolvedPath);
+          if (styleUrl.idKind === 'virtual') {
+            this.knownVirtualFiles.add(styleUrl.resolvedPath);
+          }
+        }
       }
       const declarations = [
         ...(component.resolvedDeclarations ?? []),
@@ -846,6 +857,10 @@ export class HybridCompiler {
         throw new Error('Analyzer does not support clearResolutionCache');
       }
       const invalidated = await this.analyzer.clearResolutionCache();
+      for (const ownerTs of this.unresolvedTemplateStyleFiles) {
+        this.processedFiles.delete(ownerTs);
+        this.jsDirtyFiles.add(ownerTs);
+      }
       // The flush also evicts declaration files that resolved their own re-exports. None of them
       // changed, and recording one would make the tracker start over and re-emit every file. The
       // source files that import them are in `invalidated` as well.
@@ -937,6 +952,15 @@ export class HybridCompiler {
         changed.push(filePath);
       }
     });
+    // Any non-delete update (including a new virtual resource or a previously deleted path
+    // resource re-created under the same ID) may satisfy a template `<link rel="stylesheet">`
+    // that previously failed to resolve or load.
+    if (changed.length > 0) {
+      for (const ownerTs of this.unresolvedTemplateStyleFiles) {
+        this.processedFiles.delete(ownerTs);
+        this.jsDirtyFiles.add(ownerTs);
+      }
+    }
     if (this.incrementalEnabled) {
       if (resetBaseline) {
         this.incremental.invalidateBaseline();
@@ -1100,6 +1124,7 @@ export class HybridCompiler {
         this.metadataByFile.clear();
         this.lastChunkByFile.clear();
         this.processedFiles.clear();
+        this.unresolvedTemplateStyleFiles.clear();
         this.analysisDiagnosticsBySource.clear();
         this.processedDiagnosticsBySource.clear();
         this.diagnosticsMap.clear();
@@ -1516,8 +1541,16 @@ export class HybridCompiler {
       for (const styleFile of processed.referencedStyleFiles) {
         this.knownResources.add(styleFile);
       }
+      for (const virtualStyleFile of processed.referencedVirtualStyleFiles ?? []) {
+        this.knownVirtualFiles.add(virtualStyleFile);
+      }
     } else {
       this.templateStyleUrlsByFile.delete(filePath);
+    }
+    if (processed.hasUnresolvedStyleLinks) {
+      this.unresolvedTemplateStyleFiles.add(filePath);
+    } else {
+      this.unresolvedTemplateStyleFiles.delete(filePath);
     }
     if (fingerprint === null) {
       this.processedFiles.delete(filePath);
@@ -1692,7 +1725,7 @@ export class HybridCompiler {
     return getIndexedComponents(this);
   }
 
-  async getTsFileForTemplate(templatePath: string): Promise<nga.TemplateUsage | null> {
+  async getTsFileForTemplate(templatePath: nga.ModuleRef): Promise<nga.TemplateUsage | null> {
     const res = await this.analyzer.getTsFileForTemplate(templatePath);
     return res?.[0] ?? null;
   }

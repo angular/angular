@@ -1,108 +1,189 @@
 use crate::fs::{normalize_path, normalize_path_structural};
+use crate::host::{IdKind, ModuleId};
 use oxc_semantic::SymbolId;
 use std::collections::{HashMap, HashSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::RwLock;
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+enum ResourceKey {
+    /// Path-kind IDs are case-folded (lowercased on Windows/macOS) to support case-insensitive
+    /// lookups while values retain their original case.
+    Path(PathBuf),
+    /// Virtual host IDs are opaque strings matched verbatim.
+    Virtual(ModuleId),
+}
+
+impl ResourceKey {
+    fn new(id: &ModuleId, id_kind: IdKind) -> Self {
+        match id_kind {
+            IdKind::Path => Self::Path(normalize_path(Path::new(id.as_str())).into_owned()),
+            IdKind::Virtual => Self::Virtual(id.clone()),
+        }
+    }
+}
 
 #[derive(Default)]
 pub struct ResourceRegistry {
-    /// Map from template path to list of components (.ts files) that use it.
-    /// NOTE: Keys are case-folded (lowercased on Windows/macOS) to support case-insensitive
-    /// lookups, while values retain their original case to avoid leaking lowercased paths
-    /// back to TypeScript/Go which expect exact case matches.
-    pub template_to_components: RwLock<HashMap<PathBuf, Vec<(PathBuf, SymbolId)>>>,
-    /// Map from file (.ts file) path to list of templates it uses.
-    pub file_to_templates: RwLock<HashMap<PathBuf, HashSet<PathBuf>>>,
+    /// Map from resource key (template or stylesheet) to owning components `(owner_id, owner_kind,
+    /// symbol_id)`. Path values retain original case (structurally normalized); virtual values are
+    /// stored verbatim.
+    resource_to_components: RwLock<HashMap<ResourceKey, Vec<(ModuleId, IdKind, SymbolId)>>>,
+    /// Map from owning component key to the set of resource keys it references.
+    owner_to_resources: RwLock<HashMap<ResourceKey, HashSet<ResourceKey>>>,
+    /// Virtual IDs of resources that were read on demand rather than named by a component's
+    /// `templateUrl` or `styleUrls` (a stylesheet a template links). No component owns them here,
+    /// since the TypeScript layer tracks which files use them. They are kept so that an update
+    /// which omits its `IdKind` is recognized as a virtual resource instead of a path.
+    unowned_virtual_resources: RwLock<HashSet<ModuleId>>,
 }
 
 // https://github.com/angular/angular/blob/c64ee96/packages/compiler-cli/src/ngtsc/metadata/src/resource_registry.ts#L53-L132
 impl ResourceRegistry {
-    pub fn register_template(
+    pub fn register_resource(
         &self,
-        template_path: PathBuf,
-        component_path: PathBuf,
+        resource_id: &ModuleId,
+        resource_kind: IdKind,
+        owner_id: &ModuleId,
+        owner_kind: IdKind,
         symbol_id: SymbolId,
     ) {
-        if template_path.as_os_str().is_empty() {
+        if resource_id.as_str().is_empty() {
             return;
         }
-        let case_fold_template = normalize_path(&template_path).into_owned();
-        let case_fold_component = normalize_path(&component_path).into_owned();
-        let norm_comp = normalize_path_structural(&component_path);
+        let res_key = ResourceKey::new(resource_id, resource_kind);
+        let owner_key = ResourceKey::new(owner_id, owner_kind);
+        let stored_owner = match owner_kind {
+            IdKind::Path => {
+                ModuleId::from_path(&normalize_path_structural(Path::new(owner_id.as_str())))
+            }
+            IdKind::Virtual => owner_id.clone(),
+        };
 
         {
-            let mut write_tpl = self.template_to_components.write().unwrap();
-            let vec = write_tpl.entry(case_fold_template.clone()).or_default();
-            vec.push((norm_comp.into_owned(), symbol_id));
+            let mut write_resources = self.resource_to_components.write().unwrap();
+            let vec = write_resources.entry(res_key.clone()).or_default();
+            vec.push((stored_owner, owner_kind, symbol_id));
         }
 
         {
-            let mut write_file = self.file_to_templates.write().unwrap();
-            let templates = write_file.entry(case_fold_component).or_default();
-            templates.insert(case_fold_template);
+            let mut write_owners = self.owner_to_resources.write().unwrap();
+            let resources = write_owners.entry(owner_key).or_default();
+            resources.insert(res_key);
         }
     }
 
-    pub fn get_components_for_template(
+    pub fn get_components_for_resource(
         &self,
-        template_path: &std::path::Path,
-    ) -> Option<Vec<(PathBuf, SymbolId)>> {
-        let map_key = crate::fs::normalize_path(template_path);
-        let read = self.template_to_components.read().unwrap();
-        read.get(&*map_key).cloned()
+        resource_id: &ModuleId,
+        resource_kind: IdKind,
+    ) -> Option<Vec<(ModuleId, IdKind, SymbolId)>> {
+        let map_key = ResourceKey::new(resource_id, resource_kind);
+        let read = self.resource_to_components.read().unwrap();
+        read.get(&map_key).cloned()
     }
 
-    pub fn unregister_ts_file(&self, ts_path: &std::path::Path) {
-        let map_key = normalize_path(ts_path).into_owned();
+    /// Whether any component currently references the resource `resource_id` of kind
+    /// `resource_kind`.
+    pub fn has_resource(&self, resource_id: &ModuleId, resource_kind: IdKind) -> bool {
+        let map_key = ResourceKey::new(resource_id, resource_kind);
+        self.resource_to_components
+            .read()
+            .unwrap()
+            .contains_key(&map_key)
+    }
 
-        let templates = {
-            let mut write_file = self.file_to_templates.write().unwrap();
-            write_file.remove(&map_key)
+    /// Record `id` as a virtual resource that no component owns here because it was read on
+    /// demand (see [`crate::query::QueryEngine::read_resource`]).
+    pub fn remember_virtual_resource(&self, id: &ModuleId) {
+        if id.as_str().is_empty() {
+            return;
+        }
+        let mut unowned = self.unowned_virtual_resources.write().unwrap();
+        unowned.insert(id.clone());
+    }
+
+    /// Forget a previously remembered on-demand virtual resource (e.g. when it is deleted), so
+    /// recreating it later via `update_file_content` counts as a creation rather than an edit.
+    pub fn forget_virtual_resource(&self, id: &ModuleId) {
+        let mut unowned = self.unowned_virtual_resources.write().unwrap();
+        unowned.remove(id);
+    }
+
+    /// Whether `id` is a known virtual resource: one a component currently references, or one
+    /// that was read on demand.
+    pub fn has_virtual_resource(&self, id: &str) -> bool {
+        let id = ModuleId::from(id);
+        if self.has_resource(&id, IdKind::Virtual) {
+            return true;
+        }
+        let unowned = self.unowned_virtual_resources.read().unwrap();
+        unowned.contains(&id)
+    }
+
+    pub fn unregister_owner(&self, owner_id: &ModuleId, owner_kind: IdKind) {
+        let map_key = ResourceKey::new(owner_id, owner_kind);
+
+        let resources = {
+            let mut write_owners = self.owner_to_resources.write().unwrap();
+            write_owners.remove(&map_key)
         };
 
-        let Some(templates) = templates else {
+        let Some(resources) = resources else {
             return;
         };
 
-        let mut write_tpl = self.template_to_components.write().unwrap();
-        for template in templates {
+        let mut write_resources = self.resource_to_components.write().unwrap();
+        for resource in resources {
             use std::collections::hash_map::Entry;
-            let Entry::Occupied(mut e) = write_tpl.entry(template) else {
+            let Entry::Occupied(mut e) = write_resources.entry(resource) else {
                 continue;
             };
 
             e.get_mut()
-                .retain(|(path, _)| normalize_path(path) != map_key);
+                .retain(|(id, kind, _)| ResourceKey::new(id, *kind) != map_key);
             if e.get().is_empty() {
                 e.remove();
             }
         }
     }
 
+    /// Register the resource a component's `templateUrl` or `styleUrls` entry resolved to. A URL
+    /// the host could not resolve has an empty `resolved_path`, which
+    /// [`Self::register_resource`] skips.
+    pub fn register_url(
+        &self,
+        url: &crate::analyzer::UrlData,
+        owner_id: &ModuleId,
+        owner_kind: IdKind,
+        symbol_id: SymbolId,
+    ) {
+        self.register_resource(
+            &ModuleId::from(url.resolved_path.as_str()),
+            url.id_kind.unwrap_or(IdKind::Path),
+            owner_id,
+            owner_kind,
+            symbol_id,
+        );
+    }
+
     pub fn register_resources<'a>(
         &self,
-        file_path: &std::path::Path,
+        owner_id: &ModuleId,
+        owner_kind: IdKind,
         classes: impl IntoIterator<Item = &'a crate::analyzer::ClassData>,
     ) {
-        self.unregister_ts_file(file_path);
+        self.unregister_owner(owner_id, owner_kind);
         for cls in classes {
             let Some(component) = cls.as_component() else {
                 continue;
             };
             if let Some(ref template_url) = component.template_url {
-                self.register_template(
-                    std::path::PathBuf::from(&template_url.resolved_path),
-                    file_path.to_path_buf(),
-                    cls.reference_id.symbol,
-                );
+                self.register_url(template_url, owner_id, owner_kind, cls.reference_id.symbol);
             }
             if let Some(ref style_urls) = component.style_urls {
                 for style_url in style_urls {
-                    self.register_template(
-                        std::path::PathBuf::from(&style_url.resolved_path),
-                        file_path.to_path_buf(),
-                        cls.reference_id.symbol,
-                    );
+                    self.register_url(style_url, owner_id, owner_kind, cls.reference_id.symbol);
                 }
             }
         }
@@ -111,18 +192,20 @@ impl ResourceRegistry {
 
 #[cfg(test)]
 mod tests {
+    use crate::host::{IdKind, ModuleId};
     use crate::{Analyzer, AnalyzerOptions, FileInvalidation, FileUpdate, FileUpdateType};
     use oxc_semantic::SymbolId;
-    use std::path::{Path, PathBuf};
 
     #[test]
     fn test_resource_registry_normalization() {
         let registry = super::ResourceRegistry::default();
 
         // Test case-insensitivity on Win/Mac and case-sensitivity on Linux
-        registry.register_template(
-            PathBuf::from("/Project/App.component.html"),
-            PathBuf::from("/Project/App.ts"),
+        registry.register_resource(
+            &ModuleId::from("/Project/App.component.html"),
+            IdKind::Path,
+            &ModuleId::from("/Project/App.ts"),
+            IdKind::Path,
             SymbolId::from(123),
         );
 
@@ -130,35 +213,44 @@ mod tests {
         {
             // Forward lookup should be case insensitive - maybe templateUrl was written with
             // mismatching case.
-            let components =
-                registry.get_components_for_template(Path::new("/project/app.component.html"));
+            let components = registry.get_components_for_resource(
+                &ModuleId::from("/project/app.component.html"),
+                IdKind::Path,
+            );
             assert!(components.is_some());
             let comps = components.unwrap();
             assert_eq!(comps.len(), 1);
             // Values should retain original case!
-            assert_eq!(comps[0].0, PathBuf::from("/Project/App.ts"));
+            assert_eq!(comps[0].0, ModuleId::from("/Project/App.ts"));
+            assert_eq!(comps[0].1, IdKind::Path);
         }
 
         #[cfg(not(any(target_os = "windows", target_os = "macos")))]
         {
-            let components =
-                registry.get_components_for_template(Path::new("/project/app.component.html"));
+            let components = registry.get_components_for_resource(
+                &ModuleId::from("/project/app.component.html"),
+                IdKind::Path,
+            );
             assert!(components.is_none());
         }
 
         // Test structural normalization (removing ./)
-        registry.register_template(
-            PathBuf::from("/Project/./app.html"),
-            PathBuf::from("/Project/./app.ts"),
+        registry.register_resource(
+            &ModuleId::from("/Project/./app.html"),
+            IdKind::Path,
+            &ModuleId::from("/Project/./app.ts"),
+            IdKind::Path,
             SymbolId::from(123),
         );
 
-        let components = registry.get_components_for_template(Path::new("/Project/app.html"));
+        let components = registry
+            .get_components_for_resource(&ModuleId::from("/Project/app.html"), IdKind::Path);
         assert!(components.is_some());
         let comps = components.unwrap();
         assert_eq!(comps.len(), 1);
         // Values should be normalized (no ./)
-        assert_eq!(comps[0].0, PathBuf::from("/Project/app.ts"));
+        assert_eq!(comps[0].0, ModuleId::from("/Project/app.ts"));
+        assert_eq!(comps[0].1, IdKind::Path);
     }
 
     #[test]
@@ -166,25 +258,31 @@ mod tests {
         let registry = super::ResourceRegistry::default();
 
         // Register with mixed case
-        registry.register_template(
-            PathBuf::from("/Project/App.component.html"),
-            PathBuf::from("/Project/App.ts"),
+        registry.register_resource(
+            &ModuleId::from("/Project/App.component.html"),
+            IdKind::Path,
+            &ModuleId::from("/Project/App.ts"),
+            IdKind::Path,
             SymbolId::from(123),
         );
 
         // Verify it is registered
-        let components =
-            registry.get_components_for_template(Path::new("/Project/App.component.html"));
+        let components = registry.get_components_for_resource(
+            &ModuleId::from("/Project/App.component.html"),
+            IdKind::Path,
+        );
         assert!(components.is_some());
 
         // Unregister with different case on Windows/Mac
         #[cfg(any(target_os = "windows", target_os = "macos"))]
         {
-            registry.unregister_ts_file(Path::new("/project/app.ts")); // lowercase!
+            registry.unregister_owner(&ModuleId::from("/project/app.ts"), IdKind::Path);
 
             // Should be removed!
-            let components_after =
-                registry.get_components_for_template(Path::new("/Project/App.component.html"));
+            let components_after = registry.get_components_for_resource(
+                &ModuleId::from("/Project/App.component.html"),
+                IdKind::Path,
+            );
             assert!(components_after.is_none());
         }
 
@@ -192,21 +290,93 @@ mod tests {
         #[cfg(not(any(target_os = "windows", target_os = "macos")))]
         {
             // Try to unregister with different case (should NOT remove on Linux!)
-            registry.unregister_ts_file(Path::new("/project/app.ts"));
+            registry.unregister_owner(&ModuleId::from("/project/app.ts"), IdKind::Path);
 
             // Should STILL BE REGISTERED!
-            let components_after =
-                registry.get_components_for_template(Path::new("/Project/App.component.html"));
+            let components_after = registry.get_components_for_resource(
+                &ModuleId::from("/Project/App.component.html"),
+                IdKind::Path,
+            );
             assert!(components_after.is_some());
 
             // Now unregister with exact case
-            registry.unregister_ts_file(Path::new("/Project/App.ts"));
+            registry.unregister_owner(&ModuleId::from("/Project/App.ts"), IdKind::Path);
 
             // Should be removed!
-            let components_after_exact =
-                registry.get_components_for_template(Path::new("/Project/App.component.html"));
+            let components_after_exact = registry.get_components_for_resource(
+                &ModuleId::from("/Project/App.component.html"),
+                IdKind::Path,
+            );
             assert!(components_after_exact.is_none());
         }
+    }
+
+    #[test]
+    fn test_resource_registry_virtual_ids_are_matched_verbatim() {
+        let registry = super::ResourceRegistry::default();
+        let tpl_id = ModuleId::from("\0virtual:/App/./Main.html?v=1");
+        let owner_id = ModuleId::from("\0virtual:/App/./Main.ts");
+
+        registry.register_resource(
+            &tpl_id,
+            IdKind::Virtual,
+            &owner_id,
+            IdKind::Virtual,
+            SymbolId::from(7),
+        );
+        assert!(registry.has_virtual_resource(tpl_id.as_str()));
+        // Virtual keys are never case-folded or structurally normalized, and never collide with
+        // `IdKind::Path` lookups for the same string.
+        assert!(registry
+            .get_components_for_resource(&tpl_id, IdKind::Path)
+            .is_none());
+        assert!(registry
+            .get_components_for_resource(
+                &ModuleId::from("\0virtual:/app/./main.html?v=1"),
+                IdKind::Virtual,
+            )
+            .is_none());
+        assert!(registry
+            .get_components_for_resource(
+                &ModuleId::from("\0virtual:/App/Main.html?v=1"),
+                IdKind::Virtual,
+            )
+            .is_none());
+
+        let comps = registry
+            .get_components_for_resource(&tpl_id, IdKind::Virtual)
+            .expect("exact virtual lookup");
+        assert_eq!(comps.len(), 1);
+        assert_eq!(comps[0].0, owner_id);
+        assert_eq!(comps[0].1, IdKind::Virtual);
+
+        registry.unregister_owner(&owner_id, IdKind::Virtual);
+        assert!(!registry.has_virtual_resource(tpl_id.as_str()));
+        assert!(registry
+            .get_components_for_resource(&tpl_id, IdKind::Virtual)
+            .is_none());
+    }
+
+    #[test]
+    fn test_resource_registry_remembers_unowned_virtual_resources() {
+        let registry = super::ResourceRegistry::default();
+        let css_id = ModuleId::from("\0virtual:/App/./Linked.css");
+        assert!(!registry.has_virtual_resource(css_id.as_str()));
+
+        registry.remember_virtual_resource(&ModuleId::from(""));
+        assert!(!registry.has_virtual_resource(""));
+
+        registry.remember_virtual_resource(&css_id);
+        assert!(registry.has_virtual_resource(css_id.as_str()));
+        // Matched verbatim, like every virtual ID.
+        assert!(!registry.has_virtual_resource("\0virtual:/App/Linked.css"));
+        // No component owns it, so a change to it evicts no analysis.
+        assert!(registry
+            .get_components_for_resource(&css_id, IdKind::Virtual)
+            .is_none());
+
+        registry.forget_virtual_resource(&css_id);
+        assert!(!registry.has_virtual_resource(css_id.as_str()));
     }
 
     #[test]
@@ -395,12 +565,14 @@ mod tests {
     #[test]
     fn test_resource_registry_skips_empty_paths() {
         let registry = super::ResourceRegistry::default();
-        registry.register_template(
-            PathBuf::new(),
-            PathBuf::from("/Project/App.ts"),
+        registry.register_resource(
+            &ModuleId::from(""),
+            IdKind::Path,
+            &ModuleId::from("/Project/App.ts"),
+            IdKind::Path,
             SymbolId::from(1),
         );
-        assert!(registry.template_to_components.read().unwrap().is_empty());
-        assert!(registry.file_to_templates.read().unwrap().is_empty());
+        assert!(registry.resource_to_components.read().unwrap().is_empty());
+        assert!(registry.owner_to_resources.read().unwrap().is_empty());
     }
 }
