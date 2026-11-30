@@ -10,6 +10,7 @@ generate_guides(
         "//adev/src/assets/images:routing.svg",
         "//adev/src/content/examples",
     ],
+    mermaid_blocks = True,
     visibility = ["//adev:__subpackages__"],
 )
 
