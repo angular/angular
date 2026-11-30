@@ -815,6 +815,7 @@ withEachNg1Version(() => {
           '<div>' +
             '<user-badge comment-text></user-badge>' +
             '<user-badge ng-bind="payload"></user-badge>' +
+            '<user-badge ng-bind="payload"><!-- populated by ng-bind --></user-badge>' +
             '</div>',
         );
         const $injector = angular.bootstrap(element, [ng1Module.name]);
@@ -825,7 +826,7 @@ withEachNg1Version(() => {
 
         expect(evaluated).not.toHaveBeenCalled();
         expect(multiTrim(element.textContent)).toBe(
-          '[{{ $root.evaluated() }}][{{ $root.evaluated() }}]',
+          '[{{ $root.evaluated() }}][{{ $root.evaluated() }}][{{ $root.evaluated() }}]',
         );
       });
 

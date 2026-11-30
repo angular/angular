@@ -451,6 +451,123 @@ withEachNg1Version(() => {
       expect(multiTrim(element.textContent)).toBe('[{{ $root.evaluated() }}][fallback ok]');
     });
 
+    it('should preserve custom priority-0 `transclude: true` and multi-slot transclusion directives without double compiling', async () => {
+      @Component({template: '[<ng-content></ng-content>]'})
+      class Ng2Component {}
+
+      @NgModule({imports: [BrowserModule, UpgradeModule]})
+      class Ng2Module {
+        ngDoBootstrap() {}
+      }
+
+      const evaluated = jasmine.createSpy('evaluated');
+      const ng1Module = angular
+        .module_('ng1', [])
+        .directive('myTransclude', () => ({
+          restrict: 'A',
+          transclude: true,
+          link: (
+            _scope: angular.IScope,
+            element: angular.IAugmentedJQuery,
+            _attrs: angular.IAttributes,
+            _ctrl: unknown,
+            transclude: angular.ITranscludeFunction,
+          ) => {
+            transclude((clone) => {
+              const wrapper = document.createElement('span');
+              wrapper.textContent = 'wrapped:';
+              element.append!(angular.element(wrapper));
+              element.append!(clone);
+            });
+          },
+        }))
+        .directive('myMultiTransclude', () => ({
+          restrict: 'A',
+          transclude: {header: '?myHeader'},
+          link: (
+            _scope: angular.IScope,
+            element: angular.IAugmentedJQuery,
+            _attrs: angular.IAttributes,
+            _ctrl: unknown,
+            transclude: Function,
+          ) => {
+            transclude((clone: angular.IAugmentedJQuery) => element.append!(clone), null, 'header');
+          },
+        }))
+        .component('cardTitle', {transclude: true, template: '<ng-transclude></ng-transclude>'})
+        .directive('appCard', downgradeComponent({component: Ng2Component}))
+        .run([
+          '$rootScope',
+          ($rootScope: angular.IRootScopeService) => {
+            $rootScope['evaluated'] = evaluated;
+            $rootScope['label'] = 'ok';
+            $rootScope['payload'] = '{{ $root.evaluated() }}';
+          },
+        ]);
+
+      const element = html(
+        '<div>' +
+          '<app-card my-transclude>{{ payload }}</app-card>' +
+          '<app-card my-multi-transclude><my-header>{{ payload }}</my-header>ignored</app-card>' +
+          '<app-card card-title="ignored">{{ label }}</app-card>' +
+          '</div>',
+      );
+      await bootstrap(platformBrowserDynamic(), Ng2Module, element, ng1Module);
+
+      expect(evaluated).not.toHaveBeenCalled();
+      expect(multiTrim(element.textContent)).toBe(
+        '[wrapped:{{ $root.evaluated() }}][{{ $root.evaluated() }}][ok]',
+      );
+    });
+
+    it('should preserve directive-written content in comment-only hosts while still compiling comment directives', async () => {
+      @Component({template: '[<ng-content></ng-content>]'})
+      class Ng2Component {}
+
+      @NgModule({imports: [BrowserModule, UpgradeModule]})
+      class Ng2Module {
+        ngDoBootstrap() {}
+      }
+
+      const evaluated = jasmine.createSpy('evaluated');
+      const ng1Module = angular
+        .module_('ng1', [])
+        .directive('commentText', () => ({
+          restrict: 'A',
+          priority: 10,
+          controller: [
+            '$element',
+            function ($element: angular.IAugmentedJQuery) {
+              $element[0].textContent = '{{ $root.evaluated() }}';
+            },
+          ],
+        }))
+        .directive('commentDir', () => ({
+          restrict: 'M',
+          replace: true,
+          template: '<span>{{ label }}</span>',
+        }))
+        .directive('userBadge', downgradeComponent({component: Ng2Component}))
+        .run([
+          '$rootScope',
+          ($rootScope: angular.IRootScopeService) => {
+            $rootScope['evaluated'] = evaluated;
+            $rootScope['label'] = 'from-comment-dir';
+          },
+        ]);
+
+      const element = html(
+        '<div>' +
+          '<user-badge comment-text><!-- populated by directive --></user-badge>' +
+          '<user-badge><!-- directive: comment-dir --></user-badge>' +
+          '</div>',
+      );
+      await bootstrap(platformBrowserDynamic(), Ng2Module, element, ng1Module);
+
+      expect(evaluated).not.toHaveBeenCalled();
+      expect(multiTrim(element.textContent)).toBe('[{{ $root.evaluated() }}][from-comment-dir]');
+    });
+
     it('should clone template contents fresh across repeated `ng-repeat` and toggled `ng-if` instances', async () => {
       @Component({template: '[<ng-content></ng-content>]'})
       class Ng2Component {}

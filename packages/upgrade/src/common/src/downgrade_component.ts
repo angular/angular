@@ -138,16 +138,17 @@ export function downgradeComponent(info: {
         // directives sorted before this one) or ancestor pre-link hooks can run and write
         // dynamic content into the host element. A DocumentFragment keeps the copies as siblings,
         // as multi-element directives (e.g. `ng-repeat-start`) need.
-        // Skip capturing when `ng-transclude` is present on the same element: `ng-transclude`
-        // owns any fallback template content (emptying `tElement` in its own `compile`, which
-        // may run after this directive if its name sorts after ours) and inserts already-compiled
-        // nodes during linking.
+        // Skip capturing when a co-located transclusion directive (such as `ng-transclude` or a
+        // priority-0 directive with `transclude: true` / multi-slot transclusion) is present on
+        // the same element: it owns the host's template children (emptying `tElement` in
+        // `applyDirectivesToNode` / `compile`, which may run after this directive if its name
+        // sorts after ours) and inserts already-compiled nodes during linking.
         let templateFragment: DocumentFragment | null = null;
         const hostElement = tElement[0];
         if (
           hostElement &&
-          !(tAttrs && Object.hasOwn(tAttrs, 'ngTransclude')) &&
-          hasNonWhitespaceChildNodes(hostElement)
+          !hasCoLocatedTranscludeDirective(tAttrs, $injector) &&
+          hasCompilableChildNodes(hostElement)
         ) {
           templateFragment = (hostElement.ownerDocument ?? document).createDocumentFragment();
           hostElement.childNodes.forEach((node) =>
@@ -286,10 +287,70 @@ export function downgradeComponent(info: {
   return directiveFactory;
 }
 
-function hasNonWhitespaceChildNodes(node: Node): boolean {
+// Matches AngularJS's `COMMENT_DIRECTIVE_REGEXP` so comment directives (`<!-- directive: ... -->`)
+// are still captured and compiled, while ordinary HTML comments in otherwise-empty hosts do not
+// cause content written by co-located directives (e.g. `ng-bind` or controllers) to be discarded.
+const COMMENT_DIRECTIVE_REGEXP = /^\s*directive:\s*[\w-]+\s/;
+
+function hasCoLocatedTranscludeDirective(
+  tAttrs: IAttributes | undefined,
+  $injector: IInjectorService,
+): boolean {
+  if (!tAttrs) {
+    return false;
+  }
+
+  // `ng-transclude` does not set `transclude` on its DDO; it empties `tElement` in its own
+  // priority-0 `compile` hook and inserts already-compiled nodes during linking.
+  if (Object.hasOwn(tAttrs, 'ngTransclude')) {
+    return true;
+  }
+
+  const attrMap = tAttrs['$attr'] as Record<string, string> | undefined;
+  for (const attrName of Object.keys(tAttrs)) {
+    if (attrName.charCodeAt(0) === 36 /* '$' */) {
+      continue;
+    }
+
+    const directiveKey = `${attrName}Directive`;
+    if (!$injector.has(directiveKey)) {
+      continue;
+    }
+
+    const directives = $injector.get(directiveKey) as IDirective[];
+    if (!Array.isArray(directives)) {
+      continue;
+    }
+
+    const isAttr = Boolean(attrMap && Object.hasOwn(attrMap, attrName));
+    if (
+      directives.some((d) => {
+        if (!d.transclude || d.transclude === 'element' || (d.priority ?? 0) !== 0) {
+          return false;
+        }
+        const restrict = d.restrict ?? 'EA';
+        return isAttr ? restrict.includes('A') : restrict.includes('C');
+      })
+    ) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+function hasCompilableChildNodes(node: Node): boolean {
   for (let i = 0; i < node.childNodes.length; i++) {
     const child = node.childNodes[i];
-    if (child.nodeType !== Node.TEXT_NODE || child.nodeValue?.trim()) {
+    if (child.nodeType === Node.TEXT_NODE) {
+      if (child.nodeValue?.trim()) {
+        return true;
+      }
+    } else if (child.nodeType === Node.COMMENT_NODE) {
+      if (child.nodeValue && COMMENT_DIRECTIVE_REGEXP.test(child.nodeValue)) {
+        return true;
+      }
+    } else {
       return true;
     }
   }
