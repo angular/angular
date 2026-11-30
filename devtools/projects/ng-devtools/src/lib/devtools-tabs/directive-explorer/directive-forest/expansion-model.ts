@@ -26,6 +26,10 @@ export class ExpansionModel<T> {
     this.expanded.select(node);
   }
 
+  expandMany(nodes: T[]): void {
+    this.expanded.bulk.select(nodes);
+  }
+
   collapse(node: T): void {
     this.expanded.deselect(node);
   }
