@@ -327,8 +327,8 @@ importers:
         specifier: ^9.0.0
         version: 9.0.0
       domino:
-        specifier: https://github.com/angular/domino.git#51fa184b59769e2d150c92ce09c46e3dbeb401c1
-        version: '@angular/domino@https://codeload.github.com/angular/domino/tar.gz/51fa184b59769e2d150c92ce09c46e3dbeb401c1'
+        specifier: https://github.com/angular/domino.git#da2ec444db127525fa0fa44b11dc364b3be5c6bb
+        version: '@angular/domino@https://codeload.github.com/angular/domino/tar.gz/da2ec444db127525fa0fa44b11dc364b3be5c6bb'
       esbuild:
         specifier: 0.28.2
         version: 0.28.2
@@ -415,8 +415,8 @@ importers:
         specifier: ^9.0.0
         version: 9.1.1
       '@angular/ng-dev':
-        specifier: https://github.com/angular/dev-infra-private-ng-dev-builds.git#8f3025ba8e77c5f9e1f17a057fa6f4238cb18c5f
-        version: https://codeload.github.com/angular/dev-infra-private-ng-dev-builds/tar.gz/8f3025ba8e77c5f9e1f17a057fa6f4238cb18c5f(@angular/core@packages+core)(@angular/router@packages+router)(@modelcontextprotocol/sdk@1.32.2(supports-color@11.0.0))
+        specifier: https://github.com/angular/dev-infra-private-ng-dev-builds.git#244937890a52d4e471e6a2931ce364ae76d2ce5d
+        version: https://codeload.github.com/angular/dev-infra-private-ng-dev-builds/tar.gz/244937890a52d4e471e6a2931ce364ae76d2ce5d(@angular/core@packages+core)(@angular/router@packages+router)(@modelcontextprotocol/sdk@1.32.2(supports-color@11.0.0))
       '@bazel/bazelisk':
         specifier: ^1.7.5
         version: 1.28.1
@@ -1486,8 +1486,8 @@ importers:
         specifier: 3.7.2
         version: 3.7.2
       domino:
-        specifier: https://github.com/angular/domino.git#51fa184b59769e2d150c92ce09c46e3dbeb401c1
-        version: '@angular/domino@https://codeload.github.com/angular/domino/tar.gz/51fa184b59769e2d150c92ce09c46e3dbeb401c1'
+        specifier: https://github.com/angular/domino.git#da2ec444db127525fa0fa44b11dc364b3be5c6bb
+        version: '@angular/domino@https://codeload.github.com/angular/domino/tar.gz/da2ec444db127525fa0fa44b11dc364b3be5c6bb'
       esbuild-plugin-umd-wrapper:
         specifier: 3.0.0
         version: 3.0.0
@@ -1534,8 +1534,8 @@ importers:
   packages/zone.js/test/typings:
     dependencies:
       domino:
-        specifier: https://github.com/angular/domino.git#51fa184b59769e2d150c92ce09c46e3dbeb401c1
-        version: '@angular/domino@https://codeload.github.com/angular/domino/tar.gz/51fa184b59769e2d150c92ce09c46e3dbeb401c1'
+        specifier: https://github.com/angular/domino.git#da2ec444db127525fa0fa44b11dc364b3be5c6bb
+        version: '@angular/domino@https://codeload.github.com/angular/domino/tar.gz/da2ec444db127525fa0fa44b11dc364b3be5c6bb'
       zone.js:
         specifier: workspace:*
         version: link:../..
@@ -1860,8 +1860,8 @@ packages:
       zone.js:
         optional: true
 
-  '@angular/domino@https://codeload.github.com/angular/domino/tar.gz/51fa184b59769e2d150c92ce09c46e3dbeb401c1':
-    resolution: {gitHosted: true, integrity: sha512-Rk+NawnQeTOC5cZDBC95GCHzxHI314I8kOxdEy95F5ikeSwneF+kXLIRrOIv866cStoHl0WtdLjSIY+9phJhig==, tarball: https://codeload.github.com/angular/domino/tar.gz/51fa184b59769e2d150c92ce09c46e3dbeb401c1}
+  '@angular/domino@https://codeload.github.com/angular/domino/tar.gz/da2ec444db127525fa0fa44b11dc364b3be5c6bb':
+    resolution: {gitHosted: true, integrity: sha512-SYbdH4ADKJyLRJflPzAe5E4Oj1NSIi7xgn/cOSq7nvZ09uKiIraofln16FHZj+EJ6VOD8jLrr8g3l8fDb+sR2Q==, tarball: https://codeload.github.com/angular/domino/tar.gz/da2ec444db127525fa0fa44b11dc364b3be5c6bb}
     version: 2.1.6+git
 
   '@angular/material@22.4.0-next.0':
@@ -1874,9 +1874,9 @@ packages:
       '@angular/platform-browser': ^22.0.0-0 || ^22.1.0-0 || ^22.2.0-0 || ^22.3.0-0 || ^23.0.0-0
       rxjs: ^6.5.3 || ^7.4.0
 
-  '@angular/ng-dev@https://codeload.github.com/angular/dev-infra-private-ng-dev-builds/tar.gz/8f3025ba8e77c5f9e1f17a057fa6f4238cb18c5f':
-    resolution: {gitHosted: true, integrity: sha512-+4vwf4fGxN4K4FJwlgUnlbrhz9CjO0LYPp2xFDwarexPBmN2wVqBETtTWuCJBZ86/Q65GON3xwmOFMhNSSGYvg==, tarball: https://codeload.github.com/angular/dev-infra-private-ng-dev-builds/tar.gz/8f3025ba8e77c5f9e1f17a057fa6f4238cb18c5f}
-    version: 0.0.0-f715124457316f652e0391b8c1893fcc29bae700
+  '@angular/ng-dev@https://codeload.github.com/angular/dev-infra-private-ng-dev-builds/tar.gz/244937890a52d4e471e6a2931ce364ae76d2ce5d':
+    resolution: {gitHosted: true, integrity: sha512-5FyON++x5h0nbmYTu/F43X7nrSEbp+K6iQJhfoZZdoXSrVYNRtgSBPEy+aMehE43fN5blw7JVQLRtQMWbV2E+w==, tarball: https://codeload.github.com/angular/dev-infra-private-ng-dev-builds/tar.gz/244937890a52d4e471e6a2931ce364ae76d2ce5d}
+    version: 0.0.0-58d8c8503c6172d011f47060d2c8902bc7b15b6c
     hasBin: true
 
   '@angular/ssr@22.3.0-rc.0':
@@ -3466,8 +3466,8 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@mswjs/interceptors@0.45.12':
-    resolution: {integrity: sha512-LLttQ/SSmseGFD/sNiHv9q34hd4gmPLN9uQdIIsU/V/o2AgTJm3dWoKHA4KTj0BzAans6CoEmpHYmp80yp69VA==}
+  '@mswjs/interceptors@0.45.14':
+    resolution: {integrity: sha512-2y8lEnhEKzgxSoALB7ibIPpUJ68YqWmvGjYO2D6Z4dAmMAr7kG9Poh6HiW1poT+okHGSr6LgsbqO8rDDH7MsSg==}
     engines: {node: '>=22'}
 
   '@napi-rs/keyring-darwin-arm64@1.3.0':
@@ -3718,11 +3718,15 @@ packages:
     resolution: {integrity: sha512-iXa654H3yFafF/ieHkukfbgWo2rmXD2ceD0ZOtrPhw1bc3FDch1d9N/TNs0FQ1/cIbwb7kspUX8jzIs8nzb9DQ==}
     engines: {node: '>= 20'}
 
-  '@octokit/graphql-schema@15.26.1':
-    resolution: {integrity: sha512-RFDC2MpRBd4AxSRvUeBIVeBU7ojN/SxDfALUd7iVYOSeEK3gZaqR2MGOysj4Zh2xj2RY5fQAUT+Oqq7hWTraMA==}
+  '@octokit/graphql-schema@16.0.0':
+    resolution: {integrity: sha512-PBlyNm5nXoz69XMBygjaotDtUQiv+ekLfDB4ixrpc+8KZ3zLyi8rlTmkx0EQhsTyYJZVKMBAu4+wxPssnvRRHQ==}
 
   '@octokit/graphql@9.0.5':
     resolution: {integrity: sha512-bt/hm03LeU6Vy7FwTrkkC9p3XGT/lBwClglMqxBSe5/q0E5CdJTXeAqEI0vlw89/LF/G6tryTIH8HirZ3prMVg==}
+    engines: {node: '>= 20'}
+
+  '@octokit/graphql@9.0.6':
+    resolution: {integrity: sha512-NZuqjuSGn8DEMq4fq/QWhg6DoqGdNOkKPi5R1kZ8Y3k+MqeRopYRSa3hccdHhGP4ISfV8BHv9+YURO4TEkbRWQ==}
     engines: {node: '>= 20'}
 
   '@octokit/oauth-authorization-url@8.0.0':
@@ -4916,6 +4920,9 @@ packages:
 
   '@types/node@24.19.2':
     resolution: {integrity: sha512-93d49wCWJkCyN87MxLpNN6KXPCwFw7bVUg79mGUV1OS40JGWwVCr8n61DXCSqz7CV6/VfPkb7xec7uP2M+QHWQ==}
+
+  '@types/node@24.19.4':
+    resolution: {integrity: sha512-s04odlR3ksJrLu7QLi+pddkWLD0RmSbcP9KuWn2/ozQKAp/YgwBC/6x9kJj8yAzZnGPfxePm7zm7nysVPCRagw==}
 
   '@types/normalize-package-data@2.4.4':
     resolution: {integrity: sha512-37i+OaWTh9qeK4LSHPsyRC7NahnGotNuZvjLSgcPzblpHB3rrCJxAOgI5gCdKm7coonsaX1Of0ILiTcnZjbfxA==}
@@ -9015,8 +9022,8 @@ packages:
       '@angular/core': '>=17.3.0'
       rxjs: '>=7.0.0'
 
-  nock@15.0.6:
-    resolution: {integrity: sha512-eyOJ1wemcgJZ+PQC3lecfF3gQc2SAmGlQ4mHGfFXcOa/+7v0qjnX+ft/NV2F+4vCwzkXZqik3gS6ZIjh+QcigQ==}
+  nock@15.0.7:
+    resolution: {integrity: sha512-BH7UHCRo/zHX0PT0oyz6RH0KZwkYo6TiSF5eJ3gg8lrvtSW6aKiNAXTmWUbHxmjMfvvrTT0ygl7/WM15XoAthg==}
     engines: {node: '>=22.20.0'}
 
   node-addon-api@6.1.0:
@@ -11970,7 +11977,7 @@ snapshots:
     optionalDependencies:
       '@angular/compiler': link:packages/compiler
 
-  '@angular/domino@https://codeload.github.com/angular/domino/tar.gz/51fa184b59769e2d150c92ce09c46e3dbeb401c1': {}
+  '@angular/domino@https://codeload.github.com/angular/domino/tar.gz/da2ec444db127525fa0fa44b11dc364b3be5c6bb': {}
 
   '@angular/material@22.4.0-next.0(@angular/cdk@22.4.0-next.0(@angular/common@packages+common)(@angular/core@packages+core)(@angular/forms@packages+forms)(@angular/platform-browser@packages+platform-browser)(rxjs@7.8.2))(@angular/common@packages+common)(@angular/core@packages+core)(@angular/forms@packages+forms)(@angular/platform-browser@packages+platform-browser)(rxjs@7.8.2)':
     dependencies:
@@ -11982,18 +11989,18 @@ snapshots:
       rxjs: 7.8.2
       tslib: 2.9.1
 
-  '@angular/ng-dev@https://codeload.github.com/angular/dev-infra-private-ng-dev-builds/tar.gz/8f3025ba8e77c5f9e1f17a057fa6f4238cb18c5f(@angular/core@packages+core)(@angular/router@packages+router)(@modelcontextprotocol/sdk@1.32.2(supports-color@11.0.0))':
+  '@angular/ng-dev@https://codeload.github.com/angular/dev-infra-private-ng-dev-builds/tar.gz/244937890a52d4e471e6a2931ce364ae76d2ce5d(@angular/core@packages+core)(@angular/router@packages+router)(@modelcontextprotocol/sdk@1.32.2(supports-color@11.0.0))':
     dependencies:
       '@actions/core': 3.0.1
       '@conventional-changelog/git-client': 3.2.0(conventional-commits-filter@6.0.1)(conventional-commits-parser@7.1.4)
       '@google-cloud/spanner': 8.0.0(supports-color@11.0.0)
       '@google/genai': 3.6.1(@modelcontextprotocol/sdk@1.32.2(supports-color@11.0.0))(bufferutil@4.2.0)(supports-color@11.0.0)(utf-8-validate@6.1.0)
-      '@inquirer/prompts': 8.8.1(@types/node@24.19.2)
-      '@inquirer/type': 4.3.1(@types/node@24.19.2)
+      '@inquirer/prompts': 8.8.1(@types/node@24.19.4)
+      '@inquirer/type': 4.3.1(@types/node@24.19.4)
       '@octokit/auth-app': 8.3.1
       '@octokit/core': 7.0.8
-      '@octokit/graphql': 9.0.5
-      '@octokit/graphql-schema': 15.26.1
+      '@octokit/graphql': 9.0.6
+      '@octokit/graphql-schema': 16.0.0
       '@octokit/plugin-rest-endpoint-methods': 18.0.0(@octokit/core@7.0.8)
       '@octokit/request-error': 7.1.2
       '@octokit/rest': 22.0.1
@@ -12003,7 +12010,7 @@ snapshots:
       '@types/events': 3.0.3
       '@types/folder-hash': 4.0.5
       '@types/jasmine': 6.0.0
-      '@types/node': 24.19.2
+      '@types/node': 24.19.4
       '@types/semver': 7.8.0
       '@types/which': 3.0.4
       '@types/yargs': 17.0.35
@@ -12024,7 +12031,7 @@ snapshots:
       jsonc-parser: 3.3.1
       minimatch: 11.0.9
       multimatch: 8.0.0
-      nock: 15.0.6(supports-color@11.0.0)
+      nock: 15.0.7(supports-color@11.0.0)
       semver: 7.8.6
       supports-color: 11.0.0
       tsx: 4.23.15
@@ -13345,6 +13352,15 @@ snapshots:
     optionalDependencies:
       '@types/node': 24.19.2
 
+  '@inquirer/checkbox@5.3.1(@types/node@24.19.4)':
+    dependencies:
+      '@inquirer/ansi': 2.1.1
+      '@inquirer/core': 12.1.1(@types/node@24.19.4)
+      '@inquirer/figures': 2.1.1
+      '@inquirer/type': 4.3.1(@types/node@24.19.4)
+    optionalDependencies:
+      '@types/node': 24.19.4
+
   '@inquirer/confirm@5.1.21(@types/node@20.19.43)':
     dependencies:
       '@inquirer/core': 10.3.2(@types/node@20.19.43)
@@ -13379,6 +13395,13 @@ snapshots:
       '@inquirer/type': 4.3.1(@types/node@24.19.2)
     optionalDependencies:
       '@types/node': 24.19.2
+
+  '@inquirer/confirm@6.4.1(@types/node@24.19.4)':
+    dependencies:
+      '@inquirer/core': 12.1.1(@types/node@24.19.4)
+      '@inquirer/type': 4.3.1(@types/node@24.19.4)
+    optionalDependencies:
+      '@types/node': 24.19.4
 
   '@inquirer/core@10.3.2(@types/node@20.19.43)':
     dependencies:
@@ -13419,6 +13442,19 @@ snapshots:
     optionalDependencies:
       '@types/node': 24.19.2
 
+  '@inquirer/core@12.1.1(@types/node@24.19.4)':
+    dependencies:
+      '@inquirer/ansi': 2.1.1
+      '@inquirer/figures': 2.1.1
+      '@inquirer/type': 4.3.1(@types/node@24.19.4)
+      cli-width: 4.1.0
+      fast-string-width: 3.0.2
+      fast-wrap-ansi: 0.2.2
+      mute-stream: 3.0.0
+      signal-exit: 4.1.0
+    optionalDependencies:
+      '@types/node': 24.19.4
+
   '@inquirer/editor@4.2.23(@types/node@20.19.43)':
     dependencies:
       '@inquirer/core': 10.3.2(@types/node@20.19.43)
@@ -13443,6 +13479,14 @@ snapshots:
     optionalDependencies:
       '@types/node': 24.19.2
 
+  '@inquirer/editor@5.5.0(@types/node@24.19.4)':
+    dependencies:
+      '@inquirer/core': 12.1.1(@types/node@24.19.4)
+      '@inquirer/external-editor': 3.1.1(@types/node@24.19.4)
+      '@inquirer/type': 4.3.1(@types/node@24.19.4)
+    optionalDependencies:
+      '@types/node': 24.19.4
+
   '@inquirer/expand@4.0.23(@types/node@20.19.43)':
     dependencies:
       '@inquirer/core': 10.3.2(@types/node@20.19.43)
@@ -13465,6 +13509,13 @@ snapshots:
     optionalDependencies:
       '@types/node': 24.19.2
 
+  '@inquirer/expand@5.2.1(@types/node@24.19.4)':
+    dependencies:
+      '@inquirer/core': 12.1.1(@types/node@24.19.4)
+      '@inquirer/type': 4.3.1(@types/node@24.19.4)
+    optionalDependencies:
+      '@types/node': 24.19.4
+
   '@inquirer/external-editor@1.0.3(@types/node@20.19.43)':
     dependencies:
       chardet: 2.2.0
@@ -13485,6 +13536,13 @@ snapshots:
       iconv-lite: 0.7.3
     optionalDependencies:
       '@types/node': 24.19.2
+
+  '@inquirer/external-editor@3.1.1(@types/node@24.19.4)':
+    dependencies:
+      chardet: 2.2.0
+      iconv-lite: 0.7.3
+    optionalDependencies:
+      '@types/node': 24.19.4
 
   '@inquirer/figures@1.0.15': {}
 
@@ -13511,6 +13569,13 @@ snapshots:
     optionalDependencies:
       '@types/node': 24.19.2
 
+  '@inquirer/input@5.2.1(@types/node@24.19.4)':
+    dependencies:
+      '@inquirer/core': 12.1.1(@types/node@24.19.4)
+      '@inquirer/type': 4.3.1(@types/node@24.19.4)
+    optionalDependencies:
+      '@types/node': 24.19.4
+
   '@inquirer/number@3.0.23(@types/node@20.19.43)':
     dependencies:
       '@inquirer/core': 10.3.2(@types/node@20.19.43)
@@ -13531,6 +13596,13 @@ snapshots:
       '@inquirer/type': 4.3.1(@types/node@24.19.2)
     optionalDependencies:
       '@types/node': 24.19.2
+
+  '@inquirer/number@4.3.1(@types/node@24.19.4)':
+    dependencies:
+      '@inquirer/core': 12.1.1(@types/node@24.19.4)
+      '@inquirer/type': 4.3.1(@types/node@24.19.4)
+    optionalDependencies:
+      '@types/node': 24.19.4
 
   '@inquirer/password@4.0.23(@types/node@20.19.43)':
     dependencies:
@@ -13555,6 +13627,14 @@ snapshots:
       '@inquirer/type': 4.3.1(@types/node@24.19.2)
     optionalDependencies:
       '@types/node': 24.19.2
+
+  '@inquirer/password@5.3.1(@types/node@24.19.4)':
+    dependencies:
+      '@inquirer/ansi': 2.1.1
+      '@inquirer/core': 12.1.1(@types/node@24.19.4)
+      '@inquirer/type': 4.3.1(@types/node@24.19.4)
+    optionalDependencies:
+      '@types/node': 24.19.4
 
   '@inquirer/prompts@7.10.1(@types/node@20.19.43)':
     dependencies:
@@ -13616,20 +13696,20 @@ snapshots:
     optionalDependencies:
       '@types/node': 20.19.43
 
-  '@inquirer/prompts@8.8.1(@types/node@24.19.2)':
+  '@inquirer/prompts@8.8.1(@types/node@24.19.4)':
     dependencies:
-      '@inquirer/checkbox': 5.3.1(@types/node@24.19.2)
-      '@inquirer/confirm': 6.4.1(@types/node@24.19.2)
-      '@inquirer/editor': 5.5.0(@types/node@24.19.2)
-      '@inquirer/expand': 5.2.1(@types/node@24.19.2)
-      '@inquirer/input': 5.2.1(@types/node@24.19.2)
-      '@inquirer/number': 4.3.1(@types/node@24.19.2)
-      '@inquirer/password': 5.3.1(@types/node@24.19.2)
-      '@inquirer/rawlist': 5.4.1(@types/node@24.19.2)
-      '@inquirer/search': 4.4.1(@types/node@24.19.2)
-      '@inquirer/select': 5.3.1(@types/node@24.19.2)
+      '@inquirer/checkbox': 5.3.1(@types/node@24.19.4)
+      '@inquirer/confirm': 6.4.1(@types/node@24.19.4)
+      '@inquirer/editor': 5.5.0(@types/node@24.19.4)
+      '@inquirer/expand': 5.2.1(@types/node@24.19.4)
+      '@inquirer/input': 5.2.1(@types/node@24.19.4)
+      '@inquirer/number': 4.3.1(@types/node@24.19.4)
+      '@inquirer/password': 5.3.1(@types/node@24.19.4)
+      '@inquirer/rawlist': 5.4.1(@types/node@24.19.4)
+      '@inquirer/search': 4.4.1(@types/node@24.19.4)
+      '@inquirer/select': 5.3.1(@types/node@24.19.4)
     optionalDependencies:
-      '@types/node': 24.19.2
+      '@types/node': 24.19.4
 
   '@inquirer/rawlist@4.1.11(@types/node@20.19.43)':
     dependencies:
@@ -13652,6 +13732,13 @@ snapshots:
       '@inquirer/type': 4.3.1(@types/node@24.19.2)
     optionalDependencies:
       '@types/node': 24.19.2
+
+  '@inquirer/rawlist@5.4.1(@types/node@24.19.4)':
+    dependencies:
+      '@inquirer/core': 12.1.1(@types/node@24.19.4)
+      '@inquirer/type': 4.3.1(@types/node@24.19.4)
+    optionalDependencies:
+      '@types/node': 24.19.4
 
   '@inquirer/search@3.2.2(@types/node@20.19.43)':
     dependencies:
@@ -13677,6 +13764,14 @@ snapshots:
       '@inquirer/type': 4.3.1(@types/node@24.19.2)
     optionalDependencies:
       '@types/node': 24.19.2
+
+  '@inquirer/search@4.4.1(@types/node@24.19.4)':
+    dependencies:
+      '@inquirer/core': 12.1.1(@types/node@24.19.4)
+      '@inquirer/figures': 2.1.1
+      '@inquirer/type': 4.3.1(@types/node@24.19.4)
+    optionalDependencies:
+      '@types/node': 24.19.4
 
   '@inquirer/select@4.4.2(@types/node@20.19.43)':
     dependencies:
@@ -13706,6 +13801,15 @@ snapshots:
     optionalDependencies:
       '@types/node': 24.19.2
 
+  '@inquirer/select@5.3.1(@types/node@24.19.4)':
+    dependencies:
+      '@inquirer/ansi': 2.1.1
+      '@inquirer/core': 12.1.1(@types/node@24.19.4)
+      '@inquirer/figures': 2.1.1
+      '@inquirer/type': 4.3.1(@types/node@24.19.4)
+    optionalDependencies:
+      '@types/node': 24.19.4
+
   '@inquirer/type@3.0.10(@types/node@20.19.43)':
     optionalDependencies:
       '@types/node': 20.19.43
@@ -13725,6 +13829,10 @@ snapshots:
   '@inquirer/type@4.3.1(@types/node@24.19.2)':
     optionalDependencies:
       '@types/node': 24.19.2
+
+  '@inquirer/type@4.3.1(@types/node@24.19.4)':
+    optionalDependencies:
+      '@types/node': 24.19.4
 
   '@isaacs/cliui@8.0.2':
     dependencies:
@@ -14104,7 +14212,7 @@ snapshots:
   '@msgpackr-extract/msgpackr-extract-win32-x64@3.0.7':
     optional: true
 
-  '@mswjs/interceptors@0.45.12(supports-color@11.0.0)':
+  '@mswjs/interceptors@0.45.14(supports-color@11.0.0)':
     dependencies:
       '@open-draft/until': 3.0.1
       '@types/debug': 4.1.13
@@ -14315,12 +14423,18 @@ snapshots:
       '@octokit/types': 18.0.0
       universal-user-agent: 7.0.3
 
-  '@octokit/graphql-schema@15.26.1':
+  '@octokit/graphql-schema@16.0.0':
     dependencies:
       graphql: 16.15.0
       graphql-tag: 2.12.7(graphql@16.15.0)
 
   '@octokit/graphql@9.0.5':
+    dependencies:
+      '@octokit/request': 10.0.16
+      '@octokit/types': 18.0.0
+      universal-user-agent: 7.0.3
+
+  '@octokit/graphql@9.0.6':
     dependencies:
       '@octokit/request': 10.0.16
       '@octokit/types': 18.0.0
@@ -15305,6 +15419,10 @@ snapshots:
       undici-types: 6.21.0
 
   '@types/node@24.19.2':
+    dependencies:
+      undici-types: 7.24.6
+
+  '@types/node@24.19.4':
     dependencies:
       undici-types: 7.24.6
 
@@ -20107,9 +20225,9 @@ snapshots:
       rxjs: 7.8.2
       tslib: 2.9.1
 
-  nock@15.0.6(supports-color@11.0.0):
+  nock@15.0.7(supports-color@11.0.0):
     dependencies:
-      '@mswjs/interceptors': 0.45.12(supports-color@11.0.0)
+      '@mswjs/interceptors': 0.45.14(supports-color@11.0.0)
     transitivePeerDependencies:
       - supports-color
 
