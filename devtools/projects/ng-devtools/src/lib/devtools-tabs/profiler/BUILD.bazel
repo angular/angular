@@ -43,6 +43,7 @@ ts_test_library(
         ":profiler",
         "//:node_modules/@angular/core",
         "//:node_modules/@angular/material",
+        "//devtools/projects/ng-devtools/src/lib/devtools-tabs/tab-update",
         "//devtools/projects/protocol",
     ],
 )

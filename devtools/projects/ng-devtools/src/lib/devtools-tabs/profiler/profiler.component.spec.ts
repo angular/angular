@@ -10,6 +10,7 @@ import {ComponentFixture, TestBed} from '@angular/core/testing';
 import {MatDialog} from '@angular/material/dialog';
 
 import {Events, MessageBus} from '../../../../../protocol';
+import {TabUpdate} from '../tab-update';
 import {FileApiService} from './file-api-service';
 import {ProfilerComponent} from './profiler.component';
 
@@ -46,6 +47,7 @@ describe('ProfilerComponent', () => {
     TestBed.configureTestingModule({
       imports: [ProfilerComponent],
       providers: [
+        TabUpdate,
         {provide: MessageBus, useValue: messageBus},
         {provide: MatDialog, useValue: dialog},
       ],
@@ -63,6 +65,27 @@ describe('ProfilerComponent', () => {
 
     expect(messageBus.hasListener('profilerResults')).toBeFalse();
     expect(messageBus.hasListener('sendProfilerChunk')).toBeFalse();
+  });
+
+  it('should only format frame tooltips within the virtual scroll range', async () => {
+    fixture.componentInstance.startRecording();
+    await fixture.whenStable();
+
+    const formatted = new Set<number>();
+    const frames = Array.from({length: 2000}, (_, index) => ({
+      duration: 20,
+      directives: [],
+      get source() {
+        formatted.add(index);
+        return 'click';
+      },
+    }));
+    fixture.componentInstance.stream.next(frames);
+    await fixture.whenStable();
+
+    expect(fixture.nativeElement.querySelector('.frame-bar')).not.toBeNull();
+    expect(formatted.size).toBeGreaterThan(0);
+    expect(formatted.has(1000)).toBeFalse();
   });
 
   it('should stop handling uploaded files once destroyed', () => {
