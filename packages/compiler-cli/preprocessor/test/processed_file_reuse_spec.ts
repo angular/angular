@@ -11,6 +11,7 @@ import * as path from 'path';
 import {resolveFixtureNodeModules, resolveWasmBinding} from './utils.js';
 import {createAnalyzer} from '../api.js';
 import {HybridCompiler} from '../src/hybrid_compiler.js';
+import {createTracer} from '../src/perf.js';
 import type {ProcessedFile} from '../src/processor.js';
 import {buildTypeCheckingConfig} from '../src/tcb.js';
 import {FileUpdateType} from '../src/types.js';
@@ -51,6 +52,7 @@ async function createSession(
   verifyReusedProcessedFiles = false,
   incremental = true,
   extraFiles: Record<string, string> = {},
+  optimize = true,
 ) {
   const tmpBase = process.env['TEST_TMPDIR'] || path.resolve(process.cwd(), '.tmp');
   const root = path.resolve(tmpBase, 'processed_file_reuse', testName);
@@ -59,17 +61,19 @@ async function createSession(
   for (const [name, content] of Object.entries({...FILES, ...extraFiles})) {
     await fs.writeFile(path.join(root, name), content);
   }
+  const tracer = createTracer();
   const analyzer = await createAnalyzer(path.join(root, 'tsconfig.json'), {
     backend: 'wasm',
     wasmBinding: resolveWasmBinding(),
-    optimize: true,
+    optimize,
     nodeModulesPathOverride: resolveFixtureNodeModules(),
   });
   const compiler = new HybridCompiler(analyzer, {
-    optimize: true,
+    optimize,
     tcbConfig: buildTypeCheckingConfig({strictTemplates: true}),
     verifyReusedProcessedFiles,
     incremental,
+    tracer,
   });
 
   /** Runs a full build first, then a delta pass per call via `compiler.compile()`. */
@@ -82,7 +86,7 @@ async function createSession(
   };
   const edit = (name: string, content: string) =>
     compiler.updateFileContent([{filePath: path.join(root, name), content}]);
-  return {compiler, analyzer, root, build, edit};
+  return {compiler, analyzer, tracer, root, build, edit};
 }
 
 describe('HybridCompiler processed output reuse', () => {
@@ -115,9 +119,181 @@ describe('HybridCompiler processed output reuse', () => {
     analyzer.close();
   });
 
-  it("reprocesses a component when a dependency's public API changes", async () => {
-    const {analyzer, build, edit} = await createSession('dependency_edit');
+  it('hydrates unchanged peer stubs and reuses peer outputs in multi-file NgModule chunks', async () => {
+    const {analyzer, build, edit} = await createSession('ngmodule_peer_stubs', false, true, {
+      'tsconfig.json': JSON.stringify({
+        compilerOptions: {},
+        files: ['cmp_a.ts', 'cmp_b.ts', 'app.module.ts'],
+      }),
+      'cmp_a.html': '<p>a v1</p>',
+      'cmp_a.ts': `
+        import {Component} from '@angular/core';
+        @Component({selector: 'cmp-a', templateUrl: './cmp_a.html', standalone: false})
+        export class CmpA {}
+      `,
+      'cmp_b.ts': `
+        import {Component} from '@angular/core';
+        @Component({selector: 'cmp-b', template: '<cmp-a></cmp-a>', standalone: false})
+        export class CmpB {}
+      `,
+      'app.module.ts': `
+        import {NgModule} from '@angular/core';
+        import {CmpA} from './cmp_a';
+        import {CmpB} from './cmp_b';
+        @NgModule({declarations: [CmpA, CmpB], exports: [CmpA, CmpB]})
+        export class AppModule {}
+      `,
+    });
     const first = await build();
+
+    await edit('cmp_a.html', '<p>a v2</p>');
+    const second = await build();
+
+    expect(second.get('cmp_a.ts')).not.toBe(first.get('cmp_a.ts'));
+    expect(second.get('cmp_a.ts')!.magicString.toString()).toContain('a v2');
+    expect(second.get('cmp_b.ts')).toBe(first.get('cmp_b.ts'));
+    expect(second.get('app.module.ts')).toBe(first.get('app.module.ts'));
+    analyzer.close();
+  });
+
+  it('preserves local-mode extra imports and reuses unchanged NgModule peers across updateFileContent and applyInvalidations', async () => {
+    const makeLocalFiles = (peerATemplate: string, serviceComment: string, dtsComment: string) => ({
+      'tsconfig.json': JSON.stringify({
+        compilerOptions: {},
+        angularCompilerOptions: {
+          compilationMode: 'experimental-local',
+          generateExtraImportsInLocalMode: true,
+        },
+        files: ['ext.d.ts', 'shared.service.ts', 'peer_a.ts', 'peer_b.ts', 'app.module.ts'],
+      }),
+      'ext.d.ts': `
+        ${dtsComment}
+        import * as i0 from '@angular/core';
+        export declare class ExtDir {
+          static ɵdir: i0.ɵɵDirectiveDeclaration<ExtDir, '[extDir]', never, {}, {}, never, never, false, never>;
+        }
+        export declare class ExtModule {
+          static ɵmod: i0.ɵɵNgModuleDeclaration<ExtModule, [typeof ExtDir], never, [typeof ExtDir]>;
+        }
+      `,
+      'shared.service.ts': `
+        ${serviceComment}
+        import {Injectable} from '@angular/core';
+        @Injectable({providedIn: 'root'})
+        export class SharedService {
+          value = 1;
+        }
+      `,
+      'peer_a.ts': `
+        import {Component} from '@angular/core';
+        import {SharedService} from './shared.service';
+        @Component({selector: 'peer-a', template: '${peerATemplate}', standalone: false})
+        export class PeerA {
+          constructor(readonly s: SharedService) {}
+        }
+      `,
+      'peer_b.ts': `
+        import {Component} from '@angular/core';
+        import {SharedService} from './shared.service';
+        @Component({selector: 'peer-b', template: '<peer-a></peer-a>', standalone: false})
+        export class PeerB {
+          constructor(readonly s: SharedService) {}
+        }
+      `,
+      'app.module.ts': `
+        import {NgModule} from '@angular/core';
+        import {ExtModule} from './ext';
+        import {PeerA} from './peer_a';
+        import {PeerB} from './peer_b';
+        @NgModule({imports: [ExtModule], declarations: [PeerA, PeerB], exports: [PeerA, PeerB]})
+        export class AppModule {}
+      `,
+    });
+
+    const initialFiles = makeLocalFiles('<p>a v1</p>', '// svc v1', '// dts v1');
+    const {compiler, analyzer, tracer, root, build} = await createSession(
+      'local_mode_ngmodule_peers',
+      false,
+      true,
+      initialFiles,
+      /* optimize */ false,
+    );
+    try {
+      const first = await build();
+      expect(first.get('peer_b.ts')!.magicString.toString()).toContain('// @ts-ignore');
+      expect(first.get('peer_b.ts')!.magicString.toString()).toContain("import './ext';");
+
+      // Edit `.d.ts` + peer A + shared service through `updateFileContent`.
+      const v2Files = makeLocalFiles('<p>a v2</p>', '// svc v2', '// dts v2');
+      for (const name of ['ext.d.ts', 'shared.service.ts', 'peer_a.ts'] as const) {
+        await fs.writeFile(path.join(root, name), v2Files[name]);
+      }
+      tracer.take();
+      await compiler.updateFileContent([
+        {filePath: path.join(root, 'ext.d.ts'), content: v2Files['ext.d.ts']},
+        {filePath: path.join(root, 'shared.service.ts'), content: v2Files['shared.service.ts']},
+        {filePath: path.join(root, 'peer_a.ts'), content: v2Files['peer_a.ts']},
+      ]);
+      const second = await build();
+      const reusedAfterUpdate = tracer.take().summary.node.counters['FilesReused'] ?? 0;
+
+      expect(reusedAfterUpdate).toBeGreaterThan(0);
+      expect(second.get('peer_b.ts')).toBe(first.get('peer_b.ts'));
+      expect(second.get('peer_b.ts')!.magicString.toString()).toContain('// @ts-ignore');
+      expect(second.get('peer_a.ts')!.magicString.toString()).toContain('a v2');
+
+      // Edit `.d.ts` + peer A + shared service through `analyzer.invalidateFiles` + `applyInvalidations`.
+      const v3Files = makeLocalFiles('<p>a v3</p>', '// svc v3', '// dts v3');
+      const changedPaths = ['ext.d.ts', 'shared.service.ts', 'peer_a.ts'].map((name) =>
+        path.join(root, name),
+      );
+      await fs.writeFile(path.join(root, 'ext.d.ts'), v3Files['ext.d.ts']);
+      await fs.writeFile(path.join(root, 'shared.service.ts'), v3Files['shared.service.ts']);
+      await fs.writeFile(path.join(root, 'peer_a.ts'), v3Files['peer_a.ts']);
+      const changes = changedPaths.map((filePath) => ({
+        filePath,
+        updateType: FileUpdateType.Changed,
+      }));
+      const canonical = await analyzer.canonicalPaths?.(changedPaths);
+      const invalidated = await analyzer.invalidateFiles(changes);
+      compiler.applyInvalidations(changes, invalidated, canonical);
+      tracer.take();
+      const third = await build();
+      const reusedAfterApply = tracer.take().summary.node.counters['FilesReused'] ?? 0;
+
+      // Compare warm peer output against a fresh cold local-mode compilation.
+      const cold = await createSession(
+        'local_mode_ngmodule_peers_cold',
+        false,
+        true,
+        v3Files,
+        /* optimize */ false,
+      );
+      try {
+        const coldOut = await cold.build();
+        expect(reusedAfterApply).toBeGreaterThan(0);
+        expect(third.get('peer_b.ts')).toBe(second.get('peer_b.ts'));
+        expect(third.get('peer_b.ts')!.magicString.toString()).toBe(
+          coldOut.get('peer_b.ts')!.magicString.toString(),
+        );
+        expect(third.get('peer_a.ts')!.magicString.toString()).toContain('a v3');
+      } finally {
+        cold.analyzer.close();
+      }
+    } finally {
+      analyzer.close();
+    }
+  });
+
+  it("reprocesses a component when a dependency's public API changes", async () => {
+    const {compiler, analyzer, root, build, edit} = await createSession('dependency_edit');
+    const first = await build();
+    const aPath = path.join(root, 'a.component.ts');
+    const cachedTemplateBefore = compiler.fileCache
+      .get(aPath)!
+      .parsedTemplates.values()
+      .next().value;
+    expect(cachedTemplateBefore).toBeDefined();
 
     await edit('dir.ts', FILES['dir.ts'].replace(`@Input() first = '';`, `@Input() second = '';`));
     const second = await build();
@@ -125,6 +301,9 @@ describe('HybridCompiler processed output reuse', () => {
     expect(second.get('dir.ts')).not.toBe(first.get('dir.ts'));
     expect(second.get('a.component.ts')).not.toBe(first.get('a.component.ts'));
     expect(second.get('b.component.ts')).toBe(first.get('b.component.ts'));
+    expect(compiler.fileCache.get(aPath)!.parsedTemplates.values().next().value).toBe(
+      cachedTemplateBefore,
+    );
     analyzer.close();
   });
 
@@ -274,7 +453,8 @@ describe('HybridCompiler processed output reuse', () => {
   });
 
   it('reprocesses only the component whose template <link rel="stylesheet"> resource changed', async () => {
-    const {compiler, analyzer, root, build, edit} = await createSession('linked_stylesheet');
+    const {compiler, analyzer, tracer, root, build, edit} =
+      await createSession('linked_stylesheet');
     await fs.writeFile(path.join(root, 'linked.css'), '.linked { color: red; }');
     await edit('b.component.html', '<link rel="stylesheet" href="./linked.css"><p>b</p>');
     const first = await build();
@@ -285,6 +465,7 @@ describe('HybridCompiler processed output reuse', () => {
       path.join(root, 'dir.ts'),
     ]);
 
+    tracer.take();
     await fs.writeFile(path.join(root, 'linked.css'), '.linked { color: blue; }');
     await compiler.invalidateFiles([
       {filePath: path.join(root, 'linked.css'), updateType: FileUpdateType.Changed},
@@ -295,9 +476,139 @@ describe('HybridCompiler processed output reuse', () => {
     expect(second.get('dir.ts')).toBe(first.get('dir.ts'));
     expect(second.get('b.component.ts')).not.toBe(first.get('b.component.ts'));
     expect(second.get('b.component.ts')!.magicString.toString()).toContain('color: blue');
+    expect(tracer.take().summary.node.counters['TemplatesParsed'] ?? 0).toBe(0);
     const shouldEmit = compiler.incremental.createEmitFilter();
     expect(shouldEmit(path.join(root, 'b.component.ts'))).toBeTrue();
     expect(shouldEmit(path.join(root, 'a.component.ts'))).toBeFalse();
+    analyzer.close();
+  });
+
+  it('reprocesses a component when its styleUrls stylesheet changes without re-parsing its template', async () => {
+    const {analyzer, tracer, build, edit} = await createSession('style_urls_edit', false, true, {
+      'b.component.css': '.box { color: red; }',
+      'b.component.ts': `
+        import {Component} from '@angular/core';
+        @Component({
+          selector: 'app-b',
+          templateUrl: './b.component.html',
+          styleUrls: ['./b.component.css'],
+        })
+        export class BComponent {}
+      `,
+    });
+    const first = await build();
+    expect(first.get('b.component.ts')!.magicString.toString()).toContain('color: red');
+
+    tracer.take();
+    await edit('b.component.css', '.box { color: green; }');
+    const second = await build();
+
+    expect(second.get('a.component.ts')).toBe(first.get('a.component.ts'));
+    expect(second.get('b.component.ts')).not.toBe(first.get('b.component.ts'));
+    expect(second.get('b.component.ts')!.magicString.toString()).toContain('color: green');
+    expect(tracer.take().summary.node.counters['TemplatesParsed'] ?? 0).toBe(0);
+    analyzer.close();
+  });
+
+  it('reprocesses a local-mode component on a styleUrls CSS edit through applyInvalidations without re-parsing its template', async () => {
+    const {compiler, analyzer, tracer, root, build} = await createSession(
+      'local_mode_style_urls_apply_invalidations',
+      false,
+      true,
+      {
+        'b.component.css': '.box { color: red; }',
+        'b.component.ts': `
+          import {Component} from '@angular/core';
+          @Component({
+            selector: 'app-b',
+            templateUrl: './b.component.html',
+            styleUrls: ['./b.component.css'],
+          })
+          export class BComponent {}
+        `,
+      },
+      /* optimize */ false,
+    );
+    try {
+      const first = await build();
+      expect(first.get('b.component.ts')!.magicString.toString()).toContain('color: red');
+
+      const cssPath = path.join(root, 'b.component.css');
+      await fs.writeFile(cssPath, '.box { color: blue; }');
+      const changes = [{filePath: cssPath, updateType: FileUpdateType.Changed}];
+      const canonical = await analyzer.canonicalPaths?.([cssPath]);
+      const invalidated = await analyzer.invalidateFiles(changes);
+      compiler.applyInvalidations(changes, invalidated, canonical);
+      tracer.take();
+      const second = await build();
+
+      expect(second.get('a.component.ts')).toBe(first.get('a.component.ts'));
+      expect(second.get('b.component.ts')).not.toBe(first.get('b.component.ts'));
+      expect(second.get('b.component.ts')!.magicString.toString()).toContain('color: blue');
+      expect(tracer.take().summary.node.counters['TemplatesParsed'] ?? 0).toBe(0);
+    } finally {
+      analyzer.close();
+    }
+  });
+
+  it('recovers incremental <ng-content> and linked stylesheet invalidation after a failed update', async () => {
+    const {compiler, analyzer, root, build, edit} = await createSession(
+      'failed_update_recovery',
+      false,
+      true,
+      {
+        'tsconfig.json': JSON.stringify({
+          compilerOptions: {},
+          files: ['parent.component.ts', 'child.component.ts', 'b.component.ts'],
+        }),
+        'linked.css': '.linked { color: red; }',
+        'b.component.html': '<link rel="stylesheet" href="./linked.css"><p>b</p>',
+        'child.component.ts': `
+          import {Component} from '@angular/core';
+          @Component({selector: 'app-child', templateUrl: './child.component.html'})
+          export class ChildComponent {}
+        `,
+        'child.component.html':
+          '<!-- <ng-content select="span"></ng-content> --><ng-content></ng-content>',
+        'parent.component.ts': `
+          import {Component} from '@angular/core';
+          import {ChildComponent} from './child.component';
+          @Component({
+            selector: 'app-parent',
+            imports: [ChildComponent],
+            template: '<app-child>@if (show) {<span>a</span><b>b</b>}</app-child>',
+          })
+          export class ParentComponent {
+            show = true;
+          }
+        `,
+      },
+    );
+    await build();
+
+    await expectAsync(compiler.setEntryPoints(['relative.ts'])).toBeRejectedWithError(
+      /Entry points must be absolute paths/,
+    );
+
+    await build();
+
+    await edit(
+      'child.component.html',
+      '<ng-content select="span"></ng-content><ng-content></ng-content>',
+    );
+    await fs.writeFile(path.join(root, 'linked.css'), '.linked { color: blue; }');
+    await compiler.invalidateFiles([
+      {filePath: path.join(root, 'linked.css'), updateType: FileUpdateType.Changed},
+    ]);
+    const recovered = await build();
+
+    expect(
+      compiler
+        .getDiagnostics()
+        .filter((diag) => diag.code === 8011)
+        .map((diag) => diag.messageText),
+    ).toEqual([jasmine.stringContaining('"span"')]);
+    expect(recovered.get('b.component.ts')!.magicString.toString()).toContain('color: blue');
     analyzer.close();
   });
 
@@ -319,6 +630,31 @@ describe('HybridCompiler processed output reuse', () => {
     expect(compiler.currentProcessedFiles.has(path.join(root, 'b.component.ts'))).toBeFalse();
     // The tsconfig is no resource: the files that stay keep their output.
     expect(second.get('a.component.ts')).toBe(first.get('a.component.ts'));
+    expect(second.get('dir.ts')).toBe(first.get('dir.ts'));
+    analyzer.close();
+  });
+
+  it('preserves cached outputs for unchanged files when an extensionless virtual module changes', async () => {
+    const {compiler, analyzer, build} = await createSession('virtual_module_edit');
+    const first = await build();
+
+    await compiler.updateFileContent([
+      {
+        filePath: '\0virtual:entry',
+        content: 'export const VIRT = 1;\n',
+        idKind: 'virtual',
+      },
+    ]);
+    await compiler.invalidateFiles([
+      {
+        filePath: '\0virtual:entry',
+        updateType: FileUpdateType.Changed,
+      },
+    ]);
+    const second = await build();
+
+    expect(second.get('a.component.ts')).toBe(first.get('a.component.ts'));
+    expect(second.get('b.component.ts')).toBe(first.get('b.component.ts'));
     expect(second.get('dir.ts')).toBe(first.get('dir.ts'));
     analyzer.close();
   });
@@ -384,14 +720,10 @@ describe('HybridCompiler processed output reuse', () => {
         .toBe(normalize(expected.tcb?.code, incremental.root));
     }
 
-    // Both bind the templates for this build, but only the incremental compiler keys that
-    // binding for reuse in later builds.
     const boundState = (session: {compiler: HybridCompiler; root: string}) =>
       session.compiler.fileCache.get(path.join(session.root, 'a.component.ts'));
     expect(boundState(incremental)?.preparedTcbData).toBeTruthy();
-    expect(boundState(incremental)?.boundFingerprint).toBeDefined();
     expect(boundState(oneShot)?.preparedTcbData).toBeTruthy();
-    expect(boundState(oneShot)?.boundFingerprint).toBeUndefined();
 
     // Processing a file again with unchanged inputs reuses the cached output only when incremental.
     const reprocess = async (session: {compiler: HybridCompiler; root: string}) => {

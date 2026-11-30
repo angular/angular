@@ -9,6 +9,7 @@
 import type {ParseTemplateOptions} from '@angular/compiler';
 
 import {
+  areComponentTemplatesUnchanged,
   getOrParseComponentTemplate,
   isDeclarationFilePath,
   usesDirectInlineTemplate,
@@ -31,6 +32,11 @@ export interface DependencyTemplateContext {
    * trip to the analyzer.
    */
   knownMetadata?: ReadonlyMap<string, nga.AnalysisResult>;
+  /**
+   * Files whose cached `fileCache` templates and `knownMetadata` entries are known to be stale
+   * (invalidated on the analyzer before a delta pass has run) and must be re-fetched.
+   */
+  staleFiles?: ReadonlySet<string>;
   onMetadata?: (metadata: nga.AnalysisResult) => void;
 }
 
@@ -87,6 +93,7 @@ export async function resolveNgContentSelectors(
     analyzer,
     fileCache,
     knownMetadata,
+    staleFiles,
     onMetadata,
     filePath,
     content,
@@ -105,7 +112,9 @@ export async function resolveNgContentSelectors(
         continue;
       }
       const id = classIdOf(decl);
-      const cached = fileCache.get(depFilePath)?.parsedTemplates;
+      const cached = staleFiles?.has(depFilePath)
+        ? undefined
+        : fileCache.get(depFilePath)?.parsedTemplates;
       if (cached !== undefined && findParsedTemplate(cached, id) !== null) {
         continue;
       }
@@ -122,7 +131,8 @@ export async function resolveNgContentSelectors(
     await Promise.all(
       Array.from(missing, async ([depFilePath, classIds]) => {
         const metadata =
-          knownMetadata?.get(depFilePath) ?? (await analyzer.getMetadataForFile(depFilePath));
+          (staleFiles?.has(depFilePath) ? undefined : knownMetadata?.get(depFilePath)) ??
+          (await analyzer.getMetadataForFile(depFilePath));
         if (metadata == null) {
           return;
         }
@@ -140,6 +150,14 @@ export async function resolveNgContentSelectors(
           return;
         }
         const fileAnalysis = getOrCreateFileAnalysis(fileCache, depFilePath);
+        if (
+          fileAnalysis.parsedTemplatesResult !== undefined &&
+          fileAnalysis.parsedTemplatesResult !== metadata &&
+          !areComponentTemplatesUnchanged(fileAnalysis.parsedTemplatesResult, metadata)
+        ) {
+          fileAnalysis.parsedTemplates.clear();
+          fileAnalysis.sourceContent = undefined;
+        }
         let depContent = '';
         if (needsSource) {
           depContent = fileAnalysis.sourceContent ?? (await analyzer.getFileContent(depFilePath));
@@ -156,6 +174,7 @@ export async function resolveNgContentSelectors(
             tracer,
           );
         }
+        fileAnalysis.parsedTemplatesResult = metadata;
       }),
     );
   }
