@@ -86,4 +86,100 @@
       font-weight: 800 !important;
     }
   }
+
+  // Gantt chart theming
+  &[aria-roledescription='gantt'] {
+    max-width: 100% !important;
+  }
+
+  .titleText,
+  .sectionTitle,
+  .grid .tick text,
+  .taskTextOutsideRight,
+  .taskTextOutsideLeft,
+  .milestoneText {
+    fill: var(--primary-contrast) !important;
+  }
+
+  text.taskText,
+  text.activeText0,
+  text.activeText1,
+  text.activeText2,
+  text.activeText3,
+  text.doneText0,
+  text.doneText1,
+  text.doneText2,
+  text.doneText3 {
+    fill: var(--primary-contrast) !important;
+    font-weight: 500;
+  }
+
+  .section0,
+  .section2 {
+    fill: var(--septenary-contrast) !important;
+    opacity: 1 !important;
+  }
+
+  .section1,
+  .section3 {
+    fill: var(--page-background) !important;
+    opacity: 1 !important;
+  }
+
+  .grid .tick text {
+    font-size: 13px;
+  }
+
+  .grid .tick line {
+    stroke: var(--senary-contrast) !important;
+  }
+
+  .task {
+    rx: 6px;
+    ry: 6px;
+    stroke-width: 1.5px;
+  }
+
+  .task0,
+  .task2 {
+    fill: color-mix(in srgb, var(--bright-blue) 18%, var(--page-background)) !important;
+    stroke: var(--bright-blue) !important;
+  }
+
+  .active0,
+  .active2 {
+    fill: color-mix(in srgb, var(--electric-violet) 18%, var(--page-background)) !important;
+    stroke: var(--electric-violet) !important;
+  }
+
+  .done0,
+  .done2 {
+    fill: color-mix(in srgb, var(--vivid-pink) 18%, var(--page-background)) !important;
+    stroke: var(--vivid-pink) !important;
+  }
+
+  .task1,
+  .task3 {
+    fill: color-mix(in srgb, var(--symbolic-cyan) 18%, var(--page-background)) !important;
+    stroke: var(--symbolic-cyan) !important;
+  }
+
+  .active1,
+  .active3 {
+    fill: color-mix(in srgb, var(--symbolic-green) 18%, var(--page-background)) !important;
+    stroke: var(--symbolic-green) !important;
+  }
+
+  .done1,
+  .done3 {
+    fill: color-mix(in srgb, var(--symbolic-teal) 18%, var(--page-background)) !important;
+    stroke: var(--symbolic-teal) !important;
+  }
+
+  .milestone {
+    fill: var(--hot-pink) !important;
+    stroke: var(--hot-pink) !important;
+    rx: 2px;
+    ry: 2px;
+  }
 }
