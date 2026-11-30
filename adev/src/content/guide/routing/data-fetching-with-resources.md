@@ -129,9 +129,39 @@ TIP: Read specific properties, such as `ctx.params()['id']`, instead of returnin
 
 ## Parallel execution
 
-Data resolvers execute sequentially from parent route to child route. If a parent route resolver takes 200ms and a child route resolver takes 300ms, the navigation is blocked for 500ms.
+Data resolvers execute sequentially from parent route to child route. If a parent route resolver takes 200ms, a child route resolver takes 300ms, and a grandchild route resolver takes 200ms, the navigation is blocked for 700ms.
 
 Route resources across the matched route hierarchy run concurrently, so the same navigation completes in 300ms, the time of the slowest resource. Resources that depend on data from an ancestor route also set up immediately instead of waiting; see [Chaining a resource off an ancestor resource](#chaining-a-resource-off-an-ancestor-resource).
+
+```mermaid
+---
+displayMode: compact
+config:
+  gantt:
+    useWidth: 860
+    leftPadding: 195
+    rightPadding: 40
+    barHeight: 34
+    barGap: 4
+    fontSize: 14
+    sectionFontSize: 14
+---
+gantt
+  dateFormat x
+  axisFormat %Lms
+  tickInterval 100millisecond
+  todayMarker off
+  section Data resolvers (700ms)
+    Parent (200ms)     : 0, 200
+    Child (300ms)      : active, 200, 500
+    Grandchild (200ms) : done, 500, 700
+    Route activates    : milestone, 699, 699
+  section Route resources (300ms)
+    Parent (200ms)     : 0, 200
+    Child (300ms)      : active, 0, 300
+    Grandchild (200ms) : done, 0, 200
+    Route activates    : milestone, 300, 300
+```
 
 ## Resource inheritance
 
