@@ -83,6 +83,36 @@ describe('DirectiveForestComponent', () => {
     expect(component).toBeTruthy();
   });
 
+  it('should expand newly inserted branches in a single notification', async () => {
+    const existing = createDummyNode('existing', 1, [createDummyNode('child', 2)]);
+    fixture.componentRef.setInput('forest', [existing]);
+    await fixture.whenStable();
+    component.expansionModel.collapse(component.dataSource.data[0]);
+
+    const expansions: string[][] = [];
+    const subscription = component.expansionModel.changed.subscribe(({added}) =>
+      expansions.push(added.map((node) => node.name)),
+    );
+    fixture.componentRef.setInput('forest', [
+      existing,
+      createDummyNode('first', 3, [createDummyNode('leaf', 4)]),
+      createDummyNode('second', 5, [createDummyNode('leaf', 6)]),
+      createDummyNode('static-children', 7, [createDummyNode('static', 8, [], true)]),
+    ]);
+    await fixture.whenStable();
+
+    expect(expansions).toEqual([['first', 'second']]);
+    expect(component.dataSource.expandedDataValues.map((node) => node.name)).toEqual([
+      'existing',
+      'first',
+      'leaf',
+      'second',
+      'leaf',
+      'static-children',
+    ]);
+    subscription.unsubscribe();
+  });
+
   it('should update matchedNodes atomically in a single set rather than per-match copies', async () => {
     const tree: DevToolsNode[] = [
       createDummyNode('match-alpha', 1),
