@@ -120,6 +120,28 @@ describe('equalInjector', () => {
 });
 
 describe('transformInjectorResolutionPathsIntoTree', () => {
+  it('should merge repeated injector IDs only within the same parent', () => {
+    const node: DevToolsNode = {
+      children: [],
+      component: null,
+      controlFlowBlock: null,
+      static: false,
+    };
+    const paths: InjectorPath[] = [
+      ['left', 'shared', 'first'],
+      ['right', 'shared', 'second'],
+      ['left', 'shared', 'third'],
+    ].map((ids) => ({node, path: ids.map((id) => ({id, name: id, type: 'element'}))}));
+
+    const {children} = transformInjectorResolutionPathsIntoTree(paths);
+    expect(children.map((parent) => parent.label)).toEqual(['left', 'right']);
+    const [left, right] = children;
+    expect(left.children.map((child) => child.label)).toEqual(['shared']);
+    expect(right.children.map((child) => child.label)).toEqual(['shared']);
+    expect(left.children[0].children.map((child) => child.label)).toEqual(['first', 'third']);
+    expect(right.children[0].children.map((child) => child.label)).toEqual(['second']);
+  });
+
   it('should be able to transform injector paths to a d3 tree', () => {
     const injectorPaths: InjectorPath[] = [
       {
