@@ -120,6 +120,8 @@ interface HybridCompilerContext {
   i18nUseExternalIds?: boolean;
   remoteScopedClasses?: Set<string>;
   metadataMap?: Map<string, nga.AnalysisResult>;
+  staleFiles?: ReadonlySet<string>;
+  onMetadata?: (metadata: nga.AnalysisResult) => void;
   /** Keyed `filePath#ClassName`; see `ChunkContext.eagerlyUsedDeclarations`. */
   eagerlyUsedDeclarations?: Map<string, nga.DeclarationMetadata[]>;
   rootDir?: string;
@@ -2010,6 +2012,8 @@ async function generateTcb(file: FileCompilation, fileId: number): Promise<TcbRe
             analyzer: ctx.analyzer,
             fileCache: ctx.fileCache,
             knownMetadata: ctx.metadataMap,
+            staleFiles: ctx.staleFiles,
+            onMetadata: ctx.onMetadata,
           },
           ctx.tracer,
         );
