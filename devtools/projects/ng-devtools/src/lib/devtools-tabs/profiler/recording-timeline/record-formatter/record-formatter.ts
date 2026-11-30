@@ -18,12 +18,6 @@ export interface AppEntry<T> {
   source: string;
 }
 
-export interface GraphNode {
-  tooltip: string;
-  style: Record<string, unknown>;
-  frame: ProfilerFrame;
-}
-
 export abstract class RecordFormatter<T> {
   abstract formatFrame(frame: ProfilerFrame): T;
   abstract addFrame(nodes: T | T[], elements: ElementProfile[]): number | void;
