@@ -160,6 +160,9 @@ export interface ProcessedFile {
   diagnostics?: nga.NgDiagnostic[];
   hmrUpdateModule?: string | null;
   referencedStyleFiles?: string[];
+  referencedVirtualStyleFiles?: string[];
+  /** Whether any template `<link rel="stylesheet">` failed to resolve or load. */
+  hasUnresolvedStyleLinks?: boolean;
 }
 
 /** The result for a file with nothing to compile, whose output is its original text. */
@@ -331,6 +334,7 @@ export async function processFile(
   }
   const {parsedTemplates: templatesByClass} = getOrCreateFileAnalysis(rawCtx.fileCache, filePath);
   const resourceMap = new Map<string, nga.ResolvedResource | null>();
+  const pendingStyleUrls = new Set<string>();
   for (const classMeta of result.classes) {
     if (!classMeta.component || !classMeta.className) continue;
     const parsed = getOrParseComponentTemplate(
@@ -343,10 +347,16 @@ export async function processFile(
       rawCtx.tracer,
     );
     for (const styleUrl of parsed.styleUrls) {
-      if (!resourceMap.has(styleUrl)) {
-        const resource = await rawCtx.analyzer.readResource(filePath, styleUrl);
-        resourceMap.set(styleUrl, resource);
-      }
+      pendingStyleUrls.add(styleUrl);
+    }
+  }
+  if (pendingStyleUrls.size > 0) {
+    const styleUrls = [...pendingStyleUrls];
+    const resolved = await Promise.all(
+      styleUrls.map((styleUrl) => rawCtx.analyzer.readResource(filePath, styleUrl)),
+    );
+    for (let i = 0; i < styleUrls.length; i++) {
+      resourceMap.set(styleUrls[i], resolved[i]);
     }
   }
   const ctx: ProcessFileContext = {
@@ -359,6 +369,7 @@ export async function processFile(
   const s = new MagicString(content);
   const fileDiagnostics: nga.NgDiagnostic[] = [];
   const referencedStyleFiles: string[] = [];
+  const referencedVirtualStyleFiles: string[] = [];
 
   const {classes, imports: importDeclarations} = result;
 
@@ -435,6 +446,8 @@ export async function processFile(
     fileExplicitlyDeferredNames,
     fileDiagnostics,
     referencedStyleFiles,
+    referencedVirtualStyleFiles,
+    hasUnresolvedStyleLinks: false,
     compiledClasses: [],
     deferredOnlyNames,
     eagerlyBoundNames,
@@ -467,6 +480,9 @@ export async function processFile(
     diagnostics: fileDiagnostics,
     hmrUpdateModule,
     referencedStyleFiles: referencedStyleFiles.length > 0 ? referencedStyleFiles : undefined,
+    referencedVirtualStyleFiles:
+      referencedVirtualStyleFiles.length > 0 ? referencedVirtualStyleFiles : undefined,
+    hasUnresolvedStyleLinks: file.hasUnresolvedStyleLinks || undefined,
   };
 }
 
@@ -492,6 +508,8 @@ interface FileCompilation {
   fileExplicitlyDeferredNames: Set<string>;
   fileDiagnostics: nga.NgDiagnostic[];
   referencedStyleFiles: string[];
+  referencedVirtualStyleFiles: string[];
+  hasUnresolvedStyleLinks: boolean;
   /**
    * First pass: all classes in the file compiled into AST representations, so `sharedPool`
    * (`ConstantPool`) finalizes all `FixupExpression`s (e.g., shared styles across multiple
@@ -533,6 +551,7 @@ function compileClasses(file: FileCompilation): string | null | undefined {
     fileExplicitlyDeferredNames,
     fileDiagnostics,
     referencedStyleFiles,
+    referencedVirtualStyleFiles,
     compiledClasses,
     deferredOnlyNames,
     eagerlyBoundNames,
@@ -837,6 +856,9 @@ function compileClasses(file: FileCompilation): string | null | undefined {
 
         if (resource !== null) {
           referencedStyleFiles.push(resource.resolvedPath);
+          if (resource.idKind === 'virtual') {
+            referencedVirtualStyleFiles.push(resource.resolvedPath);
+          }
         }
 
         if (externalRuntimeStyles && resource !== null) {
@@ -847,6 +869,7 @@ function compileClasses(file: FileCompilation): string | null | undefined {
         if (resource?.content != null) {
           allStyles.push(resource.content);
         } else {
+          file.hasUnresolvedStyleLinks = true;
           // NG2008 (COMPONENT_RESOURCE_NOT_FOUND), anchored where ngtsc anchors
           // template-sourced stylesheet failures: the template declaration node
           // (`templateUrl`'s expression for external templates, `template`'s for inline).
@@ -1563,10 +1586,12 @@ function compileClasses(file: FileCompilation): string | null | undefined {
         // and only under `enableTemplateSourceLocations`.
         // https://github.com/angular/angular/blob/e3ac727/packages/compiler-cli/src/ngtsc/annotations/component/src/handler.ts#L812-L822
         relativeTemplatePath: component.templateUrl?.resolvedPath
-          ? getProjectRelativePath(component.templateUrl.resolvedPath, ctx)
-          : result.idKind === 'virtual'
-            ? filePath
-            : getProjectRelativePath(filePath, ctx),
+          ? getProjectRelativeId(
+              component.templateUrl.resolvedPath,
+              component.templateUrl.idKind,
+              ctx,
+            )
+          : getProjectRelativeId(filePath, result.idKind, ctx),
         enableTemplateSourceLocations: ctx.enableTemplateSourceLocations ?? false,
         foreignImports:
           component.foreignImports?.map((fi) => ({
@@ -2781,6 +2806,18 @@ function getProjectRelativePath(filePath: string, ctx: HybridCompilerContext): s
     }
   }
   return shortest;
+}
+
+/**
+ * `getProjectRelativePath` for an ID of either kind. A `'virtual'` ID is opaque and has no path
+ * to relativize, so it is returned as is.
+ */
+function getProjectRelativeId(
+  id: string,
+  idKind: nga.IdKind | undefined,
+  ctx: HybridCompilerContext,
+): string | null {
+  return idKind === 'virtual' ? id : getProjectRelativePath(id, ctx);
 }
 
 /**

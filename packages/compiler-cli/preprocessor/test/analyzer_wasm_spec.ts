@@ -12,6 +12,7 @@ import {
   type AnalyzerHost,
   type LoadResult,
   type ResolveResult,
+  type ResourceResolveResult,
   type WasmInner,
 } from '../src/analyzer_wasm.js';
 import type * as nga from '../src/types.js';
@@ -996,12 +997,277 @@ describe('WasmAnalyzer hostRequests pump protocol', () => {
     const meta = await metaPromise;
     expect(meta?.filePath).toBe('/meta.ts');
   });
+
+  it('dispatches resolveResource concurrently with resolve/load and validates results', async () => {
+    const queuedEvents: Array<string | undefined> = [];
+    const providedBatches: Array<{batchId: number; payload: unknown}> = [];
+
+    const inner: WasmInner = {
+      free() {},
+      pump() {
+        return queuedEvents.shift();
+      },
+      analyze() {
+        queuedEvents.push(
+          JSON.stringify({
+            event: 'hostRequests',
+            id: 7,
+            resolve: [],
+            resolveResource: [
+              {containingFile: '/app.ts', url: 'virtual:tpl', kind: 'template'},
+              {containingFile: '/app.ts', url: './bad-kind.css', kind: 'style'},
+              {containingFile: '/app.ts', url: './missing.css', kind: 'style'},
+            ],
+            load: [{id: '/app.ts', kind: 'module', external: false}],
+          }),
+        );
+        return 1;
+      },
+      provide_host_results(batchId: number, resultsJson: string) {
+        providedBatches.push({batchId, payload: JSON.parse(resultsJson)});
+        queuedEvents.push(JSON.stringify({event: 'analysisComplete', id: 1}));
+      },
+    };
+
+    let concurrent = 0;
+    let maxConcurrent = 0;
+    const analyzer = new WasmAnalyzer(inner, {
+      host: {
+        async resolve() {
+          throw new Error('resolve should not be called when resolveResource is provided');
+        },
+        async resolveResource(requests) {
+          concurrent++;
+          maxConcurrent = Math.max(maxConcurrent, concurrent);
+          await Promise.resolve();
+          concurrent--;
+          expect(requests).toEqual([
+            {containingFile: '/app.ts', url: 'virtual:tpl', kind: 'template'},
+            {containingFile: '/app.ts', url: './bad-kind.css', kind: 'style'},
+            {containingFile: '/app.ts', url: './missing.css', kind: 'style'},
+          ]);
+          return [
+            {
+              id: '\0virtual:tpl',
+              idKind: 'virtual',
+              code: '<p>ok</p>',
+              extraUnwanted: 123,
+            } as unknown as ResourceResolveResult,
+            {id: '/bad.css', idKind: 'invalid'} as unknown as ResourceResolveResult,
+            null,
+          ];
+        },
+        async load() {
+          concurrent++;
+          maxConcurrent = Math.max(maxConcurrent, concurrent);
+          await Promise.resolve();
+          concurrent--;
+          return [{code: 'export class App {}', format: 'ts'}];
+        },
+      },
+    });
+
+    for await (const _chunk of analyzer.analyze()) {
+      // Drain stream.
+    }
+
+    expect(maxConcurrent).toBe(2);
+    expect(providedBatches).toEqual([
+      {
+        batchId: 7,
+        payload: {
+          resolve: [],
+          resolveResource: [
+            {id: '\0virtual:tpl', idKind: 'virtual', code: '<p>ok</p>'},
+            {
+              error:
+                "AnalyzerHost.resolveResource returned an invalid result at index 1: 'idKind' must be 'path' or 'virtual'",
+            },
+            null,
+          ],
+          load: [{code: 'export class App {}', format: 'ts'}],
+        },
+      },
+    ]);
+  });
+
+  it('falls back to host.resolve with ./ normalization and bare retry when resolveResource is omitted', async () => {
+    const queuedEvents: Array<string | undefined> = [];
+    const providedBatches: Array<{batchId: number; payload: unknown}> = [];
+    const resolveCalls: Array<Array<{importer: string; specifier: string}>> = [];
+
+    const inner: WasmInner = {
+      free() {},
+      pump() {
+        return queuedEvents.shift();
+      },
+      analyze() {
+        queuedEvents.push(
+          JSON.stringify({
+            event: 'hostRequests',
+            id: 8,
+            resolve: [],
+            resolveResource: [
+              {containingFile: '/app/a.ts', url: 'a.html', kind: 'template'},
+              {containingFile: '/app/a.ts', url: 'pkg/theme.css', kind: 'style'},
+              {containingFile: '/app/a.ts', url: './explicit.css', kind: 'style'},
+            ],
+            load: [],
+          }),
+        );
+        return 1;
+      },
+      provide_host_results(batchId: number, resultsJson: string) {
+        providedBatches.push({batchId, payload: JSON.parse(resultsJson)});
+        queuedEvents.push(JSON.stringify({event: 'analysisComplete', id: 1}));
+      },
+    };
+
+    const analyzer = new WasmAnalyzer(inner, {
+      host: {
+        async resolve(requests) {
+          resolveCalls.push(requests.map((r) => ({importer: r.importer, specifier: r.specifier})));
+          return requests.map((r) => {
+            if (r.specifier === './a.html') {
+              return {id: '/app/a.html', idKind: 'path'};
+            }
+            if (r.specifier === 'pkg/theme.css') {
+              return {id: '\0pkg:theme.css', idKind: 'virtual', code: '.theme {}'};
+            }
+            return null;
+          });
+        },
+        async load() {
+          return [];
+        },
+      },
+    });
+
+    for await (const _chunk of analyzer.analyze()) {
+      // Drain stream.
+    }
+
+    expect(resolveCalls).toEqual([
+      [
+        {importer: '/app/a.ts', specifier: './a.html'},
+        {importer: '/app/a.ts', specifier: './pkg/theme.css'},
+        {importer: '/app/a.ts', specifier: './explicit.css'},
+      ],
+      // Only the unresolved non-explicit bare URL is retried verbatim.
+      [{importer: '/app/a.ts', specifier: 'pkg/theme.css'}],
+    ]);
+    expect(providedBatches).toEqual([
+      {
+        batchId: 8,
+        payload: {
+          resolve: [],
+          resolveResource: [
+            {id: '/app/a.html', idKind: 'path'},
+            {id: '\0pkg:theme.css', idKind: 'virtual', code: '.theme {}'},
+            null,
+          ],
+          load: [],
+        },
+      },
+    ]);
+  });
+
+  it('routes readResource through request_resource + resourceResult and passes ModuleRef to getTsFileForTemplate', async () => {
+    const queuedEvents: Array<string | undefined> = [];
+    const seenTemplateArgs: string[] = [];
+    const closedIds: number[] = [];
+    let nextId = 10;
+
+    const inner: WasmInner = {
+      free() {},
+      pump() {
+        return queuedEvents.shift();
+      },
+      analyze() {
+        return 1;
+      },
+      request_resource(containingFile: string, url: string) {
+        const id = nextId++;
+        if (url === './ok.css') {
+          queuedEvents.push(
+            JSON.stringify({
+              event: 'resourceResult',
+              id,
+              data: {resolvedPath: '\0virtual:ok.css', idKind: 'virtual', content: '.ok {}'},
+            }),
+          );
+        } else if (url === './err.css') {
+          queuedEvents.push(
+            JSON.stringify({
+              event: 'resourceResult',
+              id,
+              data: null,
+              error: `failed to read ${url} from ${containingFile}`,
+            }),
+          );
+        } else if (url === './hang-then-fail.css') {
+          queuedEvents.push(
+            JSON.stringify({
+              event: 'hostRequests',
+              id: 99,
+              resolve: [],
+              resolveResource: [{containingFile, url, kind: 'style'}],
+              load: [],
+            }),
+          );
+        }
+        return id;
+      },
+      provide_host_results() {
+        throw 'resource batch boom';
+      },
+      close_stream(id: number) {
+        closedIds.push(id);
+      },
+      get_ts_file_for_template(arg: string) {
+        seenTemplateArgs.push(arg);
+        return JSON.stringify([{tsFilePath: '/app.ts', symbolId: 1}]);
+      },
+    };
+
+    const analyzer = new WasmAnalyzer(inner, {
+      host: {
+        resolve: async () => [],
+        resolveResource: async () => [{id: '\0virtual:hang.css', idKind: 'virtual'}],
+        load: async () => [],
+      },
+    });
+
+    const ok = await analyzer.readResource('/app.ts', './ok.css');
+    expect(ok).toEqual({resolvedPath: '\0virtual:ok.css', idKind: 'virtual', content: '.ok {}'});
+
+    await expectAsync(analyzer.readResource('/app.ts', './err.css')).toBeRejectedWithError(
+      'failed to read ./err.css from /app.ts',
+    );
+
+    await expectAsync(
+      analyzer.readResource('/app.ts', './hang-then-fail.css'),
+    ).toBeRejectedWithError('resource batch boom');
+    expect(closedIds).toEqual([12]);
+
+    await analyzer.getTsFileForTemplate('/app/a.html');
+    await analyzer.getTsFileForTemplate({id: '\0virtual:tpl', idKind: 'virtual'});
+    expect(seenTemplateArgs).toEqual([
+      '/app/a.html',
+      JSON.stringify({id: '\0virtual:tpl', idKind: 'virtual'}),
+    ]);
+
+    const pendingClose = analyzer.readResource('/app.ts', './never.css');
+    analyzer.close();
+    await expectAsync(pendingClose).toBeRejectedWithError('WasmAnalyzer closed');
+  });
 });
 
 describe('NapiAnalyzer ModuleRef handling', () => {
-  it('unwraps path ModuleRefs and rejects virtual ModuleRefs in getMetadataForFile and setEntryPoints', async () => {
+  it('unwraps path ModuleRefs and rejects virtual ModuleRefs in getMetadataForFile, setEntryPoints, and getTsFileForTemplate', async () => {
     const seenMetaPaths: string[] = [];
     const seenSetEntries: string[][] = [];
+    const seenTemplatePaths: string[] = [];
 
     const mockNative = {
       getMetadataForFile(filePath: string) {
@@ -1011,6 +1277,10 @@ describe('NapiAnalyzer ModuleRef handling', () => {
       setEntryPoints(entryPoints: string[]) {
         seenSetEntries.push(entryPoints);
         return entryPoints;
+      },
+      getTsFileForTemplate(templatePath: string) {
+        seenTemplatePaths.push(templatePath);
+        return null;
       },
     } as unknown as nga.Analyzer;
 
@@ -1038,5 +1308,16 @@ describe('NapiAnalyzer ModuleRef handling', () => {
     await expectAsync(
       napi.setEntryPoints([{id: '\0virtual:y', idKind: 'virtual'}]),
     ).toBeRejectedWithError('NapiAnalyzer.setEntryPoints does not support virtual ModuleRef IDs');
+
+    await napi.getTsFileForTemplate('/app/a.html');
+    await napi.getTsFileForTemplate({id: '/app/b.html', idKind: 'path'});
+    await napi.getTsFileForTemplate({id: '/app/c.html'});
+    expect(seenTemplatePaths).toEqual(['/app/a.html', '/app/b.html', '/app/c.html']);
+
+    await expectAsync(
+      napi.getTsFileForTemplate({id: '\0virtual:tpl', idKind: 'virtual'}),
+    ).toBeRejectedWithError(
+      'NapiAnalyzer.getTsFileForTemplate does not support virtual ModuleRef IDs',
+    );
   });
 });

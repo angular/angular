@@ -563,18 +563,8 @@ async fn resolve_style_urls(
 
     let loaded = futures::future::join_all(pending_urls.into_iter().map(
         |(url, string_literal_span)| async move {
-            let (resolved_path, content) =
-                load_url(host, containing, &url, crate::host::ResourceKind::Style).await;
-            let is_missing = content.is_none();
-            (
-                UrlData {
-                    url,
-                    resolved_path,
-                    string_literal_span,
-                    is_missing,
-                },
-                content,
-            )
+            let kind = crate::host::ResourceKind::Style;
+            load_url(host, containing, url, kind, string_literal_span).await
         },
     ))
     .await;
@@ -593,6 +583,13 @@ fn strip_bom(content: &str) -> String {
     content.strip_prefix('\u{feff}').unwrap_or(content).to_owned()
 }
 
+/// Resource ID, kind, and loaded content returned by [`resolve_and_load_resource`].
+pub(crate) struct LoadedResource {
+    pub id: String,
+    pub id_kind: crate::host::IdKind,
+    pub content: Option<String>,
+}
+
 /// Resolve and read `url` for `containing` through `host`, returning `None` when the host
 /// cannot resolve the URL.
 pub(crate) async fn resolve_and_load_resource(
@@ -600,7 +597,7 @@ pub(crate) async fn resolve_and_load_resource(
     containing: &crate::host::ModuleId,
     url: &str,
     kind: crate::host::ResourceKind,
-) -> Option<(String, Option<String>)> {
+) -> Option<LoadedResource> {
     let resolved = host.resolve_resource(containing, url, kind).await.ok()??;
     let content = match resolved.code {
         Some(code) => Some(strip_bom(&code)),
@@ -616,20 +613,40 @@ pub(crate) async fn resolve_and_load_resource(
                 .map(|loaded| strip_bom(&loaded.code))
         }
     };
-    Some((resolved.id.to_string(), content))
+    Some(LoadedResource {
+        id: resolved.id.to_string(),
+        id_kind: resolved.id_kind,
+        content,
+    })
 }
 
-/// Load `url` for `UrlData`: the wire path (empty when the URL did not resolve at all) and the
-/// file's text when it could be read.
+/// Resolve and read `url` into its [`UrlData`] and the file's text when it could be read. A URL
+/// the host cannot resolve keeps an empty `resolved_path` and no `id_kind`.
 pub(crate) async fn load_url(
     host: &dyn crate::host::AnalysisHost,
     containing: &crate::host::ModuleId,
-    url: &str,
+    url: String,
     kind: crate::host::ResourceKind,
-) -> (String, Option<String>) {
-    resolve_and_load_resource(host, containing, url, kind)
-        .await
-        .unwrap_or_else(|| (String::new(), None))
+    string_literal_span: Option<oxc_span::Span>,
+) -> (UrlData, Option<String>) {
+    let Some(loaded) = resolve_and_load_resource(host, containing, &url, kind).await else {
+        let unresolved = UrlData {
+            url,
+            resolved_path: String::new(),
+            id_kind: None,
+            string_literal_span,
+            is_missing: true,
+        };
+        return (unresolved, None);
+    };
+    let url_data = UrlData {
+        url,
+        resolved_path: loaded.id,
+        id_kind: Some(loaded.id_kind),
+        string_literal_span,
+        is_missing: loaded.content.is_none(),
+    };
+    (url_data, loaded.content)
 }
 
 /// Read the template `source` names, relative to the component's own `containing` module, into
@@ -663,18 +680,12 @@ async fn resolve_template_url(
         return (None, None);
     };
 
-    let (resolved_path, content) =
-        load_url(host, containing, &url, crate::host::ResourceKind::Template).await;
-    let is_missing = content.is_none();
+    let kind = crate::host::ResourceKind::Template;
+    let (template_url, content) =
+        load_url(host, containing, url, kind, source.string_literal_span).await;
     let template =
         content.map(|content| Resolved::from_syntax(ResolvedValue::String(content), eval_file));
-    let template_url = Some(UrlData {
-        url,
-        resolved_path,
-        string_literal_span: source.string_literal_span,
-        is_missing,
-    });
-    (template, template_url)
+    (template, Some(template_url))
 }
 
 /// Extract each well-formed `myImport(MyComponent)` entry, recording an issue (rather than a

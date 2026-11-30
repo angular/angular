@@ -444,8 +444,12 @@ pub struct TemplateUsage {
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ResolvedResource {
-    /// The canonical path the URL resolved to, as `UrlMetadata::resolved_path` reports it.
+    /// The canonical path or virtual resource ID the URL resolved to, as
+    /// `UrlMetadata::resolved_path` reports it.
     pub resolved_path: String,
+    /// Kind of `resolved_path` (`"path"` or `"virtual"`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id_kind: Option<crate::host::IdKind>,
     /// The file's text; absent when the resolved path could not be read (`NG2008`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub content: Option<String>,

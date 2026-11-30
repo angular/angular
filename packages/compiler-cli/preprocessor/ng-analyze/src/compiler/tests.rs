@@ -9602,6 +9602,24 @@ fn test_batching_host_analyzer_matches_default_fs_host_wire_output() {
                 }))
             })
             .collect();
+        let resolve_resource = batch
+            .resolve_resource
+            .into_iter()
+            .map(|w| {
+                let resolved = backing_host
+                    .resolve_resource(&w.containing_file, &w.url, w.kind)
+                    .now_or_never()
+                    .unwrap()
+                    .unwrap()?;
+                Some(WireSlotOutcome::Ok(
+                    crate::host::WireResourceResolveResult {
+                        id: resolved.id,
+                        id_kind: resolved.id_kind,
+                        code: resolved.code.map(|c| c.to_string()),
+                    },
+                ))
+            })
+            .collect();
         let load = batch
             .load
             .into_iter()
@@ -9617,7 +9635,11 @@ fn test_batching_host_analyzer_matches_default_fs_host_wire_output() {
                 }))
             })
             .collect();
-        HostBatchResults { resolve, load }
+        HostBatchResults {
+            resolve,
+            resolve_resource,
+            load,
+        }
     });
 
     let mut batch_by_file = BTreeMap::new();
@@ -9766,7 +9788,11 @@ fn test_batching_host_protocol_errors_cancellation_and_created_reresolution() {
                 })
             })
             .collect();
-        HostBatchResults { resolve, load }
+        HostBatchResults {
+            resolve,
+            load,
+            ..Default::default()
+        }
     });
 
     // The names in the scope of the first class of `file`.
@@ -9856,7 +9882,11 @@ fn test_batching_host_protocol_errors_cancellation_and_created_reresolution() {
                 })
             })
             .collect();
-        HostBatchResults { resolve, load }
+        HostBatchResults {
+            resolve,
+            load,
+            ..Default::default()
+        }
     });
 
     let app_res2 = chunks2
@@ -9974,7 +10004,11 @@ fn test_batching_host_delta_cancellation_restores_dirty_snapshot_and_normalizes_
                 })
             })
             .collect();
-        HostBatchResults { resolve, load }
+        HostBatchResults {
+            resolve,
+            load,
+            ..Default::default()
+        }
     };
     let streamed = |chunks: &[crate::CompilationChunk]| -> HashSet<String> {
         chunks
@@ -10189,7 +10223,11 @@ fn test_batching_host_in_flight_metadata_restarts_on_file_update_without_stale_c
                 })
             })
             .collect();
-        HostBatchResults { resolve, load }
+        HostBatchResults {
+            resolve,
+            load,
+            ..Default::default()
+        }
     };
 
     let target = crate::ModuleRef::from("/meta/app.ts");
@@ -10332,7 +10370,11 @@ fn test_batching_host_virtual_dts_overlay_retains_format_after_cache_clear() {
                 })
             })
             .collect();
-        HostBatchResults { resolve, load }
+        HostBatchResults {
+            resolve,
+            load,
+            ..Default::default()
+        }
     };
 
     let rx0 = analyzer.analyze_optimized_core(spawner.clone()).unwrap();
@@ -11014,7 +11056,11 @@ fn test_batching_host_authoritative_module_format_overrides_extension_and_suppor
                 _ => None,
             })
             .collect();
-        HostBatchResults { resolve, load }
+        HostBatchResults {
+            resolve,
+            load,
+            ..Default::default()
+        }
     };
 
     let spawner = crate::compiler::analyzer::get_global_pool().clone();
@@ -11087,4 +11133,637 @@ fn test_batching_host_authoritative_module_format_overrides_extension_and_suppor
             .and_then(|c| c.selector.as_deref()),
         Some("jsx-cmp")
     );
+}
+
+#[test]
+fn test_batching_host_resources_virtual_ids_missing_recovery_and_async_read() {
+    use crate::host::{
+        HostBatchResults, IdKind, LoadKind, ModuleFormat, ModuleId, ModuleRef, ResourceKind,
+        WireLoadResult, WireResolveResult, WireResourceResolveResult, WireSlotOutcome,
+    };
+    use crate::{AnalyzerOptions, FileInvalidation, FileUpdate, FileUpdateType};
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::Mutex;
+
+    let app_ts = "import { Component } from '@angular/core';\n\
+                  @Component({\n\
+                    selector: 'h7-app',\n\
+                    templateUrl: 'virtual:tpl',\n\
+                    styleUrls: ['./missing.css', 'virtual:inline.css'],\n\
+                  })\n\
+                  export class H7App {}\n";
+
+    let tpl_id = "\0virtual:TPL";
+    let inline_css_id = "\0virtual:InlineCss";
+    let missing_css_id = "/h7/missing.css";
+    let link_css_id = "\0virtual:LinkedCss";
+
+    let style_created = Arc::new(AtomicBool::new(false));
+    let tpl_content = Arc::new(Mutex::new("<p>v1</p>".to_string()));
+    let link_css_content = Arc::new(Mutex::new(".link { color: red; }".to_string()));
+    let load_calls: Arc<Mutex<Vec<(String, LoadKind, bool)>>> = Arc::new(Mutex::new(Vec::new()));
+
+    let (analyzer, batch_host) = Analyzer::new_core_with_batching_host_and_entry_refs(
+        AnalyzerOptions {
+            optimize: Some(true),
+            ..Default::default()
+        },
+        Some(vec![ModuleRef::Path("/h7/app.ts".to_string())]),
+    )
+    .unwrap();
+    let spawner = crate::compiler::analyzer::get_global_pool().clone();
+
+    let answer = {
+        let style_created = Arc::clone(&style_created);
+        let tpl_content = Arc::clone(&tpl_content);
+        let link_css_content = Arc::clone(&link_css_content);
+        let load_calls = Arc::clone(&load_calls);
+        move |batch: crate::host::HostRequestBatch| {
+            // Resolve `@angular/core` so `./missing.css` is the only unresolved dependency.
+            let resolve = batch
+                .resolve
+                .into_iter()
+                .map(|req| {
+                    (req.specifier == "@angular/core").then(|| {
+                        WireSlotOutcome::Ok(WireResolveResult {
+                            id: ModuleId::from("/node_modules/@angular/core/index.d.ts"),
+                            id_kind: IdKind::Path,
+                            format: Some(ModuleFormat::Dts),
+                            external: true,
+                            code: Some("export declare const Component: any;\n".to_string()),
+                        })
+                    })
+                })
+                .collect();
+            let resolve_resource = batch
+                .resolve_resource
+                .into_iter()
+                .map(|req| match (req.url.as_str(), req.kind) {
+                    ("virtual:tpl", ResourceKind::Template) => {
+                        Some(WireSlotOutcome::Ok(WireResourceResolveResult {
+                            id: ModuleId::from(tpl_id),
+                            id_kind: IdKind::Virtual,
+                            code: None,
+                        }))
+                    }
+                    ("virtual:inline.css", ResourceKind::Style) => {
+                        Some(WireSlotOutcome::Ok(WireResourceResolveResult {
+                            id: ModuleId::from(inline_css_id),
+                            id_kind: IdKind::Virtual,
+                            code: Some(".inline { display: block; }".to_string()),
+                        }))
+                    }
+                    ("./missing.css", ResourceKind::Style) => style_created
+                        .load(Ordering::SeqCst)
+                        .then(|| {
+                            WireSlotOutcome::Ok(WireResourceResolveResult {
+                                id: ModuleId::from(missing_css_id),
+                                id_kind: IdKind::Path,
+                                code: None,
+                            })
+                        }),
+                    ("./linked.css", ResourceKind::Style) => {
+                        Some(WireSlotOutcome::Ok(WireResourceResolveResult {
+                            id: ModuleId::from(link_css_id),
+                            id_kind: IdKind::Virtual,
+                            code: None,
+                        }))
+                    }
+                    _ => None,
+                })
+                .collect();
+            let load = batch
+                .load
+                .into_iter()
+                .map(|req| {
+                    load_calls
+                        .lock()
+                        .unwrap()
+                        .push((req.id.to_string(), req.kind, req.external));
+                    match req.id.as_str() {
+                        "/h7/app.ts" => Some(WireSlotOutcome::Ok(WireLoadResult {
+                            code: app_ts.to_string(),
+                            format: Some(ModuleFormat::Ts),
+                        })),
+                        id if id == tpl_id => Some(WireSlotOutcome::Ok(WireLoadResult {
+                            code: tpl_content.lock().unwrap().clone(),
+                            format: None,
+                        })),
+                        id if id == missing_css_id => Some(WireSlotOutcome::Ok(WireLoadResult {
+                            code: ".created { color: green; }".to_string(),
+                            format: None,
+                        })),
+                        id if id == link_css_id => Some(WireSlotOutcome::Ok(WireLoadResult {
+                            code: link_css_content.lock().unwrap().clone(),
+                            format: None,
+                        })),
+                        _ => None,
+                    }
+                })
+                .collect();
+            HostBatchResults {
+                resolve,
+                resolve_resource,
+                load,
+            }
+        }
+    };
+
+    // 1. Initial compile: `virtual:tpl` loads via `resolve_resource` + `load`, `virtual:inline.css`
+    //    uses inline `code` without calling `load`, and `./missing.css` is missing.
+    let rx1 = analyzer.analyze_optimized_core(spawner.clone()).unwrap();
+    let chunks1 = drive_batching_stream(rx1, &batch_host, &answer);
+    let file1 = &chunks1[0].files[0];
+    let cmp1 = file1.classes[0].component.as_ref().unwrap();
+    let tpl1 = cmp1.template_url.as_ref().unwrap();
+    assert_eq!(tpl1.resolved_path, tpl_id);
+    assert_eq!(tpl1.id_kind, Some(IdKind::Virtual));
+    assert_eq!(cmp1.template.as_deref(), Some("<p>v1</p>"));
+
+    let styles1 = cmp1.style_urls.as_ref().unwrap();
+    assert_eq!(styles1.len(), 2);
+    assert!(
+        styles1[0].resolved_path.is_empty(),
+        "unresolved resource must have empty resolved_path, got: {:?}",
+        styles1[0]
+    );
+    assert_eq!(styles1[0].id_kind, None);
+    assert!(
+        file1.diagnostics.iter().any(|d| d.code == 2008),
+        "missing styleUrl must emit NG2008, got: {:?}",
+        file1.diagnostics
+    );
+    assert_eq!(styles1[1].resolved_path, inline_css_id);
+    assert_eq!(styles1[1].id_kind, Some(IdKind::Virtual));
+    assert_eq!(
+        cmp1.styles_from_urls.as_deref(),
+        Some(&[".inline { display: block; }".to_string()][..])
+    );
+    assert!(
+        !load_calls
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|(id, _, _)| id == inline_css_id),
+        "inline resource code must skip load()"
+    );
+    assert!(
+        load_calls
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|(_, kind, _)| *kind != LoadKind::Module)
+            .all(|(_, _, external)| !external),
+        "resource loads must pass external: false"
+    );
+
+    // Reverse lookup distinguishes case on virtual resource IDs and supports `ModuleRef::Explicit`.
+    assert!(analyzer
+        .get_ts_file_for_template_ref_core(ModuleRef::Explicit {
+            id: "\0virtual:tpl".to_string(),
+            id_kind: IdKind::Virtual,
+        })
+        .is_none());
+    let usages = analyzer
+        .get_ts_file_for_template_ref_core(ModuleRef::Explicit {
+            id: tpl_id.to_string(),
+            id_kind: IdKind::Virtual,
+        })
+        .expect("exact virtual resource reverse lookup");
+    assert_eq!(usages.len(), 1);
+    assert_eq!(usages[0].ts_file_path, "/h7/app.ts");
+
+    // 2. Creating `./missing.css` invalidates `/h7/app.ts` via `UNRESOLVED_IMPORTS_FILE_ID`.
+    style_created.store(true, Ordering::SeqCst);
+    let invalidated = analyzer
+        .invalidate_files_core(vec![FileInvalidation {
+            file_path: missing_css_id.to_string(),
+            update_type: FileUpdateType::Created,
+            id_kind: None,
+        }])
+        .unwrap();
+    assert!(
+        invalidated.contains(&"/h7/app.ts".to_string()),
+        "creating missing resource must invalidate owner, got: {invalidated:?}"
+    );
+    let rx2 = analyzer.analyze_optimized_delta_core(spawner.clone()).unwrap();
+    let chunks2 = drive_batching_stream(rx2, &batch_host, &answer);
+    let file2 = &chunks2[0].files[0];
+    assert!(
+        file2.diagnostics.is_empty(),
+        "expected NG2008 to clear after resource creation, got: {:?}",
+        file2.diagnostics
+    );
+    let cmp2 = file2.classes[0].component.as_ref().unwrap();
+    let styles2 = cmp2.style_urls.as_ref().unwrap();
+    assert_eq!(styles2[0].resolved_path, missing_css_id);
+    assert_eq!(styles2[0].id_kind, Some(IdKind::Path));
+    assert_eq!(
+        cmp2.styles_from_urls.as_deref(),
+        Some(
+            &[
+                ".created { color: green; }".to_string(),
+                ".inline { display: block; }".to_string(),
+            ][..]
+        )
+    );
+
+    // Once all resources are resolved, creating an unrelated file no longer invalidates `/h7/app.ts`.
+    let unrelated_inv = analyzer
+        .invalidate_files_core(vec![FileInvalidation {
+            file_path: "/h7/unrelated.css".to_string(),
+            update_type: FileUpdateType::Created,
+            id_kind: None,
+        }])
+        .unwrap();
+    assert!(
+        !unrelated_inv.contains(&"/h7/app.ts".to_string()),
+        "unrelated Created must not invalidate resolved owner, got: {unrelated_inv:?}"
+    );
+
+    // 3. Updating a virtual template via overlay (even with `id_kind: None`) auto-detects virtual
+    //    resource ownership, invalidates `/h7/app.ts`, and re-analyzes with the overlay text.
+    let tpl_inv = analyzer
+        .update_file_content_core(vec![FileUpdate {
+            file_path: tpl_id.to_string(),
+            content: "<p>v2-overlay</p>".to_string(),
+            id_kind: None,
+            format: None,
+        }])
+        .unwrap();
+    assert!(
+        tpl_inv.contains(&"/h7/app.ts".to_string()),
+        "virtual resource overlay update must invalidate owner, got: {tpl_inv:?}"
+    );
+    let rx3 = analyzer.analyze_optimized_delta_core(spawner.clone()).unwrap();
+    let chunks3 = drive_batching_stream(rx3, &batch_host, &answer);
+    let cmp3 = chunks3[0].files[0].classes[0].component.as_ref().unwrap();
+    assert_eq!(cmp3.template.as_deref(), Some("<p>v2-overlay</p>"));
+
+    // 4. Async `request_resource_core` works on `BatchingHost` AND restarts if a concurrent
+    //    mutation arrives while parked on `load`.
+    let mut res_rx = analyzer
+        .request_resource_core(
+            "/h7/app.ts".to_string(),
+            "./linked.css".to_string(),
+            spawner,
+        )
+        .unwrap();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    loop {
+        if let Some(batch) = batch_host.take_pending_batch() {
+            if batch.load.iter().any(|r| r.id.as_str() == link_css_id) {
+                break;
+            }
+            let results = answer(batch.clone());
+            batch_host.provide_results(batch.id, results).unwrap();
+            continue;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "timed out waiting for request_resource_core to park on load"
+        );
+        std::thread::sleep(std::time::Duration::from_micros(200));
+    }
+
+    *link_css_content.lock().unwrap() = ".link { color: blue; }".to_string();
+    analyzer
+        .update_file_content_core(vec![FileUpdate {
+            file_path: link_css_id.to_string(),
+            content: ".link { color: purple; }".to_string(),
+            id_kind: Some(IdKind::Virtual),
+            format: None,
+        }])
+        .unwrap();
+
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    let resolved_link = loop {
+        if let Some(res) = res_rx.try_recv().unwrap() {
+            break res.unwrap().expect("expected resolved linked stylesheet");
+        }
+        if let Some(batch) = batch_host.take_pending_batch() {
+            let results = answer(batch.clone());
+            batch_host.provide_results(batch.id, results).unwrap();
+            continue;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "timed out waiting for restarted request_resource_core"
+        );
+        std::thread::sleep(std::time::Duration::from_micros(200));
+    };
+    assert_eq!(resolved_link.resolved_path, link_css_id);
+    assert_eq!(resolved_link.id_kind, Some(IdKind::Virtual));
+    assert_eq!(
+        resolved_link.content.as_deref(),
+        Some(".link { color: purple; }")
+    );
+}
+
+#[test]
+fn test_batching_host_linked_virtual_stylesheet_overlay_without_id_kind() {
+    use crate::host::{
+        HostBatchResults, IdKind, ModuleFormat, ModuleId, ModuleRef, WireLoadResult,
+        WireResourceResolveResult, WireSlotOutcome,
+    };
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    // Path normalization would rewrite this ID, so its overlay only applies if the ID is kept
+    // verbatim.
+    let link_css_id = "\0virtual:/h7/./linked.css";
+    let app_source = "import { Missing } from './missing';\nexport const REF = Missing;\n";
+
+    let (analyzer, batch_host) = Analyzer::new_core_with_batching_host_and_entry_refs(
+        AnalyzerOptions {
+            optimize: Some(true),
+            ..Default::default()
+        },
+        Some(vec![ModuleRef::Path("/h7/app.ts".to_string())]),
+    )
+    .unwrap();
+    let spawner = crate::compiler::analyzer::get_global_pool().clone();
+
+    let resource_loads = Arc::new(AtomicUsize::new(0));
+    let resource_loads_ref = Arc::clone(&resource_loads);
+    let answer = move |batch: crate::host::HostRequestBatch| {
+        let resolve = batch.resolve.into_iter().map(|_| None).collect();
+        let resolve_resource = batch
+            .resolve_resource
+            .into_iter()
+            .map(|req| {
+                (req.url == "./linked.css").then(|| {
+                    WireSlotOutcome::Ok(WireResourceResolveResult {
+                        id: ModuleId::from(link_css_id),
+                        id_kind: IdKind::Virtual,
+                        code: None,
+                    })
+                })
+            })
+            .collect();
+        let load = batch
+            .load
+            .into_iter()
+            .map(|req| match req.id.as_str() {
+                "/h7/app.ts" => Some(WireSlotOutcome::Ok(WireLoadResult {
+                    code: app_source.to_string(),
+                    format: Some(ModuleFormat::Ts),
+                })),
+                id if id == link_css_id => {
+                    resource_loads_ref.fetch_add(1, Ordering::SeqCst);
+                    Some(WireSlotOutcome::Ok(WireLoadResult {
+                        code: ".link { color: red; }".to_string(),
+                        format: None,
+                    }))
+                }
+                _ => None,
+            })
+            .collect();
+        HostBatchResults {
+            resolve,
+            resolve_resource,
+            load,
+        }
+    };
+
+    // Analyze `/h7/app.ts` first so it records an unresolved import (`./missing`); a spurious
+    // `files_created` invalidation would therefore evict `/h7/app.ts`.
+    let rx = analyzer.analyze_optimized_core(spawner.clone()).unwrap();
+    let chunks = drive_batching_stream(rx, &batch_host, &answer);
+    assert_eq!(chunks.len(), 1);
+
+    // Reads `./linked.css` the way a `<link rel="stylesheet">` in `/h7/app.ts`'s template does.
+    let read_linked = || {
+        let mut rx = analyzer
+            .request_resource_core(
+                "/h7/app.ts".to_string(),
+                "./linked.css".to_string(),
+                spawner.clone(),
+            )
+            .unwrap();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        loop {
+            if let Some(res) = rx.try_recv().unwrap() {
+                break res.unwrap().expect("expected resolved linked stylesheet");
+            }
+            if let Some(batch) = batch_host.take_pending_batch() {
+                let results = answer(batch.clone());
+                batch_host.provide_results(batch.id, results).unwrap();
+                continue;
+            }
+            assert!(
+                std::time::Instant::now() < deadline,
+                "timed out waiting for request_resource_core"
+            );
+            std::thread::sleep(std::time::Duration::from_micros(200));
+        }
+    };
+
+    // 1. The first read is answered by the host and tells the engine the ID is a virtual resource.
+    let first = read_linked();
+    assert_eq!(first.resolved_path, link_css_id);
+    assert_eq!(first.id_kind, Some(IdKind::Virtual));
+    assert_eq!(first.content.as_deref(), Some(".link { color: red; }"));
+    assert_eq!(resource_loads.load(Ordering::SeqCst), 1);
+
+    // 2. An overlay that omits `id_kind` is recognized as that resource: only the verbatim ID is
+    //    reported (and `/h7/app.ts` is not evicted), proving it was neither normalized as a path
+    //    nor treated as a newly created file.
+    let invalidated = analyzer
+        .update_file_content_core(vec![FileUpdate {
+            file_path: link_css_id.to_string(),
+            content: ".link { color: teal; }".to_string(),
+            id_kind: None,
+            format: None,
+        }])
+        .unwrap();
+    assert_eq!(invalidated, vec![link_css_id.to_string()]);
+
+    // 3. The next read is served directly from the overlay without another `host.load`.
+    let second = read_linked();
+    assert_eq!(second.resolved_path, link_css_id);
+    assert_eq!(second.content.as_deref(), Some(".link { color: teal; }"));
+    assert_eq!(resource_loads.load(Ordering::SeqCst), 1);
+}
+
+#[test]
+fn test_batching_host_deleted_unowned_virtual_resource_recreation_recovers_style_url() {
+    use crate::host::{
+        HostBatchResults, IdKind, ModuleFormat, ModuleId, ModuleRef, WireLoadResult,
+        WireResolveResult, WireResourceResolveResult, WireSlotOutcome,
+    };
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    let shared_css_id = "\0virtual:shared.css";
+    let app_source = "\
+import { Component } from '@angular/core';
+@Component({
+  selector: 'h7-shared',
+  template: '<p>ok</p>',
+  styleUrls: ['virtual:shared.css'],
+})
+export class H7Shared {}
+";
+    let core_dts = "export declare function Component(meta?: any): ClassDecorator;\n";
+
+    let (analyzer, batch_host) = Analyzer::new_core_with_batching_host_and_entry_refs(
+        AnalyzerOptions {
+            optimize: Some(true),
+            ..Default::default()
+        },
+        Some(vec![ModuleRef::Path("/h7/app.ts".to_string())]),
+    )
+    .unwrap();
+    let spawner = crate::compiler::analyzer::get_global_pool().clone();
+
+    let shared_exists = Arc::new(AtomicBool::new(true));
+    let shared_exists_ref = Arc::clone(&shared_exists);
+    let answer = move |batch: crate::host::HostRequestBatch| {
+        let resolve = batch
+            .resolve
+            .into_iter()
+            .map(|req| {
+                (req.specifier == "@angular/core").then(|| {
+                    WireSlotOutcome::Ok(WireResolveResult {
+                        id: ModuleId::from("/node_modules/@angular/core/index.d.ts"),
+                        id_kind: IdKind::Path,
+                        format: Some(ModuleFormat::Dts),
+                        external: true,
+                        code: None,
+                    })
+                })
+            })
+            .collect();
+        let resolve_resource = batch
+            .resolve_resource
+            .into_iter()
+            .map(|req| {
+                (req.url == "virtual:shared.css" && shared_exists_ref.load(Ordering::SeqCst))
+                    .then(|| {
+                        WireSlotOutcome::Ok(WireResourceResolveResult {
+                            id: ModuleId::from(shared_css_id),
+                            id_kind: IdKind::Virtual,
+                            code: None,
+                        })
+                    })
+            })
+            .collect();
+        let load = batch
+            .load
+            .into_iter()
+            .map(|req| match req.id.as_str() {
+                "/h7/app.ts" => Some(WireSlotOutcome::Ok(WireLoadResult {
+                    code: app_source.to_string(),
+                    format: Some(ModuleFormat::Ts),
+                })),
+                "/node_modules/@angular/core/index.d.ts" => {
+                    Some(WireSlotOutcome::Ok(WireLoadResult {
+                        code: core_dts.to_string(),
+                        format: Some(ModuleFormat::Dts),
+                    }))
+                }
+                id if id == shared_css_id && shared_exists_ref.load(Ordering::SeqCst) => {
+                    Some(WireSlotOutcome::Ok(WireLoadResult {
+                        code: ".shared { color: red; }".to_string(),
+                        format: None,
+                    }))
+                }
+                _ => None,
+            })
+            .collect();
+        HostBatchResults {
+            resolve,
+            resolve_resource,
+            load,
+        }
+    };
+
+    // 1. A template `<link>` reads `virtual:shared.css`, remembering it as an unowned resource.
+    {
+        let mut rx = analyzer
+            .request_resource_core(
+                "/h7/app.ts".to_string(),
+                "virtual:shared.css".to_string(),
+                spawner.clone(),
+            )
+            .unwrap();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        let first = loop {
+            if let Some(res) = rx.try_recv().unwrap() {
+                break res.unwrap().expect("expected initial linked stylesheet");
+            }
+            if let Some(batch) = batch_host.take_pending_batch() {
+                let results = answer(batch.clone());
+                batch_host.provide_results(batch.id, results).unwrap();
+                continue;
+            }
+            assert!(
+                std::time::Instant::now() < deadline,
+                "timed out waiting for initial request_resource_core"
+            );
+            std::thread::sleep(std::time::Duration::from_micros(200));
+        };
+        assert_eq!(first.resolved_path, shared_css_id);
+        assert_eq!(first.id_kind, Some(IdKind::Virtual));
+    }
+
+    // 2. Delete the virtual resource, then compile while missing -> NG2008.
+    shared_exists.store(false, Ordering::SeqCst);
+    analyzer
+        .invalidate_files_core(vec![FileInvalidation {
+            file_path: shared_css_id.to_string(),
+            update_type: FileUpdateType::Deleted,
+            id_kind: None,
+        }])
+        .unwrap();
+
+    let rx1 = analyzer.analyze_optimized_core(spawner.clone()).unwrap();
+    let chunks1 = drive_batching_stream(rx1, &batch_host, &answer);
+    assert_eq!(chunks1.len(), 1);
+    let app1 = &chunks1[0].files[0];
+    assert!(
+        app1.diagnostics
+            .iter()
+            .any(|d| d.code == crate::types::ErrorCode::COMPONENT_RESOURCE_NOT_FOUND.code()),
+        "expected NG2008 while deleted virtual resource is missing, got: {:?}",
+        app1.diagnostics
+    );
+
+    // 3. Recreate via `update_file_content` with `id_kind: Virtual`: forgetting on delete ensures
+    //    this counts as a creation (`files_created = true`), evicting the unresolved dependency.
+    shared_exists.store(true, Ordering::SeqCst);
+    let invalidated = analyzer
+        .update_file_content_core(vec![FileUpdate {
+            file_path: shared_css_id.to_string(),
+            content: ".shared { color: green; }".to_string(),
+            id_kind: Some(IdKind::Virtual),
+            format: None,
+        }])
+        .unwrap();
+    assert!(
+        invalidated.iter().any(|p| p == "/h7/app.ts"),
+        "expected recreating deleted virtual resource to evict /h7/app.ts, got: {invalidated:?}"
+    );
+
+    let rx2 = analyzer
+        .analyze_optimized_delta_core(spawner.clone())
+        .unwrap();
+    let chunks2 = drive_batching_stream(rx2, &batch_host, &answer);
+    let app2 = chunks2
+        .iter()
+        .flat_map(|c| &c.files)
+        .find(|f| f.file_path == "/h7/app.ts")
+        .expect("expected /h7/app.ts to re-analyze in delta");
+    assert!(
+        app2.diagnostics.is_empty(),
+        "expected NG2008 to clear after recreating deleted virtual resource, got: {:?}",
+        app2.diagnostics
+    );
+    let styles = app2.classes[0]
+        .component
+        .as_ref()
+        .unwrap()
+        .styles_from_urls
+        .as_ref()
+        .unwrap();
+    assert_eq!(styles, &[".shared { color: green; }".to_string()]);
 }
