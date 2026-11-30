@@ -20,6 +20,8 @@ import {
   input,
   linkedSignal,
   output,
+  Pipe,
+  PipeTransform,
   Signal,
   signal,
   viewChild,
@@ -27,7 +29,6 @@ import {
 
 import {TabUpdate} from '../../../tab-update/index';
 
-import {GraphNode} from '../record-formatter/record-formatter';
 import {MatIcon} from '@angular/material/icon';
 import {MatTooltip} from '@angular/material/tooltip';
 import {NgStyle} from '@angular/common';
@@ -39,6 +40,41 @@ const ITEM_GAP = 2.5;
 const ITEM_WIDTH = 14;
 const MAX_HEIGHT = 100;
 const DRAG_SCROLL_SPEED = 2;
+
+@Pipe({name: 'frameBar'})
+class FrameBarPipe implements PipeTransform {
+  transform(frame: ProfilerFrame, multiplicationFactor: number) {
+    const height = frame.duration * multiplicationFactor;
+    const colorPercentage = Math.max(1, Math.round((height / MAX_HEIGHT) * 100));
+    const frameRate = calculateFrameRate(frame.duration);
+    const backgroundColor = this.getColorByFrameRate(frameRate);
+
+    const style = {
+      // We use a linear gradient to illustrate the height of
+      // the bar that corresponds to the duration of the frame.
+      'background-image': `-webkit-linear-gradient(bottom, ${backgroundColor} ${colorPercentage}%, transparent ${colorPercentage}%)`,
+      width: ITEM_WIDTH + 'px',
+      height: MAX_HEIGHT + 'px',
+    };
+    const tooltip =
+      `Time spent: ${frame.duration.toFixed(1)} ms` +
+      (frameRate < 60 ? `\nFrame rate: ${frameRate} fps` : '') +
+      (frame.source ? `\nSource: ${frame.source}` : '');
+
+    return {style, tooltip};
+  }
+
+  private getColorByFrameRate(framerate: number): string {
+    if (framerate >= 60) {
+      return 'var(--dynamic-green-01)';
+    } else if (60 > framerate && framerate >= 30) {
+      return 'var(--dynamic-yellow-01)';
+    } else if (30 > framerate && framerate >= 15) {
+      return 'var(--dynamic-orange-01)';
+    }
+    return 'var(--dynamic-red-01)';
+  }
+}
 
 /** Returns a linked signal that resets on source change. */
 function framesBoundSignal<T>(source: Signal<ProfilerFrame[]>, defaultValue: T) {
@@ -69,6 +105,7 @@ function framesBoundSignal<T>(source: Signal<ProfilerFrame[]>, defaultValue: T) 
     CdkFixedSizeVirtualScroll,
     CdkVirtualForOf,
     NgStyle,
+    FrameBarPipe,
     ButtonComponent,
   ],
 })
@@ -110,23 +147,17 @@ export class FrameSelectorComponent {
     this.frames().reduce((acc: number, frame: ProfilerFrame) => Math.max(acc, frame.duration), 0),
   );
 
-  private readonly multiplicationFactor = computed(() =>
-    parseFloat((MAX_HEIGHT / this.maxFrameDuration()).toFixed(2)),
-  );
-
-  protected readonly graphData = computed<GraphNode[]>(() =>
-    this.frames().map((r) => this.getBarStyles(r, this.multiplicationFactor())),
-  );
+  protected readonly multiplicationFactor = computed(() => {
+    const max = this.maxFrameDuration();
+    return max > 0 ? parseFloat((MAX_HEIGHT / max).toFixed(2)) : 0;
+  });
 
   /**
    * Represents the position of the line that corresponds to 16.6 ms (60 fps) in the
    * frame selector. It is available only if there is a bar/frame that exceeds that time.
    */
   protected readonly sixtyFpsLineHeightPerc = computed(() => {
-    const max = Math.max(...this.graphData().map((n) => n.frame.duration));
-    if (max === -Infinity || max === 0) {
-      return null;
-    }
+    const max = this.maxFrameDuration();
     const frameRate = calculateFrameRate(max);
     if (frameRate >= 60) {
       return null;
@@ -267,37 +298,5 @@ export class FrameSelectorComponent {
 
   trackByIndex(index: number): number {
     return index;
-  }
-
-  private getBarStyles(frame: ProfilerFrame, multiplicationFactor: number): GraphNode {
-    const height = frame.duration * multiplicationFactor;
-    const colorPercentage = Math.max(1, Math.round((height / MAX_HEIGHT) * 100));
-    const frameRate = calculateFrameRate(frame.duration);
-    const backgroundColor = this.getColorByFrameRate(frameRate);
-
-    const style = {
-      // We use a linear gradient to illustrate the height of
-      // the bar that corresponds to the duration of the frame.
-      'background-image': `-webkit-linear-gradient(bottom, ${backgroundColor} ${colorPercentage}%, transparent ${colorPercentage}%)`,
-      width: ITEM_WIDTH + 'px',
-      height: MAX_HEIGHT + 'px',
-    };
-    const tooltip =
-      `Time spent: ${frame.duration.toFixed(1)} ms` +
-      (frameRate < 60 ? `\nFrame rate: ${frameRate} fps` : '') +
-      (frame.source ? `\nSource: ${frame.source}` : '');
-
-    return {style, tooltip, frame};
-  }
-
-  private getColorByFrameRate(framerate: number): string {
-    if (framerate >= 60) {
-      return 'var(--dynamic-green-01)';
-    } else if (60 > framerate && framerate >= 30) {
-      return 'var(--dynamic-yellow-01)';
-    } else if (30 > framerate && framerate >= 15) {
-      return 'var(--dynamic-orange-01)';
-    }
-    return 'var(--dynamic-red-01)';
   }
 }
