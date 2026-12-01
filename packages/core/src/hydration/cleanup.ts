@@ -17,7 +17,15 @@ import {
 import {Renderer} from '../render3/interfaces/renderer';
 import {RNode} from '../render3/interfaces/renderer_dom';
 import {isLContainer, isLView} from '../render3/interfaces/type_checks';
-import {HEADER_OFFSET, HOST, LView, PARENT, RENDERER, TVIEW} from '../render3/interfaces/view';
+import {
+  HEADER_OFFSET,
+  HOST,
+  HYDRATION,
+  LView,
+  PARENT,
+  RENDERER,
+  TVIEW,
+} from '../render3/interfaces/view';
 import {nativeRemoveNode} from '../render3/dom_node_manipulation';
 import {getNextSibling} from '../util/dom';
 
@@ -111,11 +119,18 @@ export function cleanupLContainer(lContainer: LContainer) {
 export function cleanupLView(lView: LView) {
   cleanupI18nHydrationData(lView);
 
+  const hydrationInfo = lView[HYDRATION];
   const tView = lView[TVIEW];
   for (let i = HEADER_OFFSET; i < tView.bindingStartIndex; i++) {
     if (isLContainer(lView[i])) {
       const lContainer = lView[i];
       cleanupLContainer(lContainer);
+      // The anchor of this container is already located, so its segment head is
+      // never read again. Drop it, otherwise the first view rendered on the server
+      // (e.g. a routed component) is retained after it's removed from the DOM.
+      if (hydrationInfo?.segmentHeads) {
+        delete hydrationInfo.segmentHeads[i - HEADER_OFFSET];
+      }
     } else if (isLView(lView[i])) {
       // This is a component, enter the `cleanupLView` recursively.
       cleanupLView(lView[i]);

@@ -37,6 +37,7 @@ import {
   ElementRef,
   EnvironmentInjector,
   ErrorHandler,
+  ɵgetLContext as getLContext,
   inject,
   Input,
   NgZone,
@@ -57,7 +58,7 @@ import {
 import {TestBed} from '@angular/core/testing';
 import {clearTranslations, loadTranslations} from '@angular/localize';
 import {withI18nSupport} from '@angular/platform-browser';
-import {provideRouter, RouterOutlet, Routes} from '@angular/router';
+import {provideRouter, Router, RouterOutlet, Routes} from '@angular/router';
 
 import {
   clearDocument,
@@ -4337,6 +4338,117 @@ describe('platform-server full application hydration integration', () => {
     });
 
     describe('post-hydration cleanup', () => {
+      /**
+       * Returns the DOM nodes referenced as segment heads by the hydration info
+       * of the view that declares a given element.
+       */
+      function getSegmentHeadNodes(element: Element): unknown[] {
+        // Index of the `HYDRATION` slot in an LView,
+        // see `packages/core/src/render3/interfaces/view.ts`.
+        const hydrationSlot = 6;
+        const hydrationInfo = getLContext(element)!.lView![hydrationSlot];
+        expect(hydrationInfo?.data)
+          .withContext('Expected hydration info in the HYDRATION slot of the LView.')
+          .toBeDefined();
+        return Object.values(hydrationInfo!.segmentHeads ?? {});
+      }
+
+      it('should not retain the first view of a container once it is removed', async () => {
+        @Component({
+          selector: 'app',
+          template: `
+            <p id="anchor">Anchor</p>
+            @if (isVisible()) {
+              <b id="ssr-content">Rendered on the server</b>
+            }
+          `,
+        })
+        class SimpleComponent {
+          readonly isVisible = signal(true);
+        }
+
+        const html = await ssr(SimpleComponent);
+        const ssrContents = getAppContents(html);
+
+        expect(ssrContents).toContain('<app ngh');
+
+        resetTViewsFor(SimpleComponent);
+
+        const appRef = await prepareEnvironmentAndHydrate(doc, html, SimpleComponent);
+        const compRef = getComponentRef<SimpleComponent>(appRef);
+        await appRef.whenStable();
+
+        const clientRootNode = compRef.location.nativeElement;
+        verifyAllNodesClaimedForHydration(clientRootNode);
+        verifyClientAndSSRContentsMatch(ssrContents, clientRootNode);
+
+        const ssrContent = clientRootNode.querySelector('#ssr-content');
+        const anchor = clientRootNode.querySelector('#anchor');
+
+        compRef.instance.isVisible.set(false);
+        await appRef.whenStable();
+
+        expect(ssrContent.isConnected).toBeFalse();
+        expect(getSegmentHeadNodes(anchor)).not.toContain(ssrContent);
+      });
+
+      it('should not retain the initially routed component after navigating away', async () => {
+        @Component({
+          selector: 'page-a',
+          template: `<p>Page A</p>`,
+        })
+        class PageA {}
+
+        @Component({
+          selector: 'page-b',
+          template: `<p>Page B</p>`,
+        })
+        class PageB {}
+
+        const routes: Routes = [
+          {path: '', component: PageA},
+          {path: 'b', component: PageB},
+        ];
+
+        @Component({
+          selector: 'app',
+          imports: [RouterOutlet],
+          template: `<router-outlet />`,
+        })
+        class SimpleComponent {}
+
+        const envProviders = [
+          {provide: PlatformLocation, useClass: MockPlatformLocation},
+          provideRouter(routes),
+        ] as unknown as Provider[];
+        const html = await ssr(SimpleComponent, {envProviders});
+        const ssrContents = getAppContents(html);
+
+        expect(ssrContents).toContain('<page-a');
+
+        resetTViewsFor(SimpleComponent, PageA, PageB);
+
+        const appRef = await prepareEnvironmentAndHydrate(doc, html, SimpleComponent, {
+          envProviders,
+        });
+        const compRef = getComponentRef<SimpleComponent>(appRef);
+        await appRef.whenStable();
+
+        const clientRootNode = compRef.location.nativeElement;
+        verifyAllNodesClaimedForHydration(clientRootNode);
+        verifyClientAndSSRContentsMatch(ssrContents, clientRootNode);
+
+        const routerOutlet = clientRootNode.querySelector('router-outlet');
+        const initialPage = clientRootNode.querySelector('page-a');
+
+        await appRef.injector.get(Router).navigateByUrl('/b');
+        await appRef.whenStable();
+
+        expect(clientRootNode.querySelector('page-b')).not.toBeNull();
+        expect(initialPage.isConnected).toBeFalse();
+        expect(getSegmentHeadNodes(routerOutlet)).not.toContain(initialPage);
+      });
+
       it('should cleanup unclaimed views in a component (when using elements)', async () => {
         @Component({
           selector: 'app',
