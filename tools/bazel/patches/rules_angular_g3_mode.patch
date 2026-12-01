@@ -1,16 +1,20 @@
 diff --git a/src/worker/loop.mts b/src/worker/loop.mts
-index 1111111..2222222 100644
+index b0ec897..713299c 100644
 --- a/src/worker/loop.mts
 +++ b/src/worker/loop.mts
-@@ -33,6 +33,59 @@ export interface OptionalAngular {
+@@ -33,15 +33,103 @@ export interface OptionalAngular {
    programCtor: ProgramDescriptorCtor;
  }
  
 +/**
-+ * Transforms a source file according to Angular's Google sync comment markers
-+ * (`contributing-docs/google-markers.md`) for g3-mode compilation.
++ * Transforms a source file according to g3/3p comment markers while preserving
++ * 1:1 line numbers for diagnostics, source maps, and stack traces.
 + */
-+function transformToG3(content: string): string {
++function transformToG3(
++  content: string,
++  filePath: string,
++  keep3pLinePatterns: RegExp[],
++): string {
 +  if (!content.includes('g3-only') && !content.includes('3p-only')) {
 +    return content;
 +  }
@@ -21,23 +25,28 @@ index 1111111..2222222 100644
 +  let inG3Block = false;
 +
 +  for (const line of lines) {
-+    if (/^\s*\/\/\s*3p-only-start\b/.test(line)) {
++    if (/^\s*\/\/\s*3p-only-start(?:\s|$)/.test(line)) {
 +      in3pBlock = true;
++      out.push('');
 +      continue;
 +    }
-+    if (/^\s*\/\/\s*3p-only-end\b/.test(line)) {
++    if (/^\s*\/\/\s*3p-only-end(?:\s|$)/.test(line)) {
 +      in3pBlock = false;
++      out.push('');
 +      continue;
 +    }
 +    if (in3pBlock) {
++      out.push('');
 +      continue;
 +    }
-+    if (/^\s*\/\/\s*g3-only-start\b/.test(line)) {
++    if (/^\s*\/\/\s*g3-only-start(?:\s|$)/.test(line)) {
 +      inG3Block = true;
++      out.push('');
 +      continue;
 +    }
-+    if (/^\s*\/\/\s*g3-only-end\b/.test(line)) {
++    if (/^\s*\/\/\s*g3-only-end(?:\s|$)/.test(line)) {
 +      inG3Block = false;
++      out.push('');
 +      continue;
 +    }
 +    if (inG3Block) {
@@ -45,38 +54,64 @@ index 1111111..2222222 100644
 +      continue;
 +    }
 +    if (/\/\/\s*3p-only\s*$/.test(line)) {
-+      // Keep `/// <reference path="...goog.d.ts" />` since Closure globals aren't ambient in 3P Bazel.
-+      if (!/\/\/\/\s*<reference\s+path=.*goog\.d\.ts/.test(line)) {
++      if (!keep3pLinePatterns.some((pattern) => pattern.test(line))) {
++        out.push('');
 +        continue;
 +      }
 +    }
-+    if (/^\s*\/\/\s*g3-only\b/.test(line)) {
++    if (/^\s*\/\/\s*g3-only(?:\s|$)/.test(line)) {
 +      out.push(line.replace(/^(\s*)\/\/\s*g3-only ?/, '$1'));
 +      continue;
 +    }
 +    out.push(line);
 +  }
++
++  if (in3pBlock) {
++    throw new Error(`Unclosed \`// 3p-only-start\` marker in ${filePath}`);
++  }
++  if (inG3Block) {
++    throw new Error(`Unclosed \`// g3-only-start\` marker in ${filePath}`);
++  }
++
 +  return out.join('\n');
 +}
 +
  export async function executeBuild(
    args: string[],
    worker: {
-@@ -42,6 +95,9 @@ export async function executeBuild(
+     req: WorkRequest;
+     fileCache: FileCache;
++    g3FileCache: FileCache;
+     programCache: ProgramCache;
    } | null,
    optionalAngular?: OptionalAngular,
  ) {
-+  const g3Mode = args.includes('--ngG3Mode');
-+  const tscArgs = g3Mode ? args.filter((a) => a !== '--ngG3Mode') : args;
++  let g3Mode = false;
++  const g3Excludes: string[] = [];
++  const g3Keep3pLinePatterns: string[] = [];
++  const tscArgs: string[] = [];
++
++  for (const arg of args) {
++    if (arg === '--ngG3Mode') {
++      g3Mode = true;
++    } else if (arg.startsWith('--ngG3ModeExclude=')) {
++      g3Excludes.push(arg.slice('--ngG3ModeExclude='.length));
++    } else if (arg.startsWith('--ngG3ModeKeep3pLine=')) {
++      g3Keep3pLinePatterns.push(arg.slice('--ngG3ModeKeep3pLine='.length));
++    } else {
++      tscArgs.push(arg);
++    }
++  }
 +
    let workerInputs: Map<AbsoluteFsPath, Uint8Array> | null = null;
  
    // In worker mode, we know the inputs and can compute them. This allows
-@@ -64,12 +120,29 @@ export async function executeBuild(
+@@ -64,19 +152,44 @@ export async function executeBuild(
        ? new WorkerSandboxFileSystem(workerSortedInputFileNames)
        : new BazelSafeFilesystem();
  
 +  if (g3Mode) {
++    const keep3pLineRegexes = g3Keep3pLinePatterns.map((p) => new RegExp(p));
 +    const origReadFile = fs.readFile.bind(fs);
 +    fs.readFile = (filePath: AbsoluteFsPath): string => {
 +      const content = origReadFile(filePath);
@@ -84,10 +119,9 @@ index 1111111..2222222 100644
 +        filePath.endsWith('.ts') &&
 +        !filePath.endsWith('.d.ts') &&
 +        !filePath.includes('/node_modules/') &&
-+        !filePath.includes('/src/webmcp/') &&
-+        !filePath.endsWith('/event_contract_defines.ts')
++        !g3Excludes.some((exclude) => filePath.includes(exclude))
 +      ) {
-+        return transformToG3(content);
++        return transformToG3(content, filePath, keep3pLineRegexes);
 +      }
 +      return content;
 +    };
@@ -103,25 +137,43 @@ index 1111111..2222222 100644
    const parsedConfig = readConfiguration(cmdOptions.project!, cmdOptions, fs);
    const options = parsedConfig.options;
  
-@@ -79,7 +152,7 @@ export async function executeBuild(
-       ? getReuseHashForProject(options, workerSortedInputFileNames)
++  const g3CacheKey = g3Mode
++    ? JSON.stringify({
++        g3Mode: true,
++        excludes: [...g3Excludes].sort(),
++        keep3pLines: [...g3Keep3pLinePatterns].sort(),
++      })
++    : '';
++
+   // Build a worker hash by concatenating a set of key values delimited by an `@` character.
+   const compilationReuseHash =
+     workerSortedInputFileNames !== null
+-      ? getReuseHashForProject(options, workerSortedInputFileNames)
++      ? getReuseHashForProject(options, workerSortedInputFileNames, g3CacheKey)
        : null;
    const existing =
--    worker !== null && compilationReuseHash !== null
-+    !g3Mode && worker !== null && compilationReuseHash !== null
-       ? worker.programCache.get(compilationReuseHash)
-       : undefined;
+     worker !== null && compilationReuseHash !== null
+@@ -88,10 +201,12 @@ export async function executeBuild(
+       ? diffWorkerInputsForModifiedResources(workerInputs, existing.lastInputs)
+       : null;
  
-@@ -113,10 +186,15 @@ export async function executeBuild(
++  const fileCache = worker !== null ? (g3Mode ? worker.g3FileCache : worker.fileCache) : null;
++
+   // Update cache, if present, evicting changed files and their AST.
+-  if (worker !== null) {
++  if (fileCache !== null) {
+     assert(workerInputs, 'Expected inputs when using persistent file cache.');
+-    worker.fileCache.updateCache(workerInputs);
++    fileCache.updateCache(workerInputs);
+   }
+ 
+   // Invalidate the system to ensure we always use the virtual FS/host.
+@@ -113,10 +228,10 @@ export async function executeBuild(
  
    // In workers, use a compiler host that leverages the persistent
    // file cache. Otherwise, fall back to an uncached host.
-   if (worker !== null) {
-+    const fileCache = g3Mode ? new FileCache() : worker.fileCache;
-+    if (g3Mode) {
-+      assert(workerInputs, 'Expected inputs when using persistent file cache.');
-+      fileCache.updateCache(workerInputs);
-+    }
+-  if (worker !== null) {
++  if (fileCache !== null) {
      host = createCacheCompilerHost(
        options,
 -      worker.fileCache,
@@ -129,12 +181,39 @@ index 1111111..2222222 100644
        fs,
        modifiedResourceFilePaths,
        optionalAngular ?? null,
-@@ -128,7 +206,7 @@ export async function executeBuild(
-   const programDescriptor = optionalAngular?.programCtor ?? VanillaTsProgram;
-   const program = new programDescriptor(parsedConfig.rootNames, options, host, existing?.program);
+@@ -177,6 +292,7 @@ export async function executeBuild(
+ function getReuseHashForProject(
+   options: ts.CompilerOptions,
+   sortedInputFileNames: string[],
++  g3CacheKey: string,
+ ): string {
+   const optionsKey = stringify(options, {
+     replacer: (key, value) => {
+@@ -188,6 +304,6 @@ function getReuseHashForProject(
+   });
+   assert(optionsKey, 'Expected a hash to be computed for the TS compilation');
  
--  if (workerInputs !== null) {
-+  if (workerInputs !== null && !g3Mode) {
-     if (existing !== undefined) {
-       existing.program = program;
-       existing.lastInputs = workerInputs;
+-  const fullCacheKey = `${optionsKey}-${sortedInputFileNames.join('@')}`;
++  const fullCacheKey = `${g3CacheKey}-${optionsKey}-${sortedInputFileNames.join('@')}`;
+   return crypto.createHash('sha256').update(fullCacheKey).digest('hex');
+ }
+diff --git a/src/worker/worker.mts b/src/worker/worker.mts
+index 6a729f9..69157cf 100644
+--- a/src/worker/worker.mts
++++ b/src/worker/worker.mts
+@@ -26,6 +26,7 @@ export async function bootWorker(optionalAngular?: OptionalAngular) {
+ 
+   if (worker.isPersistentWorker(process.argv)) {
+     const fileCache = new FileCache();
++    const g3FileCache = new FileCache();
+     const programCache: ProgramCache = createProgramCache();
+ 
+     worker.enterWorkerLoop(async (r) => {
+@@ -43,6 +44,7 @@ export async function bootWorker(optionalAngular?: OptionalAngular) {
+         r.arguments,
+         {
+           fileCache,
++          g3FileCache,
+           programCache,
+           req: r,
+         },

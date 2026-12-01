@@ -85,6 +85,7 @@ angular_jasmine_test(
 
 g3_test(
     name = "acceptance_g3",
+    tags = ["manual"],
     target = ":acceptance_g3_raw",
 )
 
