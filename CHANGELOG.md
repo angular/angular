@@ -1,5 +1,5 @@
-<a name="22.3.1"></a>
-# 22.3.1 (2026-12-01)
+<a name="22.3.2"></a>
+# 22.3.2 (2026-12-01)
 ### animations
 | Commit | Type | Description |
 | -- | -- | -- |
