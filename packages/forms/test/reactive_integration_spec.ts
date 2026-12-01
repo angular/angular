@@ -52,6 +52,7 @@ import {
   NG_ASYNC_VALIDATORS,
   NG_VALIDATORS,
   NG_VALUE_ACCESSOR,
+  NgControl,
   ReactiveFormsModule,
   Validator,
   Validators,
@@ -222,6 +223,47 @@ describe('reactive forms integration tests', () => {
       dispatchEvent(input.nativeElement, 'input');
 
       expect(form.value).toEqual({'login': 'updatedValue'});
+    });
+
+    it('should expose valueAccessor on NgControl during sibling directive construction', async () => {
+      @Directive({
+        selector: '[trimInputValue]',
+      })
+      class TrimInputValueDirective {
+        constructor(ngControl: NgControl) {
+          const valueAccessor = ngControl.valueAccessor;
+          if (!valueAccessor) {
+            throw new Error('Missing valueAccessor during directive construction');
+          }
+          const originalRegisterOnChange = valueAccessor.registerOnChange.bind(valueAccessor);
+          valueAccessor.registerOnChange = (fn: (value: unknown) => void) => {
+            originalRegisterOnChange((value: unknown) =>
+              fn(typeof value === 'string' ? value.trim() : value),
+            );
+          };
+        }
+      }
+
+      @Component({
+        imports: [ReactiveFormsModule, TrimInputValueDirective],
+        template: `
+          <form [formGroup]="form">
+            <input type="text" formControlName="login" trimInputValue />
+          </form>
+        `,
+      })
+      class AppComponent {
+        form = new FormGroup({login: new FormControl('initial')});
+      }
+
+      const fixture = TestBed.createComponent(AppComponent);
+      await fixture.whenStable();
+
+      const input = fixture.debugElement.query(By.css('input')).nativeElement;
+      input.value = '  trimmed  ';
+      dispatchEvent(input, 'input');
+
+      expect(fixture.componentInstance.form.value).toEqual({login: 'trimmed'});
     });
   });
 
