@@ -1,3 +1,12 @@
+<a name="22.4.0-next.0"></a>
+# 22.4.0-next.0 (2026-12-01)
+### compiler
+| Commit | Type | Description |
+| -- | -- | -- |
+| [63dc1ff9a7](https://github.com/angular/angular/commit/63dc1ff9a7a8bf5b88873cc13b960f3f41878ea9) | fix | update type signatures for partial compilation functions |
+
+<!-- CHANGELOG SPLIT MARKER -->
+
 <a name="22.3.2"></a>
 # 22.3.2 (2026-12-01)
 ### animations
