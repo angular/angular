@@ -238,6 +238,166 @@ describe('TestBed (isolated)', () => {
     fixture.detectChanges();
     expect(fixture.nativeElement.firstChild.getAttribute('title')).toEqual('Test title');
   });
+
+  it('should flush newly queued module scopes between tests in a shared realm', async () => {
+    // Emulate an earlier spec file that already ran a test and reset TestBed.
+    TestBed.inject(Injector);
+    TestBed.resetTestingModule();
+
+    // Emulate a second spec file being imported into the same realm (e.g. Vitest isolate: false).
+    @Component({
+      template: '<div dirA></div>',
+      standalone: false,
+    })
+    class Root {}
+    @Directive({
+      selector: '[dirA]',
+      host: {'title': 'Test title'},
+      standalone: false,
+    })
+    class DirA {}
+    @NgModule({
+      declarations: [Root, DirA],
+    })
+    class Module {}
+
+    // The second spec only injects a service (no configureTestingModule, no component compiled),
+    // then TestBed resets at teardown.
+    TestBed.inject(Injector);
+    TestBed.resetTestingModule();
+
+    // A third spec renders the component; its NgModule scope should have been preserved.
+    const fixture = TestBed.createComponent(Root);
+    await fixture.whenStable();
+    expect(fixture.nativeElement.firstChild.getAttribute('title')).toEqual('Test title');
+    TestBed.resetTestingModule();
+  });
+
+  it('should flush newly queued module scopes before TestBed.overrideModule snapshots defs', async () => {
+    // Emulate an earlier spec file that already ran a test and reset TestBed.
+    TestBed.inject(Injector);
+    TestBed.resetTestingModule();
+
+    // Emulate a second spec file being imported into the same realm.
+    @Component({
+      template: '<div dirA></div>',
+      standalone: false,
+    })
+    class Root {}
+    @Directive({
+      selector: '[dirA]',
+      host: {'title': 'Original title'},
+      standalone: false,
+    })
+    class DirA {}
+    @Directive({
+      selector: '[dirA]',
+      host: {'title': 'Overridden title'},
+      standalone: false,
+    })
+    class MockDirA {}
+    @NgModule({
+      declarations: [Root, DirA],
+    })
+    class Module {}
+
+    // First TestBed call in this test is overrideModule (no configureTestingModule yet).
+    TestBed.overrideModule(Module, {
+      remove: {declarations: [DirA]},
+      add: {declarations: [MockDirA]},
+    });
+    TestBed.configureTestingModule({imports: [Module]});
+    const overriddenFixture = TestBed.createComponent(Root);
+    await overriddenFixture.whenStable();
+    expect(overriddenFixture.nativeElement.firstChild.getAttribute('title')).toEqual(
+      'Overridden title',
+    );
+    TestBed.resetTestingModule();
+
+    // After reset, restoreOriginalState() must restore Root's original scope (DirA), not an
+    // unscoped definition.
+    const restoredFixture = TestBed.createComponent(Root);
+    await restoredFixture.whenStable();
+    expect(restoredFixture.nativeElement.firstChild.getAttribute('title')).toEqual(
+      'Original title',
+    );
+    TestBed.resetTestingModule();
+  });
+
+  it('should not flush test-local NgModules declared after TestBed setup on reset', async () => {
+    TestBed.resetTestingModule();
+
+    @Component({
+      template: '<div dirA></div>',
+      standalone: false,
+    })
+    class GlobalComp {}
+    @Directive({
+      selector: '[dirA]',
+      host: {'title': 'Real title'},
+      standalone: false,
+    })
+    class RealDir {}
+    @NgModule({
+      declarations: [GlobalComp, RealDir],
+    })
+    class RealModule {}
+
+    // Flush RealModule and verify GlobalComp has RealDir in scope.
+    TestBed.configureTestingModule({});
+    TestBed.inject(Injector);
+
+    // Declare a test-local NgModule inside the test body that re-declares GlobalComp with a
+    // different directive, without compiling it.
+    @Directive({
+      selector: '[dirA]',
+      host: {'title': 'Local title'},
+      standalone: false,
+    })
+    class LocalDir {}
+    @NgModule({
+      declarations: [GlobalComp, LocalDir],
+    })
+    class LocalModule {}
+
+    // Reset should discard LocalModule rather than flushing it onto GlobalComp.
+    TestBed.resetTestingModule();
+
+    const fixture = TestBed.createComponent(GlobalComp);
+    await fixture.whenStable();
+    expect(fixture.nativeElement.firstChild.getAttribute('title')).toEqual('Real title');
+    TestBed.resetTestingModule();
+  });
+
+  it('should flush newly queued module scopes when a test only resets TestBed', async () => {
+    TestBed.inject(Injector);
+    TestBed.resetTestingModule();
+
+    @Component({
+      template: '<div dirA></div>',
+      standalone: false,
+    })
+    class Root {}
+    @Directive({
+      selector: '[dirA]',
+      host: {'title': 'Test title'},
+      standalone: false,
+    })
+    class DirA {}
+    @NgModule({
+      declarations: [Root, DirA],
+    })
+    class Module {}
+
+    // Emulate a pure non-TestBed test in the newly imported spec file followed by a global
+    // afterEach reset.
+    TestBed.resetTestingModule();
+
+    const fixture = TestBed.createComponent(Root);
+    await fixture.whenStable();
+    expect(fixture.nativeElement.firstChild.getAttribute('title')).toEqual('Test title');
+    TestBed.resetTestingModule();
+  });
 });
 
 describe('TestBed with Standalone types', () => {

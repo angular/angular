@@ -576,6 +576,7 @@ export class TestBedImpl implements TestBed {
         this._instanceInferTagName = undefined;
         this._instanceDeferBlockBehavior = DEFER_BLOCK_DEFAULT_BEHAVIOR;
         this._instanceAnimationsEnabled = ANIMATIONS_ENABLED_DEFAULT;
+        this.globalCompilationChecked = false;
       }
     }
     return this;
@@ -620,6 +621,7 @@ export class TestBedImpl implements TestBed {
   }
 
   compileComponents(): Promise<any> {
+    this.checkGlobalCompilationFinished();
     return this.compiler.compileComponents();
   }
 
@@ -654,12 +656,14 @@ export class TestBedImpl implements TestBed {
 
   overrideModule(ngModule: Type<any>, override: MetadataOverride<NgModule>): this {
     this.assertNotInstantiated('overrideModule', 'override module metadata');
+    this.checkGlobalCompilationFinished();
     this.compiler.overrideModule(ngModule, override);
     return this;
   }
 
   overrideComponent(component: Type<any>, override: MetadataOverride<Component>): this {
     this.assertNotInstantiated('overrideComponent', 'override component metadata');
+    this.checkGlobalCompilationFinished();
     this.compiler.overrideComponent(component, override);
     return this;
   }
@@ -669,18 +673,21 @@ export class TestBedImpl implements TestBed {
       'TestBed.overrideTemplateUsingTestingModule',
       'Cannot override template when the test module has already been instantiated',
     );
+    this.checkGlobalCompilationFinished();
     this.compiler.overrideTemplateUsingTestingModule(component, template);
     return this;
   }
 
   overrideDirective(directive: Type<any>, override: MetadataOverride<Directive>): this {
     this.assertNotInstantiated('overrideDirective', 'override directive metadata');
+    this.checkGlobalCompilationFinished();
     this.compiler.overrideDirective(directive, override);
     return this;
   }
 
   overridePipe(pipe: Type<any>, override: MetadataOverride<Pipe>): this {
     this.assertNotInstantiated('overridePipe', 'override pipe metadata');
+    this.checkGlobalCompilationFinished();
     this.compiler.overridePipe(pipe, override);
     return this;
   }
@@ -693,6 +700,7 @@ export class TestBedImpl implements TestBed {
     provider: {useFactory?: Function; useValue?: any; deps?: any[]},
   ): this {
     this.assertNotInstantiated('overrideProvider', 'override provider');
+    this.checkGlobalCompilationFinished();
     this.compiler.overrideProvider(token, provider);
     return this;
   }
@@ -829,6 +837,7 @@ export class TestBedImpl implements TestBed {
    */
   private get testModuleRef(): NgModuleRef<any> {
     if (this._testModuleRef === null) {
+      this.checkGlobalCompilationFinished();
       this._testModuleRef = this.compiler.finalize();
     }
     return this._testModuleRef;
@@ -847,16 +856,18 @@ export class TestBedImpl implements TestBed {
    * Check whether the module scoping queue should be flushed, and flush it if needed.
    *
    * When the TestBed is reset, it clears the JIT module compilation queue, cancelling any
-   * in-progress module compilation. This creates a potential hazard - the very first time the
-   * TestBed is initialized (or if it's reset without being initialized), there may be pending
-   * compilations of modules declared in global scope. These compilations should be finished.
+   * in-progress module compilation. This creates a potential hazard - before a test begins
+   * (either initially or after a previous test has been reset, e.g. when a new spec file is
+   * imported in a shared realm), there may be pending compilations of modules declared in
+   * global/file scope. These compilations should be finished before any TestBed overrides,
+   * instantiation, or reset clears the queue.
    *
-   * To ensure that globally declared modules have their components scoped properly, this function
-   * is called whenever TestBed is initialized or reset. The _first_ time that this happens, prior
-   * to any other operations, the scoping queue is flushed.
+   * To ensure that globally declared modules have their components scoped properly without
+   * accidentally flushing test-local modules created after TestBed operations begin, this
+   * function runs once per clean test cycle (and is re-armed at the end of `resetTestingModule`).
    */
   private checkGlobalCompilationFinished(): void {
-    // Checking _testNgModuleRef is null should not be necessary, but is left in as an additional
+    // Checking _testModuleRef is null should not be necessary, but is left in as an additional
     // guard that compilations queued in tests (after instantiation) are never flushed accidentally.
     if (!this.globalCompilationChecked && this._testModuleRef === null) {
       flushModuleScopingQueueAsMuchAsPossible();
