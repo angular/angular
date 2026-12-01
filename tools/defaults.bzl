@@ -87,9 +87,18 @@ def _determine_tsconfig(testonly):
     fail("Failing... a tsconfig value must be provided.")
 
 _G3_MODE_ARGS = select({
-    "//tools/bazel:is_g3_mode": ["--ngG3Mode"],
+    "//tools/bazel:is_g3_mode": [
+        "--ngG3Mode",
+        "--ngG3ModeExclude=/src/webmcp/",
+        "--ngG3ModeExclude=/event_contract_defines.ts",
+        # Keep `/// <reference path="...goog.d.ts" />` since Closure globals aren't ambient in 3P Bazel.
+        "--ngG3ModeKeep3pLine=///\\s*<reference\\s+path=.*goog\\.d\\.ts",
+    ],
     "//conditions:default": [],
 })
+
+def _strict_deps_tags(kwargs):
+    return ["manual"] if "manual" in (kwargs.get("tags") or []) else []
 
 def ts_project(
         name,
@@ -107,7 +116,7 @@ def ts_project(
         name,
         srcs = srcs,
         deps = deps,
-        args = args + _G3_MODE_ARGS,
+        args = (args or []) + _G3_MODE_ARGS,
         declaration = True,
         source_map = source_map,
         testonly = testonly,
@@ -120,6 +129,7 @@ def ts_project(
         srcs = srcs,
         tsconfig = tsconfig,
         deps = deps,
+        tags = _strict_deps_tags(kwargs),
     )
 
 def ng_project(
@@ -138,7 +148,7 @@ def ng_project(
         name,
         srcs = srcs,
         deps = deps,
-        args = args + _G3_MODE_ARGS,
+        args = (args or []) + _G3_MODE_ARGS,
         declaration = True,
         source_map = source_map,
         testonly = testonly,
@@ -151,4 +161,5 @@ def ng_project(
         srcs = srcs,
         tsconfig = tsconfig,
         deps = deps,
+        tags = _strict_deps_tags(kwargs),
     )
