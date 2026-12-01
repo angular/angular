@@ -137,8 +137,12 @@ export function ngswCommChannelFactory(): NgswCommChannel {
 }
 
 /**
- * Token that can be used to provide options for `ServiceWorkerModule` outside of
- * `ServiceWorkerModule.register()`.
+ * Dependency injection token that can be used to provide options for
+ * `ServiceWorkerModule` outside of `ServiceWorkerModule.register()`.
+ *
+ * This abstract class is not instantiated. Pass a plain object with the desired
+ * options to `provideServiceWorker()` or provide one with this token when using
+ * `ServiceWorkerModule`.
  *
  * You can use this token to define a provider that generates the registration options at runtime,
  * for example via a function call:
