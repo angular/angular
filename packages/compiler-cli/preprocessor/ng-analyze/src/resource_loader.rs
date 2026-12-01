@@ -11,6 +11,19 @@ pub trait ResourceResolverFs: FileSystem {
     fn resolve_root_dirs_backing_path(&self, _path: &Path) -> Option<PathBuf> {
         None
     }
+
+    /// Optional metadata stamp for cache validation without reading file contents.
+    fn file_stamp(&self, _path: &Path) -> Option<crate::physical_fs::FileStamp> {
+        None
+    }
+
+    /// Read `path` as UTF-8 and capture its metadata stamp from the opened file when supported.
+    fn read_to_string_with_stamp(
+        &self,
+        path: &Path,
+    ) -> std::io::Result<(String, Option<crate::physical_fs::FileStamp>)> {
+        self.read_to_string(path).map(|content| (content, None))
+    }
 }
 
 /// A resource located by [`ResourceResolver::load_resource`].

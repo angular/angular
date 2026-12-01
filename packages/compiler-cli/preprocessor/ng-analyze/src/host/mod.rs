@@ -15,7 +15,7 @@ pub use batching::{
 };
 pub use default_fs::DefaultFsHost;
 
-use futures::future::BoxFuture;
+use futures::future::{BoxFuture, FutureExt};
 use std::borrow::Borrow;
 use std::fmt;
 use std::path::{Path, PathBuf};
@@ -450,6 +450,24 @@ pub trait AnalysisHost: Send + Sync + 'static {
     /// Canonicalize a filesystem path when supported by the host.
     fn canonicalize_path(&self, _path: &Path) -> Option<PathBuf> {
         None
+    }
+
+    /// Optional metadata stamp for validating cached `.d.ts` parses without reading file contents.
+    fn file_stamp(&self, _path: &Path) -> Option<crate::physical_fs::FileStamp> {
+        None
+    }
+
+    /// Load the text of `id`, also returning a filesystem metadata stamp captured from the same
+    /// open handle when available.
+    fn load_with_stamp(
+        &self,
+        id: &ModuleId,
+        kind: LoadKind,
+        external: bool,
+    ) -> HostFuture<Result<Option<(LoadedModule, Option<crate::physical_fs::FileStamp>)>, HostError>>
+    {
+        let fut = self.load(id, kind, external);
+        async move { Ok(fut.await?.map(|loaded| (loaded, None))) }.boxed()
     }
 }
 

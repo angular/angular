@@ -1616,12 +1616,25 @@ impl QueryEngine {
         let (module_id, id_kind) = self.lookup_module(file_id);
         let file_path = self.lookup_path(file_id);
         let external = self.lookup_external(file_id);
+        let is_dts_path = id_kind == crate::host::IdKind::Path && crate::utils::is_dts(&file_path);
+        // Fast path: when a `.d.ts` file already has a stamp-bearing entry in the process-wide
+        // parse cache, validate its metadata stamp `(dev, ino, size, mtime, ctime)` before opening,
+        // reading, and hashing its bytes.
+        if is_dts_path && shared_dts_parse_cache::has_stamp(&file_path) {
+            if let Some(stamp) = self.host.file_stamp(&file_path) {
+                if stamp.is_settled() {
+                    if let Some(parsed) = shared_dts_parse_cache::get_by_stamp(&file_path, stamp) {
+                        return parsed;
+                    }
+                }
+            }
+        }
         // TODO(ngp-host-h6): reuse inline `ResolvedModule::code` only from an answer the host just
         // gave, not from `ResolutionCache` (which memoizes `ResolvedModule` across edits to the
         // target and would otherwise serve stale text).
-        let (source_text, host_format, cache_key, loaded) = match self
+        let (source_text, host_format, cache_key, cache_stamp, loaded) = match self
             .host
-            .load(&module_id, crate::host::LoadKind::Module, external)
+            .load_with_stamp(&module_id, crate::host::LoadKind::Module, external)
             .await
         {
             // Declaration files are shared by every compilation a long-lived analyzer process
@@ -1629,28 +1642,33 @@ impl QueryEngine {
             // target's program pulls in the same framework `.d.ts` files), and parsing them is
             // the bulk of a request's analysis time. Reuse the parse across analyzers while the
             // file's text is unchanged.
-            Ok(Some(loaded)) => {
-                let is_dts_path =
-                    id_kind == crate::host::IdKind::Path && crate::utils::is_dts(&file_path);
+            Ok(Some((loaded, file_stamp))) => {
                 let cache_key =
                     is_dts_path.then(|| shared_dts_parse_cache::SourceKey::of(&loaded.code));
+                let settled_stamp = file_stamp.filter(crate::physical_fs::FileStamp::is_settled);
                 if let Some(key) = &cache_key {
                     if let Some(parsed) = shared_dts_parse_cache::get(&file_path, key) {
+                        if let Some(stamp) = settled_stamp {
+                            shared_dts_parse_cache::set_stamp(&file_path, key, stamp);
+                        }
                         return parsed;
                     }
                 }
-                (loaded.code.to_string(), loaded.format, cache_key, true)
+                (
+                    loaded.code.to_string(),
+                    loaded.format,
+                    cache_key,
+                    settled_stamp,
+                    true,
+                )
             }
             Ok(None) => {
                 // Warn before falling back to an empty parse so unreadable files are not silently skipped.
                 #[allow(clippy::print_stderr)]
                 {
-                    eprintln!(
-                        "Warning: Failed to read '{}': module not found",
-                        module_id
-                    );
+                    eprintln!("Warning: Failed to read '{}': module not found", module_id);
                 }
-                (String::new(), None, None, false)
+                (String::new(), None, None, None, false)
             }
             Err(e) => {
                 // Warn before falling back to an empty parse so unreadable files are not silently skipped.
@@ -1658,10 +1676,10 @@ impl QueryEngine {
                 {
                     eprintln!("Warning: Failed to read '{}': {}", module_id, e);
                 }
-                (String::new(), None, None, false)
+                (String::new(), None, None, None, false)
             }
         };
-        let cache_entry = cache_key.map(|key| (file_path.clone(), key));
+        let cache_entry = cache_key.map(|key| (file_path.clone(), key, cache_stamp));
 
         // TODO(ngp-host-h6): fall back to `ResolvedModule::format` when `LoadedModule::format` is `None`.
         let source_type = match id_kind {
@@ -1713,8 +1731,8 @@ impl QueryEngine {
         };
         crate::perf::count(counter, 1);
         let parsed = Arc::new(Mutex::new(parsed));
-        if let Some((path, key)) = cache_entry {
-            shared_dts_parse_cache::insert(path, key, parsed.clone());
+        if let Some((path, key, stamp)) = cache_entry {
+            shared_dts_parse_cache::insert(path, key, stamp, parsed.clone());
         }
         parsed
     }
@@ -3450,6 +3468,33 @@ mod shared_dts_parse_cache {
         }
     }
 
+    /// True when `path` currently has a parse cache entry with a recorded metadata stamp.
+    pub(super) fn has_stamp(path: &Path) -> bool {
+        cache()
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .has_stamp(path)
+    }
+
+    /// The cached parse of `path` if its metadata stamp matches `stamp`.
+    pub(super) fn get_by_stamp(
+        path: &Path,
+        stamp: crate::physical_fs::FileStamp,
+    ) -> Option<Arc<Mutex<ParsedFile>>> {
+        cache()
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get_by_stamp(path, stamp)
+    }
+
+    /// Backfill `stamp` on an existing cache entry whose text matched `key`.
+    pub(super) fn set_stamp(path: &Path, key: &SourceKey, stamp: crate::physical_fs::FileStamp) {
+        cache()
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .set_stamp(path, key, stamp);
+    }
+
     /// The cached parse of `path` if it was parsed from text matching `key`.
     pub(super) fn get(path: &Path, key: &SourceKey) -> Option<Arc<Mutex<ParsedFile>>> {
         cache()
@@ -3458,13 +3503,18 @@ mod shared_dts_parse_cache {
             .get(path, key)
     }
 
-    /// Caches `parsed`, the parse of `path` from text matching `key`, replacing any earlier parse
-    /// of the same path.
-    pub(super) fn insert(path: PathBuf, key: SourceKey, parsed: Arc<Mutex<ParsedFile>>) {
+    /// Caches `parsed`, the parse of `path` from text matching `key` (and optional metadata
+    /// `stamp`), replacing any earlier parse of the same path.
+    pub(super) fn insert(
+        path: PathBuf,
+        key: SourceKey,
+        stamp: Option<crate::physical_fs::FileStamp>,
+        parsed: Arc<Mutex<ParsedFile>>,
+    ) {
         cache()
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .insert(path, key, parsed);
+            .insert_with_stamp(path, key, stamp, parsed);
     }
 
     /// The ambient global value names the `.d.ts` at `path` with text `source` declares. Cached
@@ -3515,6 +3565,7 @@ mod shared_dts_parse_cache {
     struct Entry<V> {
         value: V,
         source: SourceKey,
+        stamp: Option<crate::physical_fs::FileStamp>,
         last_used: u64,
     }
 
@@ -3548,7 +3599,48 @@ mod shared_dts_parse_cache {
             Some(entry.value.clone())
         }
 
+        pub(super) fn has_stamp(&self, path: &Path) -> bool {
+            self.entries.get(path).is_some_and(|e| e.stamp.is_some())
+        }
+
+        pub(super) fn get_by_stamp(
+            &mut self,
+            path: &Path,
+            stamp: crate::physical_fs::FileStamp,
+        ) -> Option<V> {
+            self.clock += 1;
+            let entry = self.entries.get_mut(path)?;
+            if entry.stamp != Some(stamp) {
+                return None;
+            }
+            entry.last_used = self.clock;
+            Some(entry.value.clone())
+        }
+
+        pub(super) fn set_stamp(
+            &mut self,
+            path: &Path,
+            key: &SourceKey,
+            stamp: crate::physical_fs::FileStamp,
+        ) {
+            if let Some(entry) = self.entries.get_mut(path) {
+                if entry.source == *key {
+                    entry.stamp = Some(stamp);
+                }
+            }
+        }
+
         pub(super) fn insert(&mut self, path: PathBuf, key: SourceKey, value: V) {
+            self.insert_with_stamp(path, key, None, value);
+        }
+
+        pub(super) fn insert_with_stamp(
+            &mut self,
+            path: PathBuf,
+            key: SourceKey,
+            stamp: Option<crate::physical_fs::FileStamp>,
+            value: V,
+        ) {
             let source_len = key.len;
             // A single file this large would evict most of the cache for one entry.
             if source_len > self.max_source_bytes / 4 {
@@ -3573,6 +3665,7 @@ mod shared_dts_parse_cache {
                 Entry {
                     value,
                     source: key,
+                    stamp,
                     last_used: self.clock,
                 },
             );
@@ -8292,5 +8385,164 @@ mod shared_dts_parse_cache_tests {
             .get(&key("a"), &SourceKey::of(&"y".repeat(25)))
             .is_none());
         assert!(!cache.contains(&key("a")));
+    }
+
+    #[test]
+    fn cache_stamp_lookup_requires_exact_stamp_and_matching_source_key() {
+        use crate::physical_fs::FileStamp;
+
+        let path = "/shared_dts_stamp_unit/lib.d.ts";
+        let parsed = parse(&engine_over(&[(path, "export declare class Lib {}")]), path);
+        let key_path = PathBuf::from(path);
+        let source = SourceKey::of("export declare class Lib {}");
+        let stamp_a = FileStamp {
+            dev: 1,
+            ino: 100,
+            size: 27,
+            mtime_sec: 1_700_000_000,
+            mtime_nsec: 0,
+            ctime_sec: 1_700_000_000,
+            ctime_nsec: 0,
+        };
+        let stamp_ctime_changed = FileStamp {
+            ctime_nsec: 1,
+            ..stamp_a
+        };
+
+        let mut cache = Cache::new(1024);
+        cache.insert(key_path.clone(), source, parsed.clone());
+        assert!(!cache.has_stamp(&key_path));
+        assert!(cache.get_by_stamp(&key_path, stamp_a).is_none());
+
+        // `set_stamp` ignores a mismatched content key, and populates when the key matches.
+        cache.set_stamp(&key_path, &SourceKey::of("different"), stamp_a);
+        assert!(!cache.has_stamp(&key_path));
+        cache.set_stamp(&key_path, &source, stamp_a);
+        assert!(cache.has_stamp(&key_path));
+
+        assert!(cache.get_by_stamp(&key_path, stamp_a).is_some());
+        assert!(cache.get_by_stamp(&key_path, stamp_ctime_changed).is_none());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn validates_settled_disk_dts_by_stamp_and_handles_edits_and_virtual_overlays() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("lib.d.ts");
+        let path_str = path.to_string_lossy().into_owned();
+
+        let disk_engine = || {
+            let fs = crate::fs::OverlayFileSystem::new_with_allowed_sources_and_fs(
+                None,
+                Arc::new(crate::physical_fs::NativeFs),
+            );
+            let resolver = Arc::new(ResolverGeneric::new_with_file_system(
+                fs.clone(),
+                ResolveOptions::default(),
+            ));
+            (
+                fs.clone(),
+                QueryEngine::new_default(
+                    fs,
+                    resolver,
+                    Arc::new(ResourceRegistry::default()),
+                    Arc::new(RwLock::new(Vec::new())),
+                ),
+            )
+        };
+
+        std::fs::write(&path, "export declare class LibA {}").unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(30));
+
+        // First load populates both content hash and settled stamp.
+        let (_, engine1) = disk_engine();
+        let first = parse(&engine1, &path_str);
+        assert_eq!(source_text(&first), "export declare class LibA {}");
+        assert!(shared_dts_parse_cache::has_stamp(&path));
+
+        // Second engine hits the settled stamp cache entry without reading file bytes.
+        struct StampOnlyNativeFs;
+        impl crate::physical_fs::PhysicalFs for StampOnlyNativeFs {
+            fn read(&self, _path: &Path) -> std::io::Result<Vec<u8>> {
+                panic!("unexpected read on settled stamp hit")
+            }
+            fn read_to_string(&self, _path: &Path) -> std::io::Result<String> {
+                panic!("unexpected read_to_string on settled stamp hit")
+            }
+            fn metadata(&self, path: &Path) -> std::io::Result<oxc_resolver::FileMetadata> {
+                crate::physical_fs::NativeFs.metadata(path)
+            }
+            fn symlink_metadata(&self, path: &Path) -> std::io::Result<oxc_resolver::FileMetadata> {
+                crate::physical_fs::NativeFs.symlink_metadata(path)
+            }
+            fn read_link(&self, path: &Path) -> std::io::Result<PathBuf> {
+                crate::physical_fs::NativeFs.read_link(path)
+            }
+            fn canonicalize(&self, path: &Path) -> std::io::Result<PathBuf> {
+                crate::physical_fs::NativeFs.canonicalize(path)
+            }
+            fn read_dir(&self, path: &Path) -> std::io::Result<Vec<crate::physical_fs::DirEntry>> {
+                crate::physical_fs::NativeFs.read_dir(path)
+            }
+            fn file_stamp(&self, path: &Path) -> Option<crate::physical_fs::FileStamp> {
+                crate::physical_fs::NativeFs.file_stamp(path)
+            }
+        }
+        let stamp_only_fs = crate::fs::OverlayFileSystem::new_with_allowed_sources_and_fs(
+            None,
+            Arc::new(StampOnlyNativeFs),
+        );
+        let stamp_only_resolver = Arc::new(ResolverGeneric::new_with_file_system(
+            stamp_only_fs.clone(),
+            ResolveOptions::default(),
+        ));
+        let engine2 = QueryEngine::new_default(
+            stamp_only_fs,
+            stamp_only_resolver,
+            Arc::new(ResourceRegistry::default()),
+            Arc::new(RwLock::new(Vec::new())),
+        );
+        let second = parse(&engine2, &path_str);
+        assert!(Arc::ptr_eq(&first, &second));
+
+        // Virtual overlay on the same path bypasses the disk stamp and parses overlay text.
+        let (overlay_fs, overlay_engine) = disk_engine();
+        overlay_fs.upsert_file(path.clone(), "export declare class VirtualLib {}".into());
+        let virtual_parsed = parse(&overlay_engine, &path_str);
+        assert!(!Arc::ptr_eq(&first, &virtual_parsed));
+        assert_eq!(
+            source_text(&virtual_parsed),
+            "export declare class VirtualLib {}"
+        );
+
+        // Re-populate disk cache entry for `LibA`, then overwrite in place with same-length text
+        // within the racy mtime window; the analyzer must observe the updated bytes immediately.
+        let (_, engine_restore) = disk_engine();
+        let restored = parse(&engine_restore, &path_str);
+        assert_eq!(source_text(&restored), "export declare class LibA {}");
+        assert!(shared_dts_parse_cache::has_stamp(&path));
+
+        std::fs::write(&path, "export declare class LibB {}").unwrap();
+        let (_, engine3) = disk_engine();
+        let edited = parse(&engine3, &path_str);
+        assert_eq!(source_text(&edited), "export declare class LibB {}");
+        assert!(!Arc::ptr_eq(&restored, &edited));
+
+        // Once settled, a content-verified hit backfills the stamp and subsequent engines hit it.
+        std::thread::sleep(std::time::Duration::from_millis(30));
+        let (_, engine4) = disk_engine();
+        let settled = parse(&engine4, &path_str);
+        assert!(Arc::ptr_eq(&edited, &settled));
+        assert!(shared_dts_parse_cache::has_stamp(&path));
+
+        // Atomic rename replacement changes inode and invalidates the stamp even if already old.
+        let staged = dir.path().join("lib_next.d.ts");
+        std::fs::write(&staged, "export declare class LibC {}").unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(30));
+        std::fs::rename(&staged, &path).unwrap();
+        let (_, engine5) = disk_engine();
+        let replaced = parse(&engine5, &path_str);
+        assert_eq!(source_text(&replaced), "export declare class LibC {}");
+        assert!(!Arc::ptr_eq(&settled, &replaced));
     }
 }

@@ -566,6 +566,74 @@ impl crate::resource_loader::ResourceResolverFs for OverlayFileSystem {
             None => resolved,
         })
     }
+
+    fn file_stamp(&self, path: &Path) -> Option<crate::physical_fs::FileStamp> {
+        if self.get_virtual_entry(path).is_some() {
+            return None;
+        }
+        crate::perf::count(Counter::FsStatCalls, 1);
+        if let Some(stamp) = self.physical.file_stamp(path) {
+            if self.is_allowed(path) {
+                return Some(stamp);
+            }
+        }
+        if let Some(resolved) = self.resolve_across_root_dirs(path) {
+            if self.get_virtual_entry(&resolved).is_some() {
+                return None;
+            }
+            crate::perf::count(Counter::FsStatCalls, 1);
+            if let Some(stamp) = self.physical.file_stamp(&resolved) {
+                if self.is_allowed(&resolved) {
+                    return Some(stamp);
+                }
+            }
+        }
+        None
+    }
+
+    fn read_to_string_with_stamp(
+        &self,
+        path: &Path,
+    ) -> Result<(String, Option<crate::physical_fs::FileStamp>)> {
+        #[cfg(test)]
+        {
+            if let Some(&delay) = self.delays.read().unwrap().get(path) {
+                std::thread::sleep(std::time::Duration::from_millis(delay));
+            }
+        }
+
+        if let Some(vf) = self.get_virtual_entry(path) {
+            if vf.is_dir {
+                return Err(Error::other("Is a directory"));
+            }
+            return Ok((vf.content.to_string(), None));
+        }
+
+        if self.is_allowed(path) {
+            if let Ok((content, stamp)) = self.physical.read_to_string_with_stamp(path) {
+                count_read(content.len());
+                return Ok((content, stamp));
+            }
+        }
+
+        if let Some(resolved) = self.resolve_across_root_dirs(path) {
+            if let Some(vf) = self.get_virtual_entry(&resolved) {
+                if vf.is_dir {
+                    return Err(Error::other("Is a directory"));
+                }
+                return Ok((vf.content.to_string(), None));
+            }
+            if self.is_allowed(&resolved) {
+                let res = self.physical.read_to_string_with_stamp(&resolved);
+                if let Ok((content, _)) = &res {
+                    count_read(content.len());
+                }
+                return res;
+            }
+        }
+
+        Err(Error::from(std::io::ErrorKind::NotFound))
+    }
 }
 
 impl FileSystem for OverlayFileSystem {
@@ -628,45 +696,8 @@ impl FileSystem for OverlayFileSystem {
     }
 
     fn read_to_string(&self, path: &Path) -> Result<String> {
-        #[cfg(test)]
-        {
-            if let Some(&delay) = self.delays.read().unwrap().get(path) {
-                std::thread::sleep(std::time::Duration::from_millis(delay));
-            }
-        }
-
-        if let Some(vf) = self.get_virtual_entry(path) {
-            if vf.is_dir {
-                return Err(Error::other("Is a directory"));
-            }
-            return Ok(vf.content.to_string());
-        }
-
-        if self.is_allowed(path) {
-            if let Ok(content) = self.physical.read_to_string(path) {
-                count_read(content.len());
-                return Ok(content);
-            }
-        }
-
-        // If direct lookup fails on both virtual and physical FS, check across rootDirs virtual merging
-        if let Some(resolved) = self.resolve_across_root_dirs(path) {
-            if let Some(vf) = self.get_virtual_entry(&resolved) {
-                if vf.is_dir {
-                    return Err(Error::other("Is a directory"));
-                }
-                return Ok(vf.content.to_string());
-            }
-            if self.is_allowed(&resolved) {
-                let res = self.physical.read_to_string(&resolved);
-                if let Ok(content) = &res {
-                    count_read(content.len());
-                }
-                return res;
-            }
-        }
-
-        Err(Error::from(std::io::ErrorKind::NotFound))
+        <Self as crate::resource_loader::ResourceResolverFs>::read_to_string_with_stamp(self, path)
+            .map(|(content, _)| content)
     }
 
     fn metadata(&self, path: &Path) -> Result<FileMetadata> {

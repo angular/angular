@@ -21,6 +21,58 @@ pub struct DirEntry {
     pub is_symlink: bool,
 }
 
+/// Filesystem metadata stamp used to validate cached `.d.ts` parses without reading file bytes.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct FileStamp {
+    pub dev: u64,
+    pub ino: u64,
+    pub size: u64,
+    pub mtime_sec: i64,
+    pub mtime_nsec: i64,
+    pub ctime_sec: i64,
+    pub ctime_nsec: i64,
+}
+
+impl FileStamp {
+    #[cfg(unix)]
+    pub fn from_metadata(m: &std::fs::Metadata) -> Option<Self> {
+        use std::os::unix::fs::MetadataExt;
+        if !m.is_file() {
+            return None;
+        }
+        Some(Self {
+            dev: m.dev(),
+            ino: m.ino(),
+            size: m.len(),
+            mtime_sec: m.mtime(),
+            mtime_nsec: m.mtime_nsec(),
+            ctime_sec: m.ctime(),
+            ctime_nsec: m.ctime_nsec(),
+        })
+    }
+
+    /// True when both `mtime` and `ctime` are older than the kernel coarse-clock granularity
+    /// (~4 ms on Linux) relative to `now`, preventing false hits on sub-millisecond same-size
+    /// in-place edits or timestamp-preserving overwrites.
+    pub fn is_settled(&self) -> bool {
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            const RACY_WINDOW_NS: i128 = 20_000_000; // 20 ms
+            let Ok(dur) = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH) else {
+                return false;
+            };
+            let now_ns = dur.as_nanos() as i128;
+            let mtime_ns = (self.mtime_sec as i128) * 1_000_000_000 + (self.mtime_nsec as i128);
+            let ctime_ns = (self.ctime_sec as i128) * 1_000_000_000 + (self.ctime_nsec as i128);
+            now_ns - mtime_ns >= RACY_WINDOW_NS && now_ns - ctime_ns >= RACY_WINDOW_NS
+        }
+        #[cfg(target_arch = "wasm32")]
+        {
+            false
+        }
+    }
+}
+
 /// Synchronous access to the underlying (non-virtual) filesystem.
 pub trait PhysicalFs: Send + Sync {
     fn read(&self, path: &Path) -> Result<Vec<u8>>;
@@ -30,6 +82,18 @@ pub trait PhysicalFs: Send + Sync {
     fn read_link(&self, path: &Path) -> Result<PathBuf>;
     fn canonicalize(&self, path: &Path) -> Result<PathBuf>;
     fn read_dir(&self, path: &Path) -> Result<Vec<DirEntry>>;
+
+    /// Optional metadata stamp (`dev`, `ino`, `size`, `mtime`, `ctime`) for cache validation
+    /// without reading file contents. Returns `None` when unsupported or not a regular file.
+    fn file_stamp(&self, _path: &Path) -> Option<FileStamp> {
+        None
+    }
+
+    /// Read `path` as UTF-8 and capture its [`FileStamp`] from the opened file descriptor when
+    /// supported, avoiding both a second path lookup and a read-then-stat race.
+    fn read_to_string_with_stamp(&self, path: &Path) -> Result<(String, Option<FileStamp>)> {
+        self.read_to_string(path).map(|content| (content, None))
+    }
 
     fn exists(&self, path: &Path) -> bool {
         self.metadata(path).is_ok()
@@ -90,6 +154,27 @@ impl PhysicalFs for NativeFs {
             });
         }
         Ok(out)
+    }
+
+    #[cfg(unix)]
+    fn file_stamp(&self, path: &Path) -> Option<FileStamp> {
+        let m = std::fs::metadata(path).ok()?;
+        FileStamp::from_metadata(&m)
+    }
+
+    #[cfg(unix)]
+    fn read_to_string_with_stamp(&self, path: &Path) -> Result<(String, Option<FileStamp>)> {
+        use std::io::Read;
+        let mut file = std::fs::File::open(path)?;
+        let meta = file.metadata().ok();
+        let stamp = meta.as_ref().and_then(FileStamp::from_metadata);
+        let cap = meta
+            .and_then(|m| usize::try_from(m.len()).ok())
+            .unwrap_or(0);
+        let mut content = String::new();
+        let _ = content.try_reserve(cap.saturating_add(1));
+        file.read_to_string(&mut content)?;
+        Ok((content, stamp))
     }
 }
 

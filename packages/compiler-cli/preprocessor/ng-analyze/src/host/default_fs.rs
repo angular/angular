@@ -55,6 +55,34 @@ impl<Fs: ResourceResolverFs> DefaultFsHost<Fs> {
             .unwrap_or(resolved);
         self.fs.canonicalize(&resolved).unwrap_or(resolved)
     }
+
+    fn load_inner(
+        &self,
+        id: &ModuleId,
+        kind: LoadKind,
+    ) -> Result<Option<(LoadedModule, Option<crate::physical_fs::FileStamp>)>, HostError> {
+        let path = Path::new(id.as_str());
+        match self.fs.read_to_string_with_stamp(path) {
+            Ok((code, stamp)) => {
+                let (code, format, stamp): (
+                    Arc<str>,
+                    Option<ModuleFormat>,
+                    Option<crate::physical_fs::FileStamp>,
+                ) = match kind {
+                    LoadKind::Module => (Arc::from(code), ModuleFormat::from_path(path), stamp),
+                    // Drop a leading BOM, as `resolve_resource` does via `ResourceResolver`.
+                    LoadKind::Template | LoadKind::Style => (
+                        Arc::from(code.strip_prefix('\u{feff}').unwrap_or(&code)),
+                        None,
+                        None,
+                    ),
+                };
+                Ok(Some((LoadedModule { code, format }, stamp)))
+            }
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(err) => Err(HostError::from(err)),
+        }
+    }
 }
 
 impl DefaultFsHost<OverlayFileSystem> {
@@ -108,22 +136,20 @@ impl<Fs: ResourceResolverFs + Send + Sync + 'static> AnalysisHost for DefaultFsH
         kind: LoadKind,
         _external: bool,
     ) -> HostFuture<Result<Option<LoadedModule>, HostError>> {
-        let path = Path::new(id.as_str());
-        let result = match self.fs.read_to_string(path) {
-            Ok(code) => {
-                let (code, format): (Arc<str>, Option<ModuleFormat>) = match kind {
-                    LoadKind::Module => (Arc::from(code), ModuleFormat::from_path(path)),
-                    // Drop a leading BOM, as `resolve_resource` does via `ResourceResolver`.
-                    LoadKind::Template | LoadKind::Style => {
-                        (Arc::from(code.strip_prefix('\u{feff}').unwrap_or(&code)), None)
-                    }
-                };
-                Ok(Some(LoadedModule { code, format }))
-            }
-            Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(None),
-            Err(err) => Err(HostError::from(err)),
-        };
+        let result = self
+            .load_inner(id, kind)
+            .map(|opt| opt.map(|(loaded, _)| loaded));
         futures::future::ready(result).boxed()
+    }
+
+    fn load_with_stamp(
+        &self,
+        id: &ModuleId,
+        kind: LoadKind,
+        _external: bool,
+    ) -> HostFuture<Result<Option<(LoadedModule, Option<crate::physical_fs::FileStamp>)>, HostError>>
+    {
+        futures::future::ready(self.load_inner(id, kind)).boxed()
     }
 
     fn resolve_resource(
@@ -158,6 +184,10 @@ impl<Fs: ResourceResolverFs + Send + Sync + 'static> AnalysisHost for DefaultFsH
 
     fn canonicalize_path(&self, path: &Path) -> Option<PathBuf> {
         self.fs.canonicalize(path).ok()
+    }
+
+    fn file_stamp(&self, path: &Path) -> Option<crate::physical_fs::FileStamp> {
+        self.fs.file_stamp(path)
     }
 }
 
