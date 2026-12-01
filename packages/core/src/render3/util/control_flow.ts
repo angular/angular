@@ -30,9 +30,9 @@ import {assertLView} from '../assert';
 import {collectNativeNodes} from '../collect_native_nodes';
 import {getLContext} from '../context_discovery';
 import {CONTAINER_HEADER_OFFSET, LContainer, NATIVE} from '../interfaces/container';
-import {HOST, INJECTOR, LView, TVIEW, HEADER_OFFSET} from '../interfaces/view';
+import {HOST, INJECTOR, LView, TVIEW, HEADER_OFFSET, TView} from '../interfaces/view';
 import {getNativeByTNode} from './view_utils';
-import {isLContainer, isLView} from '../interfaces/type_checks';
+import {isComponentHost, isLContainer, isLView} from '../interfaces/type_checks';
 
 import {
   ControlFlowBlock,
@@ -42,8 +42,11 @@ import {
   DeferBlockData,
   ForLoopBlockData,
   RepeaterMetadataShape,
+  BoundaryBlockData,
+  BoundaryErrorBranchData,
 } from './control_flow_types';
-import {TNode} from '../interfaces/node';
+import {isTNodeShape, TNode, TNodeFlags} from '../interfaces/node';
+import {LBoundary} from '../instructions/boundary';
 
 /**
  * Gets all of the control flow blocks that are present inside the specified DOM node.
@@ -60,7 +63,7 @@ export function getControlFlowBlocks(node: Node): ControlFlowBlock[] {
 }
 
 /**
- * Finds and returns all `@defer` blocks in a LView.
+ * Finds and returns all `@defer` blocks in an LView.
  *
  * @param config Finder configuration object.
  * @returns
@@ -100,7 +103,7 @@ const deferBlockFinder: ControlFlowBlockViewFinder = ({
       const viewInjector = lView[INJECTOR];
       const registry = viewInjector.get(DEHYDRATED_BLOCK_REGISTRY, null, {optional: true});
 
-      const renderedLView = getRendererLView(lContainer);
+      const renderedLView = getRenderedLView(lContainer);
       const rootNodes: Node[] = [];
       const hydrationState = inferHydrationState(tDetails, lDetails, registry);
 
@@ -158,7 +161,7 @@ const deferBlockFinder: ControlFlowBlockViewFinder = ({
 };
 
 /**
- * Finds and returns all `@for` blocks in a LView.
+ * Finds and returns all `@for` blocks in an LView.
  *
  * @param config Finder configuration object.
  * @returns
@@ -209,8 +212,64 @@ const forLoopFinder: ControlFlowBlockViewFinder = ({
   } satisfies ForLoopBlockData;
 };
 
+/**
+ * Finds and returns all `@boundary` blocks in an LView.
+ *
+ * @param config Finder configuration object.
+ * @returns
+ */
+const boundaryBlockFinder: ControlFlowBlockViewFinder = ({
+  node,
+  lView,
+  tView,
+  slotIdx,
+}: ControlFlowBlockViewFinderConfig) => {
+  const slot = lView[slotIdx];
+
+  if (!isLBoundary(slot)) {
+    return null;
+  }
+
+  const lBoundary = slot;
+
+  // `@boundary` along with all of its `@error` branches are represented
+  // by `ɵɵconditionalBranchCreate`. So, technically speaking, `@boundary` is
+  // a conditional branch since the leading `ɵɵboundaryCreate` instruction
+  // merely creates and sets an `LBoundary` in the `LView`.
+  const branches = getBoundaryBranches(lView, tView, slotIdx);
+  const boundaryBranch = branches[0];
+
+  // The LView from `getLContext` might be the view the element is placed in.
+  // Filter out `@boundary` blocks that aren't inside the specified root node.
+  if (!node.contains(boundaryBranch.hostNode)) {
+    return null;
+  }
+
+  // To follow the API design of the rest of the control flow fetching utilities,
+  // we use the host and root nodes of the rendered branch. If we are unable to
+  // determine it, we always default to the `@boundary` branch block.
+  const renderedBranch = !lBoundary.error
+    ? boundaryBranch
+    : branches.find((b) => !!b.rootNodes.length);
+  const hostNode = renderedBranch ? renderedBranch.hostNode : boundaryBranch.hostNode;
+  const rootNodes = renderedBranch ? renderedBranch.rootNodes : [];
+
+  return {
+    type: ControlFlowBlockType.Boundary,
+    hostNode,
+    rootNodes,
+    componentName: boundaryBranch.componentName,
+    error: lBoundary.error,
+    errorBranchesCount: branches.length - 1, // Minus 1 for the leading `@boundary`
+  } satisfies BoundaryBlockData;
+};
+
 // Represents all supported control flow block finders.
-const CONTROL_FLOW_BLOCK_FINDERS: ControlFlowBlockViewFinder[] = [deferBlockFinder, forLoopFinder];
+const CONTROL_FLOW_BLOCK_FINDERS: ControlFlowBlockViewFinder[] = [
+  deferBlockFinder,
+  forLoopFinder,
+  boundaryBlockFinder,
+];
 
 /**
  * Finds all the control flow blocks inside a specific node and view.
@@ -308,7 +367,7 @@ function inferHydrationState(
  * Gets the current LView that is rendered out in a defer block.
  * @param details Instance information about the block.
  */
-function getRendererLView(lContainer: LContainer): LView | null {
+function getRenderedLView(lContainer: LContainer): LView | null {
   // Defer block containers can only ever contain one view.
   // If they're empty, it means that nothing is rendered.
   if (lContainer.length <= CONTAINER_HEADER_OFFSET) {
@@ -349,4 +408,84 @@ function getTrackExpression(metadata: RepeaterMetadataShape): string {
     return 'item';
   }
   return 'function';
+}
+
+function isLBoundary(value: unknown): value is LBoundary {
+  return value instanceof LBoundary;
+}
+
+/**
+ * Extract all `@boundary` branch blocks from a `TView` based on the slot index of
+ * an `LBoundary`. The algorithm assumes that the branches indexes are directly and
+ * consecutively following the slot index of the parent `LBoundary`.
+ */
+function getBoundaryBranches(
+  lView: LView,
+  tView: TView,
+  lBoundarySlot: number,
+): BoundaryErrorBranchData[] {
+  const branches: BoundaryErrorBranchData[] = [];
+  // Adjust the index to the slot that follows the `LBoundary`.
+  const adjustedIndex = lBoundarySlot + 1;
+
+  let slot = adjustedIndex;
+
+  // We start looking for any branches right after the `LBoundary`/`ɵɵboundaryCreate`.
+  // If we don't find any neighboring ones, we break the loop.
+  while (slot < tView.bindingStartIndex) {
+    const tNode = tView.data[slot];
+    const isTNode = tNode != null && isTNodeShape(tNode);
+    if (!isTNode) {
+      break;
+    }
+
+    // Is a conditional branch?
+    // All `@boundary` and `@error` blocks are created via `ɵɵconditionalBranchCreate`.
+    if ((tNode.flags & TNodeFlags.isInControlFlow) !== TNodeFlags.isInControlFlow) {
+      break;
+    }
+
+    const lContainer = lView[slot];
+    const hostNode = lContainer[HOST];
+    const rootNodes: Node[] = [];
+    const renderedLView = getRenderedLView(lContainer);
+
+    if (renderedLView) {
+      collectNativeNodes(
+        renderedLView[TVIEW],
+        renderedLView,
+        renderedLView[TVIEW].firstChild,
+        rootNodes,
+      );
+    }
+
+    // Check whether the tNode.value, which represents the tag
+    // name of the single branch root, is an actual component.
+    // We don't want to include HTML element tag names.
+    const isTNodeValAComponent = tNode.value && hasComponentInTNode(tNode);
+
+    branches.push({
+      hostNode,
+      rootNodes,
+      ...(isTNodeValAComponent ? {componentName: tNode.value} : {}),
+    });
+
+    // Move the slot index to the next branch block.
+    slot += 1;
+  }
+
+  return branches;
+}
+
+function hasComponentInTNode(branchTNode: TNode): boolean {
+  const tView = branchTNode.tView;
+  let child = tView?.firstChild;
+
+  while (child) {
+    if (isComponentHost(child)) {
+      return true;
+    }
+    child = child.next;
+  }
+  return false;
 }
