@@ -125,6 +125,7 @@ export function applyMigrations(
       'show_defer_blocks@components': undefined as any,
       'show_for_blocks@components': undefined as any,
       'router_tree_view@router_tree': undefined as any,
+      'show_boundary_blocks@components': undefined as any,
     };
 
     dataCopy = newData as unknown as {[key: string]: unknown};

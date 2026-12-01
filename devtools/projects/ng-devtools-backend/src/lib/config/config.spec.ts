@@ -35,6 +35,9 @@ describe('config', () => {
       hydrationOverlays: false,
       cdHighlighting: false,
       cdDataStream: false,
+      deferBlocks: false,
+      forBlocks: false,
+      boundaryBlocks: false,
     });
   });
 
@@ -49,6 +52,9 @@ describe('config', () => {
     expect(snapshot.hydrationOverlays).toBeFalse();
     expect(snapshot.cdHighlighting).toBeFalse();
     expect(snapshot.cdDataStream).toBeFalse();
+    expect(snapshot.deferBlocks).toBeFalse();
+    expect(snapshot.forBlocks).toBeFalse();
+    expect(snapshot.boundaryBlocks).toBeFalse();
   });
 
   describe('set', () => {
@@ -60,6 +66,9 @@ describe('config', () => {
       expect(snapshot.performanceTrack).toBeFalse();
       expect(snapshot.hydrationOverlays).toBeFalse();
       expect(snapshot.cdDataStream).toBeFalse();
+      expect(snapshot.deferBlocks).toBeFalse();
+      expect(snapshot.forBlocks).toBeFalse();
+      expect(snapshot.boundaryBlocks).toBeFalse();
     });
 
     it('should update multiple properties at once', () => {
@@ -70,6 +79,9 @@ describe('config', () => {
       expect(snapshot.cdDataStream).toBeTrue();
       expect(snapshot.hydrationOverlays).toBeFalse();
       expect(snapshot.cdHighlighting).toBeFalse();
+      expect(snapshot.deferBlocks).toBeFalse();
+      expect(snapshot.forBlocks).toBeFalse();
+      expect(snapshot.boundaryBlocks).toBeFalse();
     });
 
     it('should be a no-op for an empty config', () => {

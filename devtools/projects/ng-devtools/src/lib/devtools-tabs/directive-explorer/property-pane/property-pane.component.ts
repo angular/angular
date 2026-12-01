@@ -18,6 +18,7 @@ import {FlatNode} from '../../../shared/object-tree-explorer/object-tree-types';
 import {DevtoolsSignalGraphNode} from '../../../shared/signal-graph';
 import {BlockType} from '../../../shared/utils/control-flow';
 import {SignalTransitiveDepsEvent} from '../signal-transitive-deps-pane/types';
+import {BoundaryViewComponent} from './boundary-view/boundary-view.component';
 
 @Component({
   selector: 'ng-property-pane',
@@ -28,6 +29,7 @@ import {SignalTransitiveDepsEvent} from '../signal-transitive-deps-pane/types';
     PropertyViewComponent,
     DeferViewComponent,
     ForLoopViewComponent,
+    BoundaryViewComponent,
   ],
 })
 export class PropertyPaneComponent {
