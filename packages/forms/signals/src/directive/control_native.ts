@@ -41,13 +41,19 @@ export function nativeControlCreate(
 ): () => void {
   let updateMode = false;
   const input = parent.nativeFormElement;
+  const bindings = createBindings<ControlBindingKey | 'controlValue' | 'radioValue'>();
 
   // TODO: (perf) ok to always create this?
   const parser = createParser(
     // Read from the model value
     () => parent.state().value(),
     // Write to the buffered "control value"
-    (rawValue: unknown) => parent.state().controlValue.set(rawValue),
+    (rawValue: unknown) => {
+      // Track the DOM value before updating the model to avoid an echo that can discard an
+      // unfinished spelling (e.g. Chrome's `14.`) or move the caret. A model revert still syncs.
+      bindings['controlValue'] = rawValue;
+      parent.state().controlValue.set(rawValue);
+    },
     // Our parse function doesn't care about the raw value that gets passed in,
     // It just reads the newly parsed value directly off the input element.
     (_rawValue: unknown) => getNativeControlValue(input, parent.state().value, validityMonitor),
@@ -104,8 +110,6 @@ export function nativeControlCreate(
       parent.destroyRef,
     );
   }
-
-  const bindings = createBindings<ControlBindingKey | 'controlValue' | 'radioValue'>();
 
   return () => {
     const state = parent.state();
