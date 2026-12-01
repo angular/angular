@@ -41,13 +41,22 @@ export class ModelContextMock implements Pick<
 
   async getTools(): ReturnType<ModelContext['getTools']> {
     return Array.from(this.tools.values()).map(
-      ({name, title = '', description, inputSchema, annotations}) => ({
+      ({
+        name,
+        title = '',
+        description,
+        inputSchema = null,
+        outputSchema = null,
+        annotations = null,
+      }) => ({
         name,
         title,
         description,
         inputSchema,
+        outputSchema,
         annotations,
         origin: location.origin,
+        source: window,
         window,
       }),
     );
