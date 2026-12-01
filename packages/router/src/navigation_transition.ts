@@ -693,10 +693,9 @@ export class NavigationTransitions {
               return EMPTY;
             }
 
-            // TODO(v23): Run createRouterState before resolveData in 3p as well.
-            // g3-only t = createAndSetRouterState(t);
-
             if (t.guards.canActivateChecks.length === 0) {
+              // TODO(v23): Run createRouterState before resolveData in 3p as well.
+              // g3-only t = createAndSetRouterState(t);
               return of(t);
             }
 
@@ -710,6 +709,9 @@ export class NavigationTransitions {
             if (!shouldContinueNavigation()) {
               return EMPTY;
             }
+
+            // TODO(v23): Run createRouterState before resolveData in 3p as well.
+            // g3-only t = createAndSetRouterState(t);
 
             let dataResolved = false;
             return of(t).pipe(
@@ -1052,15 +1054,18 @@ function rollbackState(t: NavigationTransition): void {
     r._localInjector?.destroy();
     r._localInjector = undefined;
   }
-  resetPendingRoutes(t.targetRouterState);
+  resetPendingRoutes(t.targetRouterState, /* isRollback */ true);
 }
 
-function resetPendingRoutes(targetRouterState?: RouterState | null): void {
+function resetPendingRoutes(targetRouterState?: RouterState | null, isRollback = false): void {
   if (!targetRouterState) {
     return;
   }
   const traverse = (node: TreeNode<ActivatedRoute>) => {
     node.value.pending?.set(false);
+    if (isRollback && node.value.snapshot) {
+      node.value._futureSnapshot = node.value.snapshot;
+    }
     node.children.forEach(traverse);
   };
   traverse(targetRouterState._root);
