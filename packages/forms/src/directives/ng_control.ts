@@ -126,6 +126,9 @@ export abstract class NgControl extends AbstractControlDirective {
   private _selectedValueAccessor: ControlValueAccessor | null = null;
 
   protected get selectedValueAccessor(): ControlValueAccessor | null {
+    if (this.isCustomControlBased) {
+      return null;
+    }
     return (this._selectedValueAccessor ??= selectValueAccessor(this, this.rawValueAccessors));
   }
 
@@ -192,6 +195,14 @@ export abstract class NgControl extends AbstractControlDirective {
     this.injector = injector;
     this.renderer = renderer;
     this.rawValueAccessors = rawValueAccessors;
+    if (rawValueAccessors?.length) {
+      try {
+        this.valueAccessor = this.selectedValueAccessor;
+      } catch {
+        // Defer error reporting (e.g. multiple CVAs) until ngOnChanges / _setupWithForm
+        // when inputs like `name` are bound, or skip it if `ngNoCva` opts into FVC.
+      }
+    }
     this.injector?.get(DestroyRef)?.onDestroy(() => {
       this.removeParseErrorsValidator(this.control);
       this.subscription?.unsubscribe();
@@ -266,6 +277,8 @@ export abstract class NgControl extends AbstractControlDirective {
 
     this.isCustomControlBased = true;
     this.customControlHost = host;
+    this.valueAccessor = null;
+    this._selectedValueAccessor = null;
 
     // Listen to custom control value changes -> update FormControl
     // Note: We access this.control dynamically because it may not be set yet

@@ -27,6 +27,7 @@ import {
   FormControl,
   FormGroup,
   NG_VALIDATORS,
+  NG_VALUE_ACCESSOR,
   NgControl,
   ReactiveFormsModule,
   ValidationErrors,
@@ -171,6 +172,54 @@ describe('FormControlDirective with FVC', () => {
 
     act(() => fixture.componentInstance.ctrl.setValue('updated'));
     expect(cva.writtenValue).toBe('updated');
+  });
+
+  it('should clear valueAccessor when ngNoCva opts a dual CVA/FVC control into FVC', () => {
+    @Component({
+      selector: 'dual-control',
+      template: '',
+      providers: [
+        {
+          provide: NG_VALUE_ACCESSOR,
+          useExisting: forwardRef(() => DualControl),
+          multi: true,
+        },
+      ],
+    })
+    class DualControl implements ControlValueAccessor {
+      readonly value = model('');
+      cvaWriteCalled = false;
+
+      writeValue(): void {
+        this.cvaWriteCalled = true;
+      }
+      registerOnChange(): void {}
+      registerOnTouched(): void {}
+    }
+
+    @Component({
+      template: `<dual-control [formControl]="ctrl" ngNoCva />`,
+      imports: [DualControl, ReactiveFormsModule],
+    })
+    class TestCmp {
+      ctrl = new FormControl('initial');
+    }
+
+    const fixture = act(() => TestBed.createComponent(TestCmp));
+    const debugEl = fixture.debugElement.query(By.directive(DualControl));
+    const dualControl = debugEl.componentInstance as DualControl;
+    const ngControl = debugEl.injector.get(NgControl);
+
+    expect(ngControl.valueAccessor).toBeNull();
+    expect(
+      (ngControl as unknown as {selectedValueAccessor: ControlValueAccessor | null})
+        .selectedValueAccessor,
+    ).toBeNull();
+    expect(dualControl.cvaWriteCalled).toBe(false);
+    expect(dualControl.value()).toBe('initial');
+
+    act(() => fixture.componentInstance.ctrl.setValue('updated'));
+    expect(dualControl.value()).toBe('updated');
   });
 
   describe('status bindings', () => {
