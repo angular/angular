@@ -8,12 +8,15 @@
 
 import {CommonModule, ɵgetDOM as getDOM} from '@angular/common';
 import {
+  AfterContentInit,
   ChangeDetectorRef,
   Component,
+  ContentChildren,
   Directive,
   ElementRef,
   forwardRef,
   Input,
+  QueryList,
   signal,
   Type,
   ViewChild,
@@ -85,6 +88,108 @@ describe('template-driven forms integration tests', () => {
       const form = fixture.debugElement.children[0].injector.get(NgForm);
       expect(form.value).toEqual({name: 'Nancy'});
       expect(form.valid).toBe(false);
+    });
+
+    it('should expose valueAccessor on NgModel during ngAfterContentInit inside a form', async () => {
+      @Directive({
+        selector: '[customCva]',
+        providers: [
+          {
+            provide: NG_VALUE_ACCESSOR,
+            useExisting: forwardRef(() => CustomCvaDirective),
+            multi: true,
+          },
+        ],
+      })
+      class CustomCvaDirective implements ControlValueAccessor {
+        writeValue() {}
+        registerOnChange() {}
+        registerOnTouched() {}
+      }
+
+      @Component({
+        selector: 'field-wrapper',
+        template: `<ng-content />`,
+      })
+      class FieldWrapper implements AfterContentInit {
+        @ContentChildren(NgModel, {descendants: true})
+        inputs!: QueryList<NgModel>;
+
+        accessors: (ControlValueAccessor | null)[] = [];
+
+        ngAfterContentInit(): void {
+          this.accessors = this.inputs.map((control) => control.valueAccessor);
+        }
+      }
+
+      @Component({
+        imports: [FormsModule, FieldWrapper, CustomCvaDirective],
+        template: `
+          <form>
+            <field-wrapper>
+              <input name="defaultField" [(ngModel)]="defaultVal" />
+              <input name="customField" [(ngModel)]="customVal" customCva />
+            </field-wrapper>
+          </form>
+        `,
+      })
+      class AppComponent {
+        defaultVal = 'a';
+        customVal = 'b';
+      }
+
+      const fixture = TestBed.createComponent(AppComponent);
+      await fixture.whenStable();
+
+      const wrapper = fixture.debugElement.query(By.directive(FieldWrapper)).componentInstance;
+      expect(wrapper.accessors.length).toBe(2);
+      expect(wrapper.accessors[0]).not.toBeNull();
+      expect(wrapper.accessors[1]).toBeInstanceOf(CustomCvaDirective);
+    });
+
+    it('should throw an error with the correct control name if multiple custom value accessors are present', async () => {
+      @Directive({
+        selector: '[customCvaA]',
+        providers: [
+          {
+            provide: NG_VALUE_ACCESSOR,
+            useExisting: forwardRef(() => CustomCvaA),
+            multi: true,
+          },
+        ],
+      })
+      class CustomCvaA implements ControlValueAccessor {
+        writeValue() {}
+        registerOnChange() {}
+        registerOnTouched() {}
+      }
+
+      @Directive({
+        selector: '[customCvaB]',
+        providers: [
+          {
+            provide: NG_VALUE_ACCESSOR,
+            useExisting: forwardRef(() => CustomCvaB),
+            multi: true,
+          },
+        ],
+      })
+      class CustomCvaB implements ControlValueAccessor {
+        writeValue() {}
+        registerOnChange() {}
+        registerOnTouched() {}
+      }
+
+      @Component({
+        imports: [FormsModule, CustomCvaA, CustomCvaB],
+        template: `<input [(ngModel)]="val" name="login" customCvaA customCvaB />`,
+      })
+      class AppComponent {
+        val = 'test';
+      }
+
+      const fixture = TestBed.createComponent(AppComponent);
+      await expectAsync(fixture.whenStable()).toBeRejectedWithError(/name: 'login'/);
     });
 
     it('should report properties which are written outside of template bindings', async () => {
