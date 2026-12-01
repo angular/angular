@@ -466,8 +466,19 @@ impl QueryEngine {
         // Read before asking the host, so that an answer which arrives after a structure change or
         // a full flush is recognized as superseded and not memoized.
         let generation = self.resolution_cache.generation();
+        let raw = self.host.resolve(req).await;
+        self.commit_resolution(importer, key, generation, raw)
+    }
+
+    fn commit_resolution(
+        &self,
+        importer: FileId,
+        key: crate::query::resolution_cache::ResolutionLookupKey,
+        generation: u64,
+        raw: Result<Option<crate::host::ResolvedModule>, crate::host::HostError>,
+    ) -> crate::query::resolution_cache::CachedResolution {
         let mut kind_changed = false;
-        let outcome = match self.host.resolve(req).await {
+        let outcome = match raw {
             Ok(Some(resolved)) => {
                 let (target_id, changed) = self.intern_resolved_tracked(
                     &resolved.id,
@@ -1831,38 +1842,17 @@ impl QueryEngine {
         let static_requests = build_requests(&analysis.static_dependencies);
         let dynamic_requests = build_requests(&analysis.dynamic_dependencies);
 
-        let resolve_ts_sources = |requests: Vec<crate::host::ResolveRequest>| {
-            futures::future::join_all(requests.into_iter().map(|req| async move {
-                let Ok(Some((target_id, resolved))) = ctx.resolve_request(file_id, req).await
-                else {
-                    return None;
-                };
-                if resolved.external {
-                    return None;
-                }
-                let is_program_ts_source = match resolved.id_kind {
-                    crate::host::IdKind::Path => is_ts_source(Path::new(resolved.id.as_str())),
-                    crate::host::IdKind::Virtual => resolved
-                        .format
-                        .is_some_and(crate::host::ModuleFormat::is_ts_source),
-                };
-                is_program_ts_source.then(|| self.lookup_path(target_id))
-            }))
-        };
-
-        let (_, static_resolved, dynamic_resolved) = futures::future::join3(
+        let (resolved_dependencies, dynamic_dependencies, _) = futures::future::join3(
+            self.resolve_ts_sources_batch(ctx, file_id, static_requests),
+            self.resolve_ts_sources_batch(ctx, file_id, dynamic_requests),
             crate::analyzer::load_syntax_resources(
                 &mut analysis.classes,
                 self.host.as_ref(),
                 &module_id,
                 file_id,
             ),
-            resolve_ts_sources(static_requests),
-            resolve_ts_sources(dynamic_requests),
         )
         .await;
-        let resolved_dependencies: Vec<PathBuf> = static_resolved.into_iter().flatten().collect();
-        let dynamic_dependencies: Vec<PathBuf> = dynamic_resolved.into_iter().flatten().collect();
 
         self.resource_registry
             .register_resources(&file_path, analysis.classes.iter());
@@ -1897,6 +1887,127 @@ impl QueryEngine {
             top_level_value_bindings: analysis.top_level_value_bindings,
             namespace_alias_conflicts: analysis.namespace_alias_conflicts,
         })
+    }
+
+    async fn resolve_ts_sources_batch(
+        self: &Arc<Self>,
+        ctx: &QueryContext,
+        file_id: FileId,
+        requests: Vec<crate::host::ResolveRequest>,
+    ) -> Vec<PathBuf> {
+        if requests.is_empty() {
+            return Vec::new();
+        }
+        fn map_resolved(
+            engine: &QueryEngine,
+            outcome: crate::query::resolution_cache::CachedResolution,
+        ) -> (Option<PathBuf>, bool) {
+            let Ok(Some((target_id, resolved))) = outcome else {
+                return (None, true);
+            };
+            if resolved.external {
+                return (None, false);
+            }
+            let is_program_ts_source = match resolved.id_kind {
+                crate::host::IdKind::Path => is_ts_source(Path::new(resolved.id.as_str())),
+                crate::host::IdKind::Virtual => resolved
+                    .format
+                    .is_some_and(crate::host::ModuleFormat::is_ts_source),
+            };
+            (
+                is_program_ts_source.then(|| engine.lookup_path(target_id)),
+                false,
+            )
+        }
+
+        #[cfg(not(target_arch = "wasm32"))]
+        if self.host.is_synchronous() && requests.len() >= 4 {
+            let max_workers = std::thread::available_parallelism()
+                .map_or(1, |n| n.get())
+                .min(8);
+            if max_workers > 1 {
+                use futures::task::SpawnExt;
+                enum BatchOutcome {
+                    Cached(crate::query::resolution_cache::CachedResolution),
+                    Fresh(
+                        crate::query::resolution_cache::ResolutionLookupKey,
+                        u64,
+                        Result<Option<crate::host::ResolvedModule>, crate::host::HostError>,
+                    ),
+                }
+
+                ctx.record_file(file_id);
+                let chunk_size = requests.len().div_ceil(max_workers).max(2);
+                let pool = crate::compiler::analyzer::get_global_pool();
+                let mut handles = Vec::new();
+                let mut iter = requests.into_iter();
+                loop {
+                    let chunk: Vec<_> = iter.by_ref().take(chunk_size).collect();
+                    if chunk.is_empty() {
+                        break;
+                    }
+                    let engine = Arc::clone(self);
+                    let handle = pool
+                        .spawn_with_handle(async move {
+                            let mut results = Vec::with_capacity(chunk.len());
+                            for req in chunk {
+                                debug_assert_eq!(
+                                    engine.lookup_id(file_id),
+                                    req.importer,
+                                    "`importer` keys the resolution cache and must name the module the host is asked about"
+                                );
+                                let key =
+                                    crate::query::resolution_cache::ResolutionLookupKey::from_request(
+                                        &req,
+                                    );
+                                if let Some(cached) = engine.resolution_cache.get(file_id, &key) {
+                                    results.push(BatchOutcome::Cached(cached));
+                                    continue;
+                                }
+                                let generation = engine.resolution_cache.generation();
+                                let raw = engine.host.resolve(req).await;
+                                results.push(BatchOutcome::Fresh(key, generation, raw));
+                            }
+                            results
+                        })
+                        .expect("global thread pool spawn failed");
+                    handles.push(handle);
+                }
+                // Intern newly resolved targets and insert cache entries in deterministic source
+                // order after the parallel host lookups finish so `FileId` assignment stays
+                // independent of thread scheduling.
+                let mut out = Vec::new();
+                let mut any_unresolved = false;
+                for chunk_results in futures::future::join_all(handles).await {
+                    for item in chunk_results {
+                        let outcome = match item {
+                            BatchOutcome::Cached(cached) => cached,
+                            BatchOutcome::Fresh(key, generation, raw) => {
+                                self.commit_resolution(file_id, key, generation, raw)
+                            }
+                        };
+                        let (path, unresolved) = map_resolved(self, outcome);
+                        if unresolved {
+                            any_unresolved = true;
+                        }
+                        if let Some(p) = path {
+                            out.push(p);
+                        }
+                    }
+                }
+                if any_unresolved {
+                    ctx.record_file(UNRESOLVED_IMPORTS_FILE_ID);
+                }
+                return out;
+            }
+        }
+
+        let resolved = futures::future::join_all(requests.into_iter().map(|req| async move {
+            let outcome = ctx.resolve_request(file_id, req).await;
+            map_resolved(self, outcome).0
+        }))
+        .await;
+        resolved.into_iter().flatten().collect()
     }
 
     /// The syntactic result with every consumer-facing decorator field completed by the
@@ -8147,6 +8258,77 @@ mod tests {
             !loaded.iter().any(|id| id == ext_tokens),
             "component_mapping must check declared classes syntactically without loading external \
              .d.ts files: {loaded:?}"
+        );
+    }
+
+    #[test]
+    fn parallel_import_resolution_preserves_order_and_tracks_unresolved_invalidation() {
+        let fs = create_test_fs(&[
+            (
+                "/app/entry.ts",
+                "import { A } from './a';\n\
+                 import { B } from './b';\n\
+                 import { Late } from './late';\n\
+                 import { C } from './c';\n\
+                 import { D } from './d';\n\
+                 import { Ext } from './ext';\n\
+                 export const ALL = [A, B, Late, C, D, Ext];\n",
+            ),
+            ("/app/a.ts", "export const A = 1;\n"),
+            ("/app/b.ts", "export const B = 2;\n"),
+            ("/app/c.ts", "export const C = 3;\n"),
+            ("/app/d.ts", "export const D = 4;\n"),
+            ("/app/ext.d.ts", "export declare const Ext: number;\n"),
+        ]);
+        let resolver = Arc::new(ResolverGeneric::new_with_file_system(
+            fs.clone(),
+            ResolveOptions {
+                extensions: vec![".ts".into(), ".d.ts".into()],
+                ..ResolveOptions::default()
+            },
+        ));
+        let engine = QueryEngine::new_default(
+            fs.clone(),
+            resolver,
+            Arc::new(ResourceRegistry::default()),
+            Arc::new(RwLock::new(vec![PathBuf::from("/app/entry.ts")])),
+        );
+        let entry_id = engine.intern_path("/app/entry.ts");
+
+        let before = futures::executor::block_on(
+            QueryContext::new(engine.clone()).analyze_file_syntax(entry_id),
+        );
+        assert_eq!(
+            before.resolved_dependencies,
+            vec![
+                PathBuf::from("/app/a.ts"),
+                PathBuf::from("/app/b.ts"),
+                PathBuf::from("/app/c.ts"),
+                PathBuf::from("/app/d.ts"),
+            ]
+        );
+
+        // Creating the previously missing target and invalidating resolution must evict
+        // `AnalyzeFileSyntax(entry_id)` because the parallel batch recorded
+        // `UNRESOLVED_IMPORTS_FILE_ID`.
+        fs.upsert_file(
+            PathBuf::from("/app/late.ts"),
+            "export const Late = 5;\n".into(),
+        );
+        engine.invalidate_module_resolution();
+
+        let after = futures::executor::block_on(
+            QueryContext::new(engine.clone()).analyze_file_syntax(entry_id),
+        );
+        assert_eq!(
+            after.resolved_dependencies,
+            vec![
+                PathBuf::from("/app/a.ts"),
+                PathBuf::from("/app/b.ts"),
+                PathBuf::from("/app/late.ts"),
+                PathBuf::from("/app/c.ts"),
+                PathBuf::from("/app/d.ts"),
+            ]
         );
     }
 }
