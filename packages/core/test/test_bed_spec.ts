@@ -238,6 +238,39 @@ describe('TestBed (isolated)', () => {
     fixture.detectChanges();
     expect(fixture.nativeElement.firstChild.getAttribute('title')).toEqual('Test title');
   });
+
+  it('should apply scopes of modules that are still queued when TestBed is reset', () => {
+    // Emulate a realm in which the one-time flush of the scoping queue already happened
+    // (e.g. a previous spec file ran in the same realm).
+    TestBed.resetTestingModule();
+
+    @Component({
+      template: '<div dirA></div>',
+      standalone: false,
+    })
+    class Root {}
+    @Directive({
+      selector: '[dirA]',
+      host: {'title': 'Test title'},
+      standalone: false,
+    })
+    class DirA {}
+
+    // Note: this module is not directly referenced in the test intentionally.
+    // It is added to the scoping queue, but no component is compiled afterwards in this test.
+    @NgModule({
+      declarations: [Root, DirA],
+    })
+    class Module {}
+
+    // Instantiate the testing module without compiling any component, then reset it.
+    TestBed.inject(Injector);
+    TestBed.resetTestingModule();
+
+    const fixture = TestBed.createComponent(Root);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.firstChild.getAttribute('title')).toEqual('Test title');
+  });
 });
 
 describe('TestBed with Standalone types', () => {

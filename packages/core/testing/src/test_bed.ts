@@ -544,6 +544,11 @@ export class TestBedImpl implements TestBed {
 
   resetTestingModule(): this {
     this.checkGlobalCompilationFinished();
+    // Apply scopes of NgModules that are still waiting in the queue before it gets cleared.
+    // Such modules may have been loaded while no component was compiled afterwards (e.g. a spec
+    // that only injects a service which imports a module). Since a module is only enqueued once,
+    // when its class is evaluated, dropping it would leave its components without a scope.
+    flushModuleScopingQueueAsMuchAsPossible();
     resetCompiledComponents();
     if (this._compiler !== null) {
       this.compiler.restoreOriginalState();
