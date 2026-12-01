@@ -9630,6 +9630,41 @@ fn test_batching_host_analyzer_matches_default_fs_host_wire_output() {
         }
     }
 
+    /// Replaces every `fileId` in `value` with the path `analyzer` interned it for. A `FileId` is
+    /// a handle each analyzer assigns in the order it first discovers a file, and on the native
+    /// pool that order depends on scheduling (the BatchingHost answers a whole batch at once,
+    /// resuming several analyses together), so the two analyzers can number the same files
+    /// differently.
+    fn file_ids_to_paths(value: &mut serde_json::Value, analyzer: &Analyzer) {
+        match value {
+            serde_json::Value::Object(map) => {
+                for (key, field) in map.iter_mut() {
+                    if key == "fileId" {
+                        let path = field
+                            .as_u64()
+                            .and_then(|id| analyzer.file_path(id.try_into().ok()?))
+                            .unwrap_or_else(|| panic!("fileId {field} is not interned"));
+                        *field = serde_json::Value::String(path);
+                    } else {
+                        file_ids_to_paths(field, analyzer);
+                    }
+                }
+            }
+            serde_json::Value::Array(items) => {
+                for item in items {
+                    file_ids_to_paths(item, analyzer);
+                }
+            }
+            _ => {}
+        }
+    }
+    for value in default_by_file.values_mut() {
+        file_ids_to_paths(value, &default_analyzer);
+    }
+    for value in batch_by_file.values_mut() {
+        file_ids_to_paths(value, &batch_analyzer);
+    }
+
     assert_eq!(default_by_file.len(), 4);
     assert_eq!(batch_by_file, default_by_file);
 
