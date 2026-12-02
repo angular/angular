@@ -213,23 +213,17 @@ export function identifierName(
     return null;
   }
   const ref = compileIdentifier.reference;
-  if (Object.hasOwn(ref, '__anonymousType')) {
-    return ref['__anonymousType'];
-  }
   if (Object.hasOwn(ref, '__forward_ref__')) {
     // We do not want to try to stringify a `forwardRef()` function because that would cause the
     // inner function to be evaluated too early, defeating the whole point of the `forwardRef`.
     return '__forward_ref__';
   }
-  let identifier = stringify(ref);
+  const identifier = stringify(ref);
   if (identifier.indexOf('(') >= 0) {
-    // case: anonymous functions!
-    identifier = `anonymous_${_anonymousTypeIndex++}`;
-    ref['__anonymousType'] = identifier;
-  } else {
-    identifier = sanitizeIdentifier(identifier);
+    // case: anonymous functions or values whose string representation contains parentheses
+    return `anonymous_${_anonymousTypeIndex++}`;
   }
-  return identifier;
+  return sanitizeIdentifier(identifier);
 }
 
 export interface CompileIdentifierMetadata {
