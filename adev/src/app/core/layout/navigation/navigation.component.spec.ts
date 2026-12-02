@@ -63,21 +63,18 @@ describe('Navigation', () => {
 
   it('should lock page scrolling only while mobile navigation is open', async () => {
     const navigationState = TestBed.inject(NavigationState);
-    const isWheelCancelled = () =>
-      !document.body.dispatchEvent(
-        new WheelEvent('wheel', {deltaY: 100, bubbles: true, cancelable: true}),
-      );
 
     navigationState.setMobileNavigationListVisibility(true);
     await fixture.whenStable();
 
-    expect(isWheelCancelled()).toBeTrue();
-    expect(document.body.style.overflowY).toBe('');
+    expect(document.documentElement.style.overflowY).toBe('scroll');
+    expect(document.body.style.overflowY).toBe('hidden');
 
     navigationState.setMobileNavigationListVisibility(false);
     await fixture.whenStable();
 
-    expect(isWheelCancelled()).toBeFalse();
+    expect(document.documentElement.style.overflowY).toBe('');
+    expect(document.body.style.overflowY).toBe('');
   });
 
   it('should append active class to DOCS_ROUTE when DOCS_ROUTE is active', async () => {

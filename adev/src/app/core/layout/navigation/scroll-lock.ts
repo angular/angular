@@ -9,82 +9,32 @@
 /**
  * Locks page scrolling without hiding the scrollbar.
  *
- * Setting `overflow: hidden` removes a classic scrollbar, which changes the width available to
- * the page. In Safari this can cross a media query breakpoint while the lock is active.
+ * Setting `overflow: hidden` on the body alone removes a classic scrollbar, which changes the
+ * width available to the page. In Safari this can cross a media query breakpoint while the lock
+ * is active.
  *
- * Wheel and touch gestures are cancelled unless an element under them can scroll. Scrolling that
- * cannot be cancelled, such as keyboard or scrollbar scrolling, is reverted.
+ * Instead, the root keeps its scrollbar, while the body is limited to the viewport height and
+ * clips its content. The scroll position moves to the body while the lock is active, so the page
+ * doesn't jump, and is restored when the lock is released.
  *
  * @returns A function that releases the lock.
  */
-export function lockPageScroll(win: Window): () => void {
-  const top = win.scrollY;
-  const listeners = new AbortController();
-  const {signal} = listeners;
-  let lastTouchY = 0;
+export function lockPageScroll(document: Document): () => void {
+  const {documentElement: root, body} = document;
+  const win = document.defaultView;
+  const top = win?.scrollY ?? 0;
 
-  const canScrollInside = (target: EventTarget | null, deltaY: number): boolean => {
-    const {body, documentElement} = win.document;
-    let element = target instanceof Element ? target : null;
+  root.style.overflowY = 'scroll';
+  body.style.height = '100vh';
+  body.style.boxSizing = 'border-box';
+  body.style.overflowY = 'hidden';
+  body.scrollTop = top;
 
-    while (element && element !== body && element !== documentElement) {
-      const {scrollTop, scrollHeight, clientHeight} = element;
-      const hasRoom = deltaY < 0 ? scrollTop > 0 : scrollTop + clientHeight < scrollHeight - 1;
-
-      if (hasRoom && /auto|scroll/.test(win.getComputedStyle(element).overflowY)) {
-        return true;
-      }
-      element = element.parentElement;
-    }
-    return false;
+  return () => {
+    root.style.removeProperty('overflow-y');
+    body.style.removeProperty('height');
+    body.style.removeProperty('box-sizing');
+    body.style.removeProperty('overflow-y');
+    win?.scrollTo({top, behavior: 'instant'});
   };
-
-  win.addEventListener(
-    'wheel',
-    (event: WheelEvent) => {
-      // `ctrlKey` indicates a zoom gesture.
-      if (!event.ctrlKey && !canScrollInside(event.target, event.deltaY)) {
-        event.preventDefault();
-      }
-    },
-    {passive: false, signal},
-  );
-
-  win.addEventListener(
-    'touchstart',
-    (event: TouchEvent) => {
-      lastTouchY = event.touches[0].clientY;
-    },
-    {passive: true, signal},
-  );
-
-  win.addEventListener(
-    'touchmove',
-    (event: TouchEvent) => {
-      // Multiple touches indicate a zoom gesture.
-      if (event.touches.length > 1) {
-        return;
-      }
-      const {clientY} = event.touches[0];
-      const deltaY = lastTouchY - clientY;
-      lastTouchY = clientY;
-
-      if (!canScrollInside(event.target, deltaY)) {
-        event.preventDefault();
-      }
-    },
-    {passive: false, signal},
-  );
-
-  win.addEventListener(
-    'scroll',
-    () => {
-      if (win.scrollY !== top) {
-        win.scrollTo({top, behavior: 'instant'});
-      }
-    },
-    {signal},
-  );
-
-  return () => listeners.abort();
 }
