@@ -25,6 +25,15 @@ import {
   validateTree,
 } from '../../../public_api';
 
+function compatError(
+  fieldTree: FieldTree<unknown>,
+  init: ConstructorParameters<typeof CompatValidationError>[0],
+): CompatValidationError {
+  const error = new CompatValidationError(init);
+  (error as {fieldTree: FieldTree<unknown>}).fieldTree = fieldTree;
+  return error;
+}
+
 describe('Forms compat', () => {
   it('should not error on a valid value', () => {
     const cat = signal({
@@ -135,7 +144,7 @@ describe('Forms compat', () => {
 
       expect(f.age().valid()).toBeFalse();
       expect(f.age().errors()).toEqual([
-        new CompatValidationError({control, kind: 'min', context: {min: 10, actual: 5}}),
+        compatError(f.age, {control, kind: 'min', context: {min: 10, actual: 5}}),
       ]);
       f().value.set({age: new FormControl(4), name: 'lol'});
       expect(f.age().valid()).toBeTrue();
@@ -171,7 +180,7 @@ describe('Forms compat', () => {
 
       catControl.setErrors({meow: true});
       expect(f().errors()).toEqual([
-        new CompatValidationError({kind: 'meow', context: true, control: catControl}),
+        compatError(f, {kind: 'meow', context: true, control: catControl}),
       ]);
     });
 
@@ -197,9 +206,9 @@ describe('Forms compat', () => {
 
       expect(f.mistake().valid()).toBeFalse();
       expect(f.mistake().errors()).toEqual([
-        new CompatValidationError({kind: 'pirojok-the-error', context: {meow: true}, control}),
-        new CompatValidationError({kind: 'error-1', context: 'error-1-content', control}),
-        new CompatValidationError({kind: 'error-2', context: 'error-2-content', control}),
+        compatError(f.mistake, {kind: 'pirojok-the-error', context: {meow: true}, control}),
+        compatError(f.mistake, {kind: 'error-1', context: 'error-1-content', control}),
+        compatError(f.mistake, {kind: 'error-2', context: 'error-2-content', control}),
       ]);
     });
 
@@ -243,7 +252,7 @@ describe('Forms compat', () => {
 
       expect(f.age().pending()).toBeFalse();
       expect(f.age().errors()).toEqual([
-        new CompatValidationError({kind: 'incorrect-cat', context: 123, control: formControl}),
+        compatError(f.age, {kind: 'incorrect-cat', context: 123, control: formControl}),
       ]);
     });
   });
@@ -681,7 +690,7 @@ describe('Forms compat', () => {
 
       expect(f().valid()).toEqual(false);
       expect(f().errors()).toEqual([
-        new CompatValidationError({kind: 'min', control: ageControl, context: {min: 5, actual: 1}}),
+        compatError(f, {kind: 'min', control: ageControl, context: {min: 5, actual: 1}}),
       ]);
     });
   });

@@ -56,6 +56,7 @@ describe('compat errorSummary', () => {
       injector: TestBed.inject(Injector),
     });
 
+    expect(f.profile().invalid()).toBe(true);
     expect(f().errorSummary()).toEqual([
       jasmine.objectContaining({kind: 'min', fieldTree: f.profile}),
       jasmine.objectContaining({kind: 'required', fieldTree: f.profile}),
@@ -66,6 +67,7 @@ describe('compat errorSummary', () => {
     const name = new FormControl('ab', [Validators.minLength(3), Validators.pattern(/^\d+$/)]);
     const f = compatForm(signal({name}), {injector: TestBed.inject(Injector)});
 
+    expect(f.name().errors().length).toBe(2);
     expect(f().errorSummary()).toEqual([
       jasmine.objectContaining({kind: 'minlength', fieldTree: f.name}),
       jasmine.objectContaining({kind: 'pattern', fieldTree: f.name}),
