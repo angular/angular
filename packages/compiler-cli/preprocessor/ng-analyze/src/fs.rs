@@ -698,6 +698,14 @@ impl FileSystem for OverlayFileSystem {
     }
 
     fn symlink_metadata(&self, path: &Path) -> Result<FileMetadata> {
+        if self.preserve_symlinks.load(Ordering::Relaxed) {
+            // `oxc_resolver::Cache::canonicalize` probes `symlink_metadata` (and `read_link` on
+            // symlinks) for tsconfig paths even when `ResolveOptions::symlinks` is `false`. Report
+            // the followed target as a non-symlink so symlinked ancestors are preserved.
+            let meta = self.metadata(path)?;
+            return Ok(FileMetadata::new(meta.is_file(), meta.is_dir(), false));
+        }
+
         // Fast path: check virtual files first (virtual files are never symlinks)
         if let Some(vf) = self.get_virtual_entry(path) {
             return Ok(FileMetadata::new(!vf.is_dir, vf.is_dir, false));
@@ -729,7 +737,10 @@ impl FileSystem for OverlayFileSystem {
     fn read_link(&self, path: &Path) -> std::result::Result<PathBuf, ResolveError> {
         // Virtual filesystem doesn't support symlinks; if a virtual file exists here, it's not a symlink.
         let not_found = || ResolveError::NotFound(path.to_string_lossy().into_owned());
-        if self.get_virtual_entry(path).is_some() || !self.is_allowed(path) {
+        if self.preserve_symlinks.load(Ordering::Relaxed)
+            || self.get_virtual_entry(path).is_some()
+            || !self.is_allowed(path)
+        {
             return Err(not_found());
         }
 
@@ -1580,19 +1591,24 @@ mod tests {
         let fs = OverlayFileSystem::new_with_overlay();
         fs.set_preserve_symlinks(true);
 
-        // Baseline: `symlink_metadata` and `read_link` currently ignore `preserve_symlinks`.
         let dir_meta = fs.symlink_metadata(&link_dir).unwrap();
-        assert!(!dir_meta.is_dir());
+        assert!(dir_meta.is_dir());
         assert!(!dir_meta.is_file());
-        assert!(dir_meta.is_symlink());
+        assert!(!dir_meta.is_symlink());
 
         let file_meta = fs.symlink_metadata(&link_file).unwrap();
-        assert!(!file_meta.is_file());
+        assert!(file_meta.is_file());
         assert!(!file_meta.is_dir());
-        assert!(file_meta.is_symlink());
+        assert!(!file_meta.is_symlink());
 
-        assert_eq!(fs.read_link(&link_dir).unwrap(), real_dir);
-        assert_eq!(fs.read_link(&link_file).unwrap(), real_file);
+        assert!(matches!(
+            fs.read_link(&link_dir),
+            Err(ResolveError::NotFound(_))
+        ));
+        assert!(matches!(
+            fs.read_link(&link_file),
+            Err(ResolveError::NotFound(_))
+        ));
         assert!(fs.symlink_metadata(&root.join("missing.ts")).is_err());
 
         fs.set_preserve_symlinks(false);

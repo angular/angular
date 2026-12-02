@@ -531,11 +531,9 @@ mod tests {
             .unwrap()
             .unwrap()
             .expect("expected google3/dep/consts to resolve");
-        // Baseline: `oxc_resolver` canonicalizes `tsconfig_path` through the symlink, anchoring
-        // `paths` under `real_out` instead of `execroot/out`.
         assert_eq!(
             dep.id,
-            ModuleId::from_path(&real_out.join("bin/dep/consts.d.ts"))
+            ModuleId::from_path(&execroot.join("out/bin/dep/consts.d.ts"))
         );
 
         let local = host
@@ -547,6 +545,9 @@ mod tests {
             .now_or_never()
             .unwrap()
             .unwrap();
-        assert_eq!(local.map(|r| r.id), None);
+        assert_eq!(
+            local.map(|r| r.id),
+            Some(ModuleId::from_path(&execroot.join("pkg/local.ts")))
+        );
     }
 }
