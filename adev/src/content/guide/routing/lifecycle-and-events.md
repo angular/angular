@@ -24,6 +24,32 @@ The following are common error events:
 | [`NavigationCancel`](api/router/NavigationCancel) | Occurs when the router cancels navigation. Often due to a guard returning false.                               |
 | [`NavigationError`](api/router/NavigationError)   | Occurs when navigation fails. Could be due to invalid routes, resolver errors, or rejected blocking resources. |
 
+The following diagram shows the order of these events and where a navigation can end early:
+
+```mermaid
+flowchart TD
+  request([Navigation requested]):::entryNode
+  request -. "Same URL, ignored" .-> skipped([NavigationSkipped]):::mutedNode
+  request --> pipeline
+
+  subgraph pipeline [Navigation in progress]
+    start[NavigationStart] --> recognized[RoutesRecognized]
+    recognized --> guardsStart[GuardsCheckStart]
+    guardsStart --> guardsEnd[GuardsCheckEnd]
+    guardsEnd --> resolveStart[ResolveStart]
+    resolveStart --> resolveEnd[ResolveEnd]
+  end
+
+  pipeline -- "Canceled" --> cancel([NavigationCancel]):::warningNode
+  resolveEnd --> navEnd([NavigationEnd]):::successNode
+  pipeline -- "Error thrown" --> navError([NavigationError]):::errorNode
+
+  class pipeline groupBox
+  class start,recognized,guardsStart,guardsEnd,resolveStart,resolveEnd stepNode
+```
+
+A navigation that is in progress can stop early at any step. The router emits `NavigationCancel` when a guard returns `false`, a guard or resolver redirects to another URL, or a newer navigation starts before the current one finishes. It emits `NavigationError` when an error is thrown.
+
 For a list of all lifecycle events, check out the [complete table of this guide](#all-router-events).
 
 ## How to subscribe to router events

@@ -87,6 +87,99 @@
     }
   }
 
+  // Flowchart theming, opt-in through classes so existing diagrams are unchanged.
+  // Nodes follow the Gantt bars below: a light tint of an accent color as the
+  // fill, the accent as the border, and no shadow.
+
+  // Subgraph shown as a soft band, like a Gantt section (`class mySubgraph groupBox`).
+  .cluster.groupBox rect {
+    fill: var(--septenary-contrast) !important;
+    stroke: none !important;
+    filter: none !important;
+    rx: 8px;
+    ry: 8px;
+  }
+
+  // Edge labels sit on the page background in both themes.
+  .edgeLabel,
+  .edgeLabel p,
+  .labelBkg {
+    background-color: var(--page-background) !important;
+    color: var(--secondary-contrast) !important;
+  }
+  .edgeLabel rect {
+    fill: var(--page-background) !important;
+  }
+
+  .node.stepNode,
+  .node.entryNode,
+  .node.successNode,
+  .node.warningNode,
+  .node.errorNode,
+  .node.mutedNode {
+    // Pill shapes carry the shadow on a wrapping group, rectangles on the rect itself.
+    .outer-path,
+    rect,
+    path {
+      filter: none !important;
+      stroke-width: 1.5px;
+    }
+    rect {
+      rx: 6px;
+      ry: 6px;
+    }
+  }
+
+  .node.stepNode {
+    rect,
+    path {
+      fill: color-mix(in srgb, var(--bright-blue) 18%, var(--page-background)) !important;
+      stroke: var(--bright-blue) !important;
+    }
+  }
+
+  .node.entryNode {
+    rect,
+    path {
+      fill: color-mix(in srgb, var(--electric-violet) 18%, var(--page-background)) !important;
+      stroke: var(--electric-violet) !important;
+    }
+  }
+
+  .node.successNode {
+    rect,
+    path {
+      fill: color-mix(in srgb, var(--symbolic-green) 18%, var(--page-background)) !important;
+      stroke: var(--symbolic-green) !important;
+    }
+  }
+
+  .node.warningNode {
+    rect,
+    path {
+      // Yellow alone is too light for a border on white (WCAG 1.4.11 needs 3:1).
+      fill: color-mix(in srgb, var(--symbolic-yellow) 18%, var(--page-background)) !important;
+      stroke: color-mix(in srgb, var(--symbolic-yellow), var(--symbolic-brown) 70%) !important;
+    }
+  }
+
+  .node.errorNode {
+    rect,
+    path {
+      fill: color-mix(in srgb, var(--hot-pink) 18%, var(--page-background)) !important;
+      stroke: var(--hot-pink) !important;
+    }
+  }
+
+  .node.mutedNode {
+    rect,
+    path {
+      fill: color-mix(in srgb, var(--symbolic-teal) 18%, var(--page-background)) !important;
+      stroke: var(--symbolic-teal) !important;
+      stroke-dasharray: 4 3;
+    }
+  }
+
   // Gantt chart theming
   &[aria-roledescription='gantt'] {
     max-width: 100% !important;
