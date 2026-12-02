@@ -5931,6 +5931,459 @@ fn test_same_target_paths_import_under_symlinked_out_dir() {
     );
 }
 
+#[test]
+fn test_invalidate_resource_moved_between_root_dirs() {
+    let dir = tempfile::TempDir::new().unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    let src_dir = root.join("src");
+    let bin_dir = root.join("bin");
+    std::fs::create_dir_all(&src_dir).unwrap();
+    std::fs::create_dir_all(&bin_dir).unwrap();
+
+    let tsconfig_path = root.join("tsconfig.json");
+    std::fs::write(
+        &tsconfig_path,
+        r#"{
+            "compilerOptions": {
+                "rootDirs": ["./src", "./bin"]
+            },
+            "files": ["src/app.ts"]
+        }"#,
+    )
+    .unwrap();
+
+    let src_html = src_dir.join("x.html");
+    let bin_html = bin_dir.join("x.html");
+    std::fs::write(&src_html, "<p i18n>V1</p>").unwrap();
+
+    let app_path = src_dir.join("app.ts");
+    std::fs::write(
+        &app_path,
+        r#"
+            import { Component } from '@angular/core';
+
+            @Component({
+                selector: 'app-x',
+                templateUrl: './x.html',
+            })
+            export class AppComponent {}
+        "#,
+    )
+    .unwrap();
+
+    let root_str = root.to_string_lossy().into_owned();
+    let analyzer = Analyzer::new(AnalyzerOptions {
+        tsconfig_path: Some(tsconfig_path.to_string_lossy().into_owned()),
+        optimize: Some(true),
+        virtual_files: Some(angular_core_stub(&root_str)),
+        ..Default::default()
+    })
+    .unwrap();
+
+    let app_path_str = app_path.to_string_lossy().into_owned();
+    let initial = analyzer
+        .get_metadata_for_file(app_path_str.clone())
+        .expect("initial app.ts metadata");
+    assert_eq!(
+        initial.classes[0]
+            .component
+            .as_ref()
+            .and_then(|c| c.template.as_deref()),
+        Some("<p i18n>V1</p>")
+    );
+
+    // Move the template from `src/x.html` to `bin/x.html` with updated content.
+    std::fs::remove_file(&src_html).unwrap();
+    std::fs::write(&bin_html, "<p i18n>V2</p>").unwrap();
+
+    let invalidated = analyzer
+        .invalidate_files(vec![
+            FileInvalidation {
+                file_path: src_html.to_string_lossy().into_owned(),
+                update_type: FileUpdateType::Deleted,
+                id_kind: None,
+            },
+            FileInvalidation {
+                file_path: bin_html.to_string_lossy().into_owned(),
+                update_type: FileUpdateType::Created,
+                id_kind: None,
+            },
+        ])
+        .unwrap();
+
+    // Baseline: canonicalizing deleted `src/x.html` falls back to `bin/x.html` across `rootDirs`,
+    // missing `app.ts` and leaving the cached V1 template stale.
+    assert_eq!(invalidated, Vec::<String>::new());
+    let updated = analyzer
+        .get_metadata_for_file(app_path_str)
+        .expect("updated app.ts metadata");
+    assert_eq!(
+        updated.classes[0]
+            .component
+            .as_ref()
+            .and_then(|c| c.template.as_deref()),
+        Some("<p i18n>V1</p>")
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn test_invalidate_deleted_subdir_template_via_symlinked_parent_across_root_dirs() {
+    let dir = tempfile::TempDir::new().unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    let real_src = root.join("real_src");
+    let bin_dir = root.join("bin");
+    std::fs::create_dir_all(real_src.join("nested")).unwrap();
+    std::fs::create_dir_all(bin_dir.join("nested")).unwrap();
+
+    let link_src = root.join("link_src");
+    std::os::unix::fs::symlink(&real_src, &link_src).unwrap();
+
+    let tsconfig_path = root.join("tsconfig.json");
+    std::fs::write(
+        &tsconfig_path,
+        r#"{
+            "compilerOptions": {
+                "rootDirs": ["./real_src", "./bin"]
+            },
+            "files": ["real_src/app.ts"]
+        }"#,
+    )
+    .unwrap();
+
+    let real_html = real_src.join("nested/x.html");
+    let bin_html = bin_dir.join("nested/x.html");
+    std::fs::write(&real_html, "<p>V1</p>").unwrap();
+
+    let app_path = real_src.join("app.ts");
+    std::fs::write(
+        &app_path,
+        r#"
+            import { Component } from '@angular/core';
+
+            @Component({
+                selector: 'app-x',
+                templateUrl: './nested/x.html',
+            })
+            export class AppComponent {}
+        "#,
+    )
+    .unwrap();
+
+    let root_str = root.to_string_lossy().into_owned();
+    let analyzer = Analyzer::new(AnalyzerOptions {
+        tsconfig_path: Some(tsconfig_path.to_string_lossy().into_owned()),
+        optimize: Some(true),
+        virtual_files: Some(angular_core_stub(&root_str)),
+        ..Default::default()
+    })
+    .unwrap();
+
+    let app_path_str = app_path.to_string_lossy().into_owned();
+    let initial = analyzer
+        .get_metadata_for_file(app_path_str.clone())
+        .expect("initial app.ts metadata");
+    assert_eq!(
+        initial.classes[0]
+            .component
+            .as_ref()
+            .and_then(|c| c.template.as_deref()),
+        Some("<p>V1</p>")
+    );
+
+    // Delete the entire `real_src/nested` directory, create `bin/nested/x.html`, and report the
+    // deletion through the symlinked parent path `link_src/nested/x.html` (`preserveSymlinks` is
+    // `false` by default).
+    std::fs::remove_dir_all(real_src.join("nested")).unwrap();
+    std::fs::write(&bin_html, "<p>V2</p>").unwrap();
+
+    let invalidated = analyzer
+        .invalidate_files(vec![
+            FileInvalidation {
+                file_path: link_src
+                    .join("nested/x.html")
+                    .to_string_lossy()
+                    .into_owned(),
+                update_type: FileUpdateType::Deleted,
+                id_kind: None,
+            },
+            FileInvalidation {
+                file_path: bin_html.to_string_lossy().into_owned(),
+                update_type: FileUpdateType::Created,
+                id_kind: None,
+            },
+        ])
+        .unwrap();
+
+    // Baseline: canonicalizing deleted `link_src/nested/x.html` fails to match
+    // `real_src/nested/x.html`, missing `app.ts` and leaving the cached V1 template stale.
+    assert_eq!(invalidated, Vec::<String>::new());
+    let updated = analyzer
+        .get_metadata_for_file(app_path_str)
+        .expect("updated app.ts metadata");
+    assert_eq!(
+        updated.classes[0]
+            .component
+            .as_ref()
+            .and_then(|c| c.template.as_deref()),
+        Some("<p>V1</p>")
+    );
+}
+
+#[test]
+fn test_canonical_paths_does_not_fall_back_across_root_dirs() {
+    let dir = tempfile::TempDir::new().unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    let src_dir = root.join("src");
+    let bin_dir = root.join("bin");
+    std::fs::create_dir_all(&src_dir).unwrap();
+    std::fs::create_dir_all(bin_dir.join("nested")).unwrap();
+
+    #[cfg(unix)]
+    let link_src = {
+        let link = root.join("link_src");
+        std::os::unix::fs::symlink(&src_dir, &link).unwrap();
+        link
+    };
+
+    let tsconfig_path = root.join("tsconfig.json");
+    std::fs::write(
+        &tsconfig_path,
+        r#"{
+            "compilerOptions": {
+                "rootDirs": ["./src", "./bin"]
+            },
+            "files": ["src/app.ts"]
+        }"#,
+    )
+    .unwrap();
+    std::fs::write(src_dir.join("app.ts"), "export const app = 1;").unwrap();
+    std::fs::write(bin_dir.join("x.html"), "<p>bin</p>").unwrap();
+    std::fs::write(bin_dir.join("nested/x.html"), "<p>bin nested</p>").unwrap();
+
+    let root_str = root.to_string_lossy().into_owned();
+    let analyzer = Analyzer::new(AnalyzerOptions {
+        tsconfig_path: Some(tsconfig_path.to_string_lossy().into_owned()),
+        optimize: Some(true),
+        virtual_files: Some(angular_core_stub(&root_str)),
+        ..Default::default()
+    })
+    .unwrap();
+
+    let deleted_src_html = src_dir.join("x.html").to_string_lossy().into_owned();
+    let bin_html = bin_dir.join("x.html").to_string_lossy().into_owned();
+    let deleted_nested_missing = src_dir
+        .join("nested/missing.html")
+        .to_string_lossy()
+        .into_owned();
+    let bin_nested_missing = bin_dir
+        .join("nested/missing.html")
+        .to_string_lossy()
+        .into_owned();
+
+    // Baseline: `canonical_host_path` calls `fs.canonicalize` (and a 1-hop parent fallback),
+    // rewriting missing `src/...` paths across `rootDirs` to `bin/...`.
+    assert_eq!(
+        analyzer.canonical_paths(vec![deleted_src_html, deleted_nested_missing]),
+        vec![bin_html, bin_nested_missing]
+    );
+
+    #[cfg(unix)]
+    {
+        let deleted_via_symlink = link_src
+            .join("nested/x.html")
+            .to_string_lossy()
+            .into_owned();
+        // Baseline: 1-hop parent fallback fails on multi-level deleted subdir `link_src/nested`
+        // and returns the un-canonicalized symlink path instead of `src/nested/x.html`.
+        assert_eq!(
+            analyzer.canonical_paths(vec![deleted_via_symlink.clone()]),
+            vec![deleted_via_symlink]
+        );
+    }
+}
+
+#[test]
+fn test_invalidate_changed_then_deleted_after_unlink_preserves_root_dirs_peer() {
+    let dir = tempfile::TempDir::new().unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    let src_dir = root.join("src");
+    let bin_dir = root.join("bin");
+    std::fs::create_dir_all(&src_dir).unwrap();
+    std::fs::create_dir_all(&bin_dir).unwrap();
+
+    let tsconfig_path = root.join("tsconfig.json");
+    std::fs::write(
+        &tsconfig_path,
+        r#"{
+            "compilerOptions": {
+                "rootDirs": ["./src", "./bin"]
+            },
+            "files": ["src/app.ts", "bin/peer.ts"]
+        }"#,
+    )
+    .unwrap();
+
+    let src_html = src_dir.join("x.html");
+    let bin_html = bin_dir.join("x.html");
+    std::fs::write(&src_html, "<p>src disk</p>").unwrap();
+    std::fs::write(&bin_html, "<p>bin disk</p>").unwrap();
+
+    let src_app = src_dir.join("app.ts");
+    std::fs::write(
+        &src_app,
+        r#"
+            import { Component } from '@angular/core';
+            @Component({ selector: 'app-src', templateUrl: './x.html' })
+            export class SrcComponent {}
+        "#,
+    )
+    .unwrap();
+    let bin_peer = bin_dir.join("peer.ts");
+    std::fs::write(
+        &bin_peer,
+        r#"
+            import { Component } from '@angular/core';
+            @Component({ selector: 'app-bin', templateUrl: './x.html' })
+            export class BinComponent {}
+        "#,
+    )
+    .unwrap();
+
+    let root_str = root.to_string_lossy().into_owned();
+    let analyzer = Analyzer::new(AnalyzerOptions {
+        tsconfig_path: Some(tsconfig_path.to_string_lossy().into_owned()),
+        optimize: Some(true),
+        virtual_files: Some(angular_core_stub(&root_str)),
+        ..Default::default()
+    })
+    .unwrap();
+
+    let src_app_str = src_app.to_string_lossy().into_owned();
+    let bin_peer_str = bin_peer.to_string_lossy().into_owned();
+    let src_html_str = src_html.to_string_lossy().into_owned();
+    let bin_html_str = bin_html.to_string_lossy().into_owned();
+
+    // Give `bin/x.html` a live virtual overlay and populate both components' metadata.
+    analyzer
+        .update_file_content(vec![FileUpdate {
+            file_path: bin_html_str.clone(),
+            content: "<p>bin virtual</p>".to_string(),
+            id_kind: None,
+            format: None,
+        }])
+        .unwrap();
+    assert_eq!(
+        analyzer
+            .get_metadata_for_file(src_app_str.clone())
+            .unwrap()
+            .classes[0]
+            .component
+            .as_ref()
+            .and_then(|c| c.template.as_deref()),
+        Some("<p>src disk</p>")
+    );
+    assert_eq!(
+        analyzer
+            .get_metadata_for_file(bin_peer_str.clone())
+            .unwrap()
+            .classes[0]
+            .component
+            .as_ref()
+            .and_then(|c| c.template.as_deref()),
+        Some("<p>bin virtual</p>")
+    );
+
+    // Unlink `src/x.html` on disk, then report a racy `[Changed, Deleted]` batch for `src/x.html`.
+    std::fs::remove_file(&src_html).unwrap();
+    let invalidated = analyzer
+        .invalidate_files(vec![
+            FileInvalidation {
+                file_path: src_html_str.clone(),
+                update_type: FileUpdateType::Changed,
+                id_kind: None,
+            },
+            FileInvalidation {
+                file_path: src_html_str,
+                update_type: FileUpdateType::Deleted,
+                id_kind: None,
+            },
+        ])
+        .unwrap();
+
+    // Baseline: `Changed("src/x.html")` after unlink falls back across `rootDirs` to `bin/x.html`,
+    // dropping `bin/x.html`'s virtual overlay and evicting `bin/peer.ts` instead of `src/app.ts`.
+    assert!(
+        invalidated.contains(&bin_peer_str),
+        "expected baseline to wrongly evict bin/peer.ts, got {invalidated:?}"
+    );
+    assert!(
+        !invalidated.contains(&src_app_str),
+        "expected baseline to miss src/app.ts, got {invalidated:?}"
+    );
+    assert_eq!(
+        analyzer.get_file_content(bin_html_str).unwrap(),
+        "<p>bin disk</p>"
+    );
+}
+
+#[test]
+fn test_update_file_content_shadowing_create_does_not_overwrite_root_dirs_peer() {
+    let dir = tempfile::TempDir::new().unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    let src_dir = root.join("src");
+    let bin_dir = root.join("bin");
+    std::fs::create_dir_all(&src_dir).unwrap();
+    std::fs::create_dir_all(&bin_dir).unwrap();
+
+    let tsconfig_path = root.join("tsconfig.json");
+    std::fs::write(
+        &tsconfig_path,
+        r#"{
+            "compilerOptions": {
+                "rootDirs": ["./src", "./bin"]
+            },
+            "files": ["src/app.ts"]
+        }"#,
+    )
+    .unwrap();
+    std::fs::write(src_dir.join("app.ts"), "export const app = 1;").unwrap();
+
+    let src_html = src_dir.join("x.html");
+    let bin_html = bin_dir.join("x.html");
+    std::fs::write(&bin_html, "<p>bin disk</p>").unwrap();
+
+    let root_str = root.to_string_lossy().into_owned();
+    let analyzer = Analyzer::new(AnalyzerOptions {
+        tsconfig_path: Some(tsconfig_path.to_string_lossy().into_owned()),
+        optimize: Some(true),
+        virtual_files: Some(angular_core_stub(&root_str)),
+        ..Default::default()
+    })
+    .unwrap();
+
+    let src_html_str = src_html.to_string_lossy().into_owned();
+    let bin_html_str = bin_html.to_string_lossy().into_owned();
+
+    // Upsert a brand-new virtual file at `src/x.html` while `bin/x.html` exists on disk.
+    let updated = analyzer
+        .update_file_content(vec![FileUpdate {
+            file_path: src_html_str.clone(),
+            content: "<p>src virtual</p>".to_string(),
+            id_kind: None,
+            format: None,
+        }])
+        .unwrap();
+
+    // Baseline: `update_file_content_core` canonicalizes missing `src/x.html` across `rootDirs`
+    // to `bin/x.html`, overwriting `bin/x.html`'s overlay instead of creating `src/x.html`.
+    assert_eq!(updated, vec![bin_html_str.clone()]);
+    assert_eq!(
+        analyzer.get_file_content(bin_html_str).unwrap(),
+        "<p>src virtual</p>"
+    );
+}
+
 /// The Angular CLI's `tsconfig.app.json` lists only `main.ts`; the NgModule and everything it
 /// declares join the program because `main.ts` imports them. `C1`'s template matches `D`, which
 /// `MModule` declares next to it.
