@@ -54,6 +54,33 @@ import {Debouncer} from '../../../shared/utils/debouncer';
 const NODE_ITEM_HEIGHT = 18; // px; Required for CDK Virtual Scroll
 const RESIZE_OBSERVER_DEBOUNCE = 250; // ms
 
+interface MismatchedNode {
+  name: string;
+  position: ElementPosition;
+  errorCode?: string;
+}
+
+function collectMismatchedNodes(
+  nodes: DevToolsNode[],
+  parentPos: ElementPosition,
+  result: MismatchedNode[],
+): void {
+  for (let i = 0; i < nodes.length; i++) {
+    const node = nodes[i];
+    const position = [...parentPos, i];
+    if (node.hydration?.status === 'mismatched') {
+      result.push({
+        name: node.component ? node.component.name : (node.tagName ?? 'unknown'),
+        position,
+        errorCode: node.hydration.errorCode,
+      });
+    }
+    if (node.children?.length) {
+      collectMismatchedNodes(node.children, position, result);
+    }
+  }
+}
+
 @Component({
   selector: 'ng-directive-forest',
   templateUrl: './directive-forest.component.html',
@@ -103,24 +130,8 @@ export class DirectiveForestComponent {
   readonly activeMismatchIndex = signal<number>(0);
 
   protected readonly mismatchedNodes = computed(() => {
-    const result: Array<{name: string; position: ElementPosition; errorCode?: string}> = [];
-    const collect = (nodes: DevToolsNode[], parentPos: ElementPosition): void => {
-      for (let i = 0; i < nodes.length; i++) {
-        const node = nodes[i];
-        const position = [...parentPos, i];
-        if (node.hydration?.status === 'mismatched') {
-          result.push({
-            name: node.component ? node.component.name : (node.tagName ?? 'unknown'),
-            position,
-            errorCode: node.hydration.errorCode,
-          });
-        }
-        if (node.children?.length) {
-          collect(node.children, position);
-        }
-      }
-    };
-    collect(this.forest(), []);
+    const result: MismatchedNode[] = [];
+    collectMismatchedNodes(this.forest(), [], result);
     return result;
   });
   protected readonly selectedNodeIdx = computed(() => {

@@ -32,20 +32,12 @@
     line-height: 1.25rem;
   }
 
-  .docs-link {
-    display: inline-flex;
-    align-items: center;
+  ng-docs-ref-button {
     color: inherit;
     opacity: 0.85;
 
     &:hover {
       opacity: 1;
-    }
-
-    mat-icon {
-      font-size: 16px;
-      width: 16px;
-      height: 16px;
     }
   }
 }

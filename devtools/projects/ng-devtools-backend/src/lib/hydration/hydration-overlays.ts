@@ -10,7 +10,7 @@ import {debounceTime, Subscription} from 'rxjs';
 import {HydrationStatus} from '../../../../protocol';
 import {getConfig} from '../config/config';
 import {getDirectiveForestManager} from '../directive-forest/manager';
-import {getHydrationMismatchHighlightElement} from '../directive-forest';
+import {getHydrationMismatchHighlightElement} from './hydration-mismatch';
 import {getProfiler} from '../profiling/profiler';
 import {highlightElement, removeHighlightsByType} from '../shared/highlighter';
 import {
