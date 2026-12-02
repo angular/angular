@@ -24,6 +24,8 @@ import {
   PerfPhase,
   ProgramDriver,
   readConfiguration,
+  ReflectionHost,
+  TypeScriptReflectionHost,
 } from '@angular/compiler-cli';
 import {
   AngularInlayHint,
@@ -661,14 +663,14 @@ export class LanguageService {
     formatOptions: ts.FormatCodeSettings,
     preferences: ts.UserPreferences,
   ): readonly ts.CodeFixAction[] {
+    // Fast exit if we know no code fix can exist for the given range/and error codes.
+    if (errorCodes.every((code) => !this.hasCodeFixesForErrorCode(code))) {
+      return [];
+    }
+
     return this.withCompilerAndPerfTracing<readonly ts.CodeFixAction[]>(
       PerfPhase.LsCodeFixes,
       (compiler) => {
-        // Fast exit if we know no code fix can exist for the given range/and error codes.
-        if (errorCodes.every((code) => !this.hasCodeFixesForErrorCode(code))) {
-          return [];
-        }
-
         const diags = this.getSemanticDiagnostics(fileName);
         if (diags.length === 0) {
           return [];
@@ -822,14 +824,22 @@ export class LanguageService {
     fileName: string,
     positionOrRange: number | ts.TextRange,
   ): ts.ApplicableRefactorInfo[] {
-    return this.withCompilerAndPerfTracing(
-      PerfPhase.LSComputeApplicableRefactorings,
-      (compiler) => {
-        return allRefactorings
-          .filter((r) => r.isApplicable(compiler, fileName, positionOrRange))
-          .map((r) => ({name: r.id, description: r.description, actions: []}));
-      },
-    );
+    if (!isTypeScriptFile(fileName)) {
+      return [];
+    }
+
+    const program = this.tsLS.getProgram();
+    if (program === undefined) {
+      return [];
+    }
+
+    let reflector: ReflectionHost | undefined;
+    const getReflector = () =>
+      (reflector ??= new TypeScriptReflectionHost(program.getTypeChecker()));
+
+    return allRefactorings
+      .filter((r) => r.isApplicable(program, fileName, positionOrRange, getReflector))
+      .map((r) => ({name: r.id, description: r.description, actions: []}));
   }
 
   /**

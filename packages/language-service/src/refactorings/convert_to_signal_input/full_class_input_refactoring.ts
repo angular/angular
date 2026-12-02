@@ -6,7 +6,7 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {CompilerOptions, NgCompiler} from '@angular/compiler-cli';
+import {CompilerOptions, NgCompiler, ReflectionHost} from '@angular/compiler-cli';
 
 import {MigrationConfig} from '@angular/core/schematics/migrations/signal-migration/src';
 import {ApplyRefactoringProgressFn, ApplyRefactoringResult} from '../../../api';
@@ -16,6 +16,7 @@ import {findTightestNode, getParentClassDeclaration} from '../../utils/ts_utils'
 import type {ActiveRefactoring} from '../refactoring';
 import {applySignalInputRefactoring} from './apply_input_refactoring';
 import {isDecoratorInputClassField, isDirectiveOrComponentWithInputs} from './decorators';
+import {hasDecorators} from '../../utils/decorators';
 
 /**
  * Base language service refactoring action that can convert `@Input()`
@@ -30,15 +31,16 @@ abstract class BaseConvertFullClassToSignalInputsRefactoring implements ActiveRe
   constructor(private project: ts.server.Project) {}
 
   static isApplicable(
-    compiler: NgCompiler,
+    program: ts.Program,
     fileName: string,
     positionOrRange: number | ts.TextRange,
+    getReflector: () => ReflectionHost,
   ): boolean {
     if (!isTypeScriptFile(fileName)) {
       return false;
     }
 
-    const sf = compiler.getCurrentProgram().getSourceFile(fileName);
+    const sf = program.getSourceFile(fileName);
     if (sf === undefined) {
       return false;
     }
@@ -50,21 +52,27 @@ abstract class BaseConvertFullClassToSignalInputsRefactoring implements ActiveRe
     }
 
     const classDecl = getParentClassDeclaration(node);
-    if (classDecl === undefined) {
-      return false;
-    }
-    const {reflector} = compiler['ensureAnalyzed']();
-    if (!isDirectiveOrComponentWithInputs(classDecl, reflector)) {
+    if (classDecl === undefined || !hasDecorators(classDecl)) {
       return false;
     }
 
     const parentClassElement = ts.findAncestor(node, (n) => ts.isClassElement(n) || ts.isBlock(n));
+    if (parentClassElement !== undefined) {
+      // If we are inside a body of e.g. an accessor, this action should not show up.
+      if (ts.isBlock(parentClassElement) || !hasDecorators(parentClassElement)) {
+        return false;
+      }
+    } else if (!classDecl.members.some(hasDecorators)) {
+      return false;
+    }
+
+    const reflector = getReflector();
+    if (!isDirectiveOrComponentWithInputs(classDecl, reflector)) {
+      return false;
+    }
+
     if (parentClassElement === undefined) {
       return true;
-    }
-    // If we are inside a body of e.g. an accessor, this action should not show up.
-    if (ts.isBlock(parentClassElement)) {
-      return false;
     }
     return isDecoratorInputClassField(parentClassElement, reflector);
   }

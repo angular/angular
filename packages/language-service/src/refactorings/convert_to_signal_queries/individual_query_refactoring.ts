@@ -6,7 +6,7 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {CompilerOptions, NgCompiler} from '@angular/compiler-cli';
+import {CompilerOptions, NgCompiler, ReflectionHost} from '@angular/compiler-cli';
 
 import {ApplyRefactoringProgressFn, ApplyRefactoringResult} from '../../../api';
 import ts from 'typescript';
@@ -15,7 +15,7 @@ import {findTightestNode, getParentClassDeclaration} from '../../utils/ts_utils'
 import type {ActiveRefactoring} from '../refactoring';
 import {applySignalQueriesRefactoring} from './apply_query_refactoring';
 import {isDecoratorQueryClassField} from './decorators';
-import {isDirectiveOrComponent} from '../../utils/decorators';
+import {hasDecorators, isDirectiveOrComponent} from '../../utils/decorators';
 import {MigrationConfig} from '../../../../core/schematics/migrations/signal-queries-migration';
 
 /**
@@ -32,15 +32,16 @@ abstract class BaseConvertFieldToSignalQueryRefactoring implements ActiveRefacto
   constructor(private project: ts.server.Project) {}
 
   static isApplicable(
-    compiler: NgCompiler,
+    program: ts.Program,
     fileName: string,
     positionOrRange: number | ts.TextRange,
+    getReflector: () => ReflectionHost,
   ): boolean {
     if (!isTypeScriptFile(fileName)) {
       return false;
     }
 
-    const sf = compiler.getCurrentProgram().getSourceFile(fileName);
+    const sf = program.getSourceFile(fileName);
     if (sf === undefined) {
       return false;
     }
@@ -52,18 +53,22 @@ abstract class BaseConvertFieldToSignalQueryRefactoring implements ActiveRefacto
     }
 
     const classDecl = getParentClassDeclaration(node);
-    if (classDecl === undefined) {
-      return false;
-    }
-
-    const {reflector} = compiler['ensureAnalyzed']();
-    if (!isDirectiveOrComponent(classDecl, reflector)) {
+    if (classDecl === undefined || !hasDecorators(classDecl)) {
       return false;
     }
 
     const parentClassElement = ts.findAncestor(node, (n) => ts.isClassElement(n) || ts.isBlock(n));
     // If we are inside a body of e.g. an accessor, this action should not show up.
-    if (parentClassElement === undefined || ts.isBlock(parentClassElement)) {
+    if (
+      parentClassElement === undefined ||
+      ts.isBlock(parentClassElement) ||
+      !hasDecorators(parentClassElement)
+    ) {
+      return false;
+    }
+
+    const reflector = getReflector();
+    if (!isDirectiveOrComponent(classDecl, reflector)) {
       return false;
     }
 

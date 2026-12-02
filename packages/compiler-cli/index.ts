@@ -60,6 +60,7 @@ export {
   isNamedClassDeclaration,
   type ReflectionHost,
   type ClassDeclaration,
+  TypeScriptReflectionHost,
 } from './src/ngtsc/reflection';
 export {isFatalDiagnosticError} from './src/ngtsc/diagnostics';
 export {PerfPhase} from './src/ngtsc/perf';

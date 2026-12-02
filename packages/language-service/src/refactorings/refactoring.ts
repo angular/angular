@@ -7,7 +7,7 @@
  */
 
 import {ApplyRefactoringProgressFn, ApplyRefactoringResult} from '../../api';
-import {CompilerOptions, NgCompiler} from '@angular/compiler-cli';
+import {CompilerOptions, NgCompiler, ReflectionHost} from '@angular/compiler-cli';
 import type ts from 'typescript';
 
 import {
@@ -51,9 +51,10 @@ export interface Refactoring {
 
   /** Whether the refactoring is applicable at the given location. */
   isApplicable(
-    compiler: NgCompiler,
+    program: ts.Program,
     fileName: string,
     positionOrRange: number | ts.TextRange,
+    getReflector: () => ReflectionHost,
   ): boolean;
 }
 
