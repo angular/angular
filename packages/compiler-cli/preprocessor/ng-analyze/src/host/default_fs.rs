@@ -484,4 +484,69 @@ mod tests {
             assert_eq!(&*loaded.code, expected, "{url}");
         }
     }
+
+    #[cfg(unix)]
+    #[test]
+    fn test_paths_resolution_preserves_symlinked_tsconfig_ancestor() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let root = std::fs::canonicalize(dir.path()).unwrap();
+        let execroot = root.join("execroot");
+        let real_out = root.join("real_out");
+
+        std::fs::create_dir_all(real_out.join("bin/pkg")).unwrap();
+        std::fs::create_dir_all(real_out.join("bin/dep")).unwrap();
+        std::fs::create_dir_all(execroot.join("pkg")).unwrap();
+
+        std::fs::write(
+            real_out.join("bin/pkg/tsconfig.json"),
+            r#"{
+                "compilerOptions": {
+                    "paths": {
+                        "google3/*": ["../../../*", "../*"]
+                    }
+                }
+            }"#,
+        )
+        .unwrap();
+        std::fs::write(
+            real_out.join("bin/dep/consts.d.ts"),
+            "export declare const TPL = '<b>hi</b>';",
+        )
+        .unwrap();
+        std::fs::write(execroot.join("pkg/local.ts"), "export const LOCAL = 'ok';").unwrap();
+        std::os::unix::fs::symlink(&real_out, execroot.join("out")).unwrap();
+
+        let tsconfig_path = execroot.join("out/bin/pkg/tsconfig.json");
+        let fs = OverlayFileSystem::new_with_overlay();
+        let host = DefaultFsHost::from_fs_and_options(fs, Some(&tsconfig_path), true, None);
+        let importer = ModuleId::from_path(&execroot.join("pkg/app.ts"));
+
+        let dep = host
+            .resolve(ResolveRequest::new(
+                importer.clone(),
+                "google3/dep/consts",
+                ImportKind::Static,
+            ))
+            .now_or_never()
+            .unwrap()
+            .unwrap()
+            .expect("expected google3/dep/consts to resolve");
+        // Baseline: `oxc_resolver` canonicalizes `tsconfig_path` through the symlink, anchoring
+        // `paths` under `real_out` instead of `execroot/out`.
+        assert_eq!(
+            dep.id,
+            ModuleId::from_path(&real_out.join("bin/dep/consts.d.ts"))
+        );
+
+        let local = host
+            .resolve(ResolveRequest::new(
+                importer,
+                "google3/pkg/local",
+                ImportKind::Static,
+            ))
+            .now_or_never()
+            .unwrap()
+            .unwrap();
+        assert_eq!(local.map(|r| r.id), None);
+    }
 }
