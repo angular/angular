@@ -72,7 +72,7 @@ import {ChainedInjector} from './chained_injector';
 import {createElementNode, setupStaticAttributes} from './dom_node_manipulation';
 import {BINDING, Binding, BindingInternal, DirectiveWithBindings} from './dynamic_bindings';
 import {getDocument} from './interfaces/document';
-import {unregisterLView} from './interfaces/lview_tracking';
+import {abortViewCreation} from './node_manipulation';
 import {Renderer} from './interfaces/renderer';
 import {SHARED_STYLES_HOST} from './interfaces/shared_styles_host';
 import {
@@ -437,12 +437,9 @@ export class ComponentFactory<T> {
 
       renderView(rootTView, rootLView, null);
     } catch (e) {
-      // Stop tracking the views if creation failed since
-      // the consumer won't have a way to dereference them.
-      if (componentView !== null) {
-        unregisterLView(componentView);
-      }
-      unregisterLView(rootLView);
+      // Tear down and stop tracking the partially created view tree if creation failed,
+      // since the consumer won't have a way to destroy or dereference it.
+      abortViewCreation(rootLView);
       throw e;
     } finally {
       profiler(ProfilerEvent.DynamicComponentEnd);
