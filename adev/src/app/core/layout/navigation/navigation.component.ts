@@ -201,8 +201,7 @@ export class Navigation {
   private preventToScrollContentWhenSecondaryNavIsOpened(): void {
     this.isMobileNavigationOpened$.pipe(takeUntilDestroyed()).subscribe((opened) => {
       this.releaseScrollLock?.();
-      const win = this.document.defaultView;
-      this.releaseScrollLock = opened && this.isBrowser && win ? lockPageScroll(win) : undefined;
+      this.releaseScrollLock = opened && this.isBrowser ? lockPageScroll(this.document) : undefined;
     });
   }
 }
