@@ -3861,4 +3861,52 @@ export class LiteralCmp {}
             Some("<b>lit</b>".to_string())
         );
     }
+
+    #[test]
+    fn test_process_classes_post_order_for_nested_and_sibling_components() {
+        let source = r#"
+import { Component } from '@angular/core';
+
+@Component({ selector: 'outer', template: '<p i18n>outer</p>' })
+export class OuterCmp {
+  buildHelper() {
+    @Component({ selector: 'inner', template: '<p i18n>inner</p>' })
+    class InnerCmp {}
+    return InnerCmp;
+  }
+}
+
+@Component({ selector: 'second', template: '<p i18n>second</p>' })
+export class SecondCmp {}
+"#;
+
+        let allocator = oxc_allocator::Allocator::default();
+        let ret = oxc_parser::Parser::new(&allocator, source, oxc_span::SourceType::ts()).parse();
+        let semantic_ret = oxc_semantic::SemanticBuilder::new()
+            .with_build_nodes(true)
+            .with_class_table(true)
+            .build(&ret.program);
+        let converter = Utf8ToUtf16::new(source);
+        let analysis = analyze_parsed(
+            Path::new("/test/app.ts"),
+            0,
+            source,
+            &ret.program,
+            &ret.module_record,
+            &semantic_ret.semantic,
+            &converter,
+            false,
+            true,
+            false,
+            true,
+        );
+
+        let class_names: Vec<&str> = analysis
+            .classes
+            .iter()
+            .filter_map(|c| c.class_name.as_deref())
+            .collect();
+        // Baseline: `ClassVisitor::process_classes` currently visits classes in pre-order.
+        assert_eq!(class_names, vec!["OuterCmp", "InnerCmp", "SecondCmp"]);
+    }
 }
