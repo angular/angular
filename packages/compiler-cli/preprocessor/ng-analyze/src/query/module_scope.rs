@@ -805,6 +805,19 @@ impl<'a> Resolver<'a> {
         }
         let [declarations, imports, exports] = lists;
 
+        // Start every `.d.ts` NgModule export scope this module imports or exports at once, so the
+        // ordered walk below reads each one from the query cache instead of computing it in turn.
+        let env = &self.env;
+        futures::future::join_all(imports.iter().chain(&exports).map(|entry| async move {
+            let Some(info) = env.class_info(&entry.reference).await else {
+                return;
+            };
+            if info.class_type == ClassType::NgModule && env.is_dts(info.reference_id.file) {
+                env.ctx.ngmodule_exports_scope(info.reference_id).await;
+            }
+        }))
+        .await;
+
         // --- `getScopeOfModuleReference` ----------------------------------------------------
         let mut is_poisoned = self.structurally_broken.contains(&module);
         let mut compilation: HashSet<DeclKey> = HashSet::new();
