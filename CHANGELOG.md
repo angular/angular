@@ -1,3 +1,12 @@
+<a name="20.3.36"></a>
+# 20.3.36 (2026-12-02)
+### upgrade
+| Commit | Type | Description |
+| -- | -- | -- |
+| [1611338364](https://github.com/angular/angular/commit/161133836494c2afee814eada0763f401f2127cf) | fix | capture downgraded component template contents during compile |
+
+<!-- CHANGELOG SPLIT MARKER -->
+
 <a name="21.2.27"></a>
 # 21.2.27 (2026-12-02)
 ### upgrade
