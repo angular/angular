@@ -89,10 +89,10 @@ export function validateMatchingNode(
       // Since the node is missing, we attach the error to the declaring component host
       // and retain a weak reference to the expected parent element for DevTools inspection.
       if (componentHostElement !== null) {
-        const parentRNode = tNode.type ? getParentRElement(lView[TVIEW], tNode, lView) : null;
+        const parentRNode = tryGetParentRElement(lView, tNode);
         markRNodeAsHavingHydrationMismatch(componentHostElement, expectedDom, null, {
           actualNode: parentRNode,
-          isParentFallback: true,
+          isParentFallback: parentRNode !== null,
           errorCode,
         });
       }
@@ -176,10 +176,10 @@ export function validateNodeExists(
       // and retain a weak reference to the expected parent element for DevTools inspection.
       const componentHostElement = getDeclarationComponentHostElement(lView);
       if (componentHostElement !== null) {
-        const parentRNode = tNode.type ? getParentRElement(lView[TVIEW], tNode, lView) : null;
+        const parentRNode = tryGetParentRElement(lView, tNode);
         markRNodeAsHavingHydrationMismatch(componentHostElement, expected, '', {
           actualNode: parentRNode,
-          isParentFallback: true,
+          isParentFallback: parentRNode !== null,
           errorCode: formatRuntimeErrorCode(RuntimeErrorCode.HYDRATION_MISSING_NODE),
         });
       }
@@ -219,8 +219,6 @@ export function nodeNotFoundAtPathError(host: Node, path: string): Error {
   const footer = getHydrationErrorFooter();
 
   markRNodeAsHavingHydrationMismatch(host, null, null, {
-    actualNode: host,
-    isParentFallback: true,
     errorCode: formatRuntimeErrorCode(RuntimeErrorCode.HYDRATION_MISSING_NODE),
   });
   throw new RuntimeError(RuntimeErrorCode.HYDRATION_MISSING_NODE, header + footer);
@@ -229,6 +227,13 @@ export function nodeNotFoundAtPathError(host: Node, path: string): Error {
 function getDeclarationComponentHostElement(lView: LView): RNode | null {
   const host = lView[DECLARATION_COMPONENT_VIEW]?.[HOST];
   return host ? unwrapRNode(host) : null;
+}
+
+function tryGetParentRElement(lView: LView, tNode: TNode): RNode | null {
+  if (!tNode.type || lView[TVIEW].data[tNode.index] !== tNode) {
+    return null;
+  }
+  return getParentRElement(lView[TVIEW], tNode, lView);
 }
 
 /**
