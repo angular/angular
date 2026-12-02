@@ -96,13 +96,12 @@ All major releases are typically supported for 24 months.
 
 The following table provides the status for Angular versions under support.
 
-| Version | Status | Released   | Active ends | LTS ends   |
-| :------ | :----- | :--------- | :---------- | :--------- |
-| ^22.0.0 | Active | 2026-06-03 | 2027-06     | 2028-06    |
-| ^21.0.0 | LTS    | 2025-11-19 | 2026-06-03  | 2027-06    |
-| ^20.0.0 | LTS    | 2025-05-28 | 2025-11-19  | 2026-11-28 |
+| Version | Status | Released   | Active ends | LTS ends |
+| :------ | :----- | :--------- | :---------- | :------- |
+| ^22.0.0 | Active | 2026-06-03 | 2027-06     | 2028-06  |
+| ^21.0.0 | LTS    | 2025-11-19 | 2026-06-03  | 2027-06  |
 
-IMPORTANT: Angular versions v2 to v19 are no longer supported.
+IMPORTANT: Angular versions v2 to v20 are no longer supported.
 
 ### LTS fixes
 
