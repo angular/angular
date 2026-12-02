@@ -5757,6 +5757,180 @@ fn test_canonical_paths_resolves_symlinked_host_paths() {
     );
 }
 
+#[cfg(unix)]
+#[test]
+fn test_warm_invalidate_dep_dts_under_symlinked_out_dir() {
+    let dir = tempfile::TempDir::new().unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    let execroot = root.join("execroot");
+    let real_out = root.join("real_out");
+
+    std::fs::create_dir_all(real_out.join("bin/pkg")).unwrap();
+    std::fs::create_dir_all(real_out.join("bin/dep")).unwrap();
+    std::fs::create_dir_all(execroot.join("pkg")).unwrap();
+
+    std::fs::write(
+        real_out.join("bin/pkg/tsconfig.json"),
+        r#"{
+            "compilerOptions": {
+                "preserveSymlinks": true,
+                "paths": {
+                    "google3/*": ["../../../*", "../*"]
+                }
+            },
+            "files": ["../../../pkg/app.ts"]
+        }"#,
+    )
+    .unwrap();
+    let dep_dts_disk = real_out.join("bin/dep/tpl.d.ts");
+    std::fs::write(
+        &dep_dts_disk,
+        "export declare const TPL = '<span i18n>V1</span>';\n",
+    )
+    .unwrap();
+
+    let app_path = execroot.join("pkg/app.ts");
+    std::fs::write(
+        &app_path,
+        r#"
+            import { Component } from '@angular/core';
+            import { TPL } from 'google3/dep/tpl';
+
+            @Component({
+                selector: 'app-x',
+                template: TPL,
+            })
+            export class AppComponent {}
+        "#,
+    )
+    .unwrap();
+    std::os::unix::fs::symlink(&real_out, execroot.join("out")).unwrap();
+
+    let tsconfig_path = execroot.join("out/bin/pkg/tsconfig.json");
+    let analyzer = Analyzer::new(AnalyzerOptions {
+        tsconfig_path: Some(tsconfig_path.to_string_lossy().into_owned()),
+        optimize: Some(true),
+        ..Default::default()
+    })
+    .unwrap();
+
+    let app_path_str = app_path.to_string_lossy().into_owned();
+    let initial = analyzer
+        .get_metadata_for_file(app_path_str.clone())
+        .expect("initial app.ts metadata");
+    assert_eq!(
+        initial.classes[0]
+            .component
+            .as_ref()
+            .and_then(|c| c.template.as_deref()),
+        Some("<span i18n>V1</span>")
+    );
+
+    std::fs::write(
+        &dep_dts_disk,
+        "export declare const TPL = '<span i18n>V2</span>';\n",
+    )
+    .unwrap();
+    let exec_dep_dts = execroot
+        .join("out/bin/dep/tpl.d.ts")
+        .to_string_lossy()
+        .into_owned();
+    let invalidated = analyzer
+        .invalidate_files(vec![FileInvalidation {
+            file_path: exec_dep_dts.clone(),
+            update_type: FileUpdateType::Changed,
+            id_kind: None,
+        }])
+        .unwrap();
+
+    // Baseline: `tpl.d.ts` was interned under `real_out`, so invalidating via `execroot/out`
+    // misses `app.ts` and leaves the cached V1 template stale.
+    assert_eq!(invalidated, vec![exec_dep_dts]);
+    let updated = analyzer
+        .get_metadata_for_file(app_path_str)
+        .expect("updated app.ts metadata");
+    assert_eq!(
+        updated.classes[0]
+            .component
+            .as_ref()
+            .and_then(|c| c.template.as_deref()),
+        Some("<span i18n>V1</span>")
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn test_same_target_paths_import_under_symlinked_out_dir() {
+    let dir = tempfile::TempDir::new().unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    let execroot = root.join("execroot");
+    let real_out = root.join("real_out");
+
+    std::fs::create_dir_all(real_out.join("bin/pkg")).unwrap();
+    std::fs::create_dir_all(execroot.join("pkg")).unwrap();
+
+    std::fs::write(
+        real_out.join("bin/pkg/tsconfig.json"),
+        r#"{
+            "compilerOptions": {
+                "preserveSymlinks": true,
+                "paths": {
+                    "google3/*": ["../../../*", "../*"]
+                }
+            },
+            "files": ["../../../pkg/app.ts", "../../../pkg/consts.ts"]
+        }"#,
+    )
+    .unwrap();
+    std::fs::write(
+        execroot.join("pkg/consts.ts"),
+        "export const TPL = '<p i18n>Same target</p>';\n",
+    )
+    .unwrap();
+
+    let app_path = execroot.join("pkg/app.ts");
+    std::fs::write(
+        &app_path,
+        r#"
+            import { Component } from '@angular/core';
+            import { TPL } from 'google3/pkg/consts';
+
+            @Component({
+                selector: 'app-x',
+                template: TPL,
+            })
+            export class AppComponent {}
+        "#,
+    )
+    .unwrap();
+    std::os::unix::fs::symlink(&real_out, execroot.join("out")).unwrap();
+
+    let tsconfig_path = execroot.join("out/bin/pkg/tsconfig.json");
+    let analyzer = Analyzer::new(AnalyzerOptions {
+        tsconfig_path: Some(tsconfig_path.to_string_lossy().into_owned()),
+        optimize: Some(true),
+        ..Default::default()
+    })
+    .unwrap();
+
+    let meta = analyzer
+        .get_metadata_for_file(app_path.to_string_lossy().into_owned())
+        .expect("app.ts metadata");
+    // Baseline: `google3/pkg/consts` fails to resolve under `real_out`, producing NG1010.
+    assert!(
+        meta.diagnostics.iter().any(|d| d.code == 1010),
+        "expected NG1010 diagnostic before fix, got {:?}",
+        meta.diagnostics
+    );
+    assert_eq!(
+        meta.classes[0]
+            .component
+            .as_ref()
+            .and_then(|c| c.template.as_deref()),
+        None
+    );
+}
+
 /// The Angular CLI's `tsconfig.app.json` lists only `main.ts`; the NgModule and everything it
 /// declares join the program because `main.ts` imports them. `C1`'s template matches `D`, which
 /// `MModule` declares next to it.
