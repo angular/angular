@@ -214,6 +214,7 @@ describe('directive declaration jit compilation', () => {
       host: {
         attributes: {
           'attr': 'value',
+          'aria-label': 'Volume (loud)',
         },
         listeners: {
           'event': 'handleEvent($event)',
@@ -231,6 +232,8 @@ describe('directive declaration jit compilation', () => {
       hostAttrs: [
         'attr',
         'value',
+        'aria-label',
+        'Volume (loud)',
         AttributeMarker.Classes,
         'foo',
         'bar',
