@@ -15,7 +15,8 @@ ts_project(
     srcs = ["largetable.perf-spec.ts"],
     tsconfig = "//modules/benchmarks:tsconfig_e2e",
     deps = [
-        "//modules:node_modules/protractor",
+        "//modules:node_modules/@types/selenium-webdriver",
+        "//modules:node_modules/selenium-webdriver",
         "//modules/utilities",
     ],
 )
@@ -26,7 +27,8 @@ ts_project(
     srcs = ["largetable.e2e-spec.ts"],
     tsconfig = "//modules/benchmarks:tsconfig_e2e",
     deps = [
-        "//modules:node_modules/protractor",
+        "//modules:node_modules/@types/selenium-webdriver",
+        "//modules:node_modules/selenium-webdriver",
         "//modules/utilities",
     ],
 )

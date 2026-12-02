@@ -2,7 +2,9 @@
   "compilerOptions": {
     "lib": ["es2020", "dom"],
     "types": ["node"],
+    "module": "esnext",
+    "moduleResolution": "nodenext",
     "declaration": true,
-    "sourceMap": true,
+    "sourceMap": true
   }
 }

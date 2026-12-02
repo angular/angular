@@ -1,33 +1,14 @@
-load("@devinfra//bazel/spec-bundling:index.bzl", "spec_bundle")
-load("@rules_browsers//protractor_test:index.bzl", "protractor_test")
+load("//tools:defaults.bzl", "webdriver_test")
 
 """
-  Macro that can be used to define a e2e test in `modules/benchmarks`. Targets created through
-  this macro differentiate from a "benchmark_test" as they will run on CI and do not run
-  with `@angular/benchpress`.
+  Macro that can be used to define a benchmark test in `modules/benchmarks`.
 """
 
 def benchmark_test(name, deps = [], server = None, tags = []):
-    spec_bundle(
-        name = "%s_bundle" % name,
-        testonly = True,
-        srcs = ["//modules/benchmarks:tsconfig_e2e"],
-        deps = deps,
-        tags = [
-            "manual",
-        ],
-        config = {
-            "resolveExtensions": [".js", ".mjs"],
-            "tsconfig": "./modules/benchmarks/tsconfig-e2e.json",
-        },
-        external = ["protractor", "selenium-webdriver"],
-    )
-
-    protractor_test(
+    webdriver_test(
         name = name,
-        deps = [":%s_bundle" % name],
+        deps = deps,
         server = server,
-        enable_perf_logging = True,
         # Benchmark targets should not run on CI by default.
         tags = tags + [
             "benchmark-test",
@@ -37,7 +18,6 @@ def benchmark_test(name, deps = [], server = None, tags = []):
         data = [
             "//modules:node_modules/@angular/benchpress",
             "//modules:node_modules/tslib",
-            "//modules:node_modules/protractor",
-            "//modules:node_modules/selenium-webdriver",
         ],
+        external = ["@angular/benchpress"],
     )

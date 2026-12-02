@@ -6,22 +6,27 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
+import type {WebDriver} from 'selenium-webdriver';
 import {openBrowser, runBenchmark} from '../../../utilities/index.js';
-import {browser} from 'protractor';
 
 export function runTreeBenchmark({
+  driver,
+  baseUrl,
   id,
   prepare,
   setup,
   work,
 }: {
+  driver: WebDriver;
+  baseUrl: string;
   id: string;
-  prepare?(): void;
-  setup?(): void;
-  work(): void;
+  prepare?(): Promise<void> | void;
+  setup?(): Promise<void> | void;
+  work(): Promise<void> | void;
 }) {
-  browser.rootEl = '#root';
   return runBenchmark({
+    driver,
+    baseUrl,
     id: id,
     url: '',
     ignoreBrowserSynchronization: true,
@@ -32,9 +37,8 @@ export function runTreeBenchmark({
   });
 }
 
-export function openTreeBenchmark() {
-  browser.rootEl = '#root';
-  openBrowser({
+export function openTreeBenchmark(driver: WebDriver, baseUrl: string) {
+  return openBrowser(driver, baseUrl, {
     url: '',
     ignoreBrowserSynchronization: true,
     params: [{name: 'depth', value: 4}],

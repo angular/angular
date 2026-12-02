@@ -18,7 +18,6 @@
     "@types/node": "24.19.2",
     "@types/selenium-webdriver": "3.0.7",
     "angular-1.8": "npm:angular@1.8",
-    "protractor": "7.0.0",
     "reflect-metadata": "0.2.2",
     "rxjs": "7.8.2",
     "selenium-webdriver": "3.6.0",

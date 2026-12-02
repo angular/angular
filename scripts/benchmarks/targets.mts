@@ -22,7 +22,7 @@ export async function findBenchmarkTargets(): Promise<string[]> {
       'bazel',
       'query',
       '--output=label',
-      `kind("^js_test|^web_test", //modules/...) intersect attr("name", "^perf$", //modules/...)`,
+      `kind("^js_test|^web_test", //modules/...) intersect attr("name", "^perf_chromium$", //modules/...)`,
     ])
   )
     .split(/\r?\n/)
@@ -49,8 +49,24 @@ export async function getTestlogPath(
 }
 
 /** Resolves a given benchmark Bazel target to the fully expanded label. */
-export async function resolveTarget(target: string): Promise<ResolvedTarget> {
-  return (
-    await exec('pnpm', ['bazel', 'query', '--output=label', '--', target])
-  ).trim() as ResolvedTarget;
+export async function resolveTarget(
+  target: string,
+  cwd: string = projectDir,
+): Promise<ResolvedTarget> {
+  const targets = (
+    await exec(
+      'pnpm',
+      ['bazel', 'query', '--output=label', '--lockfile_mode=update', '--', `tests(${target})`],
+      cwd,
+    )
+  )
+    .split(/\r?\n/)
+    .map((t) => t.trim())
+    .filter((t) => t !== '');
+  if (targets.length !== 1) {
+    throw new Error(
+      `Expected target "${target}" to resolve to a single test target, got: ${targets.join(', ')}`,
+    );
+  }
+  return targets[0] as ResolvedTarget;
 }

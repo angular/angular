@@ -6,34 +6,38 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {runBenchmark, verifyNoBrowserErrors} from '../../../utilities/index.js';
-import {$} from 'protractor';
+import {By, type WebDriver} from 'selenium-webdriver';
+import {runBenchmark, useWebDriver, verifyNoBrowserErrors} from '../../../utilities/index.js';
 
 interface Worker {
   id: string;
-  prepare?(): void;
-  work(): void;
+  prepare?(driver: WebDriver): Promise<void>;
+  work(driver: WebDriver): Promise<void>;
 }
 
 // Used to benchmark performance when insertion tree is not dirty.
 const InsertionNotDirtyWorker: Worker = {
   id: 'insertionNotDirty',
-  prepare: () => {
-    $('#destroyDom').click();
-    $('#createDom').click();
+  prepare: async (driver) => {
+    await driver.findElement(By.css('#destroyDom')).click();
+    await driver.findElement(By.css('#createDom')).click();
   },
-  work: () => $('#detectChanges').click(),
+  work: async (driver) => {
+    await driver.findElement(By.css('#detectChanges')).click();
+  },
 };
 
 // Used to benchmark performance when both declaration and insertion trees are dirty.
 const AllComponentsDirtyWorker: Worker = {
   id: 'allComponentsDirty',
-  prepare: () => {
-    $('#destroyDom').click();
-    $('#createDom').click();
-    $('#markInsertionComponentForCheck').click();
+  prepare: async (driver) => {
+    await driver.findElement(By.css('#destroyDom')).click();
+    await driver.findElement(By.css('#createDom')).click();
+    await driver.findElement(By.css('#markInsertionComponentForCheck')).click();
   },
-  work: () => $('#detectChanges').click(),
+  work: async (driver) => {
+    await driver.findElement(By.css('#detectChanges')).click();
+  },
 };
 
 // In order to make sure that we don't change the ids of the benchmarks, we need to
@@ -45,12 +49,19 @@ const AllComponentsDirtyWorker: Worker = {
 const testPackageName = process.env['JS_BINARY__TARGET']!.split(':')[0].split('/').pop();
 
 describe('change detection benchmark perf', () => {
-  afterEach(verifyNoBrowserErrors);
+  const ctx = useWebDriver({enablePerfLogging: true});
+
+  afterEach(async () => {
+    await verifyNoBrowserErrors(ctx.driver);
+  });
 
   [InsertionNotDirtyWorker, AllComponentsDirtyWorker].forEach((worker) => {
     describe(worker.id, () => {
       it(`should run benchmark for ${testPackageName}`, async () => {
+        const {driver, baseUrl} = ctx;
         await runChangeDetectionBenchmark({
+          driver,
+          baseUrl,
           id: `change_detection.${testPackageName}.${worker.id}`,
           url: '/',
           ignoreBrowserSynchronization: true,
@@ -62,17 +73,21 @@ describe('change detection benchmark perf', () => {
 });
 
 function runChangeDetectionBenchmark(config: {
+  driver: WebDriver;
+  baseUrl: string;
   id: string;
   url: string;
   ignoreBrowserSynchronization?: boolean;
   worker: Worker;
 }) {
   return runBenchmark({
+    driver: config.driver,
+    baseUrl: config.baseUrl,
     id: config.id,
     url: config.url,
     ignoreBrowserSynchronization: config.ignoreBrowserSynchronization,
     params: [{name: 'viewCount', value: 10}],
-    prepare: config.worker.prepare,
-    work: config.worker.work,
+    prepare: config.worker.prepare ? () => config.worker.prepare!(config.driver) : undefined,
+    work: () => config.worker.work(config.driver),
   });
 }
