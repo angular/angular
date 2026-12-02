@@ -5837,15 +5837,16 @@ fn test_warm_invalidate_dep_dts_under_symlinked_out_dir() {
         .into_owned();
     let invalidated = analyzer
         .invalidate_files(vec![FileInvalidation {
-            file_path: exec_dep_dts.clone(),
+            file_path: exec_dep_dts,
             update_type: FileUpdateType::Changed,
             id_kind: None,
         }])
         .unwrap();
 
-    // Baseline: `tpl.d.ts` was interned under `real_out`, so invalidating via `execroot/out`
-    // misses `app.ts` and leaves the cached V1 template stale.
-    assert_eq!(invalidated, vec![exec_dep_dts]);
+    assert!(
+        invalidated.contains(&app_path_str),
+        "expected app.ts to be invalidated, got {invalidated:?}"
+    );
     let updated = analyzer
         .get_metadata_for_file(app_path_str)
         .expect("updated app.ts metadata");
@@ -5854,7 +5855,7 @@ fn test_warm_invalidate_dep_dts_under_symlinked_out_dir() {
             .component
             .as_ref()
             .and_then(|c| c.template.as_deref()),
-        Some("<span i18n>V1</span>")
+        Some("<span i18n>V2</span>")
     );
 }
 
@@ -5916,10 +5917,9 @@ fn test_same_target_paths_import_under_symlinked_out_dir() {
     let meta = analyzer
         .get_metadata_for_file(app_path.to_string_lossy().into_owned())
         .expect("app.ts metadata");
-    // Baseline: `google3/pkg/consts` fails to resolve under `real_out`, producing NG1010.
     assert!(
-        meta.diagnostics.iter().any(|d| d.code == 1010),
-        "expected NG1010 diagnostic before fix, got {:?}",
+        meta.diagnostics.iter().all(|d| d.code != 1010),
+        "expected no NG1010 diagnostic, got {:?}",
         meta.diagnostics
     );
     assert_eq!(
@@ -5927,7 +5927,7 @@ fn test_same_target_paths_import_under_symlinked_out_dir() {
             .component
             .as_ref()
             .and_then(|c| c.template.as_deref()),
-        None
+        Some("<p i18n>Same target</p>")
     );
 }
 
