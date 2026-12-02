@@ -45,6 +45,7 @@ def webdriver_test(name, deps, server, tags = [], data = [], external = [], **kw
 
     native.test_suite(
         name = name,
+        tags = tags,
         tests = [
             ":%s_chromium" % name,
         ],

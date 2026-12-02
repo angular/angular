@@ -6,14 +6,17 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {$} from 'protractor';
+import {By} from 'selenium-webdriver';
+import {useWebDriver} from '../../../utilities/index.js';
 
 import {openTreeBenchmark} from './test_utils.js';
 
 describe('tree benchmark detect changes', () => {
+  const ctx = useWebDriver();
+
   it('should work for detectChanges', async () => {
-    openTreeBenchmark();
-    await $('#detectChanges').click();
-    expect($('#numberOfChecks').getText()).toContain('10');
+    await openTreeBenchmark(ctx.driver, ctx.baseUrl);
+    await ctx.driver.findElement(By.css('#detectChanges')).click();
+    expect(await ctx.driver.findElement(By.css('#numberOfChecks')).getText()).toContain('10');
   });
 });

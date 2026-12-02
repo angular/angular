@@ -6,23 +6,26 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {$} from 'protractor';
+import {By} from 'selenium-webdriver';
+import {useWebDriver} from '../../../utilities/index.js';
 
 import {openTreeBenchmark} from './test_utils.js';
 
 describe('tree benchmark', () => {
+  const ctx = useWebDriver();
+
   it('should work for createDestroy', async () => {
-    openTreeBenchmark();
-    await $('#createDom').click();
-    expect($('#root').getText()).toContain('1');
-    await $('#destroyDom').click();
-    expect(await $('#root').getText()).toEqual('');
+    await openTreeBenchmark(ctx.driver, ctx.baseUrl);
+    await ctx.driver.findElement(By.css('#createDom')).click();
+    expect(await ctx.driver.findElement(By.css('#root')).getText()).toContain('1');
+    await ctx.driver.findElement(By.css('#destroyDom')).click();
+    expect(await ctx.driver.findElement(By.css('#root')).getText()).toEqual('');
   });
 
   it('should work for update', async () => {
-    openTreeBenchmark();
-    await $('#createDom').click();
-    await $('#createDom').click();
-    expect($('#root').getText()).toContain('A');
+    await openTreeBenchmark(ctx.driver, ctx.baseUrl);
+    await ctx.driver.findElement(By.css('#createDom')).click();
+    await ctx.driver.findElement(By.css('#createDom')).click();
+    expect(await ctx.driver.findElement(By.css('#root')).getText()).toContain('A');
   });
 });

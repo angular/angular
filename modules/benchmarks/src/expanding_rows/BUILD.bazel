@@ -37,7 +37,8 @@ ts_project(
     srcs = ["expanding_rows.perf-spec.ts"],
     tsconfig = "//modules/benchmarks:tsconfig_e2e",
     deps = [
-        "//modules:node_modules/protractor",
+        "//modules:node_modules/@types/selenium-webdriver",
+        "//modules:node_modules/selenium-webdriver",
         "//modules/utilities",
     ],
 )

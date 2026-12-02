@@ -6,23 +6,26 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {openBrowser, verifyNoBrowserErrors} from '../../../utilities/index.js';
-import {$, By, element} from 'protractor';
+import {By} from 'selenium-webdriver';
+import {openBrowser, useWebDriver, verifyNoBrowserErrors} from '../../../utilities/index.js';
 
 describe('largeform benchmark', () => {
-  afterEach(verifyNoBrowserErrors);
+  const ctx = useWebDriver();
+
+  afterEach(async () => {
+    await verifyNoBrowserErrors(ctx.driver);
+  });
 
   it('should work for ng2', async () => {
-    openBrowser({
+    await openBrowser(ctx.driver, ctx.baseUrl, {
       url: '/',
       params: [{name: 'copies', value: 1}],
       ignoreBrowserSynchronization: true,
     });
-    await $('#createDom').click();
-    expect(await element.all(By.css('input[name=value0]')).get(0).getAttribute('value')).toBe(
-      'someValue0',
-    );
-    await $('#destroyDom').click();
-    expect(await element.all(By.css('input[name=value0]')).count()).toBe(0);
+    await ctx.driver.findElement(By.css('#createDom')).click();
+    const inputs = await ctx.driver.findElements(By.css('input[name=value0]'));
+    expect(await inputs[0].getAttribute('value')).toBe('someValue0');
+    await ctx.driver.findElement(By.css('#destroyDom')).click();
+    expect((await ctx.driver.findElements(By.css('input[name=value0]'))).length).toBe(0);
   });
 });
