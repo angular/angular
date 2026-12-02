@@ -61,4 +61,36 @@ describe('Output JIT', () => {
     const matches = ctx.toSource().match(/'use strict';/g)!;
     expect(matches.length).toBe(1);
   });
+
+  it('should handle wrapped primitives, symbols, and frozen values containing parentheses', () => {
+    const evaluator = new JitEvaluator();
+    const strWithParens = 'var(--x)';
+    const sym = Symbol('token(1)');
+    const frozenFn = Object.freeze(() => 'ok');
+    const frozenArr = Object.freeze([() => 'ok']);
+    const anonFn = () => 'anon';
+
+    const result = evaluator.evaluateStatements(
+      'http://angular.io/something.ts',
+      [
+        new o.DeclareVarStmt(
+          'out',
+          o.literalArr([
+            new o.WrappedNodeExpr(strWithParens),
+            new o.WrappedNodeExpr(sym),
+            new o.WrappedNodeExpr(frozenFn),
+            new o.WrappedNodeExpr(frozenArr),
+            new o.WrappedNodeExpr(anonFn),
+          ]),
+          null,
+          o.StmtModifier.Exported,
+        ),
+      ],
+      new R3JitReflector({}),
+      false,
+    );
+
+    expect(result['out']).toEqual([strWithParens, sym, frozenFn, frozenArr, anonFn]);
+    expect(Object.hasOwn(anonFn, '__anonymousType')).toBe(false);
+  });
 });

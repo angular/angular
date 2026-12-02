@@ -613,8 +613,13 @@ function convertDeclareDirectiveFacadeToMetadata(
 function convertHostDeclarationToMetadata(
   host: R3DeclareDirectiveFacade['host'] = {},
 ): R3HostMetadata {
+  const attributes: R3HostMetadata['attributes'] = {};
+  for (const [name, value] of Object.entries(host.attributes ?? {})) {
+    attributes[name] = typeof value === 'string' ? literal(value) : new WrappedNodeExpr(value);
+  }
+
   return {
-    attributes: convertOpaqueValuesToExpressions(host.attributes ?? {}),
+    attributes,
     listeners: host.listeners ?? {},
     properties: host.properties ?? {},
     specialAttributes: {
@@ -636,16 +641,6 @@ function getHostDirectiveBindingMapping(array: string[]) {
     result[array[i - 1]] = array[i];
   }
 
-  return result;
-}
-
-function convertOpaqueValuesToExpressions(obj: {[key: string]: OpaqueValue}): {
-  [key: string]: WrappedNodeExpr<unknown>;
-} {
-  const result: {[key: string]: WrappedNodeExpr<unknown>} = {};
-  for (const key of Object.keys(obj)) {
-    result[key] = new WrappedNodeExpr(obj[key]);
-  }
   return result;
 }
 
