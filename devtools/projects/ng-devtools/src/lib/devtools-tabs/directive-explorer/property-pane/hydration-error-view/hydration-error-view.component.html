@@ -6,18 +6,7 @@
       <span class="error-code">{{ code }}</span>
     }
   </span>
-  <a
-    class="docs-link"
-    [href]="docsUrl()"
-    target="_blank"
-    rel="noopener noreferrer"
-    [matTooltip]="errorCode() ? 'Open ' + errorCode() + ' documentation' : 'Open hydration docs'"
-    [attr.aria-label]="
-      errorCode() ? 'Open ' + errorCode() + ' documentation' : 'Open hydration docs'
-    "
-  >
-    <mat-icon>open_in_new</mat-icon>
-  </a>
+  <ng-docs-ref-button [docs]="docsKey()" />
 </mat-toolbar>
 
 <div class="details">
@@ -29,6 +18,7 @@
       size="compact"
       class="action-btn"
       [matTooltip]="inspectTooltip()"
+      [attr.aria-label]="inspectTooltip()"
       (click)="inspectDomNode.emit()"
       (mouseenter)="highlightDomNode.emit()"
       (mouseleave)="unhighlightDomNode.emit()"
@@ -43,6 +33,7 @@
       size="compact"
       class="action-btn"
       [matTooltip]="logTooltip()"
+      [attr.aria-label]="logTooltip()"
       (click)="logDomNode.emit()"
       (mouseenter)="highlightDomNode.emit()"
       (mouseleave)="unhighlightDomNode.emit()"

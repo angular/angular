@@ -51,6 +51,7 @@ ts_project(
         "//devtools/projects/ng-devtools-backend/src/lib/directive-forest:manager",
         "//devtools/projects/ng-devtools-backend/src/lib/directive-forest/directive-state",
         "//devtools/projects/ng-devtools-backend/src/lib/directive-forest/utils:directive",
+        "//devtools/projects/ng-devtools-backend/src/lib/hydration:hydration-mismatch",
         "//devtools/projects/ng-devtools-backend/src/lib/hydration:hydration-overlays",
         "//devtools/projects/ng-devtools-backend/src/lib/injector-tree",
         "//devtools/projects/ng-devtools-backend/src/lib/profiling",

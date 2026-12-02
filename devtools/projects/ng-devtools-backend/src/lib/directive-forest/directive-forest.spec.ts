@@ -6,17 +6,8 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {
-  ɵExternalCoreGlobalUtils,
-  ɵHydratedNode as HydrationNode,
-  ɵHydrationStatus as HydrationStatus,
-} from '@angular/core';
-import {
-  buildDirectiveForest,
-  getHydrationMismatchHighlightElement,
-  getHydrationMismatchNode,
-  getRootElements,
-} from '.';
+import {ɵExternalCoreGlobalUtils} from '@angular/core';
+import {buildDirectiveForest, getRootElements} from '.';
 
 type Ng = ɵExternalCoreGlobalUtils;
 const NG_VERSION = 'ng-version';
@@ -108,7 +99,6 @@ describe('directive-forest', () => {
       expect(roots).toEqual([rootElement, nonAppRootCmp]);
     });
   });
-
   describe('buildDirectiveForest', () => {
     afterEach(() => {
       delete (window as any).ng;
@@ -141,52 +131,6 @@ describe('directive-forest', () => {
       expect(forest[0].component).toBeNull();
       expect(forest[0].directives).toEqual([{instance: directive, name: 'TooltipDirective'}]);
       expect(forest[0].children[0].component!.isElement).toBeFalse();
-    });
-  });
-
-  describe('hydration mismatch node resolution', () => {
-    it('should return null when node is not mismatched', () => {
-      const host = document.createElement('app-root');
-      expect(getHydrationMismatchNode(host)).toBeNull();
-      (host as HydrationNode).__ngDebugHydrationInfo__ = {status: HydrationStatus.Hydrated};
-      expect(getHydrationMismatchNode(host)).toBeNull();
-    });
-
-    it('should resolve the live mismatch element and fall back to parentElement for text nodes', () => {
-      const host = document.createElement('app-root');
-      const wrapper = document.createElement('div');
-      const text = document.createTextNode('hi');
-      wrapper.appendChild(text);
-      host.appendChild(wrapper);
-
-      (host as HydrationNode).__ngDebugHydrationInfo__ = {
-        status: HydrationStatus.Mismatched,
-        expectedNodeDetails: null,
-        actualNodeDetails: null,
-        actualNode: new WeakRef(wrapper),
-      };
-      expect(getHydrationMismatchNode(host)).toBe(wrapper);
-      expect(getHydrationMismatchHighlightElement(host)).toBe(wrapper);
-
-      (host as HydrationNode).__ngDebugHydrationInfo__ = {
-        status: HydrationStatus.Mismatched,
-        expectedNodeDetails: null,
-        actualNodeDetails: null,
-        actualNode: new WeakRef(text),
-      };
-      expect(getHydrationMismatchNode(host)).toBe(text);
-      expect(getHydrationMismatchHighlightElement(host)).toBe(wrapper);
-    });
-
-    it('should fall back to the host element when actualNode is absent', () => {
-      const host = document.createElement('app-root');
-      (host as HydrationNode).__ngDebugHydrationInfo__ = {
-        status: HydrationStatus.Mismatched,
-        expectedNodeDetails: '<b>expected</b>',
-        actualNodeDetails: '<span>actual</span>',
-      };
-      expect(getHydrationMismatchNode(host)).toBeNull();
-      expect(getHydrationMismatchHighlightElement(host)).toBe(host);
     });
   });
 });
