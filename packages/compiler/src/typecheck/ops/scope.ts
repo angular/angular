@@ -667,11 +667,11 @@ export class Scope {
         }
       }
 
-      const isAngularElement =
-        directives.some((dir) => dir.isComponent) ||
-        (node instanceof Element &&
-          directives.some((dir) => matchesPureTagName(dir.selector, node.name)));
-      const checkCustomElementBindings = node instanceof Element && !isAngularElement;
+      const hasComponent = directives.some((dir) => dir.isComponent);
+      const checkCustomElementBindings = node instanceof Element && !hasComponent;
+      const hasDirectiveMatchingTag =
+        checkCustomElementBindings &&
+        directives.some((dir) => matchesTagName(dir.selector, node.name));
       this.opQueue.push(
         new TcbUnclaimedInputsOp(
           this.tcb,
@@ -680,6 +680,7 @@ export class Scope {
           node,
           claimedInputs,
           checkCustomElementBindings,
+          hasDirectiveMatchingTag,
         ),
       );
 
@@ -710,7 +711,7 @@ export class Scope {
           node,
           checkElement,
           schemaClaimedInputs,
-          isAngularElement,
+          hasComponent,
         ),
       );
     }
@@ -752,10 +753,6 @@ export class Scope {
         }
       }
 
-      const isAngularElement =
-        directives.some((dir) => dir.isComponent) ||
-        (node instanceof Element &&
-          directives.some((dir) => matchesPureTagName(dir.selector, node.name)));
       this.opQueue.push(
         new TcbUnclaimedOutputsOp(
           this.tcb,
@@ -765,7 +762,7 @@ export class Scope {
           bindings,
           claimedOutputs,
           /* hasDirectives */ true,
-          /* hasComponent */ isAngularElement,
+          /* hasComponent */ directives.some((dir) => dir.isComponent),
         ),
       );
     }
@@ -844,9 +841,7 @@ export class Scope {
         const isForeign = this.tcb.boundTarget.getForeignComponent(node) !== null;
         if (!isForeign) {
           const checkElement = this.requiresUnknownElementCheck(node, directives);
-          const isAngularElement =
-            (directives?.some((dir) => dir.isComponent) ?? false) ||
-            (directives?.some((dir) => matchesPureTagName(dir.selector, node.name)) ?? false);
+          const hasComponent = directives?.some((dir) => dir.isComponent) ?? false;
           this.opQueue.push(
             new TcbDomSchemaCheckerOp(
               this.tcb,
@@ -854,7 +849,7 @@ export class Scope {
               node,
               checkElement,
               claimedInputs,
-              isAngularElement,
+              hasComponent,
             ),
           );
         }
@@ -1092,30 +1087,6 @@ function matchesTagName(selector: string | null, tagName: string): boolean {
   const lowerTag = splitNsName(tagName, false)[1].toLowerCase();
   try {
     return CssSelector.parse(selector).some((sel) => sel.element?.toLowerCase() === lowerTag);
-  } catch {
-    return false;
-  }
-}
-
-/**
- * Returns whether a selector contains a pure element-name matcher for `tagName` (e.g.
- * `router-outlet` or `mat-label`) without requiring additional attributes or classes.
- * Such directives represent Angular elements rather than enhancer directives targeting
- * a Web Component (e.g. `my-input[formControlName]`).
- */
-function matchesPureTagName(selector: string | null, tagName: string): boolean {
-  if (selector === null) {
-    return false;
-  }
-  const lowerTag = splitNsName(tagName, false)[1].toLowerCase();
-  try {
-    return CssSelector.parse(selector).some(
-      (sel) =>
-        sel.element?.toLowerCase() === lowerTag &&
-        sel.attrs.length === 0 &&
-        sel.classNames.length === 0 &&
-        sel.notSelectors.length === 0,
-    );
   } catch {
     return false;
   }

@@ -6,7 +6,7 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {CUSTOM_ELEMENTS_SCHEMA, NO_ERRORS_SCHEMA, SecurityContext} from '../../core';
+import {CUSTOM_ELEMENTS_SCHEMA, SecurityContext} from '../../core';
 import {AST, BindingType} from '../../expression_parser/ast';
 import {BindingPropertyName, ClassPropertyName} from '../../property_mapping';
 import {BoundAttribute, Element, Template} from '../../render3/r3_ast';
@@ -19,7 +19,7 @@ import {TcbOp} from './base';
 import {getBoundAttributes, widenBinding} from './bindings';
 import {declareVariable, TcbExpr} from './codegen';
 import type {Context} from './context';
-import {isCustomElementTag} from './element';
+import {canCheckCustomElement, isCustomElementTag} from './element';
 import {tcbExpression, unwrapWritableSignal} from './expression';
 import {LocalSymbol} from './references';
 import type {Scope} from './scope';
@@ -287,6 +287,7 @@ export class TcbUnclaimedInputsOp extends TcbOp {
     private target: LocalSymbol,
     private claimedInputs: Set<string> | null,
     private checkCustomElementBindings: boolean = false,
+    private useElementTypeTarget: boolean = false,
   ) {
     super();
   }
@@ -299,41 +300,41 @@ export class TcbUnclaimedInputsOp extends TcbOp {
     // `this.inputs` contains only those bindings not matched by any directive. These bindings go to
     // the element itself.
     let elId: TcbExpr | null = null;
-    const hasNoErrorsSchema = this.tcb.schemas.some(
-      (schema) => schema.name === NO_ERRORS_SCHEMA.name,
-    );
-    const hasCustomElementsSchema = this.tcb.schemas.some(
-      (schema) => schema.name === CUSTOM_ELEMENTS_SCHEMA.name,
-    );
-    const allowUnderSchema =
-      !hasCustomElementsSchema || this.tcb.env.config.checkCustomElementsUnderSchema;
-    const isCheckableDomProperty = (binding: BoundAttribute): boolean =>
+    let customElTargetId: string | null = null;
+    const isCheckableCustomElementProperty = (binding: BoundAttribute): boolean =>
       binding.name !== 'style' &&
       binding.name !== 'class' &&
       !isAriaAttribute(binding.name) &&
       binding.securityContext === SecurityContext.NONE;
-    const hasUnclaimedDomProperty = this.inputs.some(
-      (binding) =>
-        (binding.type === BindingType.Property || binding.type === BindingType.TwoWay) &&
-        !this.claimedInputs?.has(binding.name) &&
-        isCheckableDomProperty(binding) &&
-        !REGISTRY.validateProperty(binding.name).error,
+    const isCheckableNativeDomProperty = (binding: BoundAttribute): boolean =>
+      binding.name !== 'style' && binding.name !== 'class';
+    const hasCustomElementsSchema = this.tcb.schemas.some(
+      (schema) => schema.name === CUSTOM_ELEMENTS_SCHEMA.name,
     );
-    const isCustomElement =
+    const useStrictElementTarget = this.useElementTypeTarget && !hasCustomElementsSchema;
+    const canCheckCustomElementBase =
       this.checkCustomElementBindings &&
       this.target instanceof Element &&
-      isCustomElementTag(this.target.name);
-    const lowerTagName = isCustomElement
+      isCustomElementTag(this.target.name) &&
+      canCheckCustomElement(this.tcb);
+    const lowerTagName = canCheckCustomElementBase
       ? (this.target as Element).name.replace(/^:xhtml:/, '').toLowerCase()
       : null;
-    const canCheckCustomElementBase = isCustomElement && !hasNoErrorsSchema && allowUnderSchema;
-    const canCheckCustomElement = canCheckCustomElementBase && hasUnclaimedDomProperty;
+    const hasUnclaimedCustomElementProperty =
+      canCheckCustomElementBase &&
+      this.inputs.some(
+        (binding) =>
+          (binding.type === BindingType.Property || binding.type === BindingType.TwoWay) &&
+          !this.claimedInputs?.has(binding.name) &&
+          isCheckableCustomElementProperty(binding) &&
+          !REGISTRY.validateProperty(binding.name).error,
+      );
     const checkCustomElementPropertyTypes =
       this.tcb.env.config.checkTypeOfInputBindings || this.tcb.env.config.checkTypeOfDomBindings;
     const canCheckCustomElementAttrBindings =
       canCheckCustomElementBase && this.tcb.env.config.checkTypeOfInputBindings;
     const shouldCheckDomBindings =
-      this.tcb.env.config.checkTypeOfDomBindings || canCheckCustomElement;
+      this.tcb.env.config.checkTypeOfDomBindings || hasUnclaimedCustomElementProperty;
 
     // TODO(alxhub): this could be more efficient.
     for (const binding of this.inputs) {
@@ -352,7 +353,10 @@ export class TcbUnclaimedInputsOp extends TcbOp {
       );
 
       if (shouldCheckDomBindings && isPropertyBinding) {
-        if (isCheckableDomProperty(binding)) {
+        const isCheckable = canCheckCustomElementBase
+          ? isCheckableCustomElementProperty(binding)
+          : isCheckableNativeDomProperty(binding);
+        if (isCheckable) {
           // A direct binding to a property. Always use `getMappedPropName` so type checking
           // stays aligned with Angular's runtime property writes (`ɵɵproperty` / `ɵɵdomProperty`).
           const propertyName = REGISTRY.getMappedPropName(binding.name);
@@ -367,21 +371,29 @@ export class TcbUnclaimedInputsOp extends TcbOp {
             elId = this.scope.resolve(this.target);
           }
           let targetExpr = elId.print();
-          if (isCustomElement && lowerTagName !== null) {
-            const ngPropertyTarget = this.tcb.env.referenceExternalSymbol(
-              '@angular/core',
-              'ɵNgPropertyTarget',
-            );
-            targetExpr = `(${elId.print()} as unknown as ${ngPropertyTarget.print()}<${TcbExpr.quoteAndEscape(lowerTagName)}>)`;
+          if (canCheckCustomElementBase && lowerTagName !== null && !useStrictElementTarget) {
+            if (customElTargetId === null) {
+              const ngPropertyTarget = this.tcb.env.referenceExternalSymbol(
+                '@angular/core',
+                'ɵNgPropertyTarget',
+              );
+              customElTargetId = this.tcb.allocateId();
+              this.scope.addStatement(
+                new TcbExpr(
+                  `var ${customElTargetId} = (${elId.print()} as unknown as ${ngPropertyTarget.print()}<${TcbExpr.quoteAndEscape(lowerTagName)}>)`,
+                ),
+              );
+            }
+            targetExpr = customElTargetId;
           }
           const target = !IDENTIFIER_PATTERN.test(propertyName)
             ? new TcbExpr(`${targetExpr}[${TcbExpr.quoteAndEscape(propertyName)}]`)
             : new TcbExpr(`${targetExpr}.${propertyName}`);
-          if (isCustomElement && propertyName !== binding.name) {
+          if (canCheckCustomElementBase && propertyName !== binding.name) {
             target.markRemappedProperty(binding.name, propertyName);
           }
           target.addParseSpanInfo(binding.keySpan);
-          if (isCustomElement && !checkCustomElementPropertyTypes) {
+          if (canCheckCustomElementBase && !checkCustomElementPropertyTypes) {
             // When input type-checking is disabled (e.g. `fullTemplateTypeCheck: true` without
             // `strictTemplates`), still check property existence on known custom elements without
             // checking assignability of the bound expression.
@@ -406,8 +418,7 @@ export class TcbUnclaimedInputsOp extends TcbOp {
       } else if (
         canCheckCustomElementAttrBindings &&
         lowerTagName !== null &&
-        binding.type === BindingType.Attribute &&
-        !this.claimedInputs?.has(binding.name)
+        binding.type === BindingType.Attribute
       ) {
         // Check `[attr.*]` bindings against `NgCustomElements[tag].attributes` when declared.
         // Angular removes the attribute when bound to `null` or `undefined`.
@@ -417,7 +428,7 @@ export class TcbUnclaimedInputsOp extends TcbOp {
         );
         const attrId = this.tcb.allocateId();
         const stmt = new TcbExpr(
-          `var ${attrId}: ${ngAttributeType.print()}<${TcbExpr.quoteAndEscape(lowerTagName)}, ${TcbExpr.quoteAndEscape(binding.name)}> | null | undefined = ${expr.wrapForTypeChecker().print()}`,
+          `var ${attrId}: ${ngAttributeType.print()}<${TcbExpr.quoteAndEscape(lowerTagName)}, ${TcbExpr.quoteAndEscape(binding.name.toLowerCase())}> | null | undefined = ${expr.wrapForTypeChecker().print()}`,
         ).addParseSpanInfo(binding.sourceSpan);
         this.scope.addStatement(stmt);
       } else {
@@ -436,11 +447,12 @@ export class TcbUnclaimedInputsOp extends TcbOp {
       this.target instanceof Element
     ) {
       for (const attr of this.target.attributes) {
+        const lowerAttrName = attr.name.toLowerCase();
         if (
           this.claimedInputs?.has(attr.name) ||
-          SKIPPED_CUSTOM_ELEMENT_STATIC_ATTRS.has(attr.name) ||
-          attr.name.startsWith('data-') ||
-          attr.name.startsWith('aria-')
+          SKIPPED_CUSTOM_ELEMENT_STATIC_ATTRS.has(lowerAttrName) ||
+          lowerAttrName.startsWith('data-') ||
+          lowerAttrName.startsWith('aria-')
         ) {
           continue;
         }
@@ -453,7 +465,7 @@ export class TcbUnclaimedInputsOp extends TcbOp {
           attr.valueSpan ?? attr.sourceSpan,
         );
         const stmt = new TcbExpr(
-          `var ${attrId}: ${ngAttrType.print()}<${TcbExpr.quoteAndEscape(lowerTagName)}, ${TcbExpr.quoteAndEscape(attr.name)}> = ${valueExpr.print()}`,
+          `var ${attrId}: ${ngAttrType.print()}<${TcbExpr.quoteAndEscape(lowerTagName)}, ${TcbExpr.quoteAndEscape(lowerAttrName)}> = ${valueExpr.print()}`,
         ).addParseSpanInfo(attr.sourceSpan);
         this.scope.addStatement(stmt);
       }

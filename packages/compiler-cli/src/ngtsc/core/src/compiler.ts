@@ -1085,6 +1085,9 @@ export class NgCompiler {
     const allowDomEventAssertion =
       this.angularCoreVersion === null ||
       coreVersionSupportsFeature(this.angularCoreVersion, '>= 20.2.0');
+    const allowCustomElementTypeChecking =
+      this.angularCoreVersion === null ||
+      coreVersionSupportsFeature(this.angularCoreVersion, '>= 22.4.0-0');
 
     // First select a type-checking configuration, based on whether full template type-checking is
     // requested.
@@ -1131,10 +1134,10 @@ export class NgCompiler {
           this.options.extendedDiagnostics?.defaultCategory || DiagnosticCategoryLabel.Warning,
         allowSignalsInTwoWayBindings,
         allowDomEventAssertion,
+        allowCustomElementTypeChecking,
         checkTypeOfNgTemplateBindings: false, // 3p-only
         // g3-only checkTypeOfNgTemplateBindings: true,
-        checkCustomElementsUnderSchema: false, // 3p-only
-        // g3-only checkCustomElementsUnderSchema: true,
+        checkCustomElementsUnderSchema: false,
       };
     } else {
       typeCheckingConfig = {
@@ -1167,8 +1170,10 @@ export class NgCompiler {
           this.options.extendedDiagnostics?.defaultCategory || DiagnosticCategoryLabel.Warning,
         allowSignalsInTwoWayBindings,
         allowDomEventAssertion,
+        allowCustomElementTypeChecking,
         checkUnknownElements: false,
-        checkTypeOfNgTemplateBindings: false,
+        checkTypeOfNgTemplateBindings: false, // 3p-only
+        // g3-only checkTypeOfNgTemplateBindings: true,
         checkCustomElementsUnderSchema: false,
       };
     }

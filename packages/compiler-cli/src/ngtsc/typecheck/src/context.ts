@@ -640,7 +640,7 @@ export class TypeCheckContextImpl implements TypeCheckContext {
       fileData.shimData.set(shimPath, {
         domSchemaChecker: new RegistryDomSchemaChecker(
           fileData.sourceManager,
-          this.config.checkTemplateBodies,
+          this.config.checkTemplateBodies && this.config.allowCustomElementTypeChecking,
         ),
         oobRecorder: new OutOfBandDiagnosticRecorderImpl(fileData.sourceManager, (name) =>
           this.compilerHost.getSourceFile(name, ts.ScriptTarget.Latest),

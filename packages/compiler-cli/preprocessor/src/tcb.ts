@@ -224,6 +224,7 @@ export function buildTypeCheckingConfig(
       // Since we don't have any of that here we just default to true.
       allowSignalsInTwoWayBindings: true,
       allowDomEventAssertion: true,
+      allowCustomElementTypeChecking: true,
       checkUnclaimedEventNames: false,
       checkUnknownElements: false,
       checkCustomElementsUnderSchema: options.strictCustomElementsUnderSchema ?? false,
@@ -264,6 +265,7 @@ export function buildTypeCheckingConfig(
       // Since we don't have any of that here we just default to true.
       allowSignalsInTwoWayBindings: true,
       allowDomEventAssertion: true,
+      allowCustomElementTypeChecking: true,
       checkUnclaimedEventNames: false,
       checkUnknownElements: false,
       checkCustomElementsUnderSchema: options.strictCustomElementsUnderSchema ?? false,
@@ -676,7 +678,9 @@ export function generateTcbCode(
     requiresInline && namespaceAliasConflicts ? new Set(namespaceAliasConflicts) : undefined,
   );
   const oobRecorder = new OutOfBandDiagnosticRecorderImpl();
-  const domSchemaChecker = new RegistryDomSchemaChecker(config.checkTemplateBodies);
+  const domSchemaChecker = new RegistryDomSchemaChecker(
+    config.checkTemplateBodies && config.allowCustomElementTypeChecking,
+  );
   const semanticsDiagnostics: Diagnostic[] = [];
   const extendedDiagnostics: Diagnostic[] = [];
 

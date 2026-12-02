@@ -222,6 +222,7 @@ export const ALL_ENABLED_CONFIG: Readonly<TypeCheckingConfig> = {
   unusedStandaloneImports: 'warning',
   allowSignalsInTwoWayBindings: true,
   allowDomEventAssertion: true,
+  allowCustomElementTypeChecking: true,
   checkUnknownElements: true,
   checkTypeOfNgTemplateBindings: true,
   checkCustomElementsUnderSchema: true,

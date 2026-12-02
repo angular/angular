@@ -61,6 +61,7 @@ export class TcbDomSchemaCheckerOp extends TcbOp {
 
       if (
         this.tcb.env.config.checkTemplateBodies &&
+        this.tcb.env.config.allowCustomElementTypeChecking &&
         isCustomElement &&
         !hasNoErrorsSchema &&
         !hasCustomElementsSchema &&

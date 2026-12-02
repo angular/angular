@@ -37,6 +37,11 @@ export {WasmAnalyzer, type WasmInner} from './src/analyzer_wasm.js';
 export type {ClassEntity} from './src/indexer_api.js';
 export {IndexerBoundTemplate} from './src/indexing/indexer.js';
 export {buildTypeCheckingConfig, type NgpTypeCheckingConfig} from './src/tcb.js';
+export {
+  translateCustomElementTcbDiagnostic,
+  type CustomElementTcbDiagnosticTranslation,
+  type TcbDiagnosticInput,
+} from './src/tcb_diagnostic.js';
 export {verifyCompilerOptions, type NgpCompilerOptions} from './src/compiler_options.js';
 export {IncrementalEmitTracker} from './src/incremental.js';
 export {FileUpdateType} from './src/types.js';

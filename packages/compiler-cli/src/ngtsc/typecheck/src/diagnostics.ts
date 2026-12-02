@@ -5,7 +5,11 @@
  * Use of this source code is governed by an MIT-style license that can be
  * found in the LICENSE file at https://angular.dev/license
  */
-import {CommentTriviaType} from '@angular/compiler';
+import {
+  formatRemappedPropertyHint,
+  formatUnknownElementMessage,
+  parseRemappedPropertyMarker,
+} from '@angular/compiler';
 import ts from 'typescript';
 
 import {ErrorCode, ngErrorCode} from '../../diagnostics';
@@ -51,14 +55,6 @@ export function shouldReportDiagnostic(diagnostic: ts.Diagnostic): boolean {
   return true;
 }
 
-/**
- * Attempts to translate a TypeScript diagnostic produced during template type-checking to their
- * location of origin, based on the comments that are emitted in the TCB code.
- *
- * If the diagnostic could not be translated, `null` is returned to indicate that the diagnostic
- * should not be reported at all. This prevents diagnostics from non-TCB code in a user's source
- * file from being reported as type-check errors.
- */
 export function checkAssertCustomElementDiagnostic(
   diagnostic: ts.Diagnostic,
 ): {tagName: string; isStandalone: boolean} | null {
@@ -91,8 +87,6 @@ export function checkAssertCustomElementDiagnostic(
   }
   return null;
 }
-
-const REMAPPED_PROPERTY_MARKER_PREFIX = `${CommentTriviaType.DIAGNOSTIC}:remap:`;
 
 /**
  * Checks whether a `TS2339` / `TS2551` diagnostic occurred on a custom element property access
@@ -127,19 +121,11 @@ export function getRemappedPropertyHintAtPosition(
           return undefined;
         }
         const commentText = sourceFile.text.substring(pos + 2, end - 2);
-        if (!commentText.startsWith(REMAPPED_PROPERTY_MARKER_PREFIX)) {
-          return undefined;
-        }
-        const rest = commentText.slice(REMAPPED_PROPERTY_MARKER_PREFIX.length);
-        const colonIdx = rest.indexOf(':');
-        if (colonIdx === -1) {
-          return undefined;
-        }
-        return {original: rest.slice(0, colonIdx), mapped: rest.slice(colonIdx + 1)};
+        return parseRemappedPropertyMarker(commentText) ?? undefined;
       },
     );
     if (match !== undefined) {
-      return `Angular remaps '[${match.original}]' to '${match.mapped}' at runtime. If this custom element expects an attribute or a lowercase property, use '[attr.${match.original}]' instead.`;
+      return formatRemappedPropertyHint(match.original, match.mapped);
     }
     node = node.parent;
   }
@@ -162,16 +148,16 @@ export function appendHintToDiagnosticMessage(
   };
 }
 
-export function formatUnknownElementMessage(tagName: string, isStandalone: boolean): string {
-  const schemas = `'${isStandalone ? '@Component' : '@NgModule'}.schemas'`;
-  let errorMsg = `'${tagName}' is not a known element:\n`;
-  errorMsg += `1. If '${tagName}' is an Angular component, then verify that it is ${
-    isStandalone ? "included in the '@Component.imports' of this component" : 'part of this module'
-  }.\n`;
-  errorMsg += `2. If '${tagName}' is a Web Component then add 'CUSTOM_ELEMENTS_SCHEMA' to the ${schemas} of this component to suppress this message.`;
-  return errorMsg;
-}
+export {formatUnknownElementMessage};
 
+/**
+ * Attempts to translate a TypeScript diagnostic produced during template type-checking to their
+ * location of origin, based on the comments that are emitted in the TCB code.
+ *
+ * If the diagnostic could not be translated, `null` is returned to indicate that the diagnostic
+ * should not be reported at all. This prevents diagnostics from non-TCB code in a user's source
+ * file from being reported as type-check errors.
+ */
 export function translateDiagnostic(
   diagnostic: ts.Diagnostic,
   resolver: TypeCheckSourceResolver,

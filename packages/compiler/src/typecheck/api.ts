@@ -303,6 +303,12 @@ export interface TypeCheckingConfig {
   checkTypeOfNgTemplateBindings: boolean;
 
   /**
+   * Whether `@angular/core` supports custom element type-checking helpers (`ɵassertCustomElement`,
+   * `ɵNgElementType`, `ɵNgPropertyTarget`, `ɵNgAttributeType`, `ɵNgEventTarget`).
+   */
+  allowCustomElementTypeChecking: boolean;
+
+  /**
    * Whether to type-check custom elements declared in `HTMLElementTagNameMap` or
    * `NgCustomElements` even when `CUSTOM_ELEMENTS_SCHEMA` is present on the component or NgModule.
    */

@@ -7,7 +7,11 @@
  */
 
 import ts from 'typescript';
-import {CommentTriviaType} from '@angular/compiler';
+import {
+  formatRemappedPropertyHint,
+  formatUnknownElementMessage,
+  parseRemappedPropertyMarker,
+} from '@angular/compiler';
 import {HybridCompiler} from '../../src/hybrid_compiler.js';
 import {Diagnostic, DiagnosticSeverity, Position} from 'vscode-languageserver';
 import * as path from 'node:path';
@@ -50,7 +54,7 @@ function findClosestPrecedingNode(
   return bestNode;
 }
 
-const REMAPPED_PROPERTY_MARKER_PREFIX = `${CommentTriviaType.DIAGNOSTIC}:remap:`;
+const TRAILING_SPAN_COMMENT_REGEX = /^(\d+),(\d+)$/;
 
 function findTokenAtOffset(sourceFile: ts.SourceFile, offset: number): ts.Node | undefined {
   function visit(node: ts.Node): ts.Node | undefined {
@@ -68,11 +72,29 @@ function findTokenAtOffset(sourceFile: ts.SourceFile, offset: number): ts.Node |
   return visit(sourceFile);
 }
 
+function readTrailingSpanComment(
+  tcbSf: ts.SourceFile,
+  node: ts.Node,
+): {start: number; end: number} | null {
+  return (
+    ts.forEachTrailingCommentRange(tcbSf.text, node.getEnd(), (pos, end, kind) => {
+      if (kind !== ts.SyntaxKind.MultiLineCommentTrivia) {
+        return undefined;
+      }
+      const match = TRAILING_SPAN_COMMENT_REGEX.exec(tcbSf.text.substring(pos + 2, end - 2));
+      if (match === null) {
+        return undefined;
+      }
+      return {start: parseInt(match[1], 10), end: parseInt(match[2], 10)};
+    }) ?? null
+  );
+}
+
 function checkAssertCustomElementLspDiagnostic(
   diag: Diagnostic,
   tcbSf: ts.SourceFile,
   offset: number,
-): {tagName: string; isStandalone: boolean} | null {
+): {tagName: string; isStandalone: boolean; span: {start: number; end: number} | null} | null {
   if (diag.code !== 2345 && diag.code !== '2345') {
     return null;
   }
@@ -95,7 +117,11 @@ function checkAssertCustomElementLspDiagnostic(
       if (firstArg && ts.isStringLiteral(firstArg)) {
         const secondArg = node.arguments[1];
         const isStandalone = secondArg?.kind !== ts.SyntaxKind.FalseKeyword;
-        return {tagName: firstArg.text, isStandalone};
+        return {
+          tagName: firstArg.text,
+          isStandalone,
+          span: readTrailingSpanComment(tcbSf, node),
+        };
       }
     }
   }
@@ -117,18 +143,10 @@ function getRemappedPropertyLspHint(
         return undefined;
       }
       const commentText = tcbSf.text.substring(pos + 2, end - 2);
-      if (!commentText.startsWith(REMAPPED_PROPERTY_MARKER_PREFIX)) {
-        return undefined;
-      }
-      const rest = commentText.slice(REMAPPED_PROPERTY_MARKER_PREFIX.length);
-      const colonIdx = rest.indexOf(':');
-      if (colonIdx === -1) {
-        return undefined;
-      }
-      return {original: rest.slice(0, colonIdx), mapped: rest.slice(colonIdx + 1)};
+      return parseRemappedPropertyMarker(commentText) ?? undefined;
     });
     if (match !== undefined) {
-      return `Angular remaps '[${match.original}]' to '${match.mapped}' at runtime. If this custom element expects an attribute or a lowercase property, use '[attr.${match.original}]' instead.`;
+      return formatRemappedPropertyHint(match.original, match.mapped);
     }
     node = node.parent;
   }
@@ -291,25 +309,18 @@ export async function mapDiagnostics(
       continue;
     }
 
-    const startPos = offsetToPosition(content, mappedLocation.span.start);
-    const endPos = offsetToPosition(content, mappedLocation.span.end);
+    const diagOffset = positionToOffset(tcbCode, diag.range.start);
+    const customElementInfo = checkAssertCustomElementLspDiagnostic(diag, tcbSf, diagOffset);
+    const effectiveSpan = customElementInfo?.span ?? mappedLocation.span;
+    const startPos = offsetToPosition(content, effectiveSpan.start);
+    const endPos = offsetToPosition(content, effectiveSpan.end);
 
     if (!results[templateFilePath]) {
       results[templateFilePath] = [];
     }
 
-    const diagOffset = positionToOffset(tcbCode, diag.range.start);
-    const customElementInfo = checkAssertCustomElementLspDiagnostic(diag, tcbSf, diagOffset);
     let mappedDiag: Diagnostic;
     if (customElementInfo !== null) {
-      const schemas = `'${customElementInfo.isStandalone ? '@Component' : '@NgModule'}.schemas'`;
-      let errorMsg = `'${customElementInfo.tagName}' is not a known element:\n`;
-      errorMsg += `1. If '${customElementInfo.tagName}' is an Angular component, then verify that it is ${
-        customElementInfo.isStandalone
-          ? "included in the '@Component.imports' of this component"
-          : 'part of this module'
-      }.\n`;
-      errorMsg += `2. If '${customElementInfo.tagName}' is a Web Component then add 'CUSTOM_ELEMENTS_SCHEMA' to the ${schemas} of this component to suppress this message.`;
       mappedDiag = {
         range: {
           start: startPos,
@@ -317,7 +328,10 @@ export async function mapDiagnostics(
         },
         code: Math.abs(ErrorCode.SCHEMA_INVALID_ELEMENT),
         severity: DiagnosticSeverity.Error,
-        message: errorMsg,
+        message: formatUnknownElementMessage(
+          customElementInfo.tagName,
+          customElementInfo.isStandalone,
+        ),
         source: 'angular',
       };
     } else {

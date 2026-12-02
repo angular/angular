@@ -17,7 +17,7 @@ import {TcbDirectiveMetadata} from '../api';
 import {TcbExpressionTranslator, unwrapWritableSignal} from './expression';
 import {ExpressionIdentifier} from '../comments';
 import {checkSplitTwoWayBinding} from './bindings';
-import {isCustomElementTag} from './element';
+import {canCheckCustomElement, isCustomElementTag} from './element';
 import {LocalSymbol} from './references';
 
 const EVENT_PARAMETER = '$event';
@@ -222,7 +222,8 @@ export class TcbUnclaimedOutputsOp extends TcbOp {
           output.target === null &&
           this.target instanceof Element &&
           !this.hasComponent &&
-          isCustomElementTag(this.target.name)
+          isCustomElementTag(this.target.name) &&
+          canCheckCustomElement(this.tcb)
         ) {
           const lowerTagName = this.target.name.replace(/^:xhtml:/, '').toLowerCase();
           const ngEventTarget = this.tcb.env.referenceExternalSymbol(

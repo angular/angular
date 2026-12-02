@@ -6,6 +6,7 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
+import {CUSTOM_ELEMENTS_SCHEMA, NO_ERRORS_SCHEMA} from '../../core';
 import {Element} from '../../render3/r3_ast';
 import {TcbOp} from './base';
 import {TcbExpr} from './codegen';
@@ -26,6 +27,25 @@ export function isCustomElementTag(tagName: string): boolean {
 }
 
 /**
+ * Returns whether custom element type-checking in the TCB is active for the given context
+ * (respecting `checkTemplateBodies`, `allowCustomElementTypeChecking`, `NO_ERRORS_SCHEMA`,
+ * and `CUSTOM_ELEMENTS_SCHEMA` / `checkCustomElementsUnderSchema`).
+ */
+export function canCheckCustomElement(tcb: Context): boolean {
+  if (!tcb.env.config.checkTemplateBodies || !tcb.env.config.allowCustomElementTypeChecking) {
+    return false;
+  }
+  const hasNoErrorsSchema = tcb.schemas.some((schema) => schema.name === NO_ERRORS_SCHEMA.name);
+  if (hasNoErrorsSchema) {
+    return false;
+  }
+  const hasCustomElementsSchema = tcb.schemas.some(
+    (schema) => schema.name === CUSTOM_ELEMENTS_SCHEMA.name,
+  );
+  return !hasCustomElementsSchema || tcb.env.config.checkCustomElementsUnderSchema;
+}
+
+/**
  * A `TcbOp` which creates an expression for a native DOM element (or web component) from a
  * `Element`.
  *
@@ -41,7 +61,11 @@ export class TcbElementOp extends TcbOp {
   }
 
   private get isCustomElement(): boolean {
-    return isCustomElementTag(this.element.name);
+    if (!isCustomElementTag(this.element.name) || !canCheckCustomElement(this.tcb)) {
+      return false;
+    }
+    const directives = this.tcb.boundTarget.getDirectivesOfNode(this.element);
+    return !(directives?.some((dir) => dir.isComponent) ?? false);
   }
 
   override get optional() {
@@ -64,7 +88,8 @@ export class TcbElementOp extends TcbOp {
         `(document.createElement(${TcbExpr.quoteAndEscape(lowerTagName)}) as unknown as ${castType})`,
       );
     } else {
-      initializer = new TcbExpr(`document.createElement(${TcbExpr.quoteAndEscape(rawTagName)})`);
+      const tagName = isCustomElementTag(this.element.name) ? lowerTagName : rawTagName;
+      initializer = new TcbExpr(`document.createElement(${TcbExpr.quoteAndEscape(tagName)})`);
     }
 
     initializer.addParseSpanInfo(this.element.startSourceSpan || this.element.sourceSpan);

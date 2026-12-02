@@ -6381,8 +6381,8 @@ runInEachFileSystem(() => {
           expect(msg).toContain('@NgModule.schemas');
         });
 
-        it('should still report NG8002 and strictUnclaimedEventNames on pure element-selector directives', () => {
-          env.tsconfig({strictTemplates: true, strictUnclaimedEventNames: true});
+        it('should report unknown properties on pure element-selector directives not registered as custom elements', () => {
+          env.tsconfig({strictTemplates: true});
           env.write(
             'test.ts',
             `
@@ -6394,18 +6394,135 @@ runInEachFileSystem(() => {
                 @Component({
                   selector: 'test-cmp',
                   imports: [FakeRouterOutlet],
-                  template: '<router-outlet [unknownProp]="1" (typoEvent)="onEvt()"></router-outlet>',
+                  template: '<router-outlet [unknownProp]="1"></router-outlet>',
+                })
+                export class TestCmp {}
+              `,
+          );
+          const diags = env.driveDiagnostics();
+          expect(diags.length).toBe(1);
+          expect(diags[0].code).toBe(2339);
+        });
+
+        it('should still type-check custom elements when matched by a bare tag-selector directive', () => {
+          env.write(
+            'test.ts',
+            `
+                import {Component, Directive} from '@angular/core';
+
+                interface SlInputElement extends HTMLElement {
+                  value: string;
+                }
+
+                declare global {
+                  interface HTMLElementTagNameMap {
+                    'sl-input': SlInputElement;
+                  }
+                }
+
+                @Directive({selector: 'sl-input'})
+                export class SlInputCva {}
+
+                @Component({
+                  selector: 'test-cmp',
+                  imports: [SlInputCva],
+                  template: '<sl-input [value]="123"></sl-input>',
+                })
+                export class TestCmp {}
+              `,
+          );
+          const diags = env.driveDiagnostics();
+          expect(diags.length).toBe(1);
+          expect(diags[0].code).toBe(2322);
+        });
+
+        it('should accept custom elements typed as any in HTMLElementTagNameMap under strictNullChecks', () => {
+          env.tsconfig({strictTemplates: true, strictNullChecks: true});
+          env.write(
+            'test.ts',
+            `
+                import {Component} from '@angular/core';
+
+                declare global {
+                  interface HTMLElementTagNameMap {
+                    'any-widget': any;
+                  }
+                }
+
+                @Component({
+                  selector: 'test-cmp',
+                  template: '<any-widget [anything]="123"></any-widget>',
+                })
+                export class TestCmp {}
+              `,
+          );
+          expect(env.driveDiagnostics()).toEqual([]);
+        });
+
+        it('should not emit duplicate TS2339 in basic mode (strictTemplates: false)', () => {
+          env.tsconfig({strictTemplates: false});
+          env.write(
+            'test.ts',
+            `
+                import {Component} from '@angular/core';
+
+                interface BasicWidgetElement extends HTMLElement {
+                  label: string;
+                }
+
+                declare global {
+                  interface HTMLElementTagNameMap {
+                    'basic-widget': BasicWidgetElement;
+                  }
+                }
+
+                @Component({
+                  selector: 'test-cmp',
+                  template: '<basic-widget [unknownProp]="123"></basic-widget>',
+                })
+                export class TestCmp {}
+              `,
+          );
+          const codes = env.driveDiagnostics().map((d) => d.code);
+          expect(codes).not.toContain(2339);
+        });
+
+        it('should not apply NgCustomElements to #ref or $event under CUSTOM_ELEMENTS_SCHEMA when strictCustomElementsUnderSchema is false', () => {
+          env.tsconfig({strictTemplates: true, strictCustomElementsUnderSchema: false});
+          env.write(
+            'test.ts',
+            `
+                import {Component, CUSTOM_ELEMENTS_SCHEMA} from '@angular/core';
+
+                interface StrictDialogElement extends HTMLElement {
+                  open: boolean;
+                }
+
+                declare module '@angular/core' {
+                  interface NgCustomElements {
+                    'schema-dialog': {
+                      element: StrictDialogElement;
+                      events: { closed: CustomEvent<number> };
+                    };
+                  }
+                }
+
+                @Component({
+                  selector: 'test-cmp',
+                  schemas: [CUSTOM_ELEMENTS_SCHEMA],
+                  template: '<schema-dialog #d (closed)="onClosed($event)"></schema-dialog>{{ checkRef(d.open) }}',
                 })
                 export class TestCmp {
-                  onEvt() {}
+                  onClosed(ev: CustomEvent<number>) {}
+                  checkRef(open: boolean) {
+                    return open;
+                  }
                 }
               `,
           );
           const codes = env.driveDiagnostics().map((d) => d.code);
-          expect(codes).toEqual([
-            ngErrorCode(ErrorCode.SCHEMA_INVALID_ATTRIBUTE),
-            ngErrorCode(ErrorCode.UNCLAIMED_EVENT_BINDING),
-          ]);
+          expect(codes).toContain(2339); // d.open does not exist on HTMLElement
+          expect(codes).toContain(2345); // Event is not assignable to CustomEvent<number>
         });
 
         it('should recognize custom elements from packages using main+types fields and compilerOptions.types secondaryLookup', () => {

@@ -32,19 +32,27 @@
  */
 export interface NgCustomElements {}
 
-type ɵValidCustomElementKeys<T> = [undefined] extends [{}]
-  ? keyof {[K in keyof T as [T[K]] extends [never] ? never : K]: any}
-  : keyof {
-      [
-        K in keyof T as [undefined] extends [T[K]]
-          ? never
-          : [null] extends [T[K]]
-            ? never
-            : [T[K]] extends [never]
-              ? never
-              : K
-      ]: any;
-    };
+type ɵIsValidCustomElementEntry<V> = 0 extends 1 & V
+  ? true
+  : [V] extends [never]
+    ? false
+    : [undefined] extends [{}]
+      ? true
+      : [undefined] extends [V]
+        ? false
+        : [null] extends [V]
+          ? false
+          : true;
+
+type ɵValidCustomElementKeys<T> = keyof {
+  [
+    K in keyof T as K extends `${string}-${string}`
+      ? ɵIsValidCustomElementEntry<T[K]> extends true
+        ? K
+        : never
+      : never
+  ]: any;
+};
 
 type ɵTagNameMapElement<T extends string> = T extends keyof HTMLElementTagNameMap
   ? [NonNullable<HTMLElementTagNameMap[T]>] extends [never]
@@ -60,12 +68,15 @@ type ɵRawNgAttributeType<T extends string, Attr extends string> = T extends key
     : unknown
   : unknown;
 
-type ɵIsCustomElementKnown<T extends string> =
-  T extends ɵValidCustomElementKeys<NgCustomElements>
+type ɵIsCustomElementKnown<T extends string> = T extends keyof NgCustomElements
+  ? ɵIsValidCustomElementEntry<NgCustomElements[T]> extends true
     ? true
-    : T extends ɵValidCustomElementKeys<HTMLElementTagNameMap>
-      ? true
-      : false;
+    : T extends keyof HTMLElementTagNameMap
+      ? ɵIsValidCustomElementEntry<HTMLElementTagNameMap[T]>
+      : false
+  : T extends keyof HTMLElementTagNameMap
+    ? ɵIsValidCustomElementEntry<HTMLElementTagNameMap[T]>
+    : false;
 
 /**
  * Resolves the element instance type for a custom element tag name by checking

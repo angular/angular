@@ -176,6 +176,11 @@
           "type": "boolean",
           "description": "Whether to include the generic type of components when type-checking the template."
         },
+        "strictCustomElementsUnderSchema": {
+          "type": "boolean",
+          "default": false,
+          "description": "Whether to type-check custom elements declared in HTMLElementTagNameMap or NgCustomElements even when CUSTOM_ELEMENTS_SCHEMA is present."
+        },
         "strictDomEventTypes": {
           "type": "boolean",
           "description": "Whether to infer the type of the $event variable in event bindings to DOM events."
