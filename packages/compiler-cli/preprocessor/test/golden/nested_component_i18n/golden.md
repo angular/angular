@@ -34,18 +34,18 @@ export class OuterCmp {
           decls: 2,
           vars: 0,
           consts: (): any => {
-            let i18n_1;
+            let i18n_0;
             if (typeof ngI18nClosureMode !== 'undefined' && ngI18nClosureMode) {
               /**
                * @suppress {msgDescriptions}
                */
-              const MSG_APP_TS_1 = /* @ts-ignore */ goog.getMsg('inner');
-              i18n_1 = MSG_APP_TS_1;
+              const MSG_APP_TS_0 = /* @ts-ignore */ goog.getMsg('inner');
+              i18n_0 = MSG_APP_TS_0;
             } else {
               /* @ts-ignore */
-              i18n_1 = $localize`inner`;
+              i18n_0 = $localize`inner`;
             }
-            return [i18n_1];
+            return [i18n_0];
           },
           template: function InnerCmp_Template(rf: number, ctx: any): any {
             if (rf & 1) {
@@ -113,18 +113,18 @@ export class OuterCmp {
       decls: 2,
       vars: 0,
       consts: (): any => {
-        let i18n_0;
+        let i18n_1;
         if (typeof ngI18nClosureMode !== 'undefined' && ngI18nClosureMode) {
           /**
            * @suppress {msgDescriptions}
            */
-          const MSG_APP_TS_0 = /* @ts-ignore */ goog.getMsg('outer');
-          i18n_0 = MSG_APP_TS_0;
+          const MSG_APP_TS_1 = /* @ts-ignore */ goog.getMsg('outer');
+          i18n_1 = MSG_APP_TS_1;
         } else {
           /* @ts-ignore */
-          i18n_0 = $localize`outer`;
+          i18n_1 = $localize`outer`;
         }
-        return [i18n_0];
+        return [i18n_1];
       },
       template: function OuterCmp_Template(rf: number, ctx: any): any {
         if (rf & 1) {

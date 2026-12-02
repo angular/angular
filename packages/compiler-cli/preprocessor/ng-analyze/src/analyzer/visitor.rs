@@ -100,11 +100,24 @@ impl<'a> ClassVisitor<'a> {
     }
 
     fn process_classes(&mut self) {
-        for (_, &node_id) in self.semantic.classes().iter_enumerated() {
-            let node = self.semantic.nodes().get_node(node_id);
-            let oxc_ast::AstKind::Class(class) = node.kind() else {
-                continue;
-            };
+        // Visit classes in post-order (inner before enclosing outer, disjoint siblings in source
+        // order) to match ngtsc's `Visitor._visit`, which recurses via `ts.visitEachChild` before
+        // `visitClassDeclaration`. Downstream `ConstantPool` allocations (such as Closure
+        // `MSG_<FILE>_<N>` names) depend on this class compilation order.
+        let semantic = self.semantic;
+        let mut classes: Vec<_> = semantic
+            .classes()
+            .iter_enumerated()
+            .filter_map(|(_, &node_id)| {
+                Some((
+                    node_id,
+                    semantic.nodes().get_node(node_id).kind().as_class()?,
+                ))
+            })
+            .collect();
+        classes.sort_by_key(|(_, class)| (class.span.end, std::cmp::Reverse(class.span.start)));
+
+        for (node_id, class) in classes {
             self.process_class(class, node_id);
         }
     }
@@ -3906,7 +3919,6 @@ export class SecondCmp {}
             .iter()
             .filter_map(|c| c.class_name.as_deref())
             .collect();
-        // Baseline: `ClassVisitor::process_classes` currently visits classes in pre-order.
-        assert_eq!(class_names, vec!["OuterCmp", "InnerCmp", "SecondCmp"]);
+        assert_eq!(class_names, vec!["InnerCmp", "OuterCmp", "SecondCmp"]);
     }
 }
