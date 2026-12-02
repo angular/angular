@@ -661,14 +661,14 @@ export class LanguageService {
     formatOptions: ts.FormatCodeSettings,
     preferences: ts.UserPreferences,
   ): readonly ts.CodeFixAction[] {
+    // Fast exit if we know no code fix can exist for the given range/and error codes.
+    if (errorCodes.every((code) => !this.hasCodeFixesForErrorCode(code))) {
+      return [];
+    }
+
     return this.withCompilerAndPerfTracing<readonly ts.CodeFixAction[]>(
       PerfPhase.LsCodeFixes,
       (compiler) => {
-        // Fast exit if we know no code fix can exist for the given range/and error codes.
-        if (errorCodes.every((code) => !this.hasCodeFixesForErrorCode(code))) {
-          return [];
-        }
-
         const diags = this.getSemanticDiagnostics(fileName);
         if (diags.length === 0) {
           return [];
