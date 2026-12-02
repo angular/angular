@@ -125,8 +125,8 @@ export class AngularLanguageClient implements vscode.Disposable {
           // https://github.com/microsoft/vscode/issues/115354) we disable renaming completely so we
           // can provide consistent expectations.
           if (
-            (await this.isInAngularProject(document)) &&
-            isInsideStringLiteral(document, position)
+            isInsideStringLiteral(document, position) &&
+            (await this.isInAngularProject(document))
           ) {
             return next(document, position, token);
           }
@@ -138,8 +138,8 @@ export class AngularLanguageClient implements vscode.Disposable {
           next: lsp.ProvideDefinitionSignature,
         ) => {
           if (
-            (await this.isInAngularProject(document)) &&
-            isNotTypescriptOrSupportedDecoratorField(document, position)
+            isNotTypescriptOrSupportedDecoratorField(document, position) &&
+            (await this.isInAngularProject(document))
           ) {
             return next(document, position, token);
           }
@@ -151,8 +151,8 @@ export class AngularLanguageClient implements vscode.Disposable {
           next,
         ) => {
           if (
-            (await this.isInAngularProject(document)) &&
-            isNotTypescriptOrSupportedDecoratorField(document, position)
+            isNotTypescriptOrSupportedDecoratorField(document, position) &&
+            (await this.isInAngularProject(document))
           ) {
             return next(document, position, token);
           }
@@ -164,8 +164,8 @@ export class AngularLanguageClient implements vscode.Disposable {
           next: lsp.ProvideHoverSignature,
         ) => {
           if (
-            !(await this.isInAngularProject(document)) ||
-            !isNotTypescriptOrSupportedDecoratorField(document, position)
+            !isNotTypescriptOrSupportedDecoratorField(document, position) ||
+            !(await this.isInAngularProject(document))
           ) {
             return;
           }
@@ -198,8 +198,8 @@ export class AngularLanguageClient implements vscode.Disposable {
           next: lsp.ProvideSignatureHelpSignature,
         ) => {
           if (
-            (await this.isInAngularProject(document)) &&
-            isNotTypescriptOrSupportedDecoratorField(document, position)
+            isNotTypescriptOrSupportedDecoratorField(document, position) &&
+            (await this.isInAngularProject(document))
           ) {
             return next(document, position, context, token);
           }
@@ -213,8 +213,8 @@ export class AngularLanguageClient implements vscode.Disposable {
         ) => {
           // If not in inline template, do not perform request forwarding
           if (
-            !(await this.isInAngularProject(document)) ||
-            !isNotTypescriptOrSupportedDecoratorField(document, position)
+            !isNotTypescriptOrSupportedDecoratorField(document, position) ||
+            !(await this.isInAngularProject(document))
           ) {
             return;
           }
@@ -270,8 +270,8 @@ export class AngularLanguageClient implements vscode.Disposable {
           next: lsp.ProvideLinkedEditingRangeSignature,
         ) => {
           if (
-            (await this.isInAngularProject(document)) &&
-            isNotTypescriptOrSupportedDecoratorField(document, position)
+            isNotTypescriptOrSupportedDecoratorField(document, position) &&
+            (await this.isInAngularProject(document))
           ) {
             return next(document, position, token);
           }
@@ -282,14 +282,14 @@ export class AngularLanguageClient implements vscode.Disposable {
           token: vscode.CancellationToken,
           next,
         ) => {
-          if (!(await this.isInAngularProject(document))) {
-            return null;
-          }
-
           if (
             document.languageId === 'typescript' &&
             !document.getText().includes('@angular/core')
           ) {
+            return null;
+          }
+
+          if (!(await this.isInAngularProject(document))) {
             return null;
           }
 
