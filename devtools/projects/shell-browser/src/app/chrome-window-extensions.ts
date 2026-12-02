@@ -10,9 +10,9 @@ import {RoutePropertyType, viewSourceFromRouter} from '../../../ng-devtools-back
 import {
   buildDirectiveForest,
   findNodeFromSerializedPosition,
-  getHydrationMismatchNode,
   queryDirectiveForest,
 } from '../../../ng-devtools-backend/src/lib/directive-forest';
+import {getHydrationMismatchNode} from '../../../ng-devtools-backend/src/lib/hydration/hydration-mismatch';
 import {getInjectorFromElementNode} from '../../../ng-devtools-backend/src/lib/injector-tree/injector-tree';
 
 import {ElementPosition, SignalNodePosition} from '../../../protocol';

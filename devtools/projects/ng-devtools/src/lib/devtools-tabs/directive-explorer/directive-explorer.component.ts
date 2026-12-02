@@ -84,6 +84,14 @@ const sameDirectives = (a: IndexedNode, b: IndexedNode) => {
   return true;
 };
 
+function hasHydrationMismatchInForest(nodes: DevToolsNode[]): boolean {
+  return nodes.some(
+    (node) =>
+      node.hydration?.status === 'mismatched' ||
+      (node.children?.length ? hasHydrationMismatchInForest(node.children) : false),
+  );
+}
+
 @Component({
   selector: 'ng-directive-explorer',
   templateUrl: './directive-explorer.component.html',
@@ -117,15 +125,9 @@ export class DirectiveExplorerComponent {
   readonly forest = signal<DevToolsNode[]>([]);
   readonly parents = signal<FlatNode[] | null>(null);
 
-  protected readonly hasHydrationMismatch = computed(() => {
-    const hasMismatch = (nodes: DevToolsNode[]): boolean =>
-      nodes.some(
-        (node) =>
-          node.hydration?.status === 'mismatched' ||
-          (node.children?.length ? hasMismatch(node.children) : false),
-      );
-    return hasMismatch(this.forest());
-  });
+  protected readonly hasHydrationMismatch = computed(() =>
+    hasHydrationMismatchInForest(this.forest()),
+  );
 
   readonly signalsOpen = signal(false);
 

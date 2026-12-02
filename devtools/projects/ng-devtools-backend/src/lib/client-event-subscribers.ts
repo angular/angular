@@ -39,7 +39,7 @@ import {
 
 import {ComponentInspector} from './component-inspector/component-inspector';
 import {setConsoleReference} from './console/set-console-reference';
-import {findNodeInForest, getHydrationMismatchNode, queryDirectiveForest} from './directive-forest';
+import {findNodeInForest, queryDirectiveForest} from './directive-forest';
 import {
   getLatestDirectiveState,
   logDirectiveValue,
@@ -47,6 +47,11 @@ import {
 } from './directive-forest/directive-state/directive-state';
 import {getDirectiveForestManager} from './directive-forest/manager';
 import {getDirectiveCdStrategy} from './directive-forest/utils/directive';
+import {
+  getHydrationMismatchNode,
+  highlightHydrationMismatchByPosition,
+  unhighlightHydrationMismatch,
+} from './hydration/hydration-mismatch';
 import {loadHydrationOverlays} from './hydration/hydration-overlays';
 import {
   getElementInjectorElement,
@@ -415,9 +420,12 @@ const setupInspector = (messageBus: MessageBus<Events>): ComponentInspector => {
     inspector.highlightByPosition(position);
   });
   messageBus.on('highlightHydrationMismatchNode', (position: ElementPosition) => {
-    inspector.highlightHydrationMismatchByPosition(position);
+    highlightHydrationMismatchByPosition(position);
   });
-  messageBus.on('removeHighlightOverlay', () => inspector.unhighlight());
+  messageBus.on('removeHighlightOverlay', () => {
+    inspector.unhighlight();
+    unhighlightHydrationMismatch();
+  });
 
   return inspector;
 };
@@ -594,12 +602,10 @@ const logHydrationMismatchNode = (position: ElementPosition): void => {
       info?.status === 'mismatched' && info.isParentFallback
         ? 'Hydration mismatch parent element (expected node was missing):'
         : 'Hydration mismatch DOM node:';
-    // tslint:disable-next-line:no-console
-    console.log(label, mismatchNode);
+    log(label, mismatchNode);
     return;
   }
-  // tslint:disable-next-line:no-console
-  console.log('Hydration mismatch component host:', host);
+  log('Hydration mismatch component host:', host);
 };
 
 const logProvider = (

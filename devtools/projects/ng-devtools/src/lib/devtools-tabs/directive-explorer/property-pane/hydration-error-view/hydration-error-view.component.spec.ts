@@ -38,7 +38,7 @@ describe('HydrationErrorViewComponent', () => {
     expect(fixture.debugElement.query(By.css('.error-code')).nativeElement.textContent.trim()).toBe(
       'NG0500',
     );
-    const docsLink = fixture.debugElement.query(By.css('.docs-link'))
+    const docsLink = fixture.debugElement.query(By.css('ng-docs-ref-button a'))
       .nativeElement as HTMLAnchorElement;
     expect(docsLink.href).toBe('https://angular.dev/errors/NG0500');
 
@@ -64,7 +64,7 @@ describe('HydrationErrorViewComponent', () => {
     });
 
     expect(fixture.debugElement.query(By.css('.error-code'))).toBeNull();
-    const docsLink = fixture.debugElement.query(By.css('.docs-link'))
+    const docsLink = fixture.debugElement.query(By.css('ng-docs-ref-button a'))
       .nativeElement as HTMLAnchorElement;
     expect(docsLink.href).toBe('https://angular.dev/guide/hydration');
   });

@@ -38,8 +38,11 @@ function makeNode(
 describe('hydration overlays', () => {
   let renderedHighlights: Highlight[];
   let cleanup: (() => void) | null = null;
+  let container: HTMLElement;
 
   beforeEach(() => {
+    container = document.createElement('div');
+    document.body.appendChild(container);
     renderedHighlights = [];
     const renderer = getRenderer();
     spyOn(renderer, 'renderHighlight').and.callFake((highlight: Highlight) => {
@@ -59,6 +62,7 @@ describe('hydration overlays', () => {
     cleanup = null;
     getConfig().set({hydrationOverlays: false});
     removeAllHighlights();
+    container.remove();
     delete (window as any).ng;
   });
 
@@ -106,6 +110,7 @@ describe('hydration overlays', () => {
     const root = document.createElement('app-root');
     const childSpan = document.createElement('span');
     root.appendChild(childSpan);
+    container.appendChild(root);
 
     (root as HydrationNode).__ngDebugHydrationInfo__ = {
       status: CoreHydrationStatus.Mismatched,
@@ -137,6 +142,7 @@ describe('hydration overlays', () => {
     const text = document.createTextNode('unexpected text');
     wrapper.appendChild(text);
     root.appendChild(wrapper);
+    container.appendChild(root);
 
     (root as HydrationNode).__ngDebugHydrationInfo__ = {
       status: CoreHydrationStatus.Mismatched,
