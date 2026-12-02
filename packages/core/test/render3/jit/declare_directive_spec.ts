@@ -214,6 +214,7 @@ describe('directive declaration jit compilation', () => {
       host: {
         attributes: {
           'attr': 'value',
+          'data-color': 'var(--primary)',
         },
         listeners: {
           'event': 'handleEvent($event)',
@@ -231,6 +232,8 @@ describe('directive declaration jit compilation', () => {
       hostAttrs: [
         'attr',
         'value',
+        'data-color',
+        'var(--primary)',
         AttributeMarker.Classes,
         'foo',
         'bar',
