@@ -1079,6 +1079,45 @@ describe('resource', () => {
     expect(res.value()).toBe(undefined);
   });
 
+  it('should not reload and should stay in error when params errored', async () => {
+    const appRef = TestBed.inject(ApplicationRef);
+    const source = signal<string | Error>(new Error('params failed'));
+    let loads = 0;
+    const res = resource({
+      params: () => {
+        const value = source();
+        if (value instanceof Error) {
+          throw value;
+        }
+        return value;
+      },
+      loader: async ({params}) => {
+        loads++;
+        return params;
+      },
+      injector: TestBed.inject(Injector),
+    });
+    await appRef.whenStable();
+
+    expect(res.status()).toBe('error');
+
+    expect(res.reload()).toBe(false);
+    await appRef.whenStable();
+
+    expect(res.status()).toBe('error');
+    expect(res.error()).toEqual(jasmine.objectContaining({message: 'params failed'}));
+    expect(res.hasValue()).toBe(false);
+    expect(loads).toBe(0);
+
+    // A params change still recovers the resource.
+    source.set('ok');
+    await appRef.whenStable();
+
+    expect(res.status()).toBe('resolved');
+    expect(res.value()).toBe('ok');
+    expect(loads).toBe(1);
+  });
+
   it('should not get stuck in reloading when a streaming resource reloads while streaming', async () => {
     const appRef = TestBed.inject(ApplicationRef);
     const streams: Array<WritableSignal<ResourceStreamItem<number>>> = [];

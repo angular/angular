@@ -406,8 +406,14 @@ export class ResourceImpl<T, R> extends BaseWritableResource<T> implements Resou
 
   override reload(): boolean {
     // We don't want to restart in-progress loads.
-    const {status} = untracked(this.state);
+    const {status, extRequest} = untracked(this.state);
     if (status === 'idle' || status === 'loading') {
+      return false;
+    }
+
+    // When `params` itself errored there is no request to load again: only a change in `params`
+    // can recover the resource, so leave the error state untouched.
+    if (extRequest.error) {
       return false;
     }
 
