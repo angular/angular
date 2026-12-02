@@ -12,10 +12,12 @@ import {resolveFixtureNodeModules, resolveWasmBinding, TestFile} from './utils.j
 import {createAnalyzer} from '../api.js';
 import {HybridCompiler} from '../src/hybrid_compiler.js';
 import {buildTypeCheckingConfig} from '../src/tcb.js';
+import {FileUpdateType} from '../src/types.js';
 
 async function createCompiler(
   testName: string,
   files: TestFile[],
+  options: {useVirtualFiles?: boolean} = {},
 ): Promise<{compiler: HybridCompiler; root: string}> {
   // `Cache` keeps an uppercase component in every path, which the analyzer case-folds on
   // case-insensitive platforms.
@@ -34,7 +36,7 @@ async function createCompiler(
   const analyzer = await createAnalyzer(tsconfigPath, {
     backend: 'wasm',
     wasmBinding: resolveWasmBinding(),
-    virtualFiles,
+    ...(options.useVirtualFiles === false ? {} : {virtualFiles}),
     optimize: true,
     nodeModulesPathOverride: resolveFixtureNodeModules(),
   });
@@ -187,6 +189,45 @@ describe('HybridCompiler fileCache invalidation', () => {
 
       expect(compiler.fileCache.has(key)).toBe(false);
       expect(await compiler.getTcbForFile(cmpPath)).toContain('_t1.first');
+    } finally {
+      compiler.analyzer.close();
+    }
+  });
+
+  it('evicts the deleted file rather than its surviving rootDirs peer on invalidateFiles', async () => {
+    const {compiler, root} = await createCompiler(
+      'root_dirs_delete',
+      [
+        {
+          path: 'tsconfig.json',
+          content: JSON.stringify({
+            compilerOptions: {rootDirs: ['./src', './bin']},
+            files: ['main.ts'],
+          }),
+        },
+        MAIN,
+        {path: 'src/a.ts', content: componentSource('<span>src</span>')},
+        {path: 'bin/a.ts', content: componentSource('<span>bin</span>')},
+      ],
+      {useVirtualFiles: false},
+    );
+    try {
+      const srcPath = path.join(root, 'src/a.ts');
+      const binPath = path.join(root, 'bin/a.ts');
+      expect(await compiler.getTcbForFile(srcPath)).toContain('LooseComponent');
+      expect(await compiler.getTcbForFile(binPath)).toContain('LooseComponent');
+      const srcKey = (await compiler.getClassMetadata(srcPath))!.filePath;
+      const binKey = (await compiler.getClassMetadata(binPath))!.filePath;
+      expect(compiler.fileCache.has(srcKey)).toBe(true);
+      expect(compiler.fileCache.has(binKey)).toBe(true);
+
+      await fs.rm(srcPath);
+      await compiler.invalidateFiles([{filePath: srcPath, updateType: FileUpdateType.Deleted}]);
+
+      // Baseline: `canonicalPaths` rewrites deleted `src/a.ts` across `rootDirs` to `bin/a.ts`,
+      // evicting the surviving `bin/a.ts` cache entry while leaving deleted `src/a.ts` cached.
+      expect(compiler.fileCache.has(srcKey)).toBe(true);
+      expect(compiler.fileCache.has(binKey)).toBe(false);
     } finally {
       compiler.analyzer.close();
     }
