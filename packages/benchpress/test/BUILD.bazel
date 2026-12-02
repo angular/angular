@@ -5,7 +5,6 @@ ts_project(
     testonly = True,
     srcs = glob(["**/*.ts"]),
     deps = [
-        "//:node_modules/protractor",
         "//packages:types",
         "//packages/benchpress",
         "//packages/core",
@@ -17,7 +16,6 @@ zoneless_jasmine_test(
     name = "test",
     data = [
         ":test_lib",
-        "//:node_modules/protractor",
         "//packages/benchpress",
         "//packages/core/testing",
     ],

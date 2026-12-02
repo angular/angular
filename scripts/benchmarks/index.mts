@@ -218,14 +218,16 @@ async function runCompare(bazelTargetRaw: string | undefined, compareRef: string
     Log.log(green('Installing dependencies in isolated workspace...'));
     await exec('pnpm', ['install', '--no-frozen-lockfile', '--prefer-offline'], tempDir);
 
+    const tempBazelTarget = await resolveTarget(bazelTargetRaw, tempDir);
+
     // Run the benchmark on the comparison workspace.
     Log.log(green('Running benchmark in isolated workspace...'));
-    await runBenchmarkTarget(bazelTarget, tempDir);
+    await runBenchmarkTarget(tempBazelTarget, tempDir);
 
     // Resolve testlog path and collect results from the isolated workspace.
     Log.log(green('Collecting comparison results...'));
-    const tempTestlogPath = await getTestlogPath(bazelTarget, tempDir);
-    comparisonResults = await collectBenchmarkResults(tempTestlogPath);
+    const tempTestlogPath = await getTestlogPath(tempBazelTarget, tempDir);
+    comparisonResults = collectBenchmarkResults(tempTestlogPath);
   } finally {
     Log.log(green('Cleaning up isolated workspace...'));
     try {

@@ -15,7 +15,8 @@ ts_project(
     srcs = ["test_utils.ts"],
     tsconfig = "//modules/benchmarks:tsconfig_e2e",
     deps = [
-        "//modules:node_modules/protractor",
+        "//modules:node_modules/@types/selenium-webdriver",
+        "//modules:node_modules/selenium-webdriver",
         "//modules/utilities",
     ],
 )
@@ -27,7 +28,9 @@ ts_project(
     tsconfig = "//modules/benchmarks:tsconfig_e2e",
     deps = [
         ":test_utils_lib",
-        "//modules:node_modules/protractor",
+        "//modules:node_modules/@types/selenium-webdriver",
+        "//modules:node_modules/selenium-webdriver",
+        "//modules/utilities",
     ],
 )
 
@@ -38,7 +41,9 @@ ts_project(
     tsconfig = "//modules/benchmarks:tsconfig_e2e",
     deps = [
         ":test_utils_lib",
-        "//modules:node_modules/protractor",
+        "//modules:node_modules/@types/selenium-webdriver",
+        "//modules:node_modules/selenium-webdriver",
+        "//modules/utilities",
     ],
 )
 
@@ -49,7 +54,9 @@ ts_project(
     tsconfig = "//modules/benchmarks:tsconfig_e2e",
     deps = [
         ":test_utils_lib",
-        "//modules:node_modules/protractor",
+        "//modules:node_modules/@types/selenium-webdriver",
+        "//modules:node_modules/selenium-webdriver",
+        "//modules/utilities",
     ],
 )
 
@@ -60,6 +67,8 @@ ts_project(
     tsconfig = "//modules/benchmarks:tsconfig_e2e",
     deps = [
         ":test_utils_lib",
-        "//modules:node_modules/protractor",
+        "//modules:node_modules/@types/selenium-webdriver",
+        "//modules:node_modules/selenium-webdriver",
+        "//modules/utilities",
     ],
 )

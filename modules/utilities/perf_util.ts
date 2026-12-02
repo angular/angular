@@ -7,11 +7,12 @@
  */
 
 import {randomUUID} from 'node:crypto';
-export {verifyNoBrowserErrors} from './e2e_util';
+import type {WebDriver} from 'selenium-webdriver';
+export {verifyNoBrowserErrors} from './e2e_util.js';
 
 // @ts-ignore
 import type * as benchpress from '@angular/benchpress';
-import {openBrowser} from './e2e_util';
+import {openBrowser} from './e2e_util.js';
 
 // Note: Keep the `modules/benchmarks/README.md` file in sync with the supported options.
 const globalOptions = {
@@ -28,6 +29,8 @@ type BenchpressSetup = {
 let _cachedBenchpressSetup: Promise<BenchpressSetup> | null = null;
 
 export async function runBenchmark({
+  driver,
+  baseUrl,
   id,
   url = '',
   params = [],
@@ -37,6 +40,8 @@ export async function runBenchmark({
   prepare,
   setup,
 }: {
+  driver: WebDriver;
+  baseUrl: string;
   id: string;
   url?: string;
   params?: {name: string; value: any}[];
@@ -55,7 +60,7 @@ export async function runBenchmark({
   // TODO: This can be removed when benchmark tests/e2e tests can run with ESM.
   const {module, runner} = await _cachedBenchpressSetup;
 
-  openBrowser({url, params, ignoreBrowserSynchronization});
+  await openBrowser(driver, baseUrl, {url, params, ignoreBrowserSynchronization});
   if (setup) {
     await setup();
   }
@@ -64,14 +69,16 @@ export async function runBenchmark({
     execute: work,
     prepare,
     microMetrics,
-    providers: [{provide: module.Options.SAMPLE_DESCRIPTION, useValue: {}}],
+    providers: [
+      {provide: module.WebDriverAdapter, useValue: new module.SeleniumWebDriverAdapter(driver)},
+      {provide: module.Options.SAMPLE_DESCRIPTION, useValue: {}},
+    ],
   });
 }
 
 async function _prepareBenchpressSetup(): Promise<BenchpressSetup> {
   const module = await loadBenchpressModule();
   const {
-    SeleniumWebDriverAdapter,
     Options,
     JsonFileReporter,
     RegressionSlopeValidator,
@@ -98,7 +105,6 @@ async function _prepareBenchpressSetup(): Promise<BenchpressSetup> {
   }
 
   const providers: benchpress.StaticProvider[] = [
-    SeleniumWebDriverAdapter.PROTRACTOR_PROVIDERS,
     {provide: Options.FORCE_GC, useValue: globalOptions.forceGc},
     {provide: Options.DEFAULT_DESCRIPTION, useValue: {'runId': runId}},
     JsonFileReporter.PROVIDERS,

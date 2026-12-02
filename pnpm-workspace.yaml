@@ -58,7 +58,6 @@ allowedDeprecatedVersions:
   angular: '*'
   tslint: '*'
   gulp-conventional-changelog: '5'
-  protractor: '7'
 
 # The minimum age of a release to be considered for dependency installation.
 # The value is in minutes (1440 minutes = 1 day).

@@ -6,19 +6,26 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {runBenchmark} from '../../../utilities/index.js';
-import {$, browser} from 'protractor';
+import {By} from 'selenium-webdriver';
+import {runBenchmark, useWebDriver} from '../../../utilities/index.js';
 
 describe('benchmarks', () => {
+  const ctx = useWebDriver({enablePerfLogging: true});
+
   it('should work for create', async () => {
-    browser.rootEl = '#root';
     await runBenchmark({
+      driver: ctx.driver,
+      baseUrl: ctx.baseUrl,
       id: 'create',
       url: '',
       ignoreBrowserSynchronization: true,
       params: [],
-      prepare: () => $('#reset').click(),
-      work: () => $('#init').click(),
+      prepare: async () => {
+        await ctx.driver.findElement(By.css('#reset')).click();
+      },
+      work: async () => {
+        await ctx.driver.findElement(By.css('#init')).click();
+      },
     });
   });
 });

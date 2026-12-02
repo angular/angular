@@ -6,14 +6,18 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {openBrowser, verifyNoBrowserErrors} from '../../../utilities/index.js';
-import {$} from 'protractor';
+import {By} from 'selenium-webdriver';
+import {openBrowser, useWebDriver, verifyNoBrowserErrors} from '../../../utilities/index.js';
 
 describe('defer benchmark', () => {
-  afterEach(verifyNoBrowserErrors);
+  const ctx = useWebDriver();
+
+  afterEach(async () => {
+    await verifyNoBrowserErrors(ctx.driver);
+  });
 
   it(`should render the table`, async () => {
-    openBrowser({
+    await openBrowser(ctx.driver, ctx.baseUrl, {
       url: '',
       ignoreBrowserSynchronization: true,
       params: [
@@ -21,7 +25,7 @@ describe('defer benchmark', () => {
         {name: 'rows', value: 5},
       ],
     });
-    await $('#createDom').click();
-    expect($('#root').getText()).toContain('Cell');
+    await ctx.driver.findElement(By.css('#createDom')).click();
+    expect(await ctx.driver.findElement(By.css('#root')).getText()).toContain('Cell');
   });
 });

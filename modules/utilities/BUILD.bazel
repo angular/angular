@@ -15,7 +15,6 @@ ts_project(
         "//modules:node_modules/@angular/benchpress",
         "//modules:node_modules/@types/node",
         "//modules:node_modules/@types/selenium-webdriver",
-        "//modules:node_modules/protractor",
         "//modules:node_modules/selenium-webdriver",
     ],
 )

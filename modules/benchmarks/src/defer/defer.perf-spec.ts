@@ -6,27 +6,33 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {runBenchmark, verifyNoBrowserErrors} from '../../../utilities/index.js';
-import {$} from 'protractor';
+import {By, type WebDriver} from 'selenium-webdriver';
+import {runBenchmark, useWebDriver, verifyNoBrowserErrors} from '../../../utilities/index.js';
 
 interface Worker {
   id: string;
-  prepare?(): void;
-  work(): void;
+  prepare?(driver: WebDriver): Promise<void>;
+  work(driver: WebDriver): Promise<void>;
 }
 
 const CreateWorker: Worker = {
   id: 'create',
-  prepare: () => $('#destroyDom').click(),
-  work: () => $('#createDom').click(),
+  prepare: async (driver) => {
+    await driver.findElement(By.css('#destroyDom')).click();
+  },
+  work: async (driver) => {
+    await driver.findElement(By.css('#createDom')).click();
+  },
 };
 
 const UpdateWorker: Worker = {
   id: 'update',
-  prepare: () => {
-    $('#createDom').click();
+  prepare: async (driver) => {
+    await driver.findElement(By.css('#createDom')).click();
   },
-  work: () => $('#createDom').click(),
+  work: async (driver) => {
+    await driver.findElement(By.css('#createDom')).click();
+  },
 };
 
 // In order to make sure that we don't change the ids of the benchmarks, we need to
@@ -38,12 +44,18 @@ const UpdateWorker: Worker = {
 const testPackageName = process.env['JS_BINARY__TARGET']!.split(':')[0].split('/').pop();
 
 describe('defer benchmark perf', () => {
-  afterEach(verifyNoBrowserErrors);
+  const ctx = useWebDriver({enablePerfLogging: true});
+
+  afterEach(async () => {
+    await verifyNoBrowserErrors(ctx.driver);
+  });
 
   [CreateWorker, UpdateWorker].forEach((worker) => {
     describe(worker.id, () => {
       it(`should run benchmark for ${testPackageName}`, async () => {
         await runTableBenchmark({
+          driver: ctx.driver,
+          baseUrl: ctx.baseUrl,
           id: `defer.${testPackageName}.${worker.id}`,
           url: '/',
           ignoreBrowserSynchronization: true,
@@ -55,12 +67,16 @@ describe('defer benchmark perf', () => {
 });
 
 function runTableBenchmark(config: {
+  driver: WebDriver;
+  baseUrl: string;
   id: string;
   url: string;
   ignoreBrowserSynchronization?: boolean;
   worker: Worker;
 }) {
   return runBenchmark({
+    driver: config.driver,
+    baseUrl: config.baseUrl,
     id: config.id,
     url: config.url,
     ignoreBrowserSynchronization: config.ignoreBrowserSynchronization,
@@ -68,7 +84,7 @@ function runTableBenchmark(config: {
       {name: 'cols', value: 40},
       {name: 'rows', value: 200},
     ],
-    prepare: config.worker.prepare,
-    work: config.worker.work,
+    prepare: config.worker.prepare ? () => config.worker.prepare!(config.driver) : undefined,
+    work: () => config.worker.work(config.driver),
   });
 }

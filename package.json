@@ -116,7 +116,6 @@
     "karma-jasmine": "^5.0.0",
     "karma-sourcemap-loader": "^0.4.0",
     "magic-string": "^1.0.0",
-    "protractor": "^7.0.0",
     "reflect-metadata": "^0.2.0",
     "rollup": "4.68.6",
     "rollup-plugin-dts": "^6.1.1",
