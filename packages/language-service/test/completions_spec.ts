@@ -109,6 +109,7 @@ const NG_FOR_DIR = {
   'NgFor': `
      @Directive({
        selector: '[ngFor][ngForOf]',
+       inputs: ['ngForOf'],
        standalone: false,
      })
      export class NgFor {
@@ -1316,6 +1317,35 @@ describe('completions', () => {
             completions,
             unsafeCastDisplayInfoKindToScriptElementKind(DisplayInfoKind.ATTRIBUTE),
             ['myInput'],
+          );
+        });
+
+        it('should return attribute completions for later attributes in a multi-attribute directive selector', () => {
+          const env = getSharedEnv();
+          const project = env.addProject('multi-attr-selector', {
+            'test.ts': `
+              import {Component, Directive} from '@angular/core';
+
+              @Directive({
+                selector: '[foo][bar]',
+              })
+              export class MultiAttrDir {}
+
+              @Component({
+                imports: [MultiAttrDir],
+                template: '<div foo ></div>',
+              })
+              export class AppCmp {}
+            `,
+          });
+          const appFile = project.openFile('test.ts');
+          appFile.moveCursorToText('<div foo ¦>');
+
+          const completions = appFile.getCompletionsAtPosition();
+          expectContain(
+            completions,
+            unsafeCastDisplayInfoKindToScriptElementKind(DisplayInfoKind.DIRECTIVE),
+            ['bar'],
           );
         });
       });
