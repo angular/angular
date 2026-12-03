@@ -553,11 +553,7 @@ export class NavigationStateManager extends StateManager {
         resolvePrecommitHandler();
         // Wait for the Navigation API's own `committed` promise if available (part of transition object)
         // This ensures we respect the browser's timing for when the commit actually happens.
-        try {
-          return await this.navigation.transition?.committed;
-        } catch {
-          return;
-        }
+        return await this.navigation.transition?.committed;
       };
     }
 
