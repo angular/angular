@@ -73,6 +73,8 @@ import { Component } from '@angular/core';
 import * as ns from './deps';
 // @ts-ignore
 import * as i0 from '@angular/core';
+// @ts-ignore
+import type * as i1 from './deps';
 
 export class NsComp {
   // @ts-ignore
@@ -91,7 +93,7 @@ export class NsComp {
     never,
     never,
     true,
-    [{ directive: typeof ns.DepA; inputs: {}; outputs: {} }]
+    [{ directive: typeof i1.DepA; inputs: {}; outputs: {} }]
   > =
     // @ts-ignore
     /*@__PURE__*/ i0.ɵɵdefineComponent({
@@ -135,7 +137,7 @@ export class NsComp2 {
     never,
     never,
     true,
-    [{ directive: typeof ns.DepA; inputs: { 'a': 'b' }; outputs: {} }]
+    [{ directive: typeof i1.DepA; inputs: { 'a': 'b' }; outputs: {} }]
   > =
     // @ts-ignore
     /*@__PURE__*/ i0.ɵɵdefineComponent({

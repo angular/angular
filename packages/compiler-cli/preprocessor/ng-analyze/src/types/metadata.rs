@@ -724,6 +724,9 @@ pub struct ReferenceMetadata {
     /// Reason the target could not be imported from its owning package.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub invalid_reason: Option<String>,
+    /// True when the symbol is declared in the consuming file itself (not imported from another
+    /// file or external package), so `.d.ts` type references can use the local identifier directly.
+    pub declared_in_consumer: bool,
 }
 
 impl ReferenceMetadata {
@@ -733,6 +736,7 @@ impl ReferenceMetadata {
             typecheck_import: None,
             local_alias: Some(name),
             invalid_reason: None,
+            declared_in_consumer: true,
         }
     }
 
@@ -750,6 +754,8 @@ impl ReferenceMetadata {
             typecheck_import: importable,
             local_alias: reference.aliases.get(&consumer).cloned(),
             invalid_reason: None,
+            declared_in_consumer: reference.file == consumer
+                && reference.owning_reference.is_none(),
         }
     }
 }

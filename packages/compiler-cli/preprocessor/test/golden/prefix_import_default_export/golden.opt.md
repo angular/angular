@@ -151,7 +151,7 @@ import DirectiveA from './directive';
 // @ts-ignore
 import * as i0 from '@angular/core';
 // @ts-ignore
-import * as i1 from 'google3/my/upstream/directive';
+import type * as i1 from 'google3/my/upstream/directive';
 
 export class UpstreamModule {
   // @ts-ignore

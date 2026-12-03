@@ -102,7 +102,9 @@ import { MORE } from './more';
 // @ts-ignore
 import * as i0 from '@angular/core';
 // @ts-ignore
-import * as i1 from './shared';
+import type * as i1 from './app.component';
+// @ts-ignore
+import * as i2 from './shared';
 
 // `SharedModule.forRoot()` is reached twice along sibling paths: directly, and through the
 // `MORE` const. Each occurrence evaluates independently (as in ngtsc's `StaticInterpreter`),
@@ -118,8 +120,8 @@ export class AppModule {
   // @ts-ignore
   static ɵmod: i0.ɵɵNgModuleDeclaration<
     AppModule,
-    [typeof AppComponent],
-    [typeof i1.SharedModule, typeof i1.SharedModule],
+    [typeof i1.AppComponent],
+    [typeof i2.SharedModule, typeof i2.SharedModule],
     never
   > =
     // @ts-ignore
@@ -152,7 +154,7 @@ export class AppModule {
   (typeof ngJitMode === 'undefined' || ngJitMode) &&
     i0.ɵɵsetNgModuleScope(AppModule, {
       declarations: [AppComponent],
-      imports: [i1.SharedModule, i1.SharedModule],
+      imports: [i2.SharedModule, i2.SharedModule],
     });
 })();
 

@@ -1848,16 +1848,23 @@ impl WireContext<'_> {
             .unwrap_or(crate::host::IdKind::Path)
     }
 
-    /// The pre-resolved `declaring_export_name` for `(file, name)`. An absent key means the
-    /// pre-pass never resolved the pair — a drift from [`ClassData::wire_reference_slots`] —
-    /// which asserts in debug and degrades to "unexported" in release.
-    fn declaring_export_name(&self, file: crate::query::FileId, name: &str) -> Option<&str> {
+    /// The pre-resolved [`crate::analyzer::import_emit::DeclaringExport`] for `(file, name)`. An
+    /// absent key means the pre-pass never resolved the pair — a drift from
+    /// [`ClassData::wire_reference_slots`] — which asserts in debug and degrades to "unexported"
+    /// in release.
+    fn declaring_export(
+        &self,
+        file: crate::query::FileId,
+        name: &str,
+    ) -> &crate::analyzer::import_emit::DeclaringExport {
+        const UNEXPORTED: &crate::analyzer::import_emit::DeclaringExport =
+            &crate::analyzer::import_emit::DeclaringExport::Unexported;
         let entry = self.declaring_exports.get(&(file, name.to_string()));
         debug_assert!(
             entry.is_some(),
             "export-name pre-pass never resolved ({file:?}, {name})"
         );
-        entry.and_then(|exported| exported.as_deref())
+        entry.unwrap_or(UNEXPORTED)
     }
 }
 
@@ -2061,6 +2068,19 @@ impl ClassData {
             ],
             _ => Vec::new(),
         }
+    }
+
+    /// `hostDirectives` references [`Self::to_wire_host_directives`] projects through the emit
+    /// strategy in semantic mode, for the export-name pre-pass.
+    pub(crate) fn host_directive_references(&self) -> Vec<Reference> {
+        let Some(entries) = self
+            .directive_part()
+            .and_then(|d| d.host_directives.as_ref())
+            .and_then(Resolved::get_optional)
+        else {
+            return Vec::new();
+        };
+        entries.into_iter().map(|e| e.directive).collect()
     }
 
     /// Whether any metadata a *consumer* reads through this class's symbol-table entry still
@@ -4469,14 +4489,14 @@ impl ClassData {
                 is_default_export: false,
             };
             let current_kind = cx.kind_of(self.reference_id.file);
-            let mut r = cx.reference_strategy.emit_with_kinds(
+            let mut r = cx.reference_strategy.emit_for_export(
                 &self_ref,
                 self.reference_id.file,
                 &current_file_path,
                 current_kind,
                 &current_file_path,
                 current_kind,
-                cx.declaring_export_name(self_ref.file, &self_ref.name),
+                cx.declaring_export(self_ref.file, &self_ref.name),
             );
             if !self.is_exported || self.has_non_exported_bounds {
                 r.typecheck_import = None;
@@ -4714,14 +4734,14 @@ impl ClassData {
                     .path_lookup
                     .map(|lookup| lookup(r.file))
                     .unwrap_or_default();
-                cx.reference_strategy.emit_with_kinds(
+                cx.reference_strategy.emit_for_export(
                     r,
                     file_id,
                     &current_file_path,
                     current_kind,
                     &target_path,
                     cx.kind_of(r.file),
-                    cx.declaring_export_name(r.file, &r.name),
+                    cx.declaring_export(r.file, &r.name),
                 )
             })
             .collect()
@@ -4760,14 +4780,14 @@ impl ClassData {
             .path_lookup
             .map(|lookup| lookup(r.file))
             .unwrap_or_default();
-        let mut emitted = cx.reference_strategy.emit_with_kinds(
+        let mut emitted = cx.reference_strategy.emit_for_export(
             r,
             file_id,
             current_file_path,
             cx.kind_of(file_id),
             &target_path,
             cx.kind_of(r.file),
-            cx.declaring_export_name(r.file, &r.name),
+            cx.declaring_export(r.file, &r.name),
         );
         if r.owning_reference.is_some() && emitted.typecheck_import.is_some() {
             emitted.consumer_import = emitted.typecheck_import.clone();
@@ -4959,12 +4979,20 @@ impl ClassData {
                 entries
                     .into_iter()
                     .map(|e| {
-                        e.into_wire(
+                        let mut wire = e.into_wire(
                             file_id,
                             current_file_path.as_deref(),
                             cx.path_lookup,
                             cx.kind_lookup,
-                        )
+                        );
+                        // In local / `emitDeclarationOnly` mode, in-scope and ambient-global
+                        // identifiers stay local like ngtsc's `WrappedNodeExpr`, while unbound
+                        // entries (e.g. `IMPORTED_HOST_DIRS` with `local_alias: None`) retain
+                        // their import.
+                        if wire.directive.local_alias.is_some() {
+                            wire.directive.typecheck_import = None;
+                        }
+                        wire
                     })
                     .collect(),
             );
@@ -4972,17 +5000,40 @@ impl ClassData {
         let slot = d.host_directives.as_ref()?;
         let entries = slot.get_optional()?;
         let file_id = self.reference_id.file;
-        let current_file_path = cx.path_lookup.map(|lookup| lookup(file_id));
+        let current_file_path = cx
+            .path_lookup
+            .map(|lookup| lookup(file_id))
+            .unwrap_or_default();
+        let current_kind = cx.kind_of(file_id);
         Some(
             entries
                 .into_iter()
-                .map(|e| {
-                    e.into_wire(
+                .filter_map(|e| {
+                    let target_path = cx
+                        .path_lookup
+                        .map(|lookup| lookup(e.directive.file))
+                        .unwrap_or_default();
+                    let directive = cx.reference_strategy.emit_for_export(
+                        &e.directive,
                         file_id,
-                        current_file_path.as_deref(),
-                        cx.path_lookup,
-                        cx.kind_lookup,
-                    )
+                        &current_file_path,
+                        current_kind,
+                        &target_path,
+                        cx.kind_of(e.directive.file),
+                        cx.declaring_export(e.directive.file, &e.directive.name),
+                    );
+                    if directive.local_alias.is_none()
+                        && directive.consumer_import.is_none()
+                        && directive.typecheck_import.is_none()
+                    {
+                        return None;
+                    }
+                    Some(HostDirectiveMetadata {
+                        directive,
+                        inputs: e.inputs,
+                        outputs: e.outputs,
+                        is_forward_ref: e.is_forward_ref,
+                    })
                 })
                 .collect(),
         )
@@ -5103,6 +5154,7 @@ impl ClassData {
                 typecheck_import,
                 local_alias: Some(i.local_name.clone()),
                 invalid_reason: None,
+                declared_in_consumer: i.import_source.is_none(),
             }
         };
         Ok(ComponentMetadata {

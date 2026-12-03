@@ -178,21 +178,22 @@ impl QueryContext {
         for (file, names) in wanted {
             let syntax = self.analyze_file_syntax(file).await;
             for name in names {
-                let exported = syntax.exported_name_of(&name);
+                let exported = syntax.declaring_export_of(&name);
                 out.insert((file, name), exported);
             }
         }
         out
     }
 
-    /// The name `reference`'s declaring file publishes it under, or `None` if unexported.
-    pub async fn declaring_export_name(
+    /// How `reference`'s declaring file publishes it (named export, ambient script `.d.ts` global,
+    /// or unexported).
+    pub async fn declaring_export(
         &self,
         reference: &crate::types::analysis::Reference,
-    ) -> Option<String> {
+    ) -> crate::analyzer::import_emit::DeclaringExport {
         self.analyze_file_syntax(reference.file)
             .await
-            .exported_name_of(&reference.name)
+            .declaring_export_of(&reference.name)
     }
 
     pub async fn parse_file(&self, file_id: FileId) -> Arc<Mutex<crate::ParsedFile>> {

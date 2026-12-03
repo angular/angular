@@ -34,7 +34,7 @@ import { AliasedModule } from './alias';
 // @ts-ignore
 import * as i0 from '@angular/core';
 // @ts-ignore
-import * as i1 from './actual';
+import type * as i1 from './actual';
 
 export class AppModule {
   // @ts-ignore
