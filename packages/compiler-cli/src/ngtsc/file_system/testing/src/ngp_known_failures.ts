@@ -107,12 +107,6 @@ const NGP_INTENTIONAL_BEHAVIOR_DIFFERENCES: ReadonlySet<string> = new Set([
   // Tests TypeScript `structureIsReused` across in-memory ngtsc incremental compilations.
   'ngtsc type checking stability should allow for complete program reuse during incremental compilations',
 
-  // Cosmetic `i0.forwardRef` vs `forwardRef` import qualification in partial `.js` goldens
-  // (linked output passes 100%).
-  'compliance tests (partial compile) [r3_compiler_compliance/components_and_directives/queries] should support content queries with forwardRefs',
-  'compliance tests (partial compile) [r3_compiler_compliance/components_and_directives/queries] should support view queries with forwardRefs',
-  'compliance tests (partial compile) [r3_compiler_compliance/components_and_directives/standalone] should handle a forwardRef in the imports of a standalone component',
-
   // In `.d.ts` files, `tsc` compiling `.ng.ts` emits `declare class` for unexported classes
   // referenced in `typeof ...` inside `ɵmod` (and retains named imports for referenced symbols),
   // whereas `ngtsc` injects `ɵmod` after `tsc` strips unexported declarations (linked output passes 100%).
@@ -122,6 +116,7 @@ const NGP_INTENTIONAL_BEHAVIOR_DIFFERENCES: ReadonlySet<string> = new Set([
   'compliance tests (partial compile) [r3_compiler_compliance/components_and_directives] should instantiate directives in a closure when they are forward referenced',
   'compliance tests (partial compile) [r3_compiler_compliance/components_and_directives] should instantiate pipes in a closure when they are forward referenced',
   'compliance tests (partial compile) [r3_compiler_compliance/components_and_directives] should not use reexport names inside declarations when a direct export is available',
+  'compliance tests (partial compile) [r3_compiler_compliance/import_reuse] should refer to host directives through the imports of the author',
   'compliance tests (partial compile) [r3_view_compiler_listener] should not assume that $event is referring to an event object inside a property',
   'compliance tests (partial compile) [r3_view_compiler_styling/component_animations] should generate animation host binding and listener code for directives',
   'compliance tests (partial compile) [r3_view_compiler_styling/component_animations] should generate animation listeners',

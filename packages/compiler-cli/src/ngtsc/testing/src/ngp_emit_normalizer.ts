@@ -351,7 +351,7 @@ function normalizeCtorDiNamespaceImports(code: string, rewrittenNamespaces: Set<
   if (qualifiedNamed.size === 0) return code;
 
   return code.replace(
-    /(\.ɵɵ(?:directiveInject|inject)\(\s*|\b(?:type|token):\s*)(i\d+)\.([A-Za-z_$][\w$]*)(?!\s*,\s*args\b)/g,
+    /(\.ɵɵ(?:directiveInject|inject)\(\s*|\b(?:type|token):\s*)(i\d+)\.([A-Za-z_$][\w$]*)(?!\s*(?:,\s*args\b|\())/g,
     (match, prefix: string, ns: string, sym: string) => {
       if (!qualifiedNamed.has(`${ns}.${sym}`)) return match;
       rewrittenNamespaces.add(ns);

@@ -20,6 +20,7 @@ ts_project(
     srcs = ["partial_compile_spec.ts"],
     deps = [
         "//:node_modules/prettier",
+        "//:node_modules/typescript",
         "//packages/compiler-cli/src/ngtsc/file_system",
         "//packages/compiler-cli/src/ngtsc/file_system/testing",
         "//packages/compiler-cli/src/ngtsc/logging",

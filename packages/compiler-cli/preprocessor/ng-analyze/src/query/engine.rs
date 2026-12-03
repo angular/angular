@@ -2722,10 +2722,13 @@ impl QueryEngine {
                 _ => unreachable!(),
             };
 
-            let mut deps = HashSet::new();
+            let mut deps = Vec::new();
+            let mut seen_deps = HashSet::new();
             for dep_path in &file_data.resolved_dependencies {
                 let dep_id = self.intern_path(dep_path);
-                deps.insert(dep_id);
+                if seen_deps.insert(dep_id) {
+                    deps.push(dep_id);
+                }
                 if visited.insert(dep_id) {
                     queue.push_back(dep_id);
                 }
@@ -2750,7 +2753,7 @@ impl QueryEngine {
 }
 
 pub struct StaticImportGraph {
-    pub edges: HashMap<FileId, HashSet<FileId>>,
+    pub edges: HashMap<FileId, Vec<FileId>>,
 }
 
 impl StaticImportGraph {

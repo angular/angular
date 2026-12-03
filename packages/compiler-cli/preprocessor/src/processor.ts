@@ -40,6 +40,7 @@ import {
   compileComponentClassMetadata,
   compileComponentDeclareClassMetadata,
   compileComponentFromMetadata,
+  compileCtorParameters,
   compileDeclareComponentFromMetadata,
   compileDeclareDirectiveFromMetadata,
   compileDeclareFactoryFunction,
@@ -703,7 +704,9 @@ function compileClasses(file: FileCompilation): string | null | undefined {
     const perComponentDeferredDeps: R3DeferPerComponentDependency[] = [];
     const seenDeferredDeps = new Set<string>();
     const compilationMode: CompilationMode =
-      ctx.hmrUpdateTarget != null ? 'full' : ctx.compilationMode;
+      ctx.hmrUpdateTarget != null && ctx.compilationMode === 'partial'
+        ? 'full'
+        : ctx.compilationMode;
 
     if (pipe) {
       decoratorsToEmit.push({
@@ -1485,22 +1488,22 @@ function compileClasses(file: FileCompilation): string | null | undefined {
                 name: decl.pipeName ?? '',
               };
             }
-            const declFields = decl.flattenedFields ?? decl.fields ?? [];
-            const declInputs: string[] = [];
-            const declOutputs: string[] = [];
+            const declFields = decl.fields ?? [];
+            const declInputs = new Set<string>();
+            const declOutputs = new Set<string>();
             for (const f of declFields) {
               if (f.kind === 'input' && f.input) {
-                declInputs.push(f.input.alias || f.input.name);
+                declInputs.add(f.input.alias || f.input.name);
               } else if (f.kind === 'output' && f.output) {
-                declOutputs.push(f.output.alias || f.output.name);
+                declOutputs.add(f.output.alias || f.output.name);
               }
             }
             return {
               kind: R3TemplateDependencyKind.Directive,
               type: refToExpression(decl.ref),
               selector: decl.selector || '',
-              inputs: declInputs,
-              outputs: declOutputs,
+              inputs: Array.from(declInputs),
+              outputs: Array.from(declOutputs),
               exportAs: decl.exportAs || null,
               isComponent: decl.declarationType === 'component',
             };
@@ -2861,10 +2864,14 @@ function buildSetClassMetadata(
     },
   );
 
+  const ctorParameters = buildCtorParametersExpr(classMeta.constructorParams, s);
   const classMetadata = {
     type: o.variable(className),
     decorators: o.literalArr(decoratorObjs),
-    ctorParameters: buildCtorParametersExpr(classMeta.constructorParams, s),
+    ctorParameters:
+      compilationMode === 'partial' && ctorParameters !== null
+        ? compileCtorParameters(ctorParameters, true)
+        : ctorParameters,
     propDecorators: buildPropDecoratorsExpr(classMeta, s, className, guards, false),
   };
   return compilationMode === 'partial'
@@ -3264,11 +3271,12 @@ function compileNgModuleDef(
         importsExpression: buildIsolatedTypeTupleExpr(ngModule.isolatedImports),
         exportsExpression: buildIsolatedTypeTupleExpr(ngModule.isolatedExports),
       }
-    : optimize &&
-        (hasWireImports || !ngModule.importsSpan) &&
-        (hasWireExports || !ngModule.exportsSpan) &&
-        (hasWireDeclarations || !ngModule.declarationsSpan) &&
-        (hasWireBootstrap || !ngModule.bootstrapSpan)
+    : compilationMode === 'partial' ||
+        (optimize &&
+          (hasWireImports || !ngModule.importsSpan) &&
+          (hasWireExports || !ngModule.exportsSpan) &&
+          (hasWireDeclarations || !ngModule.declarationsSpan) &&
+          (hasWireBootstrap || !ngModule.bootstrapSpan))
       ? {
           ...sharedMeta,
           kind: R3NgModuleMetadataKind.Global,

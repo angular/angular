@@ -770,7 +770,9 @@ async fn contextualize_ngmodule_scope_declarations(
         };
         contextual_decl.is_forward_ref = is_forward_ref;
 
-        let cycle_path = if decl.reference.file == reference_id.file {
+        let cycle_path = if decl.reference.file == reference_id.file
+            || contextual_decl.ref_meta.local_alias.is_some()
+        {
             None
         } else {
             ctx.find_path(decl.reference.file, reference_id.file)
