@@ -412,8 +412,8 @@ importers:
         specifier: ^9.0.0
         version: 9.1.1
       '@angular/ng-dev':
-        specifier: https://github.com/angular/dev-infra-private-ng-dev-builds.git#244937890a52d4e471e6a2931ce364ae76d2ce5d
-        version: https://codeload.github.com/angular/dev-infra-private-ng-dev-builds/tar.gz/244937890a52d4e471e6a2931ce364ae76d2ce5d(@angular/core@packages+core)(@angular/router@packages+router)(@modelcontextprotocol/sdk@1.32.2(supports-color@11.0.0))
+        specifier: https://github.com/angular/dev-infra-private-ng-dev-builds.git#fc64973eea5c865358758818edd67099a673c356
+        version: https://codeload.github.com/angular/dev-infra-private-ng-dev-builds/tar.gz/fc64973eea5c865358758818edd67099a673c356(@angular/core@packages+core)(@angular/router@packages+router)(@modelcontextprotocol/sdk@1.32.2(supports-color@11.0.0))
       '@bazel/bazelisk':
         specifier: ^1.7.5
         version: 1.28.1
@@ -1868,9 +1868,9 @@ packages:
       '@angular/platform-browser': ^22.0.0-0 || ^22.1.0-0 || ^22.2.0-0 || ^22.3.0-0 || ^23.0.0-0
       rxjs: ^6.5.3 || ^7.4.0
 
-  '@angular/ng-dev@https://codeload.github.com/angular/dev-infra-private-ng-dev-builds/tar.gz/244937890a52d4e471e6a2931ce364ae76d2ce5d':
-    resolution: {gitHosted: true, integrity: sha512-5FyON++x5h0nbmYTu/F43X7nrSEbp+K6iQJhfoZZdoXSrVYNRtgSBPEy+aMehE43fN5blw7JVQLRtQMWbV2E+w==, tarball: https://codeload.github.com/angular/dev-infra-private-ng-dev-builds/tar.gz/244937890a52d4e471e6a2931ce364ae76d2ce5d}
-    version: 0.0.0-58d8c8503c6172d011f47060d2c8902bc7b15b6c
+  '@angular/ng-dev@https://codeload.github.com/angular/dev-infra-private-ng-dev-builds/tar.gz/fc64973eea5c865358758818edd67099a673c356':
+    resolution: {gitHosted: true, integrity: sha512-iA+gw86IRh4XlUUod2kgEWw8X0BZ98ahC6eboa5s7Py1UD2W4UNJwVjUr1D6Ml4rl2TgDUcL57UvB2SaXGXw1g==, tarball: https://codeload.github.com/angular/dev-infra-private-ng-dev-builds/tar.gz/fc64973eea5c865358758818edd67099a673c356}
+    version: 0.0.0-bc81e7d4e16f5dc995259bc817db25bbfb4a8592
     hasBin: true
 
   '@angular/ssr@22.3.0-rc.0':
@@ -8737,6 +8737,10 @@ packages:
     resolution: {integrity: sha512-vpLQEs+VLCr1nU0BXS07maYoFwlDAH0gngQuuttxIwutDFEMHq2blX+8vpgxDdK3J1PwjCJiep77OitTZ4Ll1A==}
     engines: {node: 18 || 20 || >=22}
 
+  minimatch@11.0.10:
+    resolution: {integrity: sha512-L3/cjhQ5E6lft0VCp/2mO3Ic74RnutKy3rz7iGwp/6w1hKcO262g2rbfacFyw6eBig5OdI0nu5PpuA0/WQs9Tw==}
+    engines: {node: 20 || >=22}
+
   minimatch@11.0.9:
     resolution: {integrity: sha512-KCFkfyjqerNlSstjlhIGNXIKZGA/6O4V4RlhZ+Dsr621SPPw0mzlypE9D9ZOoPiVefHID+j7/XuMMlqfD/F60Q==}
     engines: {node: 20 || >=22}
@@ -11758,7 +11762,7 @@ snapshots:
       rxjs: 7.8.2
       tslib: 2.9.1
 
-  '@angular/ng-dev@https://codeload.github.com/angular/dev-infra-private-ng-dev-builds/tar.gz/244937890a52d4e471e6a2931ce364ae76d2ce5d(@angular/core@packages+core)(@angular/router@packages+router)(@modelcontextprotocol/sdk@1.32.2(supports-color@11.0.0))':
+  '@angular/ng-dev@https://codeload.github.com/angular/dev-infra-private-ng-dev-builds/tar.gz/fc64973eea5c865358758818edd67099a673c356(@angular/core@packages+core)(@angular/router@packages+router)(@modelcontextprotocol/sdk@1.32.2(supports-color@11.0.0))':
     dependencies:
       '@actions/core': 3.0.1
       '@conventional-changelog/git-client': 3.2.0(conventional-commits-filter@6.0.1)(conventional-commits-parser@7.1.4)
@@ -11798,7 +11802,7 @@ snapshots:
       jasmine-core: 6.3.0
       jasmine-reporters: 2.5.2
       jsonc-parser: 3.3.1
-      minimatch: 11.0.9
+      minimatch: 11.0.10
       multimatch: 8.0.0
       nock: 15.0.7(supports-color@11.0.0)
       semver: 7.8.6
@@ -19685,6 +19689,11 @@ snapshots:
 
   minimatch@10.2.6:
     dependencies:
+      brace-expansion: 5.0.13
+
+  minimatch@11.0.10:
+    dependencies:
+      '@isaacs/nonrecursive-glob-match': 1.1.0
       brace-expansion: 5.0.13
 
   minimatch@11.0.9:

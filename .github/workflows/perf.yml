@@ -20,7 +20,7 @@ jobs:
       workflows: ${{ steps.workflows.outputs.workflows }}
     steps:
       - name: Initialize environment
-        uses: angular/dev-infra/github-actions/npm/checkout-and-setup-node@58d8c8503c6172d011f47060d2c8902bc7b15b6c # main
+        uses: angular/dev-infra/github-actions/npm/checkout-and-setup-node@923659393f9a36c7ff5d37a2a1fdb805e4fa7bb0 # main
       - name: Install node modules
         run: pnpm install --frozen-lockfile
       - id: workflows
@@ -38,9 +38,9 @@ jobs:
         workflow: ${{ fromJSON(needs.list.outputs.workflows) }}
     steps:
       - name: Initialize environment
-        uses: angular/dev-infra/github-actions/npm/checkout-and-setup-node@58d8c8503c6172d011f47060d2c8902bc7b15b6c # main
+        uses: angular/dev-infra/github-actions/npm/checkout-and-setup-node@923659393f9a36c7ff5d37a2a1fdb805e4fa7bb0 # main
       - name: Setup Bazel
-        uses: angular/dev-infra/github-actions/bazel/setup@58d8c8503c6172d011f47060d2c8902bc7b15b6c # main
+        uses: angular/dev-infra/github-actions/bazel/setup@923659393f9a36c7ff5d37a2a1fdb805e4fa7bb0 # main
       - name: Install node modules
         run: pnpm install --frozen-lockfile
       # We utilize the google-github-actions/auth action to allow us to get an active credential using workflow
