@@ -116,6 +116,33 @@ The `@error` block is an optional block that displays if deferred loading fails.
 }
 ```
 
+#### Retry loading with `$reset`
+
+IMPORTANT: `$reset` is in [developer preview](/reference/releases#developer-preview).
+
+You can load the dependencies again by calling the implicit `$reset` function in the `@error` block. When called, it loads the dependencies as if the block was triggered for the first time, and renders the `@loading` block while they load.
+
+```angular-html
+@defer (on viewport) {
+  <large-component />
+} @error {
+  <p>Failed to load large component.</p>
+  <button (click)="$reset()">Try again</button>
+}
+```
+
+As in the `@error` block of [`@boundary`](/guide/templates/error-boundaries), you can give `$reset` another name:
+
+```angular-html
+@defer {
+  <large-component />
+} @error (let retry = $reset) {
+  <button (click)="retry()">Try again</button>
+}
+```
+
+NOTE: `$reset` relies on the browser or the bundler fetching a failed dynamic import again, which Chrome 156+, Firefox 155+ and recent versions of Safari support. It doesn't recover from errors thrown while a chunk runs, or from chunks that no longer exist on the server after a new deployment.
+
 ## Controlling deferred content loading with triggers
 
 You can specify **triggers** that control when Angular loads and displays deferred content.
