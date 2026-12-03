@@ -39,7 +39,7 @@ import {assertTNodeType} from './node_assert';
 import {cleanupLView as cleanupDehydratedLView} from '../hydration/cleanup';
 import {destroyLView, removeViewFromDOM} from './node_manipulation';
 import {RendererFactory} from './interfaces/renderer';
-import {NgZone} from '../zone';
+import {INTERNAL_NG_ZONE} from '../zone/ng_zone_token';
 import {ViewEncapsulation} from '../metadata/view';
 import {NG_COMP_DEF} from './fields';
 import {
@@ -244,7 +244,7 @@ function recreateLView(
   const tNode = lView[T_HOST] as TElementNode;
   ngDevMode && assertTNodeType(tNode, TNodeType.Element);
   ngDevMode && assertNotEqual(newDef, oldDef, 'Expected different component definition');
-  const zone = lView[INJECTOR].get(NgZone, null);
+  const zone = lView[INJECTOR].get(INTERNAL_NG_ZONE, null);
   const recreate = () => {
     // If we're recreating a component with shadow DOM encapsulation, it will have attached a
     // shadow root. The browser will throw if we attempt to attach another one and there's no way

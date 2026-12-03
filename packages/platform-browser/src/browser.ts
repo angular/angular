@@ -28,7 +28,7 @@ import {
   ɵRuntimeError as RuntimeError,
   ɵSHARED_STYLES_HOST as SHARED_STYLES_HOST,
   StaticProvider,
-  NgZone,
+  ɵINTERNAL_NG_ZONE,
   Testability,
   TestabilityRegistry,
   ɵTESTABILITY as TESTABILITY,
@@ -254,12 +254,12 @@ const TESTABILITY_PROVIDERS = [
   {
     provide: TESTABILITY,
     useClass: Testability,
-    deps: [NgZone, TestabilityRegistry, TESTABILITY_GETTER],
+    deps: [ɵINTERNAL_NG_ZONE, TestabilityRegistry, TESTABILITY_GETTER],
   },
   {
     provide: Testability, // Also provide as `Testability` for backwards-compatibility.
     useClass: Testability,
-    deps: [NgZone, TestabilityRegistry, TESTABILITY_GETTER],
+    deps: [ɵINTERNAL_NG_ZONE, TestabilityRegistry, TESTABILITY_GETTER],
   },
 ];
 

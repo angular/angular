@@ -27,7 +27,7 @@ import {enableLocateOrCreateContainerAnchorImpl} from '../render3/instructions/t
 import {enableLocateOrCreateTextNodeImpl} from '../render3/instructions/text';
 import {TransferState} from '../transfer_state';
 import {performanceMarkFeature} from '../util/performance';
-import {NgZone} from '../zone';
+import {INTERNAL_NG_ZONE} from '../zone/ng_zone_token';
 import {withEventReplay} from './event_replay';
 
 import {
@@ -149,14 +149,15 @@ function whenStableWithTimeout(appRef: ApplicationRef): Promise<void> {
   if (typeof ngDevMode !== 'undefined' && ngDevMode) {
     const timeoutTime = APPLICATION_IS_STABLE_TIMEOUT;
     const console = appRef.injector.get(Console);
-    const ngZone = appRef.injector.get(NgZone);
+    const ngZone = appRef.injector.get(INTERNAL_NG_ZONE);
 
     // The following call should not and does not prevent the app to become stable
     // We cannot use RxJS timer here because the app would remain unstable.
     // This also avoids an extra change detection cycle.
-    const timeoutId = ngZone.runOutsideAngular(() => {
-      return setTimeout(() => logWarningOnStableTimedout(timeoutTime, console), timeoutTime);
-    });
+    const scheduleTimeout = () =>
+      setTimeout(() => logWarningOnStableTimedout(timeoutTime, console), timeoutTime);
+    const timeoutId =
+      ngZone !== null ? ngZone.runOutsideAngular(scheduleTimeout) : scheduleTimeout();
 
     whenStablePromise.finally(() => clearTimeout(timeoutId));
   }

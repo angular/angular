@@ -7,7 +7,7 @@
  */
 
 import {ɵgetDOM as getDOM} from '@angular/common';
-import {NgZone} from '@angular/core';
+import {createNgZone as createZoneJsNgZone, NgZone} from '@angular/core';
 
 /** Waits for callbacks queued for the next animation frame to run. */
 export function nextAnimationFrame(): Promise<void> {
@@ -96,7 +96,10 @@ export function stringifyElement(el: Element): string {
 }
 
 export function createNgZone(): NgZone {
-  return new NgZone({enableLongStackTrace: true, shouldCoalesceEventChangeDetection: false});
+  return createZoneJsNgZone({
+    enableLongStackTrace: true,
+    shouldCoalesceEventChangeDetection: false,
+  });
 }
 
 export function isCommentNode(node: Node): boolean {

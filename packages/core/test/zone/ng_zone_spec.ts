@@ -18,6 +18,7 @@ import {isBrowser} from '@angular/private/testing';
 import {scheduleCallbackWithRafRace as scheduler} from '../../src/util/callback_scheduler';
 import {global} from '../../src/util/global';
 import {NoopNgZone} from '../../src/zone/ng_zone';
+import {ZoneJsNgZone} from '../../src/zone/zone_js_ng_zone';
 
 const resultTimer = 1000;
 // Schedules a macrotask (using a timer)
@@ -68,7 +69,7 @@ function runNgZoneNoLog(fn: () => any) {
 
 describe('NgZone', () => {
   function createZone(enableLongStackTrace: boolean) {
-    return new NgZone({enableLongStackTrace: enableLongStackTrace});
+    return new ZoneJsNgZone({enableLongStackTrace: enableLongStackTrace});
   }
 
   beforeEach(() => {
@@ -977,7 +978,7 @@ function commonTests() {
       let logs: string[] = [];
 
       beforeEach(() => {
-        notCoalesceZone = new NgZone({});
+        notCoalesceZone = new ZoneJsNgZone({});
         logs = [];
         notCoalesceZone.onMicrotaskEmpty.subscribe(() => {
           logs.push('microTask empty');
@@ -1051,7 +1052,7 @@ function commonTests() {
       beforeEach(() => {
         patchedImmediate = global.setImmediate;
         global.setImmediate = global[Zone.__symbol__('setImmediate')];
-        coalesceZone = new NgZone({shouldCoalesceEventChangeDetection: true});
+        coalesceZone = new ZoneJsNgZone({shouldCoalesceEventChangeDetection: true});
         logs = [];
         coalesceZone.onMicrotaskEmpty.subscribe(() => {
           logs.push('microTask empty');
@@ -1270,7 +1271,7 @@ function commonTests() {
       beforeEach(() => {
         patchedImmediate = global.setImmediate;
         global.setImmediate = global[Zone.__symbol__('setImmediate')];
-        coalesceZone = new NgZone({shouldCoalesceRunChangeDetection: true});
+        coalesceZone = new ZoneJsNgZone({shouldCoalesceRunChangeDetection: true});
         logs = [];
         coalesceZone.onMicrotaskEmpty.subscribe(() => {
           logs.push('microTask empty');

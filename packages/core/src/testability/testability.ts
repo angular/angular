@@ -12,7 +12,8 @@ import {Inject, Injectable, InjectionToken, inject} from '../di';
 import {isInInjectionContext} from '../di/contextual';
 import {DestroyRef} from '../linker/destroy_ref';
 import {PendingTasksInternal} from '../pending_tasks_internal';
-import {NgZone} from '../zone/ng_zone';
+import type {NgZone} from '../zone/ng_zone';
+import {assertNotInAngularZone, INTERNAL_NG_ZONE, runOutsideAngular} from '../zone/ng_zone_token';
 
 /**
  * Testability API.
@@ -104,7 +105,7 @@ export class Testability implements PublicTestability {
   private readonly pendingTasksInternal = inject(PendingTasksInternal);
   private readonly _usePendingTasks = inject(USE_PENDING_TASKS);
   constructor(
-    private _ngZone: NgZone,
+    @Inject(INTERNAL_NG_ZONE) private _ngZone: NgZone | null,
     private registry: TestabilityRegistry,
     @Inject(TESTABILITY_GETTER) testabilityGetter: GetTestability,
   ) {
@@ -121,28 +122,30 @@ export class Testability implements PublicTestability {
       testabilityGetter.addToWindow(registry);
     }
     this._watchAngularEvents();
-    _ngZone.run(() => {
-      this._taskTrackingZone =
-        typeof Zone == 'undefined' ? null : Zone.current.get('TaskTrackingZone');
-    });
+    if (_ngZone !== null) {
+      _ngZone.run(() => {
+        this._taskTrackingZone =
+          typeof Zone == 'undefined' ? null : Zone.current.get('TaskTrackingZone');
+      });
+    }
   }
 
   private _watchAngularEvents(): void {
-    const onUnstableSubscription = this._ngZone.onUnstable.subscribe({
+    const onUnstableSubscription = this._ngZone?.onUnstable.subscribe({
       next: () => {
         this._isZoneStable = false;
       },
     });
 
     let pendingTasksSubscription: Subscription | undefined;
-    let onStableSubscription: Subscription;
+    let onStableSubscription: Subscription | undefined;
 
-    this._ngZone.runOutsideAngular(() => {
+    runOutsideAngular(this._ngZone, () => {
       if (this._usePendingTasks) {
         pendingTasksSubscription = this.pendingTasksInternal.hasPendingTasksObservable.subscribe(
           () => {
             if (this.isStable()) {
-              this._ngZone.runOutsideAngular(() => {
+              runOutsideAngular(this._ngZone, () => {
                 this._runCallbacksIfReady();
               });
             }
@@ -150,9 +153,9 @@ export class Testability implements PublicTestability {
         );
       }
 
-      onStableSubscription = this._ngZone.onStable.subscribe({
+      onStableSubscription = this._ngZone?.onStable.subscribe({
         next: () => {
-          NgZone.assertNotInAngularZone();
+          assertNotInAngularZone();
           queueMicrotask(() => {
             this._isZoneStable = true;
             this._runCallbacksIfReady();
@@ -162,9 +165,9 @@ export class Testability implements PublicTestability {
     });
 
     this._destroyRef?.onDestroy(() => {
-      onUnstableSubscription.unsubscribe();
+      onUnstableSubscription?.unsubscribe();
       pendingTasksSubscription?.unsubscribe();
-      onStableSubscription.unsubscribe();
+      onStableSubscription?.unsubscribe();
     });
   }
 
@@ -174,7 +177,7 @@ export class Testability implements PublicTestability {
   isStable(): boolean {
     return (
       this._isZoneStable &&
-      !this._ngZone.hasPendingMacrotasks &&
+      !this._ngZone?.hasPendingMacrotasks &&
       (!this._usePendingTasks || !this.pendingTasksInternal.hasPendingTasks)
     );
   }

@@ -9,7 +9,8 @@
 import type {OnDestroy} from '../core';
 import {Injector, ɵɵdefineInjectable} from '../di';
 import {arrayInsert2, arraySplice} from '../util/array_utils';
-import {NgZone} from '../zone';
+import type {NgZone} from '../zone';
+import {INTERNAL_NG_ZONE, runInAngular, runOutsideAngular} from '../zone/ng_zone_token';
 
 /**
  * Returns a function that captures a provided delay.
@@ -29,7 +30,7 @@ export function onTimer(delay: number) {
  */
 export function scheduleTimerTrigger(delay: number, callback: VoidFunction, injector: Injector) {
   const scheduler = injector.get(TimerScheduler);
-  const ngZone = injector.get(NgZone);
+  const ngZone = injector.get(INTERNAL_NG_ZONE);
   const cleanupFn = () => scheduler.remove(callback);
   scheduler.add(delay, callback, ngZone);
   return cleanupFn;
@@ -63,7 +64,7 @@ export class TimerScheduler implements OnDestroy {
   // as the shape of the `current` list.
   deferred: Array<number | VoidFunction> = [];
 
-  add(delay: number, callback: VoidFunction, ngZone: NgZone) {
+  add(delay: number, callback: VoidFunction, ngZone: NgZone | null) {
     const target = this.executingCallbacks ? this.deferred : this.current;
     this.addToQueue(target, Date.now() + delay, callback);
     this.scheduleTimer(ngZone);
@@ -120,7 +121,7 @@ export class TimerScheduler implements OnDestroy {
     return index;
   }
 
-  private scheduleTimer(ngZone: NgZone) {
+  private scheduleTimer(ngZone: NgZone | null) {
     const callback = () => {
       this.clearTimeout();
 
@@ -201,8 +202,8 @@ export class TimerScheduler implements OnDestroy {
 
         const timeout = Math.max(invokeAt - now, FRAME_DURATION_MS);
         this.invokeTimerAt = invokeAt;
-        this.timeoutId = ngZone.runOutsideAngular(() => {
-          return setTimeout(() => ngZone.run(callback), timeout) as unknown as number;
+        this.timeoutId = runOutsideAngular(ngZone, () => {
+          return setTimeout(() => runInAngular(ngZone, callback), timeout) as unknown as number;
         });
       }
     }
