@@ -6,6 +6,7 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
+import {DestroyRef} from '@angular/core';
 import {TestBed} from '@angular/core/testing';
 
 import {TOC_SKIP_CONTENT_MARKER, TableOfContentsLoader} from './table-of-contents-loader.service';
@@ -88,6 +89,15 @@ describe('TableOfContentsLoader', () => {
 
     expect(service.tableOfContentItems().length).toBe(1);
     expect(service.tableOfContentItems()[0].id).toBe('item-1');
+  });
+
+  it('should not mark an item active when there are no headings in content', () => {
+    const element = createElement('element-without-headings');
+    const onActiveId = jasmine.createSpy('onActiveId');
+
+    service.setupIntersectionObserver(element, TestBed.inject(DestroyRef), onActiveId);
+
+    expect(onActiveId).not.toHaveBeenCalled();
   });
 });
 
