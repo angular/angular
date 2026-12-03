@@ -2738,7 +2738,7 @@ fn compute_intra_chunk_static_edges(
     }
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct FileChunkInfo {
     pub has_non_standalone: bool,
     pub declared_file_ids: Vec<FileId>,
