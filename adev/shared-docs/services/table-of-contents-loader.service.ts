@@ -73,8 +73,13 @@ export class TableOfContentsLoader {
     destroyRef: DestroyRef,
     onActiveId: (id: string) => void,
   ): void {
-    // If we're at the top the we need the default active id to be the first heading.
     const headings = this.getHeadings(element);
+    // A document without h2/h3 headings has no item to mark active and nothing to observe.
+    if (headings.length === 0) {
+      return;
+    }
+
+    // If we're at the top the we need the default active id to be the first heading.
     onActiveId(headings[0].id);
 
     headings.forEach((heading) => {
