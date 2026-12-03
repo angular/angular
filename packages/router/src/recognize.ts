@@ -564,45 +564,45 @@ export class Recognizer {
     segments: UrlSegment[],
     deferred?: DeferredInjector,
   ): Promise<LoadedRouterConfig> {
+    if (!route.children?.length && !route.loadChildren) {
+      return {routes: [], injector};
+    }
+
     if (route.children) {
       // The children belong to the same module
       return {routes: route.children, injector};
     }
 
-    if (route.loadChildren) {
-      // lazy children belong to the loaded module
-      if (route._loadedRoutes !== undefined) {
-        const ngModuleFactory = route._loadedNgModuleFactory;
-        if (!deferred && ngModuleFactory && !route._loadedInjector) {
-          route._loadedInjector = ngModuleFactory.create(injector).injector;
-        }
-        return {routes: route._loadedRoutes, injector: route._loadedInjector};
+    // lazy children belong to the loaded module
+    if (route._loadedRoutes !== undefined) {
+      const ngModuleFactory = route._loadedNgModuleFactory;
+      if (!deferred && ngModuleFactory && !route._loadedInjector) {
+        route._loadedInjector = ngModuleFactory.create(injector).injector;
       }
+      return {routes: route._loadedRoutes, injector: route._loadedInjector};
+    }
 
+    if (this.abortSignal.aborted) {
+      throw new Error(this.abortSignal.reason);
+    }
+    const shouldLoadResult = await firstValueFrom(
+      runCanLoadGuards(injector, route, segments, this.urlSerializer, this.abortSignal),
+    );
+    if (shouldLoadResult) {
+      const cfg = await this.configLoader.loadChildren(
+        injector,
+        route,
+        deferred ? () => this.configLoader.hydrateRoutes(deferred) : undefined,
+      );
       if (this.abortSignal.aborted) {
         throw new Error(this.abortSignal.reason);
       }
-      const shouldLoadResult = await firstValueFrom(
-        runCanLoadGuards(injector, route, segments, this.urlSerializer, this.abortSignal),
-      );
-      if (shouldLoadResult) {
-        const cfg = await this.configLoader.loadChildren(
-          injector,
-          route,
-          deferred ? () => this.configLoader.hydrateRoutes(deferred) : undefined,
-        );
-        if (this.abortSignal.aborted) {
-          throw new Error(this.abortSignal.reason);
-        }
-        route._loadedRoutes = cfg.routes;
-        route._loadedInjector = cfg.injector;
-        route._loadedNgModuleFactory = cfg.factory;
-        return cfg;
-      }
-      throw canLoadFails(route);
+      route._loadedRoutes = cfg.routes;
+      route._loadedInjector = cfg.injector;
+      route._loadedNgModuleFactory = cfg.factory;
+      return cfg;
     }
-
-    return {routes: [], injector};
+    throw canLoadFails(route);
   }
 
   private async loadConfigsAndHydrateTree(
