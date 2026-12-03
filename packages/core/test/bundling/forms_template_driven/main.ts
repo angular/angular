@@ -5,9 +5,9 @@
  * Use of this source code is governed by an MIT-style license that can be
  * found in the LICENSE file at https://angular.dev/license
  */
-import {Component, NgModule} from '@angular/core';
+import {Component} from '@angular/core';
 import {FormsModule} from '@angular/forms';
-import {BrowserModule, platformBrowser} from '@angular/platform-browser';
+import {bootstrapApplication} from '@angular/platform-browser';
 
 @Component({
   selector: 'app-template-forms',
@@ -29,15 +29,15 @@ import {BrowserModule, platformBrowser} from '@angular/platform-browser';
 
         <div>Disabled: <input name="foo" ngModel disabled /></div>
 
-        <div *ngFor="let city of addresses; let i = index">
-          City <input [(ngModel)]="addresses[i].city" name="name" />
-        </div>
+        @for (city of addresses; track city; let i = $index) {
+          <div>City <input [(ngModel)]="addresses[i].city" name="name" /></div>
+        }
 
         <button (click)="addCity()">Add City</button>
       </div>
     </form>
   `,
-  standalone: false,
+  imports: [FormsModule],
 })
 class TemplateFormsComponent {
   name = {first: 'Nancy', last: 'Drew', subscribed: true};
@@ -55,22 +55,12 @@ class TemplateFormsComponent {
 @Component({
   selector: 'app-root',
   template: ` <app-template-forms></app-template-forms> `,
-  standalone: false,
+  imports: [TemplateFormsComponent],
 })
 class RootComponent {}
 
-@NgModule({
-  declarations: [RootComponent, TemplateFormsComponent],
-  imports: [BrowserModule, FormsModule],
-})
-class FormsExampleModule {
-  ngDoBootstrap(app: any) {
-    app.bootstrap(RootComponent);
-  }
-}
-
 function bootstrapApp() {
-  return platformBrowser().bootstrapModule(FormsExampleModule, {ngZone: 'noop'});
+  return bootstrapApplication(RootComponent);
 }
 
 (window as any).bootstrapApp = bootstrapApp;
