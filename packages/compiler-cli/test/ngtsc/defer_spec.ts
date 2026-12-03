@@ -6,6 +6,8 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
+import ts from 'typescript';
+
 import {ErrorCode, ngErrorCode} from '../../src/ngtsc/diagnostics';
 
 import {runInEachFileSystem} from '../../src/ngtsc/file_system/testing';
@@ -80,6 +82,125 @@ runInEachFileSystem(() => {
       // The `CmpA` symbol wasn't referenced elsewhere, so it can be defer-loaded
       // via dynamic imports and an original import can be removed.
       expect(jsContents).not.toContain('import { CmpA }');
+    });
+
+    it('should enable `$reset` only for the @error blocks that use it', () => {
+      env.write(
+        'cmp-a.ts',
+        `
+          import {Component} from '@angular/core';
+
+          @Component({selector: 'cmp-a', template: 'CmpA!'})
+          export class CmpA {}
+        `,
+      );
+      env.write(
+        'cmp-b.ts',
+        `
+          import {Component} from '@angular/core';
+
+          @Component({selector: 'cmp-b', template: 'CmpB!'})
+          export class CmpB {}
+        `,
+      );
+
+      env.write(
+        '/test.ts',
+        `
+          import {Component} from '@angular/core';
+          import {CmpA} from './cmp-a';
+          import {CmpB} from './cmp-b';
+
+          @Component({
+            selector: 'test-cmp',
+            imports: [CmpA, CmpB],
+            template: \`
+              @defer {
+                <cmp-a />
+              } @error {
+                <button (click)="$reset()">Try again</button>
+              }
+              @defer {
+                <cmp-b />
+              } @error {
+                Failed!
+              }
+              @defer {
+                Main
+              } @error {
+                <button (click)="this.$reset()">Reset the component</button>
+              }
+            \`,
+          })
+          export class TestCmp {
+            $reset() {}
+          }
+        `,
+      );
+
+      env.driveMain();
+
+      const jsContents = cleanNewLines(env.getContents('test.js'));
+      expect(jsContents).toContain('.$reset()');
+      // Only the first block references the `$reset` runtime: `this.$reset()` calls the component.
+      expect(jsContents.match(/ɵɵdeferEnableReset/g)?.length).toBe(1);
+    });
+
+    describe('@error `$reset` type checking', () => {
+      beforeEach(() => {
+        env.tsconfig({strictTemplates: true});
+      });
+
+      it('should type `$reset` as a function', () => {
+        env.write(
+          '/test.ts',
+          `
+            import {Component} from '@angular/core';
+
+            @Component({
+              template: \`
+                @defer {
+                  Main
+                } @error (let again = $reset) {
+                  <button (click)="$reset()">Try again</button>
+                  <button (click)="again()">Again</button>
+                }
+              \`,
+            })
+            export class TestCmp {}
+          `,
+        );
+
+        expect(env.driveDiagnostics().length).toBe(0);
+      });
+
+      it('should report invalid uses of `$reset`', () => {
+        env.write(
+          '/test.ts',
+          `
+            import {Component} from '@angular/core';
+
+            @Component({
+              template: \`
+                @defer {
+                  <button (click)="$reset()">Main</button>
+                } @error {
+                  {{ $error }}
+                  <button (click)="$reset(1)">Try again</button>
+                }
+              \`,
+            })
+            export class TestCmp {}
+          `,
+        );
+
+        const messages = env
+          .driveDiagnostics()
+          .map((d) => ts.flattenDiagnosticMessageText(d.messageText, ''));
+        expect(messages).toContain(`Property '$reset' does not exist on type 'TestCmp'.`);
+        expect(messages).toContain(`Property '$error' does not exist on type 'TestCmp'.`);
+        expect(messages).toContain('Expected 0 arguments, but got 1.');
+      });
     });
 
     it('should include timer scheduler function when `after` or `minimum` parameters are used', () => {
