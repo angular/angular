@@ -8,6 +8,7 @@
 
 import * as path from 'path';
 import * as fs from 'node:fs/promises';
+import * as fsSync from 'node:fs';
 import * as cp from 'child_process';
 
 import {TextDocument} from 'vscode-languageserver-textdocument';
@@ -42,9 +43,40 @@ const TESTS_DIR = path.dirname(fileURLToPath(import.meta.url));
 /** Relative path to the Bazel-built server bundle, from the root of the runfiles tree. */
 const SERVER_RUNFILES_PATH = 'ngp-vscode-ng-language-service/server/server_bundle.js';
 
+/** Directory containing the shared `@angular/core` mock package fixture. */
+const SHARED_MOCK_PACKAGES_DIR = path.resolve(
+  TESTS_DIR,
+  '../../packages/compiler-cli/preprocessor/language-service/tests/test-workspace/mock_packages',
+);
+
+/**
+ * Recursively copies `source` to `dest`, following symlinks and writing fresh files so
+ * Bazel runfiles symlinks do not `realpath()` back outside `TEST_TMPDIR`.
+ */
+function copyDirSync(source: string, dest: string): void {
+  fsSync.mkdirSync(dest, {recursive: true});
+  for (const entry of fsSync.readdirSync(source)) {
+    const from = path.join(source, entry);
+    const to = path.join(dest, entry);
+    if (fsSync.statSync(from).isDirectory()) {
+      copyDirSync(from, to);
+    } else {
+      fsSync.writeFileSync(to, fsSync.readFileSync(from));
+    }
+  }
+}
+
 /** Returns the directory the LSP specs use as their project workspace. */
 export function getTestWorkspacePath(): string {
-  return prepareTestWorkspace(path.join(TESTS_DIR, 'test-workspace'));
+  const sourceDir = path.join(TESTS_DIR, 'test-workspace');
+  const workspace = prepareTestWorkspace(sourceDir);
+  if (workspace !== sourceDir) {
+    const mockPackagesDest = path.join(workspace, 'mock_packages');
+    if (!fsSync.existsSync(mockPackagesDest)) {
+      copyDirSync(SHARED_MOCK_PACKAGES_DIR, mockPackagesDest);
+    }
+  }
+  return workspace;
 }
 
 /**

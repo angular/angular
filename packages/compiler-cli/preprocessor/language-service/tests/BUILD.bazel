@@ -1,4 +1,4 @@
-load("//tools:defaults.bzl", "jasmine_test", "ts_project")
+load("//tools:defaults.bzl", "copy_to_bin", "jasmine_test", "ts_project")
 
 ts_project(
     name = "test_lib",
@@ -15,6 +15,13 @@ ts_project(
         "//packages/compiler-cli/preprocessor/language-service:node_modules/vscode-languageserver-textdocument",
         "//packages/compiler-cli/preprocessor/language-service:node_modules/vscode-uri",
     ],
+)
+
+copy_to_bin(
+    name = "mock_packages",
+    testonly = True,
+    srcs = glob(["test-workspace/mock_packages/**"]),
+    visibility = ["//ngp-vscode-ng-language-service/tests:__pkg__"],
 )
 
 jasmine_test(
