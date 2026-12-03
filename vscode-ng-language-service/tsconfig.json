@@ -3,6 +3,9 @@
     "stableTypeOrdering": true,
     "target": "es2017",
     "module": "commonjs",
+    // TODO: Moving off `"node"` (together with bumping `engines.vscode` to `>= ^1.91.0`) unblocks
+    // upgrading `vscode-ng-language-service` and NGP together to LSP v10+ and reverting
+    // https://github.com/angular/angular/pull/72327.
     "moduleResolution": "node",
     "types": ["node"],
     "sourceMap": true,

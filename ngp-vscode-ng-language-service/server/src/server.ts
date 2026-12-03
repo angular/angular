@@ -185,7 +185,15 @@ connection.onInitialize(async (params: InitializeParams) => {
           );
         if (openUpdates.length > 0) {
           await projectManager.updateFileContent(openUpdates);
-          connection.languages.diagnostics.refresh().catch(() => {});
+          // TODO: Revert https://github.com/angular/angular/pull/72327 for NGP and upgrade both
+          // `vscode-ng-language-service` and NGP together to LSP v10+ once
+          // `vscode-ng-language-service/tsconfig.json` moves off `moduleResolution: "node"` and
+          // `engines.vscode` is bumped to `>= ^1.91.0`. NGP was temporarily downgraded to
+          // `vscode-languageclient`/`vscode-languageserver` 9.0.1 and `vscode-jsonrpc` 8.2.0 in
+          // #72327 to stay aligned with `vscode-ng-language-service`.
+          // `vscode-languageserver` v9 declares `refresh(): void`, though at runtime it returns
+          // the `sendRequest` promise; wrap with `Promise.resolve` to swallow rejections.
+          void Promise.resolve(connection.languages.diagnostics.refresh()).catch(() => {});
         }
       }
     } catch (err) {

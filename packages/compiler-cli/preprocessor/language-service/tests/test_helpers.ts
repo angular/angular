@@ -17,7 +17,8 @@ import {LanguageService} from '../src/language_service';
 import {buildTypeCheckingConfig} from '../../src/tcb';
 import {TsGoFacade} from '../src/facade';
 import {TextDocument} from 'vscode-languageserver-textdocument';
-import * as rpc from 'vscode-jsonrpc/node';
+// TODO: Switch back to 'vscode-jsonrpc/node' when reverting #72327 (upgrade Classic & NGP to v10+).
+import * as rpc from 'vscode-jsonrpc/node.js';
 import type {NgpCompilerOptions} from '../../src/compiler_options.js';
 import {
   CompletionItem,

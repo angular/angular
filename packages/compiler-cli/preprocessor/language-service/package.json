@@ -4,10 +4,10 @@
   "private": true,
   "dependencies": {
     "@typescript/native-preview": "npm:typescript@7.1.0-dev.20261118.1",
-    "vscode-jsonrpc": "^9.0.1",
-    "vscode-languageserver": "^10.1.0",
-    "vscode-languageserver-textdocument": "^1.0.12",
-    "vscode-uri": "^3.1.0"
+    "vscode-jsonrpc": "8.2.0",
+    "vscode-languageserver": "9.0.1",
+    "vscode-languageserver-textdocument": "1.0.16",
+    "vscode-uri": "3.2.0"
   },
   "devDependencies": {
     "typescript": "6.0.3"

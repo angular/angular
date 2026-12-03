@@ -26,7 +26,9 @@ async function main() {
 
     const exitCode = await runTests({
       // The current version should align with the VS Code engine version in package.json, but it's several years old.
-      // TODO: We should update the package.json version eventually.
+      // TODO: Update `engines.vscode` in package.json eventually. Once bumped to `>= ^1.91.0` (and
+      // `tsconfig.json` moves off `moduleResolution: "node"`), upgrade `vscode-ng-language-service`
+      // and NGP together to LSP v10+ and revert https://github.com/angular/angular/pull/72327.
       version: '1.102.0',
       extensionDevelopmentPath: EXT_DEVELOPMENT_PATH,
       extensionTestsPath: EXT_TESTS_PATH,
