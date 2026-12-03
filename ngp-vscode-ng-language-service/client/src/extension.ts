@@ -27,13 +27,15 @@ interface TsNativePreviewExtensionApi {
   initializeAPIConnection?: () => Promise<string>;
 }
 
-let client: LanguageClient;
+let client: LanguageClient | undefined;
+let ts7Client: LanguageClient | undefined;
 
 export async function activate(context: vscode.ExtensionContext) {
   const outputChannel = vscode.window.createOutputChannel(
     'Angular Hybrid Language Service Prototype',
     {log: true},
   );
+  context.subscriptions.push(outputChannel);
 
   let tsApiPipe: string | undefined;
   let usingNativePreviewExtension = false;
@@ -62,7 +64,7 @@ export async function activate(context: vscode.ExtensionContext) {
                 `Reusing existing TypeScript API connection on pipe: ${pipe}`,
               );
               await clientReady;
-              client.sendNotification('angular/setTsApiPipe', {pipe});
+              client?.sendNotification('angular/setTsApiPipe', {pipe});
             } catch (err) {
               outputChannel.appendLine(`Failed to initialize TypeScript API connection: ${err}`);
             }
@@ -98,13 +100,14 @@ export async function activate(context: vscode.ExtensionContext) {
   }
 
   const tsGoPath = await resolveTsGoPath();
-  let ts7Client: LanguageClient | undefined;
+  let spawnedTs7Client: LanguageClient | undefined;
   if (tsGoPath) {
-    ts7Client = createTs7Client(tsGoPath);
+    spawnedTs7Client = createTs7Client(tsGoPath, context);
+    ts7Client = spawnedTs7Client;
     try {
-      await ts7Client.start();
+      await spawnedTs7Client.start();
       if (!tsApiPipe && !usingNativePreviewExtension) {
-        const res = await ts7Client.sendRequest<{sessionId: string; pipe: string}>(
+        const res = await spawnedTs7Client.sendRequest<{sessionId: string; pipe: string}>(
           'custom/initializeAPISession',
           {},
         );
@@ -133,6 +136,12 @@ export async function activate(context: vscode.ExtensionContext) {
     },
   };
 
+  const fileEvents = [
+    vscode.workspace.createFileSystemWatcher('**/*.ts'),
+    vscode.workspace.createFileSystemWatcher('**/*.html'),
+  ];
+  context.subscriptions.push(...fileEvents);
+
   const clientOptions: LanguageClientOptions = {
     outputChannel,
     documentSelector: [
@@ -140,27 +149,28 @@ export async function activate(context: vscode.ExtensionContext) {
       {scheme: 'file', language: 'typescript'},
     ],
     synchronize: {
-      fileEvents: vscode.workspace.createFileSystemWatcher('**/*.ts'),
+      fileEvents,
     },
     initializationOptions: {
       tsApiPipe,
     },
   };
 
-  client = new LanguageClient(
+  const angularClient = new LanguageClient(
     'angularLanguageService',
     'Angular Hybrid Language Service Prototype',
     serverOptions,
     clientOptions,
   );
+  client = angularClient;
 
-  if (ts7Client) {
-    context.subscriptions.push(registerTs7RelayHandlers(client, ts7Client));
+  if (spawnedTs7Client) {
+    context.subscriptions.push(registerTs7RelayHandlers(angularClient, spawnedTs7Client));
   }
 
-  registerCommands(context, client, outputChannel);
+  registerCommands(context, angularClient, outputChannel);
 
-  client
+  angularClient
     .start()
     .then(() => {
       resolveClientReady();
@@ -170,7 +180,7 @@ export async function activate(context: vscode.ExtensionContext) {
     });
 }
 
-function createTs7Client(tsGoPath: string): LanguageClient {
+function createTs7Client(tsGoPath: string, context: vscode.ExtensionContext): LanguageClient {
   const isNative =
     tsGoPath.includes(`typescript-${process.platform}-${process.arch}`) ||
     tsGoPath.includes(`native-preview-${process.platform}-${process.arch}`) ||
@@ -196,6 +206,9 @@ function createTs7Client(tsGoPath: string): LanguageClient {
       };
 
   const ts7OutputChannel = vscode.window.createOutputChannel('Angular TS 7 Server', {log: true});
+  const ts7FileWatcher = vscode.workspace.createFileSystemWatcher('**/*.ts');
+  context.subscriptions.push(ts7OutputChannel, ts7FileWatcher);
+
   const ts7ClientOptions: LanguageClientOptions = {
     outputChannel: ts7OutputChannel,
     documentSelector: [{scheme: 'file', language: 'typescript'}],
@@ -216,7 +229,7 @@ function createTs7Client(tsGoPath: string): LanguageClient {
       },
     ),
     synchronize: {
-      fileEvents: vscode.workspace.createFileSystemWatcher('**/*.ts'),
+      fileEvents: ts7FileWatcher,
     },
   };
 
@@ -229,10 +242,19 @@ function createTs7Client(tsGoPath: string): LanguageClient {
 }
 
 export function deactivate(): Thenable<void> | undefined {
-  if (!client) {
+  const stops: Promise<void>[] = [];
+  if (client) {
+    stops.push(client.dispose());
+    client = undefined;
+  }
+  if (ts7Client) {
+    stops.push(ts7Client.dispose());
+    ts7Client = undefined;
+  }
+  if (stops.length === 0) {
     return undefined;
   }
-  return client.stop();
+  return Promise.allSettled(stops).then(() => undefined);
 }
 
 function registerTs7RelayHandlers(
