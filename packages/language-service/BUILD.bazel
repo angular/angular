@@ -28,7 +28,8 @@ ts_project(
         "private.ts",
     ],
     deps = [
-        "//packages/language-service/src",
+        "//packages/language-service/src/shared:ast",
+        "//packages/language-service/src/shared:tcb",
     ],
 )
 

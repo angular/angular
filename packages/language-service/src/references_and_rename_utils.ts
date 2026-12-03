@@ -7,17 +7,9 @@
  */
 import {
   AST,
-  Binary,
-  BindingPipe,
-  LiteralPrimitive,
-  PropertyRead,
-  SafePropertyRead,
   TmplAstBoundAttribute,
-  TmplAstBoundEvent,
-  TmplAstElement,
   TmplAstLetDeclaration,
   TmplAstNode,
-  TmplAstReference,
   TmplAstTextAttribute,
   TmplAstVariable,
 } from '@angular/compiler';
@@ -33,14 +25,11 @@ import {
   TemplateTypeChecker,
 } from '@angular/compiler-cli';
 
-import {
-  ExpressionIdentifier,
-  hasExpressionIdentifier,
-} from '@angular/compiler-cli/private/hybrid_analysis';
 import ts from 'typescript';
 
+import {unwrapTcbSpanTarget} from './shared/tcb_utils';
 import {getTargetAtPosition, TargetNodeKind} from './template_target';
-import {findTightestNode, getParentClassDeclaration} from './utils/ts_utils';
+import {getParentClassDeclaration} from './utils/ts_utils';
 import {
   getDirectiveMatchesForAttribute,
   getDirectiveMatchesForElementTag,
@@ -49,6 +38,8 @@ import {
   TypeCheckInfo,
   toTextSpan,
 } from './utils';
+
+export {getRenameTextAndSpanAtPosition} from './shared/rename_utils';
 
 /** Represents a location in a file. */
 export interface FilePosition {
@@ -303,29 +294,12 @@ export function convertToTemplateDocumentSpan<T extends ts.DocumentSpan>(
   if (sf === undefined) {
     return null;
   }
-  const tcbNode = findTightestNode(sf, shimDocumentSpan.textSpan.start);
-  if (
-    tcbNode === undefined ||
-    hasExpressionIdentifier(sf, tcbNode, ExpressionIdentifier.EVENT_PARAMETER)
-  ) {
-    // If the reference result is the $event parameter in the subscribe/addEventListener
-    // function in the TCB, we want to filter this result out of the references. We really only
-    // want to return references to the parameter in the template itself.
+  const unwrapped = unwrapTcbSpanTarget(sf, shimDocumentSpan.textSpan.start);
+  if (unwrapped === null) {
     return null;
   }
-  // Variables in the typecheck block are generated with the type on the right hand
-  // side: `var _t1 = null! as i1.DirA`. Finding references of DirA will return the type
-  // assertion and we need to map it back to the variable identifier _t1.
-  if (hasExpressionIdentifier(sf, tcbNode, ExpressionIdentifier.VARIABLE_AS_EXPRESSION)) {
-    let newNode = tcbNode;
-    while (!ts.isVariableDeclaration(newNode)) {
-      newNode = newNode.parent;
-    }
-    newNode = newNode.name;
-    shimDocumentSpan.textSpan = {
-      start: newNode.getStart(),
-      length: newNode.getEnd() - newNode.getStart(),
-    };
+  if (unwrapped.wasUnwrapped) {
+    shimDocumentSpan.textSpan = unwrapped.span;
   }
   // TODO(atscott): Determine how to consistently resolve paths. i.e. with the project
   // serverHost or LSParseConfigHost in the adapter. We should have a better defined way to
@@ -355,54 +329,6 @@ export function convertToTemplateDocumentSpan<T extends ts.DocumentSpan>(
     originalContextSpan: undefined,
     originalTextSpan: undefined,
   };
-}
-
-/**
- * Finds the text and `ts.TextSpan` for the node at a position in a template.
- */
-export function getRenameTextAndSpanAtPosition(
-  node: TmplAstNode | AST,
-  position: number,
-): {text: string; span: ts.TextSpan} | null {
-  if (
-    node instanceof TmplAstBoundAttribute ||
-    node instanceof TmplAstTextAttribute ||
-    node instanceof TmplAstBoundEvent
-  ) {
-    return node.keySpan === undefined ? null : {text: node.name, span: toTextSpan(node.keySpan)};
-  } else if (node instanceof TmplAstLetDeclaration && isWithin(position, node.nameSpan)) {
-    return {text: node.nameSpan.toString(), span: toTextSpan(node.nameSpan)};
-  } else if (node instanceof TmplAstVariable || node instanceof TmplAstReference) {
-    if (isWithin(position, node.keySpan)) {
-      return {text: node.keySpan.toString(), span: toTextSpan(node.keySpan)};
-    } else if (node.valueSpan && isWithin(position, node.valueSpan)) {
-      return {text: node.valueSpan.toString(), span: toTextSpan(node.valueSpan)};
-    }
-  } else if (
-    node instanceof PropertyRead ||
-    node instanceof SafePropertyRead ||
-    node instanceof BindingPipe
-  ) {
-    return {text: node.name, span: toTextSpan(node.nameSpan)};
-  } else if (
-    node instanceof Binary &&
-    node.operation === '=' &&
-    node.left instanceof PropertyRead
-  ) {
-    return getRenameTextAndSpanAtPosition(node.left, position);
-  } else if (node instanceof LiteralPrimitive) {
-    const span = toTextSpan(node.sourceSpan);
-    if (typeof node.value === 'string') {
-      // The span of a string literal includes the quotes but they should be removed for renaming.
-      span.start += 1;
-      span.length -= 2;
-    }
-    return {text: `${node.value}`, span};
-  } else if (node instanceof TmplAstElement) {
-    return {text: node.name, span: toTextSpan(node.startSourceSpan)};
-  }
-
-  return null;
 }
 
 /**
