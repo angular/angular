@@ -171,7 +171,17 @@ describe('partial compilation', () => {
     expect(dts).toContain('ɵɵNgModuleDeclaration<MyModule');
   });
 
-  it('reports NG3003 with full multi-hop intermediate-file cycle path in partial mode', async () => {
+  interface PartialDiagnostic {
+    code: number;
+    messageText: string;
+    filePath?: string;
+    relatedInformation?: Array<{messageText: string; filePath?: string}>;
+  }
+
+  async function runPartialProject(files: Array<{path: string; content: string}>): Promise<{
+    outputs: Awaited<ReturnType<typeof runPipeline>>;
+    diagnostics: PartialDiagnostic[];
+  }> {
     const outputs = await runPipeline(
       [
         {
@@ -185,71 +195,65 @@ describe('partial compilation', () => {
             angularCompilerOptions: {
               compilationMode: 'partial',
             },
-            files: ['/src/module.ts', '/src/intermediate.ts', '/src/consumer.ts'],
+            files: files.map((f) => f.path),
           }),
         },
-        {
-          path: '/src/consumer.ts',
-          content: `
-            import {Component} from '@angular/core';
-
-            @Component({
-              selector: 'consumer-cmp',
-              template: '<target-cmp></target-cmp>',
-              standalone: false,
-            })
-            export class ConsumerCmp {}
-          `,
-        },
-        {
-          path: '/src/intermediate.ts',
-          content: `
-            import {ConsumerCmp} from './consumer';
-            export const REF = ConsumerCmp;
-          `,
-        },
-        {
-          path: '/src/module.ts',
-          content: `
-            import {Component, NgModule} from '@angular/core';
-            import {REF} from './intermediate';
-            import {ConsumerCmp} from './consumer';
-
-            @Component({
-              selector: 'target-cmp',
-              template: 'target',
-              standalone: false,
-            })
-            export class TargetCmp {
-              ref = REF;
-            }
-
-            @NgModule({
-              declarations: [ConsumerCmp, TargetCmp],
-            })
-            export class AppModule {}
-          `,
-        },
+        ...files,
       ],
       {optimize: true, format: false},
     );
 
     const diagFile = outputs.find((f) => f.path.endsWith('.ngdiag.json'));
-    expect(diagFile).toBeDefined();
-    const parsed = JSON.parse(diagFile!.content) as {
-      diagnostics: Array<{
-        code: number;
-        messageText: string;
-        filePath?: string;
-        relatedInformation?: Array<{messageText: string; filePath?: string}>;
-      }>;
-    };
-    const cycleDiags = parsed.diagnostics.filter((d) => d.code === 3003);
+    const diagnostics = diagFile
+      ? (JSON.parse(diagFile.content) as {diagnostics: PartialDiagnostic[]}).diagnostics
+      : [];
+    return {outputs, diagnostics};
+  }
+
+  it('reports NG3003 with a 2-hop cycle path in partial mode', async () => {
+    const {outputs, diagnostics} = await runPartialProject([
+      {
+        path: '/src/consumer.ts',
+        content: `
+          import {Component} from '@angular/core';
+
+          @Component({
+            selector: 'consumer-cmp',
+            template: '<target-cmp></target-cmp>',
+            standalone: false,
+          })
+          export class ConsumerCmp {}
+        `,
+      },
+      {
+        path: '/src/module.ts',
+        content: `
+          import {Component, NgModule} from '@angular/core';
+          import {ConsumerCmp} from './consumer';
+
+          @Component({
+            selector: 'target-cmp',
+            template: 'target',
+            standalone: false,
+          })
+          export class TargetCmp {}
+
+          @NgModule({
+            declarations: [ConsumerCmp, TargetCmp],
+          })
+          export class AppModule {}
+        `,
+      },
+    ]);
+
+    const cycleDiags = diagnostics.filter((d) => d.code === 3003);
     expect(cycleDiags.length).toBe(1);
     expect(cycleDiags[0].filePath).toBe('/src/consumer.ts');
     expect(cycleDiags[0].messageText).toContain(
       'One or more import cycles would need to be created to compile this component',
     );
+    // Error guide URL should be appended only once.
+    expect(cycleDiags[0].messageText.match(/errors\/NG3003/g)?.length).toBe(1);
     expect(cycleDiags[0].relatedInformation?.map((r) => r.messageText)).toEqual([
       `The component 'TargetCmp' is used in the template but importing it would create a cycle: /src/consumer.ts -> /src/module.ts -> /src/consumer.ts`,
     ]);
@@ -260,84 +264,59 @@ describe('partial compilation', () => {
   });
 
   it('reports NG3003 for a 3-hop cycle through a non-Angular intermediate file', async () => {
-    const outputs = await runPipeline(
-      [
-        {
-          path: '/tsconfig.json',
-          content: JSON.stringify({
-            compilerOptions: {
-              target: 'ES2022',
-              module: 'ES2022',
-              experimentalDecorators: true,
-            },
-            angularCompilerOptions: {
-              compilationMode: 'partial',
-            },
-            files: ['/src/module.ts', '/src/target.ts', '/src/intermediate.ts', '/src/consumer.ts'],
-          }),
-        },
-        {
-          path: '/src/consumer.ts',
-          content: `
-            import {Component} from '@angular/core';
+    const {diagnostics} = await runPartialProject([
+      {
+        path: '/src/consumer.ts',
+        content: `
+          import {Component} from '@angular/core';
 
-            @Component({
-              selector: 'consumer-cmp',
-              template: '<target-cmp></target-cmp>',
-              standalone: false,
-            })
-            export class ConsumerCmp {}
-          `,
-        },
-        {
-          path: '/src/intermediate.ts',
-          content: `
-            import {ConsumerCmp} from './consumer';
-            export const REF = ConsumerCmp;
-          `,
-        },
-        {
-          path: '/src/target.ts',
-          content: `
-            import {Component} from '@angular/core';
-            import {REF} from './intermediate';
+          @Component({
+            selector: 'consumer-cmp',
+            template: '<target-cmp></target-cmp>',
+            standalone: false,
+          })
+          export class ConsumerCmp {}
+        `,
+      },
+      {
+        path: '/src/intermediate.ts',
+        content: `
+          import {ConsumerCmp} from './consumer';
+          export const REF = ConsumerCmp;
+        `,
+      },
+      {
+        path: '/src/target.ts',
+        content: `
+          import {Component} from '@angular/core';
+          import {REF} from './intermediate';
 
-            @Component({
-              selector: 'target-cmp',
-              template: 'target',
-              standalone: false,
-            })
-            export class TargetCmp {
-              ref = REF;
-            }
-          `,
-        },
-        {
-          path: '/src/module.ts',
-          content: `
-            import {NgModule} from '@angular/core';
-            import {ConsumerCmp} from './consumer';
-            import {TargetCmp} from './target';
+          @Component({
+            selector: 'target-cmp',
+            template: 'target',
+            standalone: false,
+          })
+          export class TargetCmp {
+            ref = REF;
+          }
+        `,
+      },
+      {
+        path: '/src/module.ts',
+        content: `
+          import {NgModule} from '@angular/core';
+          import {ConsumerCmp} from './consumer';
+          import {TargetCmp} from './target';
 
-            @NgModule({
-              declarations: [ConsumerCmp, TargetCmp],
-            })
-            export class AppModule {}
-          `,
-        },
-      ],
-      {optimize: true, format: false},
-    );
+          @NgModule({
+            declarations: [ConsumerCmp, TargetCmp],
+          })
+          export class AppModule {}
+        `,
+      },
+    ]);
 
-    const diagFile = outputs.find((f) => f.path.endsWith('.ngdiag.json'));
-    expect(diagFile).toBeDefined();
-    const parsed = JSON.parse(diagFile!.content) as {
-      diagnostics: Array<{
-        code: number;
-        relatedInformation?: Array<{messageText: string}>;
-      }>;
-    };
-    const cycleDiags = parsed.diagnostics.filter((d) => d.code === 3003);
+    const cycleDiags = diagnostics.filter((d) => d.code === 3003);
     expect(cycleDiags.length).toBe(1);
     expect(cycleDiags[0].relatedInformation?.map((r) => r.messageText)).toEqual([
       `The component 'TargetCmp' is used in the template but importing it would create a cycle: /src/consumer.ts -> /src/target.ts -> /src/intermediate.ts -> /src/consumer.ts`,
@@ -345,77 +324,239 @@ describe('partial compilation', () => {
   });
 
   it('reports NG3003 for a mutual synthetic-import cycle between two NgModule-declared components', async () => {
-    const outputs = await runPipeline(
-      [
-        {
-          path: '/tsconfig.json',
-          content: JSON.stringify({
-            compilerOptions: {
-              target: 'ES2022',
-              module: 'ES2022',
-              experimentalDecorators: true,
-            },
-            angularCompilerOptions: {
-              compilationMode: 'partial',
-            },
-            files: ['/src/a.ts', '/src/b.ts', '/src/module.ts'],
-          }),
-        },
-        {
-          path: '/src/a.ts',
-          content: `
-            import {Component} from '@angular/core';
+    const {diagnostics} = await runPartialProject([
+      {
+        path: '/src/a.ts',
+        content: `
+          import {Component} from '@angular/core';
 
-            @Component({
-              selector: 'cmp-a',
-              template: '<cmp-b></cmp-b>',
-              standalone: false,
-            })
-            export class CmpA {}
-          `,
-        },
-        {
-          path: '/src/b.ts',
-          content: `
-            import {Component} from '@angular/core';
+          @Component({
+            selector: 'cmp-a',
+            template: '<cmp-b></cmp-b>',
+            standalone: false,
+          })
+          export class CmpA {}
+        `,
+      },
+      {
+        path: '/src/b.ts',
+        content: `
+          import {Component} from '@angular/core';
 
-            @Component({
-              selector: 'cmp-b',
-              template: '<cmp-a></cmp-a>',
-              standalone: false,
-            })
-            export class CmpB {}
-          `,
-        },
-        {
-          path: '/src/module.ts',
-          content: `
-            import {NgModule} from '@angular/core';
-            import {CmpA} from './a';
-            import {CmpB} from './b';
+          @Component({
+            selector: 'cmp-b',
+            template: '<cmp-a></cmp-a>',
+            standalone: false,
+          })
+          export class CmpB {}
+        `,
+      },
+      {
+        path: '/src/module.ts',
+        content: `
+          import {NgModule} from '@angular/core';
+          import {CmpA} from './a';
+          import {CmpB} from './b';
 
-            @NgModule({
-              declarations: [CmpA, CmpB],
-            })
-            export class AppModule {}
-          `,
-        },
-      ],
-      {optimize: true, format: false},
-    );
+          @NgModule({
+            declarations: [CmpA, CmpB],
+          })
+          export class AppModule {}
+        `,
+      },
+    ]);
 
-    const diagFile = outputs.find((f) => f.path.endsWith('.ngdiag.json'));
-    expect(diagFile).toBeDefined();
-    const parsed = JSON.parse(diagFile!.content) as {
-      diagnostics: Array<{
-        code: number;
-        relatedInformation?: Array<{messageText: string}>;
-      }>;
-    };
-    const cycleDiags = parsed.diagnostics.filter((d) => d.code === 3003);
+    const cycleDiags = diagnostics.filter((d) => d.code === 3003);
     expect(cycleDiags.length).toBe(1);
     expect(cycleDiags[0].relatedInformation?.[0]?.messageText).toContain(
       'is used in the template but importing it would create a cycle:',
     );
+  });
+
+  it('does not report NG3003 for a standalone component when a dependency imports back into its file', async () => {
+    const {outputs, diagnostics} = await runPartialProject([
+      {
+        path: '/src/parent.ts',
+        content: `
+          import {Component, forwardRef} from '@angular/core';
+          import {ChildCmp} from './child';
+
+          export const PARENT_TOKEN = 'parent';
+
+          @Component({
+            selector: 'parent-cmp',
+            template: '<child-cmp></child-cmp>',
+            imports: [forwardRef(() => ChildCmp)],
+          })
+          export class ParentCmp {}
+        `,
+      },
+      {
+        path: '/src/child.ts',
+        content: `
+          import {Component} from '@angular/core';
+          import {PARENT_TOKEN} from './parent';
+
+          @Component({
+            selector: 'child-cmp',
+            template: 'child',
+          })
+          export class ChildCmp {
+            token = PARENT_TOKEN;
+          }
+        `,
+      },
+    ]);
+
+    expect(diagnostics.filter((d) => d.code === 3003)).toEqual([]);
+    const parentOut = outputs.find((f) => f.path === '/out/src/parent.ts');
+    expect(parentOut?.content).toContain('ɵɵngDeclareComponent');
+  });
+
+  it('does not report NG3003 when the consumer file already imports the target symbol locally', async () => {
+    const {outputs, diagnostics} = await runPartialProject([
+      {
+        path: '/src/consumer.ts',
+        content: `
+          import {Component, NgModule} from '@angular/core';
+          import {TargetCmp} from './target';
+
+          export const CONSUMER_TOKEN = 'consumer';
+
+          @Component({
+            selector: 'consumer-cmp',
+            template: '<target-cmp></target-cmp>',
+            standalone: false,
+          })
+          export class ConsumerCmp {}
+
+          @NgModule({
+            declarations: [ConsumerCmp, TargetCmp],
+          })
+          export class AppModule {}
+        `,
+      },
+      {
+        path: '/src/target.ts',
+        content: `
+          import {Component} from '@angular/core';
+          import {CONSUMER_TOKEN} from './consumer';
+
+          @Component({
+            selector: 'target-cmp',
+            template: 'target',
+            standalone: false,
+          })
+          export class TargetCmp {
+            token = CONSUMER_TOKEN;
+          }
+        `,
+      },
+    ]);
+
+    expect(diagnostics.filter((d) => d.code === 3003)).toEqual([]);
+    const consumerOut = outputs.find((f) => f.path === '/out/src/consumer.ts');
+    expect(consumerOut?.content).toContain('ɵɵngDeclareComponent');
+  });
+
+  it('does not throw for an NgModule with an unresolvable expression in partial mode', async () => {
+    const {outputs} = await runPartialProject([
+      {
+        path: '/src/mod.ts',
+        content: `
+          import {NgModule} from '@angular/core';
+
+          declare function getModules(): any[];
+
+          @NgModule({
+            imports: [getModules()],
+          })
+          export class DynamicModule {}
+        `,
+      },
+    ]);
+
+    const modOut = outputs.find((f) => f.path === '/out/src/mod.ts');
+    expect(modOut?.content).toContain('ɵɵngDeclareNgModule');
+  });
+
+  it('preserves @ts-ignore suppressions in partial class metadata ctorParameters', async () => {
+    const {outputs} = await runPartialProject([
+      {
+        path: '/src/service.ts',
+        content: `
+          import {Injectable} from '@angular/core';
+
+          @Injectable()
+          export class MyService {
+            constructor(win: Window) {}
+          }
+        `,
+      },
+    ]);
+
+    const serviceOut = outputs.find((f) => f.path === '/out/src/service.ts')?.content ?? '';
+    const metadataCallStart = serviceOut.indexOf('ɵɵngDeclareClassMetadata');
+    expect(metadataCallStart).toBeGreaterThan(-1);
+    const metadataSnippet = serviceOut.slice(metadataCallStart);
+    expect(metadataSnippet).toContain('ctorParameters');
+    expect(metadataSnippet).toMatch(/ctorParameters:[\s\S]*@ts-ignore[\s\S]*Window/);
+  });
+
+  it('does not report false NG3003 when an unused directive shares a class name with a used one', async () => {
+    const {outputs, diagnostics} = await runPartialProject([
+      {
+        path: '/src/dir-a.ts',
+        content: `
+          import {Directive} from '@angular/core';
+
+          @Directive({selector: '[dirA]', standalone: false})
+          export class SharedDir {}
+        `,
+      },
+      {
+        path: '/src/dir-b.ts',
+        content: `
+          import {Directive} from '@angular/core';
+          import {TOKEN} from './consumer';
+
+          @Directive({selector: '[dirB]', standalone: false})
+          export class SharedDir {
+            token = TOKEN;
+          }
+        `,
+      },
+      {
+        path: '/src/consumer.ts',
+        content: `
+          import {Component} from '@angular/core';
+
+          export const TOKEN = 'x';
+
+          @Component({
+            selector: 'consumer-cmp',
+            template: '<div dirA></div>',
+            standalone: false,
+          })
+          export class ConsumerCmp {}
+        `,
+      },
+      {
+        path: '/src/module.ts',
+        content: `
+          import {NgModule} from '@angular/core';
+          import {ConsumerCmp} from './consumer';
+          import {SharedDir as DirA} from './dir-a';
+          import {SharedDir as DirB} from './dir-b';
+
+          @NgModule({declarations: [ConsumerCmp, DirA, DirB]})
+          export class AppModule {}
+        `,
+      },
+    ]);
+
+    expect(diagnostics.filter((d) => d.code === 3003)).toEqual([]);
+    const consumerOut = outputs.find((f) => f.path === '/out/src/consumer.ts');
+    expect(consumerOut?.content).toContain('ɵɵngDeclareComponent');
   });
 });

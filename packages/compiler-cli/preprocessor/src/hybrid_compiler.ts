@@ -704,8 +704,20 @@ export class HybridCompiler {
         const boundTarget = analysis.preparedTcbData?.boundTargetMap.get(classKey);
         if (!boundTarget) continue;
 
-        const eagerDecls = collectEagerTemplateDeclarations(classMeta.component, boundTarget);
+        const eagerDecls = collectEagerTemplateDeclarations(
+          file.filePath,
+          classMeta.component,
+          boundTarget,
+        );
         const componentKey = `${file.filePath}#${className}`;
+
+        if (this.compilationMode !== 'partial') {
+          eagerlyUsedDeclarations.set(componentKey, eagerDecls);
+        }
+
+        if (classMeta.component.standalone && !classMeta.component.declaringNgModule) {
+          continue;
+        }
 
         if (this.compilationMode === 'partial') {
           // In partial mode, remote scoping (`ɵɵsetComponentScope`) is forbidden. Any cyclic
@@ -729,12 +741,6 @@ export class HybridCompiler {
             continue;
           }
           recordSyntheticImportEdges(dynamicGraph, file.fileId, eagerDecls, chunkFileIds);
-          continue;
-        }
-
-        eagerlyUsedDeclarations.set(componentKey, eagerDecls);
-
-        if (classMeta.component.standalone && !classMeta.component.declaringNgModule) {
           continue;
         }
 
@@ -1546,6 +1552,10 @@ export class HybridCompiler {
         pieces.push(...remoteScopeInputs(filePath, cls, chunkContext));
       }
     }
+    const cycleDiags = chunkContext?.cycleDiagnostics?.get(filePath);
+    if (cycleDiags && cycleDiags.length > 0) {
+      pieces.push(`cycleDiags:${JSON.stringify(cycleDiags)}`);
+    }
     return fingerprintOf(pieces);
   }
 
@@ -1723,11 +1733,16 @@ function seedStaticChunkGraph(
   return dynamicGraph;
 }
 
+function getTemplateDirKey(path: string, start: number | undefined) {
+  return `${path}#${start}`;
+}
+
 /**
  * Collects the eagerly used template dependencies (directives/components first, then pipes)
  * for a component. Deferred dependencies keep their dynamic imports and do not create static cycles.
  */
 function collectEagerTemplateDeclarations(
+  filePath: string,
   component: nga.ComponentMetadata,
   boundTarget: BoundTarget<TcbDirectiveMetadata>,
 ): nga.DeclarationMetadata[] {
@@ -1735,7 +1750,7 @@ function collectEagerTemplateDeclarations(
     boundTarget
       .getEagerlyUsedDirectives()
       .filter((d) => d.matchSource === MatchSource.Selector)
-      .map((d) => d.name),
+      .map((d) => getTemplateDirKey(d.ref.nodeFilePath || filePath, d.ref.nodeNameSpan?.start)),
   );
   const eagerPipes = new Set(boundTarget.getEagerlyUsedPipes());
   const resolvedDecls = component.resolvedDeclarations || [];
@@ -1747,7 +1762,9 @@ function collectEagerTemplateDeclarations(
   }
   const eagerDirDecls = resolvedDecls.filter(
     (d) =>
-      d.declarationType !== 'pipe' && d.declarationType !== 'ngmodule' && eagerDirs.has(d.name),
+      d.declarationType !== 'pipe' &&
+      d.declarationType !== 'ngmodule' &&
+      eagerDirs.has(getTemplateDirKey(d.filePath || filePath, d.nameSpan?.start)),
   );
   const eagerPipeDecls = Array.from(pipeNameToDecl.values()).filter(
     (d) => !!d.pipeName && eagerPipes.has(d.pipeName),
@@ -1762,11 +1779,18 @@ function hasEagerDependencyCycle(
   dynamicGraph: ReadonlyMap<number, ReadonlySet<number>>,
 ): boolean {
   for (const decl of eagerDecls) {
+    if (decl.ref.localAlias !== undefined) {
+      continue;
+    }
+
     if (decl.cycleProne) {
       return true;
     }
   }
   for (const decl of eagerDecls) {
+    if (decl.ref.localAlias !== undefined) {
+      continue;
+    }
     if (
       chunkFileIds.has(decl.fileId) &&
       decl.fileId !== fileId &&
@@ -1788,7 +1812,9 @@ function buildPartialCycleDiagnostic(
 ): nga.NgDiagnostic | null {
   const relatedInformation: nga.NgRelatedInformation[] = [];
   for (const decl of eagerDecls) {
-    if (decl.fileId === file.fileId) continue;
+    if (decl.fileId === file.fileId || decl.ref.localAlias !== undefined) {
+      continue;
+    }
     let cyclePath: string[] | null = decl.cyclePath ?? null;
     if (cyclePath === null && chunkFileIds.has(decl.fileId)) {
       const idPath = findGraphPath(dynamicGraph, decl.fileId, file.fileId);
@@ -1815,7 +1841,7 @@ function buildPartialCycleDiagnostic(
     return null;
   }
 
-  return withErrorGuide({
+  return {
     category: 1,
     code: Math.abs(ErrorCode.IMPORT_CYCLE_DETECTED),
     messageText:
@@ -1823,7 +1849,7 @@ function buildPartialCycleDiagnostic(
     filePath: file.filePath,
     span: classMeta.nameSpan ?? classMeta.span,
     relatedInformation,
-  });
+  };
 }
 
 function recordSyntheticImportEdges(
@@ -1838,7 +1864,11 @@ function recordSyntheticImportEdges(
     dynamicGraph.set(fromFileId, edges);
   }
   for (const decl of eagerDecls) {
-    if (chunkFileIds.has(decl.fileId) && decl.fileId !== fromFileId) {
+    if (
+      decl.ref.localAlias === undefined &&
+      chunkFileIds.has(decl.fileId) &&
+      decl.fileId !== fromFileId
+    ) {
       edges.add(decl.fileId);
     }
   }

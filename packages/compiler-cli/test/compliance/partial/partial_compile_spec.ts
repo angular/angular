@@ -6,6 +6,7 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 import * as prettier from 'prettier';
+import ts from 'typescript';
 
 import {AbsoluteFsPath, FileSystem} from '../../../src/ngtsc/file_system';
 import {shouldSkipInNgp} from '../../../src/ngtsc/file_system/testing';
@@ -173,23 +174,76 @@ function checkPartialSourceMap(
     );
   }
 
-  // Verify every external template source mapping (non-.ts originalSource) and inline template
-  // literal mapping in the golden partial is represented in the emitted source map.
-  const emittedOriginalKeys = new Set<string>();
-  for (const m of emittedSourceFile.flattenedMappings) {
-    emittedOriginalKeys.add(
-      `${m.originalSource.sourcePath}:${m.originalSegment.line}:${m.originalSegment.column}`,
+  // Verify every `ɵɵngDeclareComponent` `template:` literal maps back to the same original
+  // location (for both external and inline templates) that the linker relies on.
+  const emittedTemplatePositions = findDeclareComponentTemplatePositions(
+    emittedJsPath,
+    emittedJsContent,
+  );
+  const goldenTemplatePositions = findDeclareComponentTemplatePositions(
+    emittedJsPath,
+    goldenJsContent,
+  );
+  if (emittedTemplatePositions.length !== goldenTemplatePositions.length) {
+    throw new Error(
+      `Expected ${goldenTemplatePositions.length} ɵɵngDeclareComponent template entries ` +
+        `but found ${emittedTemplatePositions.length} in "${fs.relative(builtDirectory, emittedJsPath)}" for "${testPath}".`,
     );
   }
 
-  for (const m of goldenSourceFile.flattenedMappings) {
-    if (!m.originalSource.sourcePath.endsWith('.ts')) {
-      const key = `${m.originalSource.sourcePath}:${m.originalSegment.line}:${m.originalSegment.column}`;
-      if (!emittedOriginalKeys.has(key)) {
-        throw new Error(
-          `Missing external template mapping ${key} in partial source map "${fs.relative(builtDirectory, emittedMapPath)}" for "${testPath}".`,
-        );
-      }
+  for (let i = 0; i < goldenTemplatePositions.length; i++) {
+    const goldenPos = goldenTemplatePositions[i];
+    const emittedPos = emittedTemplatePositions[i];
+    const goldenLoc = goldenSourceFile.getOriginalLocation(goldenPos.line, goldenPos.column);
+    if (goldenLoc === null) {
+      continue;
+    }
+    const emittedLoc = emittedSourceFile.getOriginalLocation(emittedPos.line, emittedPos.column);
+    if (
+      emittedLoc === null ||
+      emittedLoc.file !== goldenLoc.file ||
+      emittedLoc.line !== goldenLoc.line ||
+      emittedLoc.column !== goldenLoc.column
+    ) {
+      throw new Error(
+        `Mismatched template source mapping for ɵɵngDeclareComponent #${i} in "${fs.relative(builtDirectory, emittedMapPath)}" for "${testPath}".\n` +
+          `Expected: ${goldenLoc.file}:${goldenLoc.line}:${goldenLoc.column}\n` +
+          `Actual: ${emittedLoc === null ? 'null' : `${emittedLoc.file}:${emittedLoc.line}:${emittedLoc.column}`}`,
+      );
     }
   }
+}
+
+function findDeclareComponentTemplatePositions(
+  filePath: string,
+  jsContent: string,
+): Array<{line: number; column: number}> {
+  const sf = ts.createSourceFile(filePath, jsContent, ts.ScriptTarget.Latest, true);
+  const positions: Array<{line: number; column: number}> = [];
+
+  const visit = (node: ts.Node): void => {
+    if (
+      ts.isCallExpression(node) &&
+      ((ts.isPropertyAccessExpression(node.expression) &&
+        node.expression.name.text === 'ɵɵngDeclareComponent') ||
+        (ts.isIdentifier(node.expression) && node.expression.text === 'ɵɵngDeclareComponent')) &&
+      node.arguments.length > 0 &&
+      ts.isObjectLiteralExpression(node.arguments[0])
+    ) {
+      for (const prop of node.arguments[0].properties) {
+        if (
+          ts.isPropertyAssignment(prop) &&
+          ((ts.isIdentifier(prop.name) && prop.name.text === 'template') ||
+            (ts.isStringLiteral(prop.name) && prop.name.text === 'template'))
+        ) {
+          const {line, character} = sf.getLineAndCharacterOfPosition(prop.initializer.getStart(sf));
+          positions.push({line, column: character});
+        }
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+
+  visit(sf);
+  return positions;
 }

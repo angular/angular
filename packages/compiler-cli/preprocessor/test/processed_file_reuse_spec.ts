@@ -412,4 +412,88 @@ describe('HybridCompiler processed output reuse', () => {
     incremental.analyzer.close();
     oneShot.analyzer.close();
   });
+
+  it('recomputes cycle diagnostics in partial mode when a cycle path changes incrementally', async () => {
+    const tmpBase = process.env['TEST_TMPDIR'] || path.resolve(process.cwd(), '.tmp');
+    const root = path.resolve(tmpBase, 'processed_file_reuse', 'partial_cycle_path_change');
+    await fs.rm(root, {recursive: true, force: true});
+    await fs.mkdir(root, {recursive: true});
+
+    const cycleFiles: Record<string, string> = {
+      'tsconfig.json': JSON.stringify({
+        compilerOptions: {},
+        angularCompilerOptions: {compilationMode: 'partial'},
+        files: ['a.ts', 'b.ts', 'c.ts', 'mod.ts'],
+      }),
+      'a.ts': `
+        import {Component} from '@angular/core';
+        @Component({selector: 'cmp-a', template: '<cmp-b></cmp-b>', standalone: false})
+        export class CmpA {}
+      `,
+      'b.ts': `
+        import {Component} from '@angular/core';
+        @Component({selector: 'cmp-b', template: '<cmp-c></cmp-c>', standalone: false})
+        export class CmpB {}
+      `,
+      'c.ts': `
+        import {Component} from '@angular/core';
+        @Component({selector: 'cmp-c', template: '<cmp-a></cmp-a>', standalone: false})
+        export class CmpC {}
+      `,
+      'mod.ts': `
+        import {NgModule} from '@angular/core';
+        import {CmpA} from './a';
+        import {CmpB} from './b';
+        import {CmpC} from './c';
+        @NgModule({declarations: [CmpA, CmpB, CmpC]})
+        export class AppModule {}
+      `,
+    };
+    for (const [name, content] of Object.entries(cycleFiles)) {
+      await fs.writeFile(path.join(root, name), content);
+    }
+
+    const analyzer = await createAnalyzer(path.join(root, 'tsconfig.json'), {
+      backend: 'wasm',
+      wasmBinding: resolveWasmBinding(),
+      optimize: true,
+      nodeModulesPathOverride: resolveFixtureNodeModules(),
+    });
+    const compiler = new HybridCompiler(analyzer, {
+      optimize: true,
+      compilationMode: 'partial',
+      tcbConfig: buildTypeCheckingConfig({strictTemplates: true}),
+      verifyReusedProcessedFiles: true,
+      incremental: true,
+    });
+
+    try {
+      const first = await compiler.compile();
+      const cFirst = first.get(path.join(root, 'c.ts'));
+      const firstCycleMsg = cFirst?.diagnostics?.find((d) => d.code === 3003)
+        ?.relatedInformation?.[0]?.messageText;
+      expect(firstCycleMsg).toContain('c.ts -> ');
+      expect(firstCycleMsg).toContain('b.ts -> ');
+
+      await compiler.updateFileContent([
+        {
+          filePath: path.join(root, 'a.ts'),
+          content: `
+            import {Component} from '@angular/core';
+            @Component({selector: 'cmp-a', template: '<cmp-c></cmp-c>', standalone: false})
+            export class CmpA {}
+          `,
+        },
+      ]);
+
+      const second = await compiler.compile();
+      const cSecond = second.get(path.join(root, 'c.ts'));
+      const secondCycleMsg = cSecond?.diagnostics?.find((d) => d.code === 3003)
+        ?.relatedInformation?.[0]?.messageText;
+      expect(secondCycleMsg).toContain('c.ts -> ');
+      expect(secondCycleMsg).not.toContain('b.ts');
+    } finally {
+      analyzer.close();
+    }
+  });
 });
