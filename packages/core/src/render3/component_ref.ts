@@ -397,53 +397,53 @@ export class ComponentFactory<T> {
     // issues would allow us to drop this.
     enterView(rootLView);
 
-    let componentView: LView | null = null;
-
     try {
-      const hostTNode = directiveHostFirstCreatePass(
-        HEADER_OFFSET,
-        rootLView,
-        TNodeType.Element,
-        TNodeName.DynamicHost,
-        () => rootTView.directiveRegistry,
-        true,
-        0,
-      );
+      try {
+        const hostTNode = directiveHostFirstCreatePass(
+          HEADER_OFFSET,
+          rootLView,
+          TNodeType.Element,
+          TNodeName.DynamicHost,
+          () => rootTView.directiveRegistry,
+          true,
+          0,
+        );
 
-      // ---- element instruction
-      setupStaticAttributes(hostRenderer, hostElement, hostTNode);
-      attachPatchData(hostElement, rootLView);
+        // ---- element instruction
+        setupStaticAttributes(hostRenderer, hostElement, hostTNode);
+        attachPatchData(hostElement, rootLView);
 
-      // TODO(pk): this logic is similar to the instruction code where a node can have directives
-      instantiateAllDirectives(rootTView, rootLView, hostTNode);
-      componentView = getComponentLViewByIndex(hostTNode.index, rootLView);
-      if (rootSelectorOrNode) {
-        // Populate the root component view's hydration info before running host bindings
-        // so host instructions (such as `animate.enter`) know whether the host is hydrated.
-        componentView[HYDRATION] = retrieveHydrationInfo(hostElement, componentView[INJECTOR]);
+        // TODO(pk): this logic is similar to the instruction code where a node can have directives
+        instantiateAllDirectives(rootTView, rootLView, hostTNode);
+        const componentView = getComponentLViewByIndex(hostTNode.index, rootLView);
+        if (rootSelectorOrNode) {
+          // Populate the root component view's hydration info before running host bindings
+          // so host instructions (such as `animate.enter`) know whether the host is hydrated.
+          componentView[HYDRATION] = retrieveHydrationInfo(hostElement, componentView[INJECTOR]);
+        }
+        if ((hostTNode.flags & TNodeFlags.hasHostBindings) === TNodeFlags.hasHostBindings) {
+          invokeDirectivesHostBindings(rootTView, rootLView, hostTNode);
+        }
+        executeContentQueries(rootTView, hostTNode, rootLView);
+        directiveHostEndFirstCreatePass(rootTView, hostTNode);
+
+        if (projectableNodes !== undefined) {
+          projectNodes(hostTNode, this.ngContentSelectors, projectableNodes);
+        }
+
+        // TODO(pk): why do we need this logic?
+        rootLView[CONTEXT] = componentView[CONTEXT] as T;
+
+        renderView(rootTView, rootLView, null);
+      } finally {
+        profiler(ProfilerEvent.DynamicComponentEnd);
+        leaveView();
       }
-      if ((hostTNode.flags & TNodeFlags.hasHostBindings) === TNodeFlags.hasHostBindings) {
-        invokeDirectivesHostBindings(rootTView, rootLView, hostTNode);
-      }
-      executeContentQueries(rootTView, hostTNode, rootLView);
-      directiveHostEndFirstCreatePass(rootTView, hostTNode);
-
-      if (projectableNodes !== undefined) {
-        projectNodes(hostTNode, this.ngContentSelectors, projectableNodes);
-      }
-
-      // TODO(pk): why do we need this logic?
-      rootLView[CONTEXT] = componentView[CONTEXT] as T;
-
-      renderView(rootTView, rootLView, null);
     } catch (e) {
       // Tear down and stop tracking the partially created view tree if creation failed,
       // since the consumer won't have a way to destroy or dereference it.
       abortViewCreation(rootLView);
       throw e;
-    } finally {
-      profiler(ProfilerEvent.DynamicComponentEnd);
-      leaveView();
     }
 
     return new ComponentRef(this.componentType, rootLView, !!hasInputBindings);

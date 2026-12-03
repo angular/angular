@@ -290,7 +290,7 @@ export function destroyViewTree(rootView: LView, isCreationAbort = false): void 
       if (isLView(lViewOrLContainer)) {
         cleanUpView(lViewOrLContainer[TVIEW], lViewOrLContainer, isCreationAbort);
       }
-      if (isCreationAbort && lViewOrLContainer === rootView) {
+      if (lViewOrLContainer === rootView) {
         break;
       }
       next = lViewOrLContainer && lViewOrLContainer![NEXT];
@@ -332,9 +332,12 @@ export function destroyLView(tView: TView, lView: LView) {
 
 /**
  * Tears down a partially created view tree after creation throws, without running
- * `ngOnDestroy` hooks or performing DOM removal (the root view was never attached).
- * Isolates each cleanup and `DestroyRef` callback so secondary throws cannot abort
- * remaining teardown or mask the primary creation error.
+ * `ngOnDestroy` hooks (directives have not received bindings, view queries, or `ngOnInit`,
+ * and node-scoped providers share `tView.destroyHooks`; use `DestroyRef` for creation-abort
+ * cleanup) or performing DOM removal / `renderer.destroyNode` (avoiding mutation of
+ * potentially hydrated or caller-owned host DOM). Isolates each cleanup and `DestroyRef`
+ * callback so secondary throws cannot abort remaining teardown or mask the primary
+ * creation error.
  */
 export function abortViewCreation(rootView: LView): void {
   destroyViewTree(rootView, true);
@@ -353,14 +356,11 @@ function invokeCleanup(
   try {
     fn.call(context);
   } catch (err) {
-    const errorHandler = lView[INJECTOR]?.get(ErrorHandler, null);
-    if (errorHandler) {
-      try {
-        errorHandler.handleError(err);
-      } catch {
-        // Ignore rethrows from custom ErrorHandlers so remaining teardown
-        // completes and the primary creation error is preserved.
-      }
+    try {
+      lView[INJECTOR]?.get(ErrorHandler, null)?.handleError(err);
+    } catch {
+      // Ignore errors from injector lookup or rethrowing ErrorHandlers so remaining
+      // teardown completes and the primary creation error is preserved.
     }
   }
 }
