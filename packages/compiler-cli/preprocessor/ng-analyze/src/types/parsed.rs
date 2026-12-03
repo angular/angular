@@ -10,6 +10,8 @@ pub struct ParsedFileOwner {
     pub source_text: String,
     pub loaded: bool,
     pub format: Option<crate::host::ModuleFormat>,
+    /// Failure message reported by `AnalysisHost::load` (or missing required `ModuleFormat`).
+    pub load_error: Option<String>,
     pub allocator: Allocator,
 }
 

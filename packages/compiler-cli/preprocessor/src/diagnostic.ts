@@ -10,6 +10,13 @@ import {OutOfBandDiagnosticCategory, TypeCheckId, VERSION} from '@angular/compil
 import {ErrorCode} from './error_code.js';
 import type {NgDiagnostic} from './types.js';
 
+/**
+ * Preprocessor-internal diagnostic code for failures reported by an `AnalyzerHost`
+ * (per-slot `{error}`, rejected host batches, or missing required `ModuleFormat`).
+ * Keep in sync with `HOST_ERROR_CODE` in `ng-analyze/src/types/error_code.rs`.
+ */
+export const HOST_ERROR_CODE = 9900;
+
 export interface DiagnosticRelatedInformation {
   readonly message: string;
   readonly start: number;

@@ -199,6 +199,50 @@ impl ResolutionCache {
         importers.extend(unresolved.into_keys());
         importers
     }
+
+    /// Return `(specifier, target_id)` for every resolved lookup recorded for `importer` (sorted
+    /// deterministically). Includes entries retained across structure changes so cached importers
+    /// still map their specifiers to resolved targets.
+    pub fn resolved_targets_for_importer(&self, importer: FileId) -> Vec<(String, FileId)> {
+        let read = self.inner.read().unwrap();
+        let Some(entries) = read.by_importer.get(&importer) else {
+            return Vec::new();
+        };
+        let mut targets: Vec<(String, FileId)> = entries
+            .iter()
+            .filter_map(|(key, entry)| match &entry.outcome {
+                Ok(Some((target_id, _))) => Some((key.specifier.clone(), *target_id)),
+                _ => None,
+            })
+            .collect();
+        targets.sort();
+        targets.dedup();
+        targets
+    }
+
+    /// Return `(specifier, error_message)` for every current-generation [`HostError`] recorded
+    /// for `importer`, sorted deterministically.
+    pub fn errors_for_importer(&self, importer: FileId) -> Vec<(String, String)> {
+        let read = self.inner.read().unwrap();
+        let Some(entries) = read.by_importer.get(&importer) else {
+            return Vec::new();
+        };
+        let mut errors: Vec<(String, String)> = entries
+            .iter()
+            .filter_map(|(key, entry)| {
+                if entry.generation != read.generation {
+                    return None;
+                }
+                match &entry.outcome {
+                    Err(err) => Some((key.specifier.clone(), err.message.clone())),
+                    _ => None,
+                }
+            })
+            .collect();
+        errors.sort();
+        errors.dedup();
+        errors
+    }
 }
 
 fn remove_importer_locked(inner: &mut ResolutionCacheInner, importer: FileId) {

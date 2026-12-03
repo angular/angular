@@ -75,6 +75,7 @@ import {
   type MinimalDirectiveMeta,
 } from './compiler-utils.js';
 import {resolveNgContentSelectors, type DependencyTemplateContext} from './dependency_templates.js';
+import {HOST_ERROR_CODE} from './diagnostic.js';
 import {
   ChunkContext,
   FileAnalysis,
@@ -854,11 +855,25 @@ function compileClasses(file: FileCompilation): string | null | undefined {
       for (const styleUrl of parsed.styleUrls) {
         const resource = readResource.get(styleUrl) ?? null;
 
-        if (resource !== null) {
+        if (resource !== null && resource.resolvedPath) {
           referencedStyleFiles.push(resource.resolvedPath);
           if (resource.idKind === 'virtual') {
             referencedVirtualStyleFiles.push(resource.resolvedPath);
           }
+        }
+
+        if (resource?.error) {
+          file.hasUnresolvedStyleLinks = true;
+          const span = component.templateUrlSpan ?? component.templateSpan;
+          const verb = resource.resolvedPath ? 'load' : 'resolve';
+          fileDiagnostics.push({
+            category: 1,
+            code: HOST_ERROR_CODE,
+            messageText: `Failed to ${verb} stylesheet '${styleUrl}': ${resource.error}`,
+            filePath,
+            span: span ? {start: span.start, end: span.end} : undefined,
+          });
+          continue;
         }
 
         if (externalRuntimeStyles && resource !== null) {

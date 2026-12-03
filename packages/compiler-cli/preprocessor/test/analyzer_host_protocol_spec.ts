@@ -15,6 +15,7 @@ import {
   createAnalyzer,
   createAnalyzerWithInfo,
   FileUpdateType,
+  HOST_ERROR_CODE,
   HybridCompiler,
   type AnalyzerHost,
   type LoadRequest,
@@ -1644,6 +1645,311 @@ export class H7LinkRec {}
         const js4 = out4.get(appPath)!.magicString.toString();
         expect(js4).toContain('.virt-v1');
         expect(js4).toContain('.path-v2');
+      } finally {
+        analyzer.close();
+      }
+    });
+
+    it('reports HOST_ERROR_CODE for host resolve, load, missing format, resource, and link failures and recovers', async () => {
+      const appPath = '/h8e2e/app.ts';
+      const entryErrPath = '/h8e2e/broken-entry.ts';
+      const extDtsPath = '/h8e2e/nm/ext-lib/index.d.ts';
+      const depPath = '/h8e2e/dep.ts';
+      const tplPath = '/h8e2e/app.html';
+      const styleErrPath = '/h8e2e/err.css';
+      const linkErrPath = '/h8e2e/link-err.css';
+      const virtNoFmtId = 'virtual:h8-no-fmt';
+
+      const appSource = `
+import {Component} from '@angular/core';
+import {DepVal} from './dep';
+import {ExtDir} from '@pkg/ext-lib';
+import {VirtVal} from 'virtual:h8-no-fmt';
+
+@Component({
+  selector: 'h8-e2e',
+  templateUrl: './app.html',
+  styleUrls: ['./err.css', './missing.css'],
+  imports: [ExtDir],
+})
+export class H8App {
+  v = DepVal + VirtVal;
+}
+`;
+
+      let failDepResolve = true;
+      let failEntryLoad = true;
+      let failExtDtsLoad = true;
+      let omitVirtFormat = true;
+      let failTemplateResolve = true;
+      let failStyleLoad = true;
+      let failLinkLoad = true;
+      let missingStyleExists = false;
+
+      const {host: tsFallbackHost} = createTsTestHost(
+        new Map([[appPath, appSource]]),
+        resolveFixtureNodeModules(),
+      );
+
+      const host: AnalyzerHost = {
+        async resolve(reqs) {
+          const fallback = await tsFallbackHost.resolve(reqs);
+          return reqs.map((req, idx) => {
+            if (req.specifier === './dep') {
+              return failDepResolve
+                ? {error: 'dep resolve boom'}
+                : {id: depPath, idKind: 'path', external: false, format: 'ts'};
+            }
+            if (req.specifier === '@pkg/ext-lib') {
+              return {id: extDtsPath, idKind: 'path', external: true, format: 'dts'};
+            }
+            if (req.specifier === virtNoFmtId) {
+              return {id: virtNoFmtId, idKind: 'virtual', external: false};
+            }
+            return fallback[idx] ?? null;
+          });
+        },
+        async resolveResource(reqs) {
+          return reqs.map((req) => {
+            if (req.url === './app.html') {
+              return failTemplateResolve
+                ? {error: 'template resolve boom'}
+                : {id: tplPath, idKind: 'path'};
+            }
+            if (req.url === './err.css') {
+              return {id: styleErrPath, idKind: 'path'};
+            }
+            if (req.url === './link-err.css') {
+              return {id: linkErrPath, idKind: 'path'};
+            }
+            if (req.url === './missing.css') {
+              return missingStyleExists ? {id: '/h8e2e/missing.css', idKind: 'path'} : null;
+            }
+            return null;
+          });
+        },
+        async load(reqs) {
+          const fallback = await tsFallbackHost.load(reqs);
+          return reqs.map((req, idx) => {
+            if (req.id === entryErrPath) {
+              return failEntryLoad
+                ? {error: 'entry load boom'}
+                : {code: 'export const OK = 1;\n', format: 'ts'};
+            }
+            if (req.id === depPath) {
+              return {code: 'export const DepVal = 1;\n', format: 'ts'};
+            }
+            if (req.id === extDtsPath) {
+              return failExtDtsLoad
+                ? {error: 'ext dts load boom'}
+                : {
+                    code: `import * as i0 from '@angular/core';
+export declare class ExtDir {
+  static ɵdir: i0.ɵɵDirectiveDeclaration<ExtDir, '[extDir]', never, {}, {}, never, never, true, never>;
+}
+`,
+                    format: 'dts',
+                  };
+            }
+            if (req.id === virtNoFmtId) {
+              return omitVirtFormat
+                ? {code: 'export const VirtVal = 2;\n'}
+                : {code: 'export const VirtVal = 2;\n', format: 'ts'};
+            }
+            if (req.id === tplPath) {
+              return {code: '<link rel="stylesheet" href="./link-err.css"><p>hi</p>'};
+            }
+            if (req.id === styleErrPath) {
+              return failStyleLoad ? {error: 'style load boom'} : {code: 'p { color: red; }'};
+            }
+            if (req.id === linkErrPath) {
+              return failLinkLoad ? {error: 'link load boom'} : {code: 'p { color: green; }'};
+            }
+            if (req.id === '/h8e2e/missing.css') {
+              return missingStyleExists ? {code: 'p { margin: 0; }'} : null;
+            }
+            return fallback[idx] ?? null;
+          });
+        },
+      };
+
+      const analyzer = await createAnalyzer({
+        host,
+        wasmBinding: resolveWasmBinding(),
+        entryPoints: [appPath, entryErrPath],
+        optimize,
+      });
+
+      try {
+        const compiler = new HybridCompiler(analyzer, {
+          optimize,
+          incremental: true,
+          rootDir: '/h8e2e',
+        });
+
+        // Build 1: failing entry, resolve error, missing virtual format, template resolve error,
+        // style load error, missing style (NG2008), and (in optimize mode) external dts load error.
+        const out1 = await compiler.compile();
+        expect(out1.has(entryErrPath)).toBe(false);
+        const diags1 = compiler.getDiagnostics();
+        const hostDiags1 = diags1.filter((d) => d.code === HOST_ERROR_CODE);
+        const ng2008Diags1 = diags1.filter((d) => d.code === 2008);
+
+        expect(
+          hostDiags1.some(
+            (d) =>
+              d.filePath === entryErrPath &&
+              d.span === undefined &&
+              d.messageText.includes('entry load boom'),
+          ),
+        ).toBe(true);
+        expect(
+          hostDiags1.some(
+            (d) =>
+              d.filePath === appPath &&
+              d.span !== undefined &&
+              appSource.slice(d.span.start, d.span.end) === "'./dep'" &&
+              d.messageText.includes('dep resolve boom'),
+          ),
+        ).toBe(true);
+        expect(
+          hostDiags1.some(
+            (d) =>
+              d.filePath === appPath &&
+              d.span !== undefined &&
+              appSource.slice(d.span.start, d.span.end) === "'virtual:h8-no-fmt'" &&
+              d.messageText.includes('module format is required'),
+          ),
+        ).toBe(true);
+        expect(
+          hostDiags1.some(
+            (d) =>
+              d.filePath === appPath &&
+              d.span !== undefined &&
+              d.messageText.includes('template resolve boom'),
+          ),
+        ).toBe(true);
+        expect(
+          hostDiags1.some(
+            (d) =>
+              d.filePath === appPath &&
+              d.span !== undefined &&
+              d.messageText.includes('style load boom'),
+          ),
+        ).toBe(true);
+        if (optimize) {
+          expect(
+            hostDiags1.some(
+              (d) =>
+                d.filePath === appPath &&
+                d.span !== undefined &&
+                appSource.slice(d.span.start, d.span.end) === "'@pkg/ext-lib'" &&
+                d.messageText.includes('ext dts load boom'),
+            ),
+          ).toBe(true);
+        }
+        expect(ng2008Diags1.length).toBe(1);
+        expect(ng2008Diags1[0].messageText).toContain('./missing.css');
+
+        // Build 2: fix templateUrl so <link rel="stylesheet" href="./link-err.css"> runs and fails
+        // with HOST_ERROR_CODE instead of NG2008.
+        failTemplateResolve = false;
+        await compiler.invalidateFiles([
+          {filePath: tplPath, updateType: FileUpdateType.Created, idKind: 'path'},
+        ]);
+        await compiler.compile();
+        const diags2 = compiler.getDiagnostics();
+        expect(
+          diags2.some(
+            (d) =>
+              d.code === HOST_ERROR_CODE &&
+              d.filePath === appPath &&
+              d.messageText.includes('link load boom'),
+          ),
+        ).toBe(true);
+        expect(diags2.filter((d) => d.code === 2008).length).toBe(1);
+
+        // Build 3: fix all remaining host errors and verify clean recovery.
+        failDepResolve = false;
+        failEntryLoad = false;
+        failExtDtsLoad = false;
+        omitVirtFormat = false;
+        failStyleLoad = false;
+        failLinkLoad = false;
+        missingStyleExists = true;
+        await compiler.invalidateFiles([
+          {filePath: entryErrPath, updateType: FileUpdateType.Changed, idKind: 'path'},
+          {filePath: extDtsPath, updateType: FileUpdateType.Changed, idKind: 'path'},
+          {filePath: virtNoFmtId, updateType: FileUpdateType.Changed, idKind: 'virtual'},
+          {filePath: styleErrPath, updateType: FileUpdateType.Changed, idKind: 'path'},
+          {filePath: linkErrPath, updateType: FileUpdateType.Changed, idKind: 'path'},
+          {filePath: '/h8e2e/missing.css', updateType: FileUpdateType.Created, idKind: 'path'},
+        ]);
+        const out3 = await compiler.compile();
+        expect(compiler.getDiagnostics()).toEqual([]);
+        expect(out3.has(entryErrPath)).toBe(true);
+        const appJs = out3.get(appPath)!.magicString.toString();
+        expect(appJs).toContain('color: green');
+        expect(appJs).toContain('color: red');
+      } finally {
+        analyzer.close();
+      }
+    });
+
+    it('turns a rejected host batch into HOST_ERROR_CODE diagnostics and recovers on retry', async () => {
+      const appPath = '/h8throw/app.ts';
+      const appSource = `
+import {Component} from '@angular/core';
+import {Helper} from './helper';
+
+@Component({selector: 'h8-throw', template: '<p>ok</p>'})
+export class H8Throw {
+  h = Helper;
+}
+`;
+      let throwResolve = true;
+      const {host: tsFallbackHost} = createTsTestHost(
+        new Map([
+          [appPath, appSource],
+          ['/h8throw/helper.ts', 'export const Helper = 1;\n'],
+        ]),
+        resolveFixtureNodeModules(),
+      );
+
+      const host: AnalyzerHost = {
+        async resolve(reqs) {
+          if (throwResolve) {
+            throw new Error('batch resolve crashed');
+          }
+          return tsFallbackHost.resolve(reqs);
+        },
+        load: (reqs) => tsFallbackHost.load(reqs),
+      };
+
+      const analyzer = await createAnalyzer({
+        host,
+        wasmBinding: resolveWasmBinding(),
+        entryPoints: [appPath],
+        optimize,
+      });
+
+      try {
+        const compiler = new HybridCompiler(analyzer, {
+          optimize,
+          incremental: true,
+          rootDir: '/h8throw',
+        });
+
+        await compiler.compile();
+        const diags1 = compiler.getDiagnostics();
+        const hostDiags = diags1.filter((d) => d.code === HOST_ERROR_CODE);
+        expect(hostDiags.length).toBeGreaterThanOrEqual(1);
+        expect(hostDiags.every((d) => d.messageText.includes('batch resolve crashed'))).toBe(true);
+
+        throwResolve = false;
+        await compiler.clearResolutionCache();
+        await compiler.compile();
+        expect(compiler.getDiagnostics()).toEqual([]);
       } finally {
         analyzer.close();
       }
