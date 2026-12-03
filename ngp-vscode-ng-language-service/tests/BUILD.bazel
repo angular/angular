@@ -28,6 +28,7 @@ jasmine_test(
         "//ngp-vscode-ng-language-service/server:server_bundle",
         # `tsgo` as spawned directly by the shared test helpers.
         "//packages/compiler-cli/preprocessor/language-service:node_modules/@typescript/native-preview",
+        "//packages/compiler-cli/preprocessor/language-service/tests:mock_packages",
         "//packages/compiler-cli/preprocessor/ng-analyze:ng_analyze_wasm",
         "//packages/compiler-cli/preprocessor/ng-analyze:package_json",
     ] + glob(["test-workspace/**"]),
