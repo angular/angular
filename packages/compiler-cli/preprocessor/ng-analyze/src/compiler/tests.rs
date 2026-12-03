@@ -5837,9 +5837,10 @@ fn test_invalidate_resource_moved_between_root_dirs() {
         ])
         .unwrap();
 
-    // Baseline: canonicalizing deleted `src/x.html` falls back to `bin/x.html` across `rootDirs`,
-    // missing `app.ts` and leaving the cached V1 template stale.
-    assert_eq!(invalidated, Vec::<String>::new());
+    assert!(
+        invalidated.contains(&app_path_str),
+        "expected app.ts to be invalidated when template moved across rootDirs, got {invalidated:?}"
+    );
     let updated = analyzer
         .get_metadata_for_file(app_path_str)
         .expect("updated app.ts metadata");
@@ -5848,7 +5849,7 @@ fn test_invalidate_resource_moved_between_root_dirs() {
             .component
             .as_ref()
             .and_then(|c| c.template.as_deref()),
-        Some("<p i18n>V1</p>")
+        Some("<p i18n>V2</p>")
     );
 }
 
@@ -5941,9 +5942,10 @@ fn test_invalidate_deleted_subdir_template_via_symlinked_parent_across_root_dirs
         ])
         .unwrap();
 
-    // Baseline: canonicalizing deleted `link_src/nested/x.html` fails to match
-    // `real_src/nested/x.html`, missing `app.ts` and leaving the cached V1 template stale.
-    assert_eq!(invalidated, Vec::<String>::new());
+    assert!(
+        invalidated.contains(&app_path_str),
+        "expected app.ts to be invalidated when deleted subdir template moved across rootDirs, got {invalidated:?}"
+    );
     let updated = analyzer
         .get_metadata_for_file(app_path_str)
         .expect("updated app.ts metadata");
@@ -5952,7 +5954,7 @@ fn test_invalidate_deleted_subdir_template_via_symlinked_parent_across_root_dirs
             .component
             .as_ref()
             .and_then(|c| c.template.as_deref()),
-        Some("<p>V1</p>")
+        Some("<p>V2</p>")
     );
 }
 
@@ -5997,21 +5999,17 @@ fn test_canonical_paths_does_not_fall_back_across_root_dirs() {
     .unwrap();
 
     let deleted_src_html = src_dir.join("x.html").to_string_lossy().into_owned();
-    let bin_html = bin_dir.join("x.html").to_string_lossy().into_owned();
     let deleted_nested_missing = src_dir
         .join("nested/missing.html")
         .to_string_lossy()
         .into_owned();
-    let bin_nested_missing = bin_dir
-        .join("nested/missing.html")
-        .to_string_lossy()
-        .into_owned();
 
-    // Baseline: `canonical_host_path` calls `fs.canonicalize` (and a 1-hop parent fallback),
-    // rewriting missing `src/...` paths across `rootDirs` to `bin/...`.
     assert_eq!(
-        analyzer.canonical_paths(vec![deleted_src_html, deleted_nested_missing]),
-        vec![bin_html, bin_nested_missing]
+        analyzer.canonical_paths(vec![
+            deleted_src_html.clone(),
+            deleted_nested_missing.clone(),
+        ]),
+        vec![deleted_src_html, deleted_nested_missing]
     );
 
     #[cfg(unix)]
@@ -6020,11 +6018,10 @@ fn test_canonical_paths_does_not_fall_back_across_root_dirs() {
             .join("nested/x.html")
             .to_string_lossy()
             .into_owned();
-        // Baseline: 1-hop parent fallback fails on multi-level deleted subdir `link_src/nested`
-        // and returns the un-canonicalized symlink path instead of `src/nested/x.html`.
+        let expected_canonical = src_dir.join("nested/x.html").to_string_lossy().into_owned();
         assert_eq!(
-            analyzer.canonical_paths(vec![deleted_via_symlink.clone()]),
-            vec![deleted_via_symlink]
+            analyzer.canonical_paths(vec![deleted_via_symlink]),
+            vec![expected_canonical]
         );
     }
 }
@@ -6137,19 +6134,24 @@ fn test_invalidate_changed_then_deleted_after_unlink_preserves_root_dirs_peer() 
         ])
         .unwrap();
 
-    // Baseline: `Changed("src/x.html")` after unlink falls back across `rootDirs` to `bin/x.html`,
-    // dropping `bin/x.html`'s virtual overlay and evicting `bin/peer.ts` instead of `src/app.ts`.
     assert!(
-        invalidated.contains(&bin_peer_str),
-        "expected baseline to wrongly evict bin/peer.ts, got {invalidated:?}"
+        invalidated.contains(&src_app_str),
+        "expected src/app.ts to be invalidated, got {invalidated:?}"
     );
     assert!(
-        !invalidated.contains(&src_app_str),
-        "expected baseline to miss src/app.ts, got {invalidated:?}"
+        !invalidated.contains(&bin_peer_str),
+        "expected bin/peer.ts to remain unaffected, got {invalidated:?}"
     );
     assert_eq!(
         analyzer.get_file_content(bin_html_str).unwrap(),
-        "<p>bin disk</p>"
+        "<p>bin virtual</p>"
+    );
+    assert_eq!(
+        analyzer.get_metadata_for_file(src_app_str).unwrap().classes[0]
+            .component
+            .as_ref()
+            .and_then(|c| c.template.as_deref()),
+        Some("<p>bin virtual</p>")
     );
 }
 
@@ -6201,12 +6203,14 @@ fn test_update_file_content_shadowing_create_does_not_overwrite_root_dirs_peer()
         }])
         .unwrap();
 
-    // Baseline: `update_file_content_core` canonicalizes missing `src/x.html` across `rootDirs`
-    // to `bin/x.html`, overwriting `bin/x.html`'s overlay instead of creating `src/x.html`.
-    assert_eq!(updated, vec![bin_html_str.clone()]);
+    assert_eq!(updated, vec![src_html_str.clone()]);
+    assert_eq!(
+        analyzer.get_file_content(src_html_str).unwrap(),
+        "<p>src virtual</p>"
+    );
     assert_eq!(
         analyzer.get_file_content(bin_html_str).unwrap(),
-        "<p>src virtual</p>"
+        "<p>bin disk</p>"
     );
 }
 

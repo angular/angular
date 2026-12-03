@@ -224,10 +224,8 @@ describe('HybridCompiler fileCache invalidation', () => {
       await fs.rm(srcPath);
       await compiler.invalidateFiles([{filePath: srcPath, updateType: FileUpdateType.Deleted}]);
 
-      // Baseline: `canonicalPaths` rewrites deleted `src/a.ts` across `rootDirs` to `bin/a.ts`,
-      // evicting the surviving `bin/a.ts` cache entry while leaving deleted `src/a.ts` cached.
-      expect(compiler.fileCache.has(srcKey)).toBe(true);
-      expect(compiler.fileCache.has(binKey)).toBe(false);
+      expect(compiler.fileCache.has(srcKey)).toBe(false);
+      expect(compiler.fileCache.has(binKey)).toBe(true);
     } finally {
       compiler.analyzer.close();
     }
