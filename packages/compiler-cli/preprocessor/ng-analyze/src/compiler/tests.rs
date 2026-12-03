@@ -11088,3 +11088,419 @@ fn test_batching_host_authoritative_module_format_overrides_extension_and_suppor
         Some("jsx-cmp")
     );
 }
+
+fn root_dirs_component_template(analyzer: &Analyzer, file_path: &Path) -> Option<String> {
+    analyzer
+        .get_metadata_for_file(file_path.to_string_lossy().into_owned())
+        .expect("component metadata")
+        .classes[0]
+        .component
+        .as_ref()
+        .and_then(|c| c.template.clone())
+}
+
+fn setup_two_root_dirs_analyzer(root: &Path, files: &[&str], preserve_symlinks: bool) -> Analyzer {
+    let tsconfig_path = root.join("tsconfig.json");
+    let files_json: Vec<String> = files.iter().map(|f| format!(r#""{f}""#)).collect();
+    std::fs::write(
+        &tsconfig_path,
+        format!(
+            r#"{{
+                "compilerOptions": {{
+                    "rootDirs": ["./src", "./bin"],
+                    "preserveSymlinks": {preserve_symlinks}
+                }},
+                "files": [{}]
+            }}"#,
+            files_json.join(", ")
+        ),
+    )
+    .unwrap();
+    let root_str = root.to_string_lossy().into_owned();
+    Analyzer::new(AnalyzerOptions {
+        tsconfig_path: Some(tsconfig_path.to_string_lossy().into_owned()),
+        optimize: Some(true),
+        virtual_files: Some(angular_core_stub(&root_str)),
+        ..Default::default()
+    })
+    .unwrap()
+}
+
+#[test]
+fn test_invalidate_created_template_shadows_lower_priority_root_dir() {
+    let dir = tempfile::TempDir::new().unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    let src_dir = root.join("src");
+    let bin_dir = root.join("bin");
+    std::fs::create_dir_all(&src_dir).unwrap();
+    std::fs::create_dir_all(&bin_dir).unwrap();
+
+    let src_html = src_dir.join("x.html");
+    let bin_html = bin_dir.join("x.html");
+    std::fs::write(&bin_html, "<p>V1</p>").unwrap();
+
+    let app_path = src_dir.join("app.ts");
+    std::fs::write(
+        &app_path,
+        r#"
+            import { Component } from '@angular/core';
+            @Component({ selector: 'app-x', templateUrl: './x.html' })
+            export class AppComponent {}
+        "#,
+    )
+    .unwrap();
+
+    let analyzer = setup_two_root_dirs_analyzer(&root, &["src/app.ts"], false);
+    assert_eq!(
+        root_dirs_component_template(&analyzer, &app_path).as_deref(),
+        Some("<p>V1</p>")
+    );
+
+    // Create a higher-priority `src/x.html` shadowing `bin/x.html`.
+    std::fs::write(&src_html, "<p>V2</p>").unwrap();
+    let invalidated = analyzer
+        .invalidate_files(vec![FileInvalidation {
+            file_path: src_html.to_string_lossy().into_owned(),
+            update_type: FileUpdateType::Created,
+            id_kind: None,
+        }])
+        .unwrap();
+
+    let app_path_str = app_path.to_string_lossy().into_owned();
+    assert_eq!(invalidated, vec![app_path_str.clone()]);
+    let updated = analyzer
+        .get_metadata_for_file(app_path_str.clone())
+        .expect("updated app.ts metadata");
+    let updated_cmp = updated.classes[0].component.as_ref().unwrap();
+    assert_eq!(updated_cmp.template.as_deref(), Some("<p>V2</p>"));
+    assert_eq!(
+        updated_cmp
+            .template_url
+            .as_ref()
+            .map(|u| u.resolved_path.as_str()),
+        Some(src_html.to_string_lossy().as_ref())
+    );
+
+    // After re-analysis, editing shadowed `bin/x.html` does not invalidate `app.ts`, while
+    // editing `src/x.html` does.
+    std::fs::write(&bin_html, "<p>V1_EDITED</p>").unwrap();
+    assert_eq!(
+        analyzer
+            .invalidate_files(vec![FileInvalidation {
+                file_path: bin_html.to_string_lossy().into_owned(),
+                update_type: FileUpdateType::Changed,
+                id_kind: None,
+            }])
+            .unwrap(),
+        Vec::<String>::new()
+    );
+
+    std::fs::write(&src_html, "<p>V3</p>").unwrap();
+    assert_eq!(
+        analyzer
+            .invalidate_files(vec![FileInvalidation {
+                file_path: src_html.to_string_lossy().into_owned(),
+                update_type: FileUpdateType::Changed,
+                id_kind: None,
+            }])
+            .unwrap(),
+        vec![app_path_str]
+    );
+    assert_eq!(
+        root_dirs_component_template(&analyzer, &app_path).as_deref(),
+        Some("<p>V3</p>")
+    );
+}
+
+#[test]
+fn test_invalidate_created_resources_in_peer_root_dir_after_missing() {
+    let dir = tempfile::TempDir::new().unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    let src_dir = root.join("src");
+    let bin_dir = root.join("bin");
+    std::fs::create_dir_all(&src_dir).unwrap();
+    std::fs::create_dir_all(&bin_dir).unwrap();
+
+    let app_path = src_dir.join("app.ts");
+    std::fs::write(
+        &app_path,
+        r#"
+            import { Component } from '@angular/core';
+            @Component({ selector: 'app-x', templateUrl: './x.html', styleUrls: ['./x.css'] })
+            export class AppComponent {}
+        "#,
+    )
+    .unwrap();
+
+    let analyzer = setup_two_root_dirs_analyzer(&root, &["src/app.ts"], false);
+    let app_path_str = app_path.to_string_lossy().into_owned();
+    let initial = analyzer
+        .get_metadata_for_file(app_path_str.clone())
+        .expect("initial app.ts metadata");
+    let initial_cmp = initial.classes[0].component.as_ref().unwrap();
+    assert_eq!(initial_cmp.template.as_deref(), None);
+    assert_eq!(initial_cmp.styles_from_urls.as_deref(), Some(&[][..]));
+    assert!(!initial.diagnostics.is_empty());
+
+    // Create the missing template and stylesheet in the peer `bin/` rootDir.
+    let bin_html = bin_dir.join("x.html");
+    let bin_css = bin_dir.join("x.css");
+    std::fs::write(&bin_html, "<p>V2</p>").unwrap();
+    std::fs::write(&bin_css, ".x { color: green; }").unwrap();
+
+    let invalidated = analyzer
+        .invalidate_files(vec![
+            FileInvalidation {
+                file_path: bin_html.to_string_lossy().into_owned(),
+                update_type: FileUpdateType::Created,
+                id_kind: None,
+            },
+            FileInvalidation {
+                file_path: bin_css.to_string_lossy().into_owned(),
+                update_type: FileUpdateType::Created,
+                id_kind: None,
+            },
+        ])
+        .unwrap();
+
+    assert_eq!(invalidated, vec![app_path_str.clone()]);
+    let updated = analyzer
+        .get_metadata_for_file(app_path_str)
+        .expect("updated app.ts metadata");
+    let updated_cmp = updated.classes[0].component.as_ref().unwrap();
+    assert_eq!(updated_cmp.template.as_deref(), Some("<p>V2</p>"));
+    assert_eq!(
+        updated_cmp.styles_from_urls.as_deref(),
+        Some(&[".x { color: green; }".to_string()][..])
+    );
+    assert!(updated.diagnostics.is_empty(), "{:?}", updated.diagnostics);
+}
+
+#[test]
+fn test_invalidate_created_rooted_resource_in_subdir_across_root_dirs() {
+    let dir = tempfile::TempDir::new().unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    let src_sub = root.join("src/sub");
+    let bin_sub = root.join("bin/sub");
+    std::fs::create_dir_all(&src_sub).unwrap();
+    std::fs::create_dir_all(&bin_sub).unwrap();
+
+    let bin_html = bin_sub.join("x.html");
+    let src_html = src_sub.join("x.html");
+    std::fs::write(&bin_html, "<p>BIN_SUB</p>").unwrap();
+
+    let app_path = root.join("src/app.ts");
+    std::fs::write(
+        &app_path,
+        r#"
+            import { Component } from '@angular/core';
+            @Component({ selector: 'app-x', templateUrl: '/sub/x.html' })
+            export class AppComponent {}
+        "#,
+    )
+    .unwrap();
+
+    let analyzer = setup_two_root_dirs_analyzer(&root, &["src/app.ts"], false);
+    assert_eq!(
+        root_dirs_component_template(&analyzer, &app_path).as_deref(),
+        Some("<p>BIN_SUB</p>")
+    );
+
+    // Create higher-priority `src/sub/x.html` shadowing `bin/sub/x.html` for rooted `/sub/x.html`.
+    std::fs::write(&src_html, "<p>SRC_SUB</p>").unwrap();
+    let invalidated = analyzer
+        .invalidate_files(vec![FileInvalidation {
+            file_path: src_html.to_string_lossy().into_owned(),
+            update_type: FileUpdateType::Created,
+            id_kind: None,
+        }])
+        .unwrap();
+
+    assert_eq!(invalidated, vec![app_path.to_string_lossy().into_owned()]);
+    assert_eq!(
+        root_dirs_component_template(&analyzer, &app_path).as_deref(),
+        Some("<p>SRC_SUB</p>")
+    );
+}
+
+#[test]
+fn test_update_file_content_created_template_in_peer_root_dir_after_missing() {
+    let mut virtual_files = angular_core_stub("/project");
+    virtual_files.insert(
+        "/project/tsconfig.json".to_string(),
+        r#"{"compilerOptions": {"rootDirs": ["./src", "./bin"]}, "files": ["src/app.ts"]}"#
+            .to_string(),
+    );
+    virtual_files.insert(
+        "/project/src/app.ts".to_string(),
+        r#"
+            import { Component } from '@angular/core';
+            @Component({ selector: 'app-x', templateUrl: './x.html' })
+            export class AppComponent {}
+        "#
+        .to_string(),
+    );
+
+    let analyzer = Analyzer::new(AnalyzerOptions {
+        tsconfig_path: Some("/project/tsconfig.json".to_string()),
+        optimize: Some(true),
+        virtual_files: Some(virtual_files),
+        ..Default::default()
+    })
+    .unwrap();
+
+    let app_path = Path::new("/project/src/app.ts");
+    assert_eq!(root_dirs_component_template(&analyzer, app_path), None);
+
+    let invalidated = analyzer
+        .update_file_content(vec![FileUpdate {
+            file_path: "/project/bin/x.html".to_string(),
+            content: "<p>V2</p>".to_string(),
+            id_kind: None,
+            format: None,
+        }])
+        .unwrap();
+
+    assert!(
+        invalidated.iter().any(|p| p == "/project/src/app.ts"),
+        "{invalidated:?}"
+    );
+    assert_eq!(
+        root_dirs_component_template(&analyzer, app_path).as_deref(),
+        Some("<p>V2</p>")
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn test_invalidate_created_template_across_symlinked_root_dir() {
+    for preserve_symlinks in [false, true] {
+        let dir = tempfile::TempDir::new().unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        let src_dir = root.join("src");
+        let real_bin_dir = root.join("real_bin");
+        let cas_dir = root.join("cas");
+        let bin_link = root.join("bin");
+        std::fs::create_dir_all(&src_dir).unwrap();
+        std::fs::create_dir_all(&real_bin_dir).unwrap();
+        std::fs::create_dir_all(&cas_dir).unwrap();
+        std::os::unix::fs::symlink(&real_bin_dir, &bin_link).unwrap();
+
+        std::fs::write(real_bin_dir.join("x.html"), "<p>V1</p>").unwrap();
+
+        let a_path = src_dir.join("a.ts");
+        let b_path = src_dir.join("b.ts");
+        let c_path = src_dir.join("c.ts");
+        std::fs::write(
+            &a_path,
+            r#"
+                import { Component } from '@angular/core';
+                @Component({ selector: 'app-a', templateUrl: './x.html' })
+                export class AppAComponent {}
+            "#,
+        )
+        .unwrap();
+        std::fs::write(
+            &b_path,
+            r#"
+                import { Component } from '@angular/core';
+                @Component({ selector: 'app-b', templateUrl: './cas.html' })
+                export class AppBComponent {}
+            "#,
+        )
+        .unwrap();
+        std::fs::write(
+            &c_path,
+            r#"
+                import { Component } from '@angular/core';
+                @Component({ selector: 'app-c', templateUrl: './y.html' })
+                export class AppCComponent {}
+            "#,
+        )
+        .unwrap();
+
+        let analyzer = setup_two_root_dirs_analyzer(
+            &root,
+            &["src/a.ts", "src/b.ts", "src/c.ts"],
+            preserve_symlinks,
+        );
+        assert_eq!(
+            root_dirs_component_template(&analyzer, &a_path).as_deref(),
+            Some("<p>V1</p>"),
+            "preserve_symlinks={preserve_symlinks}"
+        );
+        assert_eq!(root_dirs_component_template(&analyzer, &b_path), None);
+        assert_eq!(root_dirs_component_template(&analyzer, &c_path), None);
+
+        // 1. Create `src/x.html` shadowing `bin/x.html` (`bin -> real_bin`).
+        let src_x = src_dir.join("x.html");
+        std::fs::write(&src_x, "<p>V2</p>").unwrap();
+        let inv_a = analyzer
+            .invalidate_files(vec![FileInvalidation {
+                file_path: src_x.to_string_lossy().into_owned(),
+                update_type: FileUpdateType::Created,
+                id_kind: None,
+            }])
+            .unwrap();
+        assert_eq!(
+            inv_a,
+            vec![a_path.to_string_lossy().into_owned()],
+            "preserve_symlinks={preserve_symlinks}"
+        );
+        assert_eq!(
+            root_dirs_component_template(&analyzer, &a_path).as_deref(),
+            Some("<p>V2</p>"),
+            "preserve_symlinks={preserve_symlinks}"
+        );
+
+        // 2. Create `bin/cas.html` as a symlink to a CAS blob outside `rootDirs`.
+        let cas_blob = cas_dir.join("sha256_cas");
+        std::fs::write(&cas_blob, "<p>CAS</p>").unwrap();
+        let bin_cas = bin_link.join("cas.html");
+        std::os::unix::fs::symlink(&cas_blob, &bin_cas).unwrap();
+        let inv_b = analyzer
+            .invalidate_files(vec![FileInvalidation {
+                file_path: bin_cas.to_string_lossy().into_owned(),
+                update_type: FileUpdateType::Created,
+                id_kind: None,
+            }])
+            .unwrap();
+        assert_eq!(
+            inv_b,
+            vec![b_path.to_string_lossy().into_owned()],
+            "preserve_symlinks={preserve_symlinks}"
+        );
+        assert_eq!(
+            root_dirs_component_template(&analyzer, &b_path).as_deref(),
+            Some("<p>CAS</p>"),
+            "preserve_symlinks={preserve_symlinks}"
+        );
+
+        // 3. Create `real_bin/y.html`, notified via its canonical path when `preserve_symlinks` is
+        // false (or logical `bin/y.html` when `preserve_symlinks` is true).
+        let real_bin_y = real_bin_dir.join("y.html");
+        std::fs::write(&real_bin_y, "<p>REAL_Y</p>").unwrap();
+        let notified_y = if preserve_symlinks {
+            bin_link.join("y.html")
+        } else {
+            real_bin_y
+        };
+        let inv_c = analyzer
+            .invalidate_files(vec![FileInvalidation {
+                file_path: notified_y.to_string_lossy().into_owned(),
+                update_type: FileUpdateType::Created,
+                id_kind: None,
+            }])
+            .unwrap();
+        assert_eq!(
+            inv_c,
+            vec![c_path.to_string_lossy().into_owned()],
+            "preserve_symlinks={preserve_symlinks}"
+        );
+        assert_eq!(
+            root_dirs_component_template(&analyzer, &c_path).as_deref(),
+            Some("<p>REAL_Y</p>"),
+            "preserve_symlinks={preserve_symlinks}"
+        );
+    }
+}
