@@ -5,7 +5,7 @@
  * Use of this source code is governed by an MIT-style license that can be
  * found in the LICENSE file at https://angular.dev/license
  */
-import {Component, NgModule} from '@angular/core';
+import {Component} from '@angular/core';
 import {
   FormArray,
   FormBuilder,
@@ -14,7 +14,7 @@ import {
   ReactiveFormsModule,
   Validators,
 } from '@angular/forms';
-import {BrowserModule, platformBrowser} from '@angular/platform-browser';
+import {bootstrapApplication} from '@angular/platform-browser';
 
 @Component({
   selector: 'app-reactive-forms',
@@ -36,14 +36,16 @@ import {BrowserModule, platformBrowser} from '@angular/platform-browser';
 
       <div>Disabled: <input formControlName="disabledInput" /></div>
       <div formArrayName="addresses">
-        <div *ngFor="let item of itemControls; let i = index" [formGroupName]="i">
-          <div>City: <input formControlName="city" /></div>
-        </div>
+        @for (item of itemControls; track item; let i = $index) {
+          <div [formGroupName]="i">
+            <div>City: <input formControlName="city" /></div>
+          </div>
+        }
       </div>
       <button (click)="addCity()">Add City</button>
     </form>
   `,
-  standalone: false,
+  imports: [ReactiveFormsModule],
 })
 class ReactiveFormsComponent {
   profileForm!: FormGroup;
@@ -85,22 +87,12 @@ class ReactiveFormsComponent {
 @Component({
   selector: 'app-root',
   template: ` <app-reactive-forms></app-reactive-forms> `,
-  standalone: false,
+  imports: [ReactiveFormsComponent],
 })
 class RootComponent {}
 
-@NgModule({
-  declarations: [RootComponent, ReactiveFormsComponent],
-  imports: [BrowserModule, ReactiveFormsModule],
-})
-class FormsExampleModule {
-  ngDoBootstrap(app: any) {
-    app.bootstrap(RootComponent);
-  }
-}
-
 function bootstrapApp() {
-  return platformBrowser().bootstrapModule(FormsExampleModule, {ngZone: 'noop'});
+  return bootstrapApplication(RootComponent);
 }
 
 (window as any).bootstrapApp = bootstrapApp;
