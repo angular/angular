@@ -384,6 +384,174 @@ describe('ExpressionPrinter @angular/core import rewriting', () => {
   });
 });
 
+describe('ExpressionPrinter type-only namespace imports', () => {
+  it('should emit import type for namespaces used only via printType on .ts and .mts files', () => {
+    for (const filePath of ['app/component.ts', 'app/component.mts']) {
+      const printer = new ExpressionPrinter(filePath);
+      const type = new o.ExpressionType(
+        new o.TypeofExpr(o.importExpr({name: 'MyDir', moduleName: './my-dir'})),
+      );
+
+      expect(printer.printType(type)).toBe('typeof i1.MyDir');
+      expect(printer.getImportStatements()).toBe(
+        "// @ts-ignore\nimport type * as i1 from './my-dir';",
+      );
+    }
+  });
+
+  it('should separate nested ExpressionType annotations from values in DeclareVarStmt', () => {
+    const printer = new ExpressionPrinter('app/component.ts');
+    const stmt = new o.DeclareVarStmt(
+      'x',
+      o.importExpr({name: 'myValue', moduleName: './value-mod'}),
+      new o.ExpressionType(o.importExpr({name: 'MyType', moduleName: './type-only'})),
+      o.StmtModifier.Final,
+    );
+
+    expect(printer.printStatement(stmt, 0)).toBe('const x: i1.MyType = i2.myValue;');
+    expect(printer.getImportStatements()).toBe(
+      [
+        "// @ts-ignore\nimport type * as i1 from './type-only';",
+        "// @ts-ignore\nimport * as i2 from './value-mod';",
+      ].join('\n'),
+    );
+  });
+
+  it('should emit import type for ExternalExpr typeParams and keep value imports elsewhere', () => {
+    const printer = new ExpressionPrinter('app/component.ts');
+    const fnRef = o.importExpr({name: 'define', moduleName: './runtime'}, [
+      new o.ExpressionType(
+        new o.TypeofExpr(o.importExpr({name: 'Dep', moduleName: './type-only'})),
+      ),
+    ]);
+    const call = fnRef.callFn([o.importExpr({name: 'arg', moduleName: './arg-value'})]);
+
+    expect(printer.print(call)).toBe('i1.define<typeof i2.Dep>(i3.arg)');
+    expect(printer.getImportStatements()).toBe(
+      [
+        "// @ts-ignore\nimport * as i1 from './runtime';",
+        "// @ts-ignore\nimport type * as i2 from './type-only';",
+        "// @ts-ignore\nimport * as i3 from './arg-value';",
+      ].join('\n'),
+    );
+  });
+
+  it('should keep runtime typeof expressions as value imports', () => {
+    const printer = new ExpressionPrinter('app/component.ts');
+    const expr = o.typeofExpr(o.importExpr({name: 'Foo', moduleName: './runtime-foo'}));
+
+    expect(printer.print(expr)).toBe('typeof i1.Foo');
+    expect(printer.getImportStatements()).toBe(
+      "// @ts-ignore\nimport * as i1 from './runtime-foo';",
+    );
+  });
+
+  it('should emit import type for ArrayType and MapType in function param/return types', () => {
+    const printer = new ExpressionPrinter('app/component.ts');
+    const fn = new o.FunctionExpr(
+      [
+        new o.FnParam(
+          'items',
+          new o.ArrayType(
+            new o.ExpressionType(o.importExpr({name: 'Item', moduleName: './item-type'})),
+          ),
+        ),
+      ],
+      [new o.ReturnStatement(o.importExpr({name: 'build', moduleName: './runtime'}))],
+      new o.MapType(
+        new o.ExpressionType(o.importExpr({name: 'Entry', moduleName: './entry-type'})),
+      ),
+    );
+
+    expect(printer.print(fn)).toContain('function(items: i1.Item[]): { [key: string]: i2.Entry; }');
+    expect(printer.getImportStatements()).toBe(
+      [
+        "// @ts-ignore\nimport type * as i1 from './item-type';",
+        "// @ts-ignore\nimport type * as i2 from './entry-type';",
+        "// @ts-ignore\nimport * as i3 from './runtime';",
+      ].join('\n'),
+    );
+  });
+
+  it('should restore typeContextDepth if visitExpressionType throws', () => {
+    const printer = new ExpressionPrinter('core/src/di/injectable.ts', {
+      r3SymbolsSpecifier: '../r3_symbols',
+    });
+    const invalidStmt = new o.DeclareVarStmt(
+      'bad',
+      undefined,
+      new o.ExpressionType(o.importExpr({name: 'ɵɵdefineComponent', moduleName: '@angular/core'})),
+    );
+
+    expect(() => printer.printStatement(invalidStmt, 0)).toThrowError(
+      'Importing unexpected symbol ɵɵdefineComponent while compiling @angular/core',
+    );
+
+    expect(printer.print(o.importExpr({name: 'ok', moduleName: './after-error'}))).toBe('i1.ok');
+    expect(printer.getImportStatements()).toContain(
+      "// @ts-ignore\nimport * as i1 from './after-error';",
+    );
+  });
+
+  it('should emit a single value import when a module is used in value then type position', () => {
+    const printer = new ExpressionPrinter('app/component.ts');
+    const ref = o.importExpr({name: 'Shared', moduleName: './shared'});
+
+    expect(printer.print(ref)).toBe('i1.Shared');
+    expect(printer.printType(new o.ExpressionType(ref))).toBe('i1.Shared');
+    expect(printer.getImportStatements()).toBe("// @ts-ignore\nimport * as i1 from './shared';");
+  });
+
+  it('should emit a single value import when a module is used in type then value position', () => {
+    const printer = new ExpressionPrinter('app/component.ts');
+    const ref = o.importExpr({name: 'Shared', moduleName: './shared'});
+
+    expect(printer.printType(new o.ExpressionType(ref))).toBe('i1.Shared');
+    expect(printer.print(ref)).toBe('i1.Shared');
+    expect(printer.getImportStatements()).toBe("// @ts-ignore\nimport * as i1 from './shared';");
+  });
+
+  it('should promote a type-only namespace to value when also a side-effect import', () => {
+    const typeFirst = new ExpressionPrinter('app/component.ts');
+    const ref = o.importExpr({name: 'MyDir', moduleName: './side-effect'});
+    expect(typeFirst.printType(new o.ExpressionType(ref))).toBe('i1.MyDir');
+    typeFirst.addSideEffectImport('./side-effect');
+    expect(typeFirst.getImportStatements()).toBe(
+      "// @ts-ignore\nimport * as i1 from './side-effect';",
+    );
+
+    const sideEffectFirst = new ExpressionPrinter('app/component.ts');
+    sideEffectFirst.addSideEffectImport('./side-effect');
+    expect(sideEffectFirst.printType(new o.ExpressionType(ref))).toBe('i1.MyDir');
+    expect(sideEffectFirst.getImportStatements()).toBe(
+      "// @ts-ignore\nimport * as i1 from './side-effect';",
+    );
+  });
+
+  it('should emit a value import for type-only namespaces on .js files', () => {
+    const printer = new ExpressionPrinter('app/component.js');
+    const type = new o.ExpressionType(o.importExpr({name: 'MyDir', moduleName: './my-dir'}));
+
+    expect(printer.printType(type)).toBe('i1.MyDir');
+    expect(printer.getImportStatements()).toBe("// @ts-ignore\nimport * as i1 from './my-dir';");
+  });
+
+  it('should clear valueNamespaces on reset()', () => {
+    const printer = new ExpressionPrinter('app/component.ts');
+    const ref = o.importExpr({name: 'Shared', moduleName: './shared'});
+
+    expect(printer.print(ref)).toBe('i1.Shared');
+    expect(printer.getImportStatements()).toBe("// @ts-ignore\nimport * as i1 from './shared';");
+
+    printer.reset();
+
+    expect(printer.printType(new o.ExpressionType(ref))).toBe('i1.Shared');
+    expect(printer.getImportStatements()).toBe(
+      "// @ts-ignore\nimport type * as i1 from './shared';",
+    );
+  });
+});
+
 describe('TcbImportManager', () => {
   it('avoids namespaceAliasConflicts when allocating aliases', () => {
     const imports = new TcbImportManager(new Set(['i0', 'i0_1', 'i1']));

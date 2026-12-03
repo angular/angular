@@ -11976,3 +11976,1287 @@ export class H7Shared {}
         .unwrap();
     assert_eq!(styles, &[".shared { color: green; }".to_string()]);
 }
+
+
+#[test]
+fn test_wire_reference_decls_includes_host_directives_on_directive_and_component() {
+    let fs = OverlayFileSystem::new_with_overlay();
+    fs.upsert_file(
+        PathBuf::from("/workspace/tsconfig.json"),
+        r#"{"compilerOptions": {"rootDirs": ["/workspace"]}, "files": ["host_a.ts", "host_b.ts", "consumer.ts"]}"#
+            .to_string(),
+    );
+    fs.upsert_file(
+        PathBuf::from("/workspace/host_a.ts"),
+        "import { Directive } from '@angular/core';\n\
+         @Directive({ selector: '[a]' })\n\
+         class InternalHostA {}\n\
+         export { InternalHostA as ExportedHostA };\n"
+            .to_string(),
+    );
+    fs.upsert_file(
+        PathBuf::from("/workspace/host_b.ts"),
+        "import { Directive } from '@angular/core';\n\
+         @Directive({ selector: '[b]' })\n\
+         class InternalHostB {}\n\
+         export { InternalHostB as ExportedHostB };\n"
+            .to_string(),
+    );
+    fs.upsert_file(
+        PathBuf::from("/workspace/consumer.ts"),
+        "import { Component, Directive } from '@angular/core';\n\
+         import { ExportedHostA } from './host_a';\n\
+         import { ExportedHostB } from './host_b';\n\
+         @Directive({ selector: '[myDir]', hostDirectives: [ExportedHostA] })\n\
+         export class MyDir {}\n\
+         @Component({ selector: 'my-cmp', template: '', hostDirectives: [ExportedHostB] })\n\
+         export class MyCmp {}\n"
+            .to_string(),
+    );
+
+    let resolver = Arc::new(create_resolver_with_fs(
+        Some(Path::new("/workspace/tsconfig.json")),
+        fs.clone(),
+        false,
+        None,
+    ));
+    let resource_registry = Arc::new(crate::resource_registry::ResourceRegistry::default());
+    let entrypoints = vec![
+        PathBuf::from("/workspace/host_a.ts"),
+        PathBuf::from("/workspace/host_b.ts"),
+        PathBuf::from("/workspace/consumer.ts"),
+    ];
+    let engine = crate::query::QueryEngine::new_default(
+        fs.clone(),
+        resolver,
+        resource_registry,
+        Arc::new(std::sync::RwLock::new(entrypoints)),
+    );
+
+    let resolved = futures::executor::block_on(
+        engine.analyze_optimized(PathBuf::from("/workspace/consumer.ts")),
+    );
+    let host_a_id = engine.intern_path(Path::new("/workspace/host_a.ts"));
+    let host_b_id = engine.intern_path(Path::new("/workspace/host_b.ts"));
+
+    let decls = resolved.wire_reference_decls();
+    assert!(
+        decls.contains(&(host_a_id, "InternalHostA".to_string())),
+        "wire_reference_decls must include @Directive hostDirectives: {decls:?}"
+    );
+    assert!(
+        decls.contains(&(host_b_id, "InternalHostB".to_string())),
+        "wire_reference_decls must include @Component hostDirectives: {decls:?}"
+    );
+
+    let declaring_exports = engine.declaring_export_names_blocking(&resolved);
+    assert_eq!(
+        declaring_exports
+            .get(&(host_a_id, "InternalHostA".to_string()))
+            .and_then(|v| v.as_deref()),
+        Some("ExportedHostA")
+    );
+    assert_eq!(
+        declaring_exports
+            .get(&(host_b_id, "InternalHostB".to_string()))
+            .and_then(|v| v.as_deref()),
+        Some("ExportedHostB")
+    );
+
+    let parse_res = engine.parse_file_by_id_blocking(resolved.file_id);
+    let source_text = parse_res.lock().unwrap().borrow_owner().source_text.clone();
+    let path_lookup = |id| engine.lookup_path(id);
+    let kind_lookup = |id| engine.lookup_kind(id);
+    let strategy =
+        crate::analyzer::import_emit::PrefixImportStrategy::new("google3", vec![PathBuf::from("/workspace")]);
+    let cx = crate::analyzer::WireContext {
+        mode: crate::analyzer::WireMode::Semantic,
+        emit_declaration_only: false,
+        experimental_local_compilation: false,
+        source_text: &source_text,
+        converter: &resolved.converter,
+        reference_strategy: &strategy,
+        path_lookup: Some(&path_lookup),
+        kind_lookup: Some(&kind_lookup),
+        declaring_exports: &declaring_exports,
+        r3_symbols_path: None,
+    };
+
+    let wire = resolved
+        .to_wire(&cx)
+        .expect("semantic wire projection should resolve hostDirectives without debug_assert");
+
+    let my_dir = wire
+        .classes
+        .iter()
+        .find(|c| c.class_name.as_deref() == Some("MyDir"))
+        .and_then(|c| c.directive.as_ref())
+        .and_then(|d| d.host_directives.as_ref())
+        .expect("MyDir host_directives");
+    assert_eq!(my_dir.len(), 1);
+    assert_eq!(my_dir[0].directive.local_alias.as_deref(), Some("ExportedHostA"));
+    assert!(my_dir[0].directive.consumer_import.is_none());
+    let dir_tc = my_dir[0]
+        .directive
+        .typecheck_import
+        .as_ref()
+        .expect("MyDir hostDirective typecheck_import");
+    assert_eq!(dir_tc.specifier, "google3/host_a");
+    assert_eq!(dir_tc.symbol, "ExportedHostA");
+
+    let my_cmp = wire
+        .classes
+        .iter()
+        .find(|c| c.class_name.as_deref() == Some("MyCmp"))
+        .and_then(|c| c.component.as_ref())
+        .and_then(|c| c.host_directives.as_ref())
+        .expect("MyCmp host_directives");
+    assert_eq!(my_cmp.len(), 1);
+    assert_eq!(my_cmp[0].directive.local_alias.as_deref(), Some("ExportedHostB"));
+    assert!(my_cmp[0].directive.consumer_import.is_none());
+    let cmp_tc = my_cmp[0]
+        .directive
+        .typecheck_import
+        .as_ref()
+        .expect("MyCmp hostDirective typecheck_import");
+    assert_eq!(cmp_tc.specifier, "google3/host_b");
+    assert_eq!(cmp_tc.symbol, "ExportedHostB");
+}
+
+#[test]
+fn test_semantic_host_directives_prefix_strategy_and_declared_in_consumer() {
+    let base_files = |tsconfig: &str| -> HashMap<String, String> {
+        [
+            ("/workspace/tsconfig.json", tsconfig),
+            (
+                "/workspace/libs/ui/index.ts",
+                "export { BarrelHostDir } from './barrel_host';\n",
+            ),
+            (
+                "/workspace/libs/ui/barrel_host.ts",
+                "import { Directive } from '@angular/core';\n\
+                 @Directive({ selector: '[barrel]' })\n\
+                 export class BarrelHostDir {}\n",
+            ),
+            (
+                "/workspace/shared/external.ts",
+                "import { Directive } from '@angular/core';\n\
+                 @Directive({ selector: '[ext]' })\n\
+                 export class ExternalHostDir {}\n\
+                 @Directive({ selector: '[aliased]' })\n\
+                 export class AliasedHostDir {}\n\
+                 @Directive({ selector: '[fwd]' })\n\
+                 export class ForwardHostDir {}\n\
+                 export const SPREAD_HDS = [ExternalHostDir];\n",
+            ),
+            (
+                "/workspace/app/consumer.ts",
+                "import { Component, Directive, forwardRef } from '@angular/core';\n\
+                 import { BarrelHostDir } from '@org/ui';\n\
+                 import { AliasedHostDir as LocalAliasedDir, ForwardHostDir, SPREAD_HDS } from '../shared/external';\n\
+                 @Directive({ selector: '[loc]' })\n\
+                 export class LocalHostDir {}\n\
+                 @Component({\n\
+                   selector: 'app-cmp',\n\
+                   template: '',\n\
+                   hostDirectives: [\n\
+                     LocalHostDir,\n\
+                     BarrelHostDir,\n\
+                     LocalAliasedDir,\n\
+                     forwardRef(() => ForwardHostDir),\n\
+                     ...SPREAD_HDS,\n\
+                   ],\n\
+                 })\n\
+                 export class AppCmp {}\n\
+                 @Directive({\n\
+                   selector: '[appDir]',\n\
+                   hostDirectives: [LocalHostDir, BarrelHostDir, LocalAliasedDir],\n\
+                 })\n\
+                 export class AppDir {}\n",
+            ),
+        ]
+        .into_iter()
+        .map(|(k, v)| (k.to_string(), v.to_string()))
+        .collect()
+    };
+
+    // 1. Semantic (full) compilation with PrefixImportStrategy emits google3/... typecheck_import
+    let semantic_tsconfig = r#"{
+        "compilerOptions": {
+            "rootDirs": ["/workspace"],
+            "paths": {"@org/ui": ["./libs/ui/index.ts"]}
+        },
+        "angularCompilerOptions": {
+            "workspaceName": "google3",
+            "_useHostForImportGeneration": true
+        },
+        "files": ["app/consumer.ts", "libs/ui/index.ts", "libs/ui/barrel_host.ts", "shared/external.ts"]
+    }"#;
+    let analyzer = Analyzer::new(AnalyzerOptions {
+        tsconfig_path: Some("/workspace/tsconfig.json".to_string()),
+        optimize: Some(true),
+        virtual_files: Some(base_files(semantic_tsconfig)),
+        ..Default::default()
+    })
+    .unwrap();
+    let iter = analyzer.analyze_optimized().unwrap();
+    let mut files = Vec::new();
+    while let Ok(Some(chunk)) = futures::executor::block_on(iter.next()) {
+        files.extend(chunk.files);
+    }
+    let meta = files
+        .iter()
+        .find(|f| f.file_path.ends_with("app/consumer.ts"))
+        .expect("consumer.ts metadata");
+
+    let cmp_hds = meta
+        .classes
+        .iter()
+        .find(|c| c.class_name.as_deref() == Some("AppCmp"))
+        .and_then(|c| c.component.as_ref())
+        .and_then(|c| c.host_directives.as_ref())
+        .expect("AppCmp host_directives");
+    assert_eq!(cmp_hds.len(), 5);
+
+    // Same-file declaration
+    assert_eq!(cmp_hds[0].directive.local_alias.as_deref(), Some("LocalHostDir"));
+    assert!(cmp_hds[0].directive.consumer_import.is_none());
+    assert!(!cmp_hds[0].is_forward_ref);
+    let tc0 = cmp_hds[0].directive.typecheck_import.as_ref().unwrap();
+    assert_eq!(tc0.specifier, "google3/app/consumer");
+    assert_eq!(tc0.symbol, "LocalHostDir");
+
+    // Cross-file barrel import -> canonical declaring file google3/... specifier
+    assert_eq!(cmp_hds[1].directive.local_alias.as_deref(), Some("BarrelHostDir"));
+    assert!(cmp_hds[1].directive.consumer_import.is_none());
+    assert!(!cmp_hds[1].is_forward_ref);
+    let tc1 = cmp_hds[1].directive.typecheck_import.as_ref().unwrap();
+    assert_eq!(tc1.specifier, "google3/libs/ui/barrel_host");
+    assert_eq!(tc1.symbol, "BarrelHostDir");
+
+    // Cross-file aliased import
+    assert_eq!(cmp_hds[2].directive.local_alias.as_deref(), Some("LocalAliasedDir"));
+    assert!(cmp_hds[2].directive.consumer_import.is_none());
+    assert!(!cmp_hds[2].is_forward_ref);
+    let tc2 = cmp_hds[2].directive.typecheck_import.as_ref().unwrap();
+    assert_eq!(tc2.specifier, "google3/shared/external");
+    assert_eq!(tc2.symbol, "AliasedHostDir");
+
+    // Cross-file forwardRef
+    assert_eq!(cmp_hds[3].directive.local_alias.as_deref(), Some("ForwardHostDir"));
+    assert!(cmp_hds[3].directive.consumer_import.is_none());
+    assert!(cmp_hds[3].is_forward_ref);
+    let tc3 = cmp_hds[3].directive.typecheck_import.as_ref().unwrap();
+    assert_eq!(tc3.specifier, "google3/shared/external");
+    assert_eq!(tc3.symbol, "ForwardHostDir");
+
+    // Cross-file spread (unbound in consumer -> needs consumer_import too)
+    assert_eq!(cmp_hds[4].directive.local_alias, None);
+    assert!(!cmp_hds[4].is_forward_ref);
+    let ci4 = cmp_hds[4].directive.consumer_import.as_ref().unwrap();
+    assert_eq!(ci4.specifier, "google3/shared/external");
+    assert_eq!(ci4.symbol, "ExternalHostDir");
+    let tc4 = cmp_hds[4].directive.typecheck_import.as_ref().unwrap();
+    assert_eq!(tc4.specifier, "google3/shared/external");
+    assert_eq!(tc4.symbol, "ExternalHostDir");
+
+    // Same projection on @Directive
+    let dir_hds = meta
+        .classes
+        .iter()
+        .find(|c| c.class_name.as_deref() == Some("AppDir"))
+        .and_then(|c| c.directive.as_ref())
+        .and_then(|d| d.host_directives.as_ref())
+        .expect("AppDir host_directives");
+    assert_eq!(dir_hds.len(), 3);
+    assert_eq!(
+        dir_hds[0].directive.typecheck_import.as_ref().unwrap().specifier,
+        "google3/app/consumer"
+    );
+    assert_eq!(
+        dir_hds[1].directive.typecheck_import.as_ref().unwrap().specifier,
+        "google3/libs/ui/barrel_host"
+    );
+    assert_eq!(dir_hds[2].directive.local_alias.as_deref(), Some("LocalAliasedDir"));
+    assert_eq!(
+        dir_hds[2].directive.typecheck_import.as_ref().unwrap().specifier,
+        "google3/shared/external"
+    );
+    assert_eq!(
+        dir_hds[2].directive.typecheck_import.as_ref().unwrap().symbol,
+        "AliasedHostDir"
+    );
+
+    // 2. Local compilation and declaration-only modes keep the non-semantic branch unchanged
+    //    (using HostDirectiveEntry::into_wire -> ReferenceMetadata::for_consumer).
+    let non_semantic_modes = [
+        r#"{
+            "compilerOptions": {
+                "rootDirs": ["/workspace"],
+                "paths": {"@org/ui": ["./libs/ui/index.ts"]}
+            },
+            "angularCompilerOptions": {
+                "compilationMode": "experimental-local",
+                "workspaceName": "google3",
+                "_useHostForImportGeneration": true
+            },
+            "files": ["app/consumer.ts", "libs/ui/index.ts", "libs/ui/barrel_host.ts", "shared/external.ts"]
+        }"#,
+        r#"{
+            "compilerOptions": {
+                "declaration": true,
+                "emitDeclarationOnly": true,
+                "rootDirs": ["/workspace"],
+                "paths": {"@org/ui": ["./libs/ui/index.ts"]}
+            },
+            "angularCompilerOptions": {
+                "_experimentalAllowEmitDeclarationOnly": true,
+                "workspaceName": "google3",
+                "_useHostForImportGeneration": true
+            },
+            "files": ["app/consumer.ts", "libs/ui/index.ts", "libs/ui/barrel_host.ts", "shared/external.ts"]
+        }"#,
+    ];
+    for tsconfig in non_semantic_modes {
+        let analyzer = Analyzer::new(AnalyzerOptions {
+            tsconfig_path: Some("/workspace/tsconfig.json".to_string()),
+            optimize: Some(false),
+            virtual_files: Some(base_files(tsconfig)),
+            ..Default::default()
+        })
+        .unwrap();
+        let iter = analyzer.analyze().unwrap();
+        let mut mode_files = Vec::new();
+        while let Ok(Some(chunk)) = futures::executor::block_on(iter.next()) {
+            mode_files.extend(chunk.files);
+        }
+        let mode_meta = mode_files
+            .iter()
+            .find(|f| f.file_path.ends_with("app/consumer.ts"))
+            .expect("consumer.ts metadata");
+        let mode_dir_hds = mode_meta
+            .classes
+            .iter()
+            .find(|c| c.class_name.as_deref() == Some("AppDir"))
+            .and_then(|c| c.directive.as_ref())
+            .and_then(|d| d.host_directives.as_ref())
+            .expect("AppDir host_directives in non-semantic mode");
+        assert_eq!(mode_dir_hds.len(), 3);
+        assert!(mode_dir_hds[0].directive.consumer_import.is_none());
+        assert_eq!(
+            mode_dir_hds[1].directive.consumer_import.as_ref().unwrap().specifier,
+            "@org/ui"
+        );
+        assert!(mode_dir_hds[1].directive.typecheck_import.is_none());
+        assert_eq!(
+            mode_dir_hds[2].directive.consumer_import.as_ref().unwrap().specifier,
+            "../shared/external"
+        );
+        assert!(mode_dir_hds[2].directive.typecheck_import.is_none());
+    }
+}
+
+#[test]
+fn test_local_and_declaration_only_host_directives_clear_typecheck_import_for_local_bindings() {
+    let modes = [
+        (
+            "experimental-local",
+            r#"{
+                "files": ["closure.lib.d.ts", "other.ts", "app.ts"],
+                "angularCompilerOptions": {"compilationMode": "experimental-local"}
+            }"#,
+            true,
+        ),
+        (
+            "emitDeclarationOnly",
+            r#"{
+                "files": ["closure.lib.d.ts", "other.ts", "app.ts"],
+                "compilerOptions": {"declaration": true, "emitDeclarationOnly": true},
+                "angularCompilerOptions": {"_experimentalAllowEmitDeclarationOnly": true}
+            }"#,
+            false,
+        ),
+    ];
+
+    for (mode_name, tsconfig, supports_cross_file_array) in modes {
+        let mut files = HashMap::new();
+        files.insert("/project/tsconfig.json".to_string(), tsconfig.to_string());
+        files.insert(
+            "/project/closure.lib.d.ts".to_string(),
+            "declare class GlobalDir {}\n".to_string(),
+        );
+        files.insert(
+            "/project/other.ts".to_string(),
+            "import { Directive } from '@angular/core';\n\
+             @Directive({ selector: '[imp]' }) export class ImportedDir {}\n\
+             @Directive({ selector: '[unbound]' }) export class UnboundDir {}\n\
+             export const IMPORTED_HOST_DIRS = [UnboundDir];\n"
+                .to_string(),
+        );
+        let extra_cmp = if supports_cross_file_array {
+            "@Component({ selector: 'app-unbound', template: '', hostDirectives: IMPORTED_HOST_DIRS })\n\
+             export class UnboundCmp {}\n"
+        } else {
+            ""
+        };
+        files.insert(
+            "/project/app.ts".to_string(),
+            format!(
+                "import {{ Component, Directive }} from '@angular/core';\n\
+                 import {{ ImportedDir, IMPORTED_HOST_DIRS }} from './other';\n\
+                 @Directive({{ selector: '[loc]' }}) export class LocalDir {{}}\n\
+                 @Component({{\n\
+                   selector: 'app-cmp',\n\
+                   template: '',\n\
+                   hostDirectives: [LocalDir, ImportedDir, GlobalDir],\n\
+                 }})\n\
+                 export class AppCmp {{}}\n\
+                 {extra_cmp}"
+            ),
+        );
+
+        let analyzer = Analyzer::new(AnalyzerOptions {
+            tsconfig_path: Some("/project/tsconfig.json".to_string()),
+            optimize: Some(false),
+            virtual_files: Some(files),
+            ..Default::default()
+        })
+        .unwrap();
+        let iter = analyzer.analyze().unwrap();
+        let mut all_files = Vec::new();
+        while let Ok(Some(chunk)) = futures::executor::block_on(iter.next()) {
+            all_files.extend(chunk.files);
+        }
+        let meta = all_files
+            .iter()
+            .find(|f| f.file_path.ends_with("app.ts"))
+            .expect("app.ts metadata");
+
+        let hds = meta
+            .classes
+            .iter()
+            .find(|c| c.class_name.as_deref() == Some("AppCmp"))
+            .and_then(|c| c.component.as_ref())
+            .and_then(|c| c.host_directives.as_ref())
+            .expect("AppCmp host_directives");
+        assert_eq!(hds.len(), 3, "mode: {mode_name}");
+
+        // Same-file declaration
+        assert_eq!(
+            hds[0].directive.local_alias.as_deref(),
+            Some("LocalDir"),
+            "mode: {mode_name}"
+        );
+        assert!(
+            hds[0].directive.typecheck_import.is_none(),
+            "mode: {mode_name}"
+        );
+
+        // Imported identifier with local_alias -> stays local (typecheck_import cleared)
+        assert_eq!(
+            hds[1].directive.local_alias.as_deref(),
+            Some("ImportedDir"),
+            "mode: {mode_name}"
+        );
+        assert!(
+            hds[1].directive.typecheck_import.is_none(),
+            "mode: {mode_name}"
+        );
+
+        // Ambient script .d.ts global -> stays local (no synthetic import from closure.lib)
+        assert_eq!(
+            hds[2].directive.local_alias.as_deref(),
+            Some("GlobalDir"),
+            "mode: {mode_name}"
+        );
+        assert!(
+            hds[2].directive.typecheck_import.is_none(),
+            "mode: {mode_name}"
+        );
+
+        if supports_cross_file_array {
+            // Unbound cross-file array entry (`local_alias: None`) retains its import.
+            let unbound_hds = meta
+                .classes
+                .iter()
+                .find(|c| c.class_name.as_deref() == Some("UnboundCmp"))
+                .and_then(|c| c.component.as_ref())
+                .and_then(|c| c.host_directives.as_ref())
+                .expect("UnboundCmp host_directives");
+            assert_eq!(unbound_hds.len(), 1, "mode: {mode_name}");
+            assert_eq!(unbound_hds[0].directive.local_alias, None);
+            let ci = unbound_hds[0]
+                .directive
+                .consumer_import
+                .as_ref()
+                .expect("unbound hostDirective should keep consumer_import");
+            assert_eq!(ci.specifier, "./other");
+            assert_eq!(ci.symbol, "UnboundDir");
+            let tc = unbound_hds[0]
+                .directive
+                .typecheck_import
+                .as_ref()
+                .expect("unbound hostDirective should keep typecheck_import");
+            assert_eq!(tc.specifier, "./other");
+            assert_eq!(tc.symbol, "UnboundDir");
+        }
+    }
+}
+
+#[test]
+fn test_ambient_script_dts_globals_emit_no_module_imports() {
+    let closure_dts = "\
+        declare class GlobalDir {\n\
+          static ɵdir: ɵɵDirectiveDeclaration<GlobalDir, '[globalDir]', never, {}, {}, never, never, true, never>;\n\
+        }\n\
+        declare class GlobalWidgetDir {\n\
+          static ɵdir: ɵɵDirectiveDeclaration<GlobalWidgetDir, '[global-widget]', never, {}, {}, never, never, false, never>;\n\
+        }\n\
+        declare class GlobalMod {\n\
+          static ɵmod: ɵɵNgModuleDeclaration<GlobalMod, [typeof GlobalWidgetDir], never, [typeof GlobalWidgetDir]>;\n\
+        }\n";
+    let other_ts = "\
+        export const OTHER_HOST_DIRS = [GlobalDir];\n\
+        export const OTHER_MODS = [GlobalMod];\n";
+    let app_ts = "\
+        import { Component, NgModule } from '@angular/core';\n\
+        import { OTHER_HOST_DIRS, OTHER_MODS } from './other';\n\
+        const GLOBAL_MODS = [GlobalMod];\n\
+        @Component({ selector: 'app-cmp', template: '', hostDirectives: [GlobalDir] })\n\
+        export class AppCmp {}\n\
+        @Component({ selector: 'app-indirect-host', template: '', hostDirectives: OTHER_HOST_DIRS })\n\
+        export class IndirectHostCmp {}\n\
+        @Component({ selector: 'app-widget-user', template: '<div global-widget></div>', standalone: false })\n\
+        export class WidgetUserCmp {}\n\
+        @NgModule({ declarations: [WidgetUserCmp], imports: [GlobalMod, GLOBAL_MODS, OTHER_MODS] })\n\
+        export class AppMod {}\n";
+
+    // 1. Semantic mode (optimize: true) under both APF and PrefixImportStrategy:
+    //    ambient script `.d.ts` globals — both directly referenced and indirectly reached via
+    //    NgModule exports or cross-file exported constants — must stay local (`local_alias: Some`)
+    //    and never emit `typecheck_import` pointing at `./closure.lib` or `google3/closure.lib`.
+    let semantic_configs = [
+        (
+            "semantic-apf",
+            r#"{"files": ["closure.lib.d.ts", "other.ts", "app.ts"]}"#,
+        ),
+        (
+            "semantic-prefix",
+            r#"{
+                "compilerOptions": {"rootDirs": ["/workspace"]},
+                "angularCompilerOptions": {"workspaceName": "google3", "_useHostForImportGeneration": true},
+                "files": ["closure.lib.d.ts", "other.ts", "app.ts"]
+            }"#,
+        ),
+    ];
+
+    for (label, tsconfig) in semantic_configs {
+        let mut files = HashMap::new();
+        files.insert("/workspace/tsconfig.json".to_string(), tsconfig.to_string());
+        files.insert(
+            "/workspace/closure.lib.d.ts".to_string(),
+            closure_dts.to_string(),
+        );
+        files.insert("/workspace/other.ts".to_string(), other_ts.to_string());
+        files.insert("/workspace/app.ts".to_string(), app_ts.to_string());
+
+        let analyzer = Analyzer::new(AnalyzerOptions {
+            tsconfig_path: Some("/workspace/tsconfig.json".to_string()),
+            optimize: Some(true),
+            virtual_files: Some(files),
+            ..Default::default()
+        })
+        .unwrap();
+        let iter = analyzer.analyze_optimized().unwrap();
+        let mut all_files = Vec::new();
+        while let Ok(Some(chunk)) = futures::executor::block_on(iter.next()) {
+            all_files.extend(chunk.files);
+        }
+        let meta = all_files
+            .iter()
+            .find(|f| f.file_path.ends_with("app.ts"))
+            .expect("app.ts metadata");
+        assert!(
+            meta.diagnostics.is_empty(),
+            "unexpected diagnostics in {label}: {:?}",
+            meta.diagnostics
+        );
+
+        for cmp_name in ["AppCmp", "IndirectHostCmp"] {
+            let hds = meta
+                .classes
+                .iter()
+                .find(|c| c.class_name.as_deref() == Some(cmp_name))
+                .and_then(|c| c.component.as_ref())
+                .and_then(|c| c.host_directives.as_ref())
+                .unwrap_or_else(|| panic!("{cmp_name} host_directives in {label}"));
+            assert_eq!(hds.len(), 1, "cmp: {cmp_name}, mode: {label}");
+            assert_eq!(
+                hds[0].directive.local_alias.as_deref(),
+                Some("GlobalDir"),
+                "cmp: {cmp_name}, mode: {label}"
+            );
+            assert!(
+                hds[0].directive.consumer_import.is_none(),
+                "cmp: {cmp_name}, mode: {label}"
+            );
+            assert!(
+                hds[0].directive.typecheck_import.is_none(),
+                "cmp: {cmp_name}, mode: {label}"
+            );
+        }
+
+        // Indirect template dependency exported by GlobalMod (never referenced in app.ts source).
+        let widget_decl = meta
+            .classes
+            .iter()
+            .find(|c| c.class_name.as_deref() == Some("WidgetUserCmp"))
+            .and_then(|c| c.component.as_ref())
+            .and_then(|c| c.resolved_declarations.as_ref())
+            .and_then(|decls| decls.iter().find(|d| d.name == "GlobalWidgetDir"))
+            .unwrap_or_else(|| panic!("GlobalWidgetDir in WidgetUserCmp resolved_declarations ({label})"));
+        assert_eq!(
+            widget_decl.r#ref.local_alias.as_deref(),
+            Some("GlobalWidgetDir"),
+            "mode: {label}"
+        );
+        assert!(
+            widget_decl.r#ref.consumer_import.is_none(),
+            "mode: {label}"
+        );
+        assert!(
+            widget_decl.r#ref.typecheck_import.is_none(),
+            "mode: {label}"
+        );
+
+        let mod_imports = meta
+            .classes
+            .iter()
+            .find(|c| c.class_name.as_deref() == Some("AppMod"))
+            .and_then(|c| c.ng_module.as_ref())
+            .and_then(|m| m.imports.as_ref())
+            .expect("AppMod imports");
+        assert_eq!(mod_imports.len(), 3, "mode: {label}");
+        for imp in mod_imports {
+            assert_eq!(imp.local_alias.as_deref(), Some("GlobalMod"), "mode: {label}");
+            assert!(imp.consumer_import.is_none(), "mode: {label}");
+            assert!(imp.typecheck_import.is_none(), "mode: {label}");
+        }
+    }
+
+    // 2. emitDeclarationOnly `@NgModule` isolated type tuples also resolve `GLOBAL_MODS` through
+    //    `reference_strategy.emit`: verify `GlobalMod` emits no `typecheck_import` to `closure.lib`.
+    let decl_only_configs = [
+        (
+            "decl-only-apf",
+            r#"{
+                "compilerOptions": {"declaration": true, "emitDeclarationOnly": true},
+                "angularCompilerOptions": {"_experimentalAllowEmitDeclarationOnly": true},
+                "files": ["closure.lib.d.ts", "other.ts", "app.ts"]
+            }"#,
+        ),
+        (
+            "decl-only-prefix",
+            r#"{
+                "compilerOptions": {"declaration": true, "emitDeclarationOnly": true, "rootDirs": ["/workspace"]},
+                "angularCompilerOptions": {
+                    "_experimentalAllowEmitDeclarationOnly": true,
+                    "workspaceName": "google3",
+                    "_useHostForImportGeneration": true
+                },
+                "files": ["closure.lib.d.ts", "other.ts", "app.ts"]
+            }"#,
+        ),
+    ];
+
+    for (label, tsconfig) in decl_only_configs {
+        let mut files = HashMap::new();
+        files.insert("/workspace/tsconfig.json".to_string(), tsconfig.to_string());
+        files.insert(
+            "/workspace/closure.lib.d.ts".to_string(),
+            closure_dts.to_string(),
+        );
+        files.insert("/workspace/other.ts".to_string(), other_ts.to_string());
+        files.insert("/workspace/app.ts".to_string(), app_ts.to_string());
+
+        let analyzer = Analyzer::new(AnalyzerOptions {
+            tsconfig_path: Some("/workspace/tsconfig.json".to_string()),
+            optimize: Some(false),
+            virtual_files: Some(files),
+            ..Default::default()
+        })
+        .unwrap();
+        let iter = analyzer.analyze().unwrap();
+        let mut all_files = Vec::new();
+        while let Ok(Some(chunk)) = futures::executor::block_on(iter.next()) {
+            all_files.extend(chunk.files);
+        }
+        let meta = all_files
+            .iter()
+            .find(|f| f.file_path.ends_with("app.ts"))
+            .expect("app.ts metadata");
+
+        let isolated_imports = meta
+            .classes
+            .iter()
+            .find(|c| c.class_name.as_deref() == Some("AppMod"))
+            .and_then(|c| c.ng_module.as_ref())
+            .and_then(|m| m.isolated_imports.as_ref())
+            .expect("AppMod isolated_imports");
+        let folded_refs: Vec<&crate::types::metadata::ReferenceMetadata> = isolated_imports
+            .elements
+            .iter()
+            .filter_map(|el| el.references.as_deref())
+            .flatten()
+            .collect();
+        assert!(
+            !folded_refs.is_empty(),
+            "expected GLOBAL_MODS to fold to ReferenceMetadata in {label}: {isolated_imports:?}"
+        );
+        for r in folded_refs {
+            assert_eq!(r.local_alias.as_deref(), Some("GlobalMod"), "mode: {label}");
+            assert!(r.consumer_import.is_none(), "mode: {label}");
+            assert!(r.typecheck_import.is_none(), "mode: {label}");
+        }
+    }
+}
+
+#[test]
+fn test_unexported_cross_file_host_directive_reports_ng3004_and_omits_entry() {
+    let configs = [
+        (
+            "apf",
+            r#"{"files": ["other.ts", "app.ts"]}"#,
+            "./other",
+        ),
+        (
+            "prefix",
+            r#"{
+                "compilerOptions": {"rootDirs": ["/workspace"]},
+                "angularCompilerOptions": {"workspaceName": "google3", "_useHostForImportGeneration": true},
+                "files": ["other.ts", "app.ts"]
+            }"#,
+            "google3/other",
+        ),
+    ];
+
+    for (label, tsconfig, expected_specifier) in configs {
+        let mut files = HashMap::new();
+        files.insert("/workspace/tsconfig.json".to_string(), tsconfig.to_string());
+        files.insert(
+            "/workspace/other.ts".to_string(),
+            "import { Directive } from '@angular/core';\n\
+             @Directive({ selector: '[hidden]' })\n\
+             class HiddenDir {}\n\
+             @Directive({ selector: '[visible]' })\n\
+             export class VisibleDir {}\n\
+             export const HOST_DIRS = [HiddenDir, VisibleDir];\n"
+                .to_string(),
+        );
+        files.insert(
+            "/workspace/app.ts".to_string(),
+            "import { Component, Directive } from '@angular/core';\n\
+             import { HOST_DIRS } from './other';\n\
+             @Component({ selector: 'app-cmp', template: '', hostDirectives: HOST_DIRS })\n\
+             export class AppCmp {}\n\
+             @Directive({ selector: '[appDir]', hostDirectives: HOST_DIRS })\n\
+             export class AppDir {}\n"
+                .to_string(),
+        );
+
+        let analyzer = Analyzer::new(AnalyzerOptions {
+            tsconfig_path: Some("/workspace/tsconfig.json".to_string()),
+            optimize: Some(true),
+            virtual_files: Some(files),
+            ..Default::default()
+        })
+        .unwrap();
+        let iter = analyzer.analyze_optimized().unwrap();
+        let mut all_files = Vec::new();
+        while let Ok(Some(chunk)) = futures::executor::block_on(iter.next()) {
+            all_files.extend(chunk.files);
+        }
+        let meta = all_files
+            .iter()
+            .find(|f| f.file_path.ends_with("app.ts"))
+            .expect("app.ts metadata");
+
+        let ng3004: Vec<&crate::NgDiagnostic> = meta
+            .diagnostics
+            .iter()
+            .filter(|d| d.code == crate::ErrorCode::IMPORT_GENERATION_FAILURE.code())
+            .collect();
+        assert_eq!(
+            ng3004.len(),
+            2,
+            "expected NG3004 for both AppCmp and AppDir in {label}, got: {:?}",
+            meta.diagnostics
+        );
+        for diag in &ng3004 {
+            assert_eq!(
+                diag.message_text, "Unable to import class HiddenDir.",
+                "mode: {label}"
+            );
+        }
+
+        let cmp_hds = meta
+            .classes
+            .iter()
+            .find(|c| c.class_name.as_deref() == Some("AppCmp"))
+            .and_then(|c| c.component.as_ref())
+            .and_then(|c| c.host_directives.as_ref())
+            .expect("AppCmp host_directives");
+        let dir_hds = meta
+            .classes
+            .iter()
+            .find(|c| c.class_name.as_deref() == Some("AppDir"))
+            .and_then(|c| c.directive.as_ref())
+            .and_then(|d| d.host_directives.as_ref())
+            .expect("AppDir host_directives");
+
+        for hds in [cmp_hds, dir_hds] {
+            assert_eq!(
+                hds.len(),
+                1,
+                "unemittable HiddenDir must be omitted so TS refName never throws ({label}): {hds:?}"
+            );
+            assert_eq!(hds[0].directive.local_alias, None, "mode: {label}");
+            let ci = hds[0].directive.consumer_import.as_ref().unwrap();
+            assert_eq!(ci.specifier, expected_specifier, "mode: {label}");
+            assert_eq!(ci.symbol, "VisibleDir", "mode: {label}");
+            let tc = hds[0].directive.typecheck_import.as_ref().unwrap();
+            assert_eq!(tc.specifier, expected_specifier, "mode: {label}");
+            assert_eq!(tc.symbol, "VisibleDir", "mode: {label}");
+        }
+    }
+}
+
+#[test]
+fn test_unexported_invalid_cross_file_host_directives_report_only_ng3004() {
+    let mut files = HashMap::new();
+    files.insert(
+        "/workspace/tsconfig.json".to_string(),
+        r#"{"files": ["other.ts", "app.ts"]}"#.to_string(),
+    );
+    files.insert(
+        "/workspace/other.ts".to_string(),
+        "import { Component, Directive } from '@angular/core';\n\
+         @Directive({ selector: '[hiddenNonStandalone]', standalone: false })\n\
+         class HiddenNonStandaloneDir {}\n\
+         @Component({ selector: 'hidden-cmp', template: '' })\n\
+         class HiddenCmp {}\n\
+         class HiddenPlainClass {}\n\
+         export const INVALID_HIDDEN_DIRS = [HiddenNonStandaloneDir, HiddenCmp, HiddenPlainClass];\n"
+            .to_string(),
+    );
+    files.insert(
+        "/workspace/app.ts".to_string(),
+        "import { Component } from '@angular/core';\n\
+         import { INVALID_HIDDEN_DIRS } from './other';\n\
+         @Component({ selector: 'app-cmp', template: '', hostDirectives: INVALID_HIDDEN_DIRS })\n\
+         export class AppCmp {}\n"
+            .to_string(),
+    );
+
+    let analyzer = Analyzer::new(AnalyzerOptions {
+        tsconfig_path: Some("/workspace/tsconfig.json".to_string()),
+        optimize: Some(true),
+        virtual_files: Some(files),
+        ..Default::default()
+    })
+    .unwrap();
+    let iter = analyzer.analyze_optimized().unwrap();
+    let mut all_files = Vec::new();
+    while let Ok(Some(chunk)) = futures::executor::block_on(iter.next()) {
+        all_files.extend(chunk.files);
+    }
+    let meta = all_files
+        .iter()
+        .find(|f| f.file_path.ends_with("app.ts"))
+        .expect("app.ts metadata");
+
+    let codes: Vec<u32> = meta.diagnostics.iter().map(|d| d.code).collect();
+    let expected_code = crate::ErrorCode::IMPORT_GENERATION_FAILURE.code();
+    assert_eq!(
+        codes,
+        vec![expected_code, expected_code, expected_code],
+        "expected only NG3004 for unexported host directives, got: {:?}",
+        meta.diagnostics
+    );
+    let messages: Vec<&str> = meta
+        .diagnostics
+        .iter()
+        .map(|d| d.message_text.as_str())
+        .collect();
+    assert_eq!(
+        messages,
+        vec![
+            "Unable to import class HiddenNonStandaloneDir.",
+            "Unable to import class HiddenCmp.",
+            "Unable to import class HiddenPlainClass.",
+        ]
+    );
+
+    let hds = meta
+        .classes
+        .iter()
+        .find(|c| c.class_name.as_deref() == Some("AppCmp"))
+        .and_then(|c| c.component.as_ref())
+        .and_then(|c| c.host_directives.as_ref());
+    assert!(
+        hds.is_none_or(Vec::is_empty),
+        "all unemittable host directives must be omitted: {hds:?}"
+    );
+}
+
+#[test]
+fn test_dts_import_type_ngmodule_host_directives_mwp_and_inheritance() {
+    let mut files = HashMap::new();
+    files.insert(
+        "/workspace/tsconfig.json".to_string(),
+        r#"{
+            "files": [
+                "base_dir.d.ts",
+                "leaf_dir.d.ts",
+                "own_dir.d.ts",
+                "inner_mod.d.ts",
+                "outer_mod.d.ts",
+                "host_inner.d.ts",
+                "host_outer.d.ts",
+                "feature_dir.d.ts",
+                "feature_mod.d.ts",
+                "fake_core.d.ts",
+                "mwp_lib.d.ts",
+                "app.ts"
+            ]
+        }"#
+        .to_string(),
+    );
+    files.insert(
+        "/workspace/base_dir.d.ts".to_string(),
+        "import * as i0 from '@angular/core';\n\
+         export declare class BaseDir {\n\
+           baseInput: string;\n\
+           static ɵdir: i0.ɵɵDirectiveDeclaration<BaseDir, never, never, { \"baseInput\": { \"alias\": \"baseInput\"; \"required\": false; }; }, {}, never, never, false, never>;\n\
+         }\n"
+        .to_string(),
+    );
+    files.insert(
+        "/workspace/leaf_dir.d.ts".to_string(),
+        "import * as i0 from '@angular/core';\n\
+         import type * as i1 from './base_dir';\n\
+         export declare class LeafDir extends i1.BaseDir {\n\
+           leafVal: string;\n\
+           static ɵdir: i0.ɵɵDirectiveDeclaration<LeafDir, '[leafDir]', never, { \"leafVal\": { \"alias\": \"leafVal\"; \"required\": false; }; }, {}, never, never, false, never>;\n\
+         }\n"
+        .to_string(),
+    );
+    files.insert(
+        "/workspace/own_dir.d.ts".to_string(),
+        "import * as i0 from '@angular/core';\n\
+         export declare class OwnDir {\n\
+           static ɵdir: i0.ɵɵDirectiveDeclaration<OwnDir, '[ownDir]', never, {}, {}, never, never, false, never>;\n\
+         }\n"
+        .to_string(),
+    );
+    // InnerMod references LeafDir via `import type * as i1` (as emitted by ngp).
+    files.insert(
+        "/workspace/inner_mod.d.ts".to_string(),
+        "import * as i0 from '@angular/core';\n\
+         import type * as i1 from './leaf_dir';\n\
+         export declare class InnerMod {\n\
+           static ɵmod: i0.ɵɵNgModuleDeclaration<InnerMod, [typeof i1.LeafDir], never, [typeof i1.LeafDir]>;\n\
+         }\n"
+        .to_string(),
+    );
+    // OuterMod transitively imports/exports InnerMod and declares/exports OwnDir via `import type`.
+    files.insert(
+        "/workspace/outer_mod.d.ts".to_string(),
+        "import * as i0 from '@angular/core';\n\
+         import type * as i1 from './inner_mod';\n\
+         import type * as i2 from './own_dir';\n\
+         export declare class OuterMod {\n\
+           static ɵmod: i0.ɵɵNgModuleDeclaration<OuterMod, [typeof i2.OwnDir], [typeof i1.InnerMod], [typeof i2.OwnDir, typeof i1.InnerMod]>;\n\
+         }\n"
+        .to_string(),
+    );
+    // Host directives referenced via `import type * as i1` across `.d.ts` files.
+    files.insert(
+        "/workspace/host_inner.d.ts".to_string(),
+        "import * as i0 from '@angular/core';\n\
+         export declare class HostInnerDir {\n\
+           innerIn: string;\n\
+           static ɵdir: i0.ɵɵDirectiveDeclaration<HostInnerDir, '[hostInner]', never, { \"innerIn\": { \"alias\": \"innerIn\"; \"required\": false; }; }, {}, never, never, true, never>;\n\
+         }\n"
+        .to_string(),
+    );
+    files.insert(
+        "/workspace/host_outer.d.ts".to_string(),
+        "import * as i0 from '@angular/core';\n\
+         import type * as i1 from './host_inner';\n\
+         export declare class HostOuterDir {\n\
+           static ɵdir: i0.ɵɵDirectiveDeclaration<HostOuterDir, '[hostOuter]', never, {}, {}, never, never, true, [{ directive: typeof i1.HostInnerDir; inputs: { \"innerIn\": \"outerIn\"; }; outputs: {}; }]>;\n\
+         }\n"
+        .to_string(),
+    );
+    // ModuleWithProviders<T> referencing `import type` bindings for both `@angular/core` and `T`.
+    files.insert(
+        "/workspace/feature_dir.d.ts".to_string(),
+        "import * as i0 from '@angular/core';\n\
+         export declare class FeatureDir {\n\
+           static ɵdir: i0.ɵɵDirectiveDeclaration<FeatureDir, '[featureDir]', never, {}, {}, never, never, false, never>;\n\
+         }\n"
+        .to_string(),
+    );
+    files.insert(
+        "/workspace/feature_mod.d.ts".to_string(),
+        "import * as i0 from '@angular/core';\n\
+         import type * as i1 from './feature_dir';\n\
+         export declare class FeatureMod {\n\
+           static ɵmod: i0.ɵɵNgModuleDeclaration<FeatureMod, [typeof i1.FeatureDir], never, [typeof i1.FeatureDir]>;\n\
+         }\n"
+        .to_string(),
+    );
+    files.insert(
+        "/workspace/fake_core.d.ts".to_string(),
+        "export interface ModuleWithProviders<T> { ngModule: T; }\n".to_string(),
+    );
+    files.insert(
+        "/workspace/mwp_lib.d.ts".to_string(),
+        "import type * as i0 from '@angular/core';\n\
+         import type * as i1 from './feature_mod';\n\
+         import type { ModuleWithProviders as FakeMwp } from './fake_core';\n\
+         export declare class MwpLib {\n\
+           static forRoot(): i0.ModuleWithProviders<i1.FeatureMod>;\n\
+           static forFake(): FakeMwp<i1.FeatureMod>;\n\
+         }\n"
+        .to_string(),
+    );
+    files.insert(
+        "/workspace/app.ts".to_string(),
+        "import { Component, NgModule } from '@angular/core';\n\
+         import type { ModuleWithProviders } from '@angular/core';\n\
+         import type { FeatureMod } from './feature_mod';\n\
+         import { OuterMod } from './outer_mod';\n\
+         import { HostOuterDir } from './host_outer';\n\
+         import { MwpLib } from './mwp_lib';\n\
+         declare function makeProviders(): ModuleWithProviders<FeatureMod>;\n\
+         @Component({\n\
+           selector: 'app-standalone',\n\
+           template: '<div leafDir [leafVal]=\"x\" [baseInput]=\"x\" ownDir hostOuter [outerIn]=\"x\"></div>',\n\
+           imports: [OuterMod, HostOuterDir],\n\
+         })\n\
+         export class AppStandaloneCmp {\n\
+           x = '';\n\
+         }\n\
+         @Component({\n\
+           selector: 'app-mwp-user',\n\
+           template: '<div featureDir></div>',\n\
+           standalone: false,\n\
+         })\n\
+         export class AppMwpUserCmp {}\n\
+         @NgModule({\n\
+           declarations: [AppMwpUserCmp],\n\
+           imports: [MwpLib.forRoot(), makeProviders()],\n\
+         })\n\
+         export class AppMwpMod {}\n\
+         @NgModule({ imports: [MwpLib.forFake()] })\n\
+         export class FakeMwpMod {}\n"
+        .to_string(),
+    );
+
+    let analyzer = Analyzer::new(AnalyzerOptions {
+        tsconfig_path: Some("/workspace/tsconfig.json".to_string()),
+        optimize: Some(true),
+        virtual_files: Some(files),
+        ..Default::default()
+    })
+    .unwrap();
+    let iter = analyzer.analyze_optimized().unwrap();
+    let mut all_files = Vec::new();
+    while let Ok(Some(chunk)) = futures::executor::block_on(iter.next()) {
+        all_files.extend(chunk.files);
+    }
+    let meta = all_files
+        .iter()
+        .find(|f| f.file_path.ends_with("app.ts"))
+        .expect("app.ts metadata");
+
+    // 1. Standalone component gets OwnDir, transitive LeafDir (with inherited baseInput),
+    //    and HostOuterDir (with resolved HostInnerDir host directive).
+    let standalone_decls = meta
+        .classes
+        .iter()
+        .find(|c| c.class_name.as_deref() == Some("AppStandaloneCmp"))
+        .and_then(|c| c.component.as_ref())
+        .and_then(|c| c.resolved_declarations.as_ref())
+        .expect("AppStandaloneCmp resolved_declarations");
+
+    let own_dir = standalone_decls
+        .iter()
+        .find(|d| d.name == "OwnDir")
+        .expect("OwnDir must resolve through import type * as i2 in outer_mod.d.ts");
+    assert_eq!(
+        own_dir.r#ref.typecheck_import.as_ref().map(|i| i.specifier.as_str()),
+        Some("./own_dir")
+    );
+
+    let leaf_dir = standalone_decls
+        .iter()
+        .find(|d| d.name == "LeafDir")
+        .expect("LeafDir must resolve transitively through import type * as i1 in outer_mod.d.ts -> inner_mod.d.ts");
+    assert_eq!(
+        leaf_dir.r#ref.typecheck_import.as_ref().map(|i| i.specifier.as_str()),
+        Some("./leaf_dir")
+    );
+    let leaf_inputs: Vec<&str> = leaf_dir
+        .flattened_fields
+        .iter()
+        .flatten()
+        .filter_map(|f| f.input.as_ref().map(|i| i.name.as_str()))
+        .collect();
+    assert!(
+        leaf_inputs.contains(&"leafVal") && leaf_inputs.contains(&"baseInput"),
+        "LeafDir must inherit baseInput via `extends i1.BaseDir` (`import type * as i1`), got: {leaf_inputs:?}"
+    );
+
+    let host_outer = standalone_decls
+        .iter()
+        .find(|d| d.name == "HostOuterDir")
+        .expect("HostOuterDir in scope");
+    let resolved_hds = host_outer
+        .resolved_host_directives
+        .as_ref()
+        .expect("HostOuterDir resolved_host_directives must resolve through import type * as i1");
+    assert_eq!(resolved_hds.len(), 1);
+    assert_eq!(resolved_hds[0].directive.name, "HostInnerDir");
+
+    // 2. ModuleWithProviders<T> with `import type` resolves FeatureMod and exposes FeatureDir.
+    let mwp_decls = meta
+        .classes
+        .iter()
+        .find(|c| c.class_name.as_deref() == Some("AppMwpUserCmp"))
+        .and_then(|c| c.component.as_ref())
+        .and_then(|c| c.resolved_declarations.as_ref())
+        .expect("AppMwpUserCmp resolved_declarations");
+    assert!(
+        mwp_decls.iter().any(|d| d.name == "FeatureDir"),
+        "FeatureDir must resolve through MwpLib.forRoot() using import type * as i0 / i1, got: {:?}",
+        mwp_decls.iter().map(|d| &d.name).collect::<Vec<_>>()
+    );
+
+    // 3. Same-file `makeProviders(): ModuleWithProviders<FeatureMod>` where FeatureMod is `import type`
+    //    must NOT record `local_alias: Some("FeatureMod")` (no runtime binding in app.ts).
+    let mwp_imports = meta
+        .classes
+        .iter()
+        .find(|c| c.class_name.as_deref() == Some("AppMwpMod"))
+        .and_then(|c| c.ng_module.as_ref())
+        .and_then(|m| m.imports.as_ref())
+        .expect("AppMwpMod imports");
+    assert_eq!(mwp_imports.len(), 2);
+    for imp in mwp_imports {
+        assert_eq!(
+            imp.local_alias, None,
+            "type-only imported FeatureMod must not become a runtime local_alias in app.ts: {imp:?}"
+        );
+        assert_eq!(
+            imp.consumer_import.as_ref().map(|i| i.specifier.as_str()),
+            Some("./feature_mod")
+        );
+    }
+
+    // 4. Negative provenance: FakeMwp imported via `import type` from `./fake_core` must NOT
+    //    be recognized as `@angular/core`'s `ModuleWithProviders`.
+    let fake_imports = meta
+        .classes
+        .iter()
+        .find(|c| c.class_name.as_deref() == Some("FakeMwpMod"))
+        .and_then(|c| c.ng_module.as_ref())
+        .and_then(|m| m.imports.as_ref());
+    assert!(
+        fake_imports.is_none_or(Vec::is_empty),
+        "import type ModuleWithProviders from ./fake_core must not resolve as Angular MWP: {fake_imports:?}"
+    );
+}
+
+#[test]
+fn test_ts_runtime_import_type_still_rejected_in_ngmodule_and_di() {
+    let mut files = HashMap::new();
+    files.insert(
+        "/workspace/tsconfig.json".to_string(),
+        r#"{"files": ["dep.ts", "app.ts"]}"#.to_string(),
+    );
+    files.insert(
+        "/workspace/dep.ts".to_string(),
+        "import { Directive, Injectable, NgModule } from '@angular/core';\n\
+         @Directive({ selector: '[depDir]', standalone: false })\n\
+         export class DepDir {}\n\
+         @NgModule({ declarations: [DepDir], exports: [DepDir] })\n\
+         export class DepMod {}\n\
+         @Injectable()\n\
+         export class DepSvc {}\n"
+            .to_string(),
+    );
+    files.insert(
+        "/workspace/app.ts".to_string(),
+        "import { Component, NgModule } from '@angular/core';\n\
+         import type { DepMod, DepSvc } from './dep';\n\
+         @Component({ selector: 'app-cmp', template: '', standalone: false })\n\
+         export class AppCmp {\n\
+           constructor(svc: DepSvc) {}\n\
+         }\n\
+         @NgModule({ declarations: [AppCmp], imports: [DepMod] })\n\
+         export class AppMod {}\n"
+            .to_string(),
+    );
+
+    let analyzer = Analyzer::new(AnalyzerOptions {
+        tsconfig_path: Some("/workspace/tsconfig.json".to_string()),
+        optimize: Some(true),
+        virtual_files: Some(files),
+        ..Default::default()
+    })
+    .unwrap();
+    let iter = analyzer.analyze_optimized().unwrap();
+    let mut all_files = Vec::new();
+    while let Ok(Some(chunk)) = futures::executor::block_on(iter.next()) {
+        all_files.extend(chunk.files);
+    }
+    let meta = all_files
+        .iter()
+        .find(|f| f.file_path.ends_with("app.ts"))
+        .expect("app.ts metadata");
+
+    // Type-only import in runtime @NgModule.imports must NOT chase into DepMod / expose DepDir.
+    let app_decls = meta
+        .classes
+        .iter()
+        .find(|c| c.class_name.as_deref() == Some("AppCmp"))
+        .and_then(|c| c.component.as_ref())
+        .and_then(|c| c.resolved_declarations.as_ref());
+    assert!(
+        !app_decls.is_some_and(|decls| decls.iter().any(|d| d.name == "DepDir")),
+        "runtime `import type` in @NgModule.imports must not resolve DepMod's exports: {app_decls:?}"
+    );
+
+    // Type-only import in constructor DI must still be marked type-only and emit NG2003.
+    let ctor_params = meta
+        .classes
+        .iter()
+        .find(|c| c.class_name.as_deref() == Some("AppCmp"))
+        .and_then(|c| c.constructor_params.as_ref())
+        .expect("AppCmp constructor_params");
+    assert_eq!(ctor_params.len(), 1);
+    assert!(
+        ctor_params[0].is_type_only,
+        "DepSvc imported with `import type` must remain is_type_only in DI"
+    );
+    assert!(
+        meta.diagnostics
+            .iter()
+            .any(|d| d.code == crate::ErrorCode::PARAM_MISSING_TOKEN.code()),
+        "expected NG2003 for type-only DI param DepSvc, got: {:?}",
+        meta.diagnostics
+    );
+}
