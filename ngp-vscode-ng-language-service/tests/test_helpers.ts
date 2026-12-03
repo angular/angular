@@ -11,7 +11,8 @@ import * as fs from 'node:fs/promises';
 import * as cp from 'child_process';
 
 import {TextDocument} from 'vscode-languageserver-textdocument';
-import * as rpc from 'vscode-jsonrpc/node';
+// TODO: Switch back to 'vscode-jsonrpc/node' when reverting #72327 (upgrade Classic & NGP to v10+).
+import * as rpc from 'vscode-jsonrpc/node.js';
 import {URI} from 'vscode-uri';
 import {fileURLToPath} from 'node:url';
 import {

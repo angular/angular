@@ -4,10 +4,10 @@
   "private": true,
   "main": "out/extension.js",
   "dependencies": {
-    "vscode-languageclient": "^10.1.0"
+    "vscode-languageclient": "9.0.1"
   },
   "devDependencies": {
-    "@types/vscode": "^1.125.0",
+    "@types/vscode": "^1.74.3",
     "typescript": "5.9.3"
   }
 }
