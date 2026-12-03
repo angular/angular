@@ -962,5 +962,60 @@ runInEachFileSystem(() => {
         'In experimental declaration-only emission mode, Angular does not support custom decorators. Ensure all class decorators are from Angular.',
       );
     });
+
+    it('should emit type declarations for components with foreignImports and @content blocks', () => {
+      env.write(
+        'test.ts',
+        `
+        import {Component} from '@angular/core';
+
+        declare function frameworkImport(component: unknown): any;
+        export function FancyButton() {}
+
+        @Component({
+          selector: 'comp',
+          template: '<FancyButton>@content (icon) {<span>Icon</span>}</FancyButton>',
+          // @ts-ignore: @angular/core does not expose the foreignImports property.
+          foreignImports: [frameworkImport(FancyButton)],
+        })
+        export class Comp {}
+        `,
+      );
+
+      const errors = env.driveDiagnostics();
+      expect(errors).toEqual([]);
+
+      env.driveMain();
+      const dtsContent = env.getContents('test.d.ts');
+      expect(dtsContent).toContain(
+        'static ɵcmp: i0.ɵɵComponentDeclaration<Comp, "comp", never, {}, {}, never, never, true, never>;',
+      );
+    });
+
+    it('should report a diagnostic for malformed foreignImports', () => {
+      env.write(
+        'test.ts',
+        `
+        import {Component} from '@angular/core';
+
+        export function FancyButton() {}
+
+        @Component({
+          selector: 'comp',
+          template: '<FancyButton></FancyButton>',
+          // @ts-ignore: @angular/core does not expose the foreignImports property.
+          foreignImports: [FancyButton],
+        })
+        export class Comp {}
+        `,
+      );
+
+      const errors = env.driveDiagnostics();
+      expect(errors.length).toBe(1);
+      expect(errors[0].code).toBe(ngErrorCode(ErrorCode.VALUE_HAS_WRONG_TYPE));
+      expect(ts.flattenDiagnosticMessageText(errors[0].messageText, '\n')).toBe(
+        `Each foreign import must be a call expression, e.g. 'myImport(MyComponent)'.`,
+      );
+    });
   });
 });
