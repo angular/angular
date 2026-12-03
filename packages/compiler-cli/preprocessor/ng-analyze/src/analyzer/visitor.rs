@@ -3654,57 +3654,39 @@ export class Cmp {}
             true,
         );
 
-        use crate::analyzer::ExtractedDependency;
         use crate::host::ImportKind as HostImportKind;
+        let dep_summary = |deps: &[crate::analyzer::ExtractedDependency]| {
+            deps.iter()
+                .map(|d| {
+                    let span = d.span.expect("extracted dependency must carry a span");
+                    let text = &source[span.start as usize..span.end as usize];
+                    assert_eq!(
+                        text,
+                        format!("'{}'", d.specifier),
+                        "span for {} must cover its string literal",
+                        d.specifier
+                    );
+                    (d.specifier.as_str(), d.kind, d.type_only)
+                })
+                .collect::<Vec<_>>()
+        };
         assert_eq!(
-            analysis.static_dependencies,
+            dep_summary(&analysis.static_dependencies),
             vec![
-                ExtractedDependency {
-                    specifier: "@angular/core".to_string(),
-                    kind: HostImportKind::Static,
-                    type_only: false,
-                },
-                ExtractedDependency {
-                    specifier: "./styles".to_string(),
-                    kind: HostImportKind::Static,
-                    type_only: false,
-                },
-                ExtractedDependency {
-                    specifier: "./reexport".to_string(),
-                    kind: HostImportKind::ReExport,
-                    type_only: false,
-                },
+                ("@angular/core", HostImportKind::Static, false),
+                ("./styles", HostImportKind::Static, false),
+                ("./reexport", HostImportKind::ReExport, false),
             ]
         );
         assert_eq!(
-            analysis.dynamic_dependencies,
+            dep_summary(&analysis.dynamic_dependencies),
             vec![
                 // Outside the static import graph, as in ngtsc, yet a runtime import to the host.
-                ExtractedDependency {
-                    specifier: "./mixed-default".to_string(),
-                    kind: HostImportKind::Static,
-                    type_only: false,
-                },
-                ExtractedDependency {
-                    specifier: "./foo".to_string(),
-                    kind: HostImportKind::Static,
-                    type_only: true,
-                },
-                ExtractedDependency {
-                    specifier: "./bar-types".to_string(),
-                    kind: HostImportKind::ReExport,
-                    type_only: true,
-                },
-                ExtractedDependency {
-                    specifier: "./ts-import-type".to_string(),
-                    kind: HostImportKind::TypeImport,
-                    type_only: true,
-                },
-                ExtractedDependency {
-                    specifier: "./lazy".to_string(),
-                    kind: HostImportKind::Dynamic,
-                    type_only: false,
-                },
+                ("./mixed-default", HostImportKind::Static, false),
+                ("./foo", HostImportKind::Static, true),
+                ("./bar-types", HostImportKind::ReExport, true),
+                ("./ts-import-type", HostImportKind::TypeImport, true),
+                ("./lazy", HostImportKind::Dynamic, false),
             ]
         );
 

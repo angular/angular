@@ -5,7 +5,7 @@ use oxc_ast::ast::{
 };
 use oxc_ast::AstKind;
 use oxc_semantic::{Semantic, SymbolId};
-use oxc_span::Span;
+use oxc_span::{GetSpan, Span};
 use oxc_syntax::module_record::ModuleRecord;
 use oxc_syntax::reference::ReferenceId as SemanticReferenceId;
 use oxc_syntax::symbol::SymbolFlags;
@@ -125,12 +125,14 @@ fn import_declaration_binds_at_runtime(decl: &ImportDeclaration<'_>) -> bool {
 }
 
 /// Module specifier dependency extracted syntactically from a file, carrying its
-/// [`crate::host::ImportKind`] and whether it only appears in type-only positions.
+/// [`crate::host::ImportKind`], whether it only appears in type-only positions, and its source
+/// specifier literal span.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ExtractedDependency {
     pub specifier: String,
     pub kind: crate::host::ImportKind,
     pub type_only: bool,
+    pub span: Option<Span>,
 }
 
 /// Extracts static import specifiers from a module record and program, partitioned into
@@ -159,6 +161,8 @@ pub fn extract_imports(
     let mut type_only_reexports = HashSet::new();
     // Specifiers with an import that binds at runtime, whichever way the graph classifies it.
     let mut runtime_bound_imports = HashSet::new();
+    let mut first_span: HashMap<&str, Span> = HashMap::new();
+    let mut runtime_span: HashMap<&str, Span> = HashMap::new();
     for stmt in &program.body {
         match stmt {
             Statement::ImportDeclaration(decl) => {
@@ -166,6 +170,7 @@ pub fn extract_imports(
                 if requested.contains(spec) && seen_specifiers.insert(spec) {
                     ordered_specifiers.push(spec);
                 }
+                first_span.entry(spec).or_insert(decl.source.span);
                 if import_declaration_binds_at_runtime(decl) {
                     runtime_bound_imports.insert(spec);
                 }
@@ -173,6 +178,7 @@ pub fn extract_imports(
                     type_only_imports.insert(spec);
                 } else {
                     runtime_imports.insert(spec);
+                    runtime_span.entry(spec).or_insert(decl.source.span);
                 }
             }
             Statement::ExportFromDeclaration(decl) => {
@@ -180,11 +186,13 @@ pub fn extract_imports(
                 if requested.contains(spec) && seen_specifiers.insert(spec) {
                     ordered_specifiers.push(spec);
                 }
+                first_span.entry(spec).or_insert(decl.source.span);
                 let has_runtime_export = !decl.export_kind.is_type()
                     && (decl.specifiers.is_empty()
                         || decl.specifiers.iter().any(|s| !s.export_kind.is_type()));
                 if has_runtime_export {
                     runtime_reexports.insert(spec);
+                    runtime_span.entry(spec).or_insert(decl.source.span);
                 } else {
                     type_only_reexports.insert(spec);
                 }
@@ -194,10 +202,12 @@ pub fn extract_imports(
                 if requested.contains(spec) && seen_specifiers.insert(spec) {
                     ordered_specifiers.push(spec);
                 }
+                first_span.entry(spec).or_insert(decl.source.span);
                 if decl.export_kind.is_type() {
                     type_only_reexports.insert(spec);
                 } else {
                     runtime_reexports.insert(spec);
+                    runtime_span.entry(spec).or_insert(decl.source.span);
                 }
             }
             _ => {}
@@ -226,6 +236,7 @@ pub fn extract_imports(
                 specifier: s.to_string(),
                 kind,
                 type_only: false,
+                span: runtime_span.get(s).copied().or_else(|| first_span.get(s).copied()),
             });
         } else {
             let kind = if !type_only_imports.contains(s) && type_only_reexports.contains(s) {
@@ -237,6 +248,7 @@ pub fn extract_imports(
                 specifier: s.to_string(),
                 kind,
                 type_only: !runtime_bound_imports.contains(s),
+                span: first_span.get(s).copied(),
             });
         }
     }
@@ -268,12 +280,14 @@ pub fn extract_dynamic_imports(semantic: &Semantic<'_>) -> Vec<ExtractedDependen
                     specifier,
                     kind: crate::host::ImportKind::Dynamic,
                     type_only: false,
+                    span: Some(import.source.span()),
                 })
             }
             AstKind::TSImportType(import_type) => Some(ExtractedDependency {
                 specifier: import_type.source.value.to_string(),
                 kind: crate::host::ImportKind::TypeImport,
                 type_only: true,
+                span: Some(import_type.source.span),
             }),
             _ => None,
         })

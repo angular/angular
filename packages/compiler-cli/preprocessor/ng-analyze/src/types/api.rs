@@ -80,6 +80,22 @@ impl NgDiagnostic {
         }
     }
 
+    pub fn host_error(
+        file_path: String,
+        span: Option<SpanMetadata>,
+        message_text: String,
+    ) -> Self {
+        Self {
+            category: 1,
+            code: super::HOST_ERROR_CODE,
+            message_text,
+            file_path: Some(file_path),
+            span,
+            next: Vec::new(),
+            related_information: Vec::new(),
+        }
+    }
+
     pub fn warning(
         code: super::ErrorCode,
         file_path: String,
@@ -453,4 +469,7 @@ pub struct ResolvedResource {
     /// The file's text; absent when the resolved path could not be read (`NG2008`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub content: Option<String>,
+    /// Failure message reported by `AnalysisHost` when resolving or loading the resource failed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
 }
