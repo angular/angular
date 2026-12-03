@@ -7,6 +7,7 @@
  */
 
 import {fileURLToPath} from 'node:url';
+import {URI} from 'vscode-uri';
 import {HandlerContext} from './utils.js';
 
 export async function onGetTcb(params: any, context: HandlerContext) {
@@ -21,7 +22,7 @@ export async function onGetTcb(params: any, context: HandlerContext) {
   }
 
   return {
-    uri: params.textDocument.uri,
+    uri: URI.file(result.filePath).toString(),
     content: result.code,
     selections: result.selections,
   };
