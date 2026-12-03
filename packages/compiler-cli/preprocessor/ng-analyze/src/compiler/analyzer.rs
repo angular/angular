@@ -1045,22 +1045,13 @@ impl Analyzer {
                 {
                     return path;
                 }
-                crate::fs::path_to_string(self.canonical_host_path(PathBuf::from(path)))
+                crate::fs::path_to_string(self.canonical_host_path(Path::new(&path)))
             })
             .collect()
     }
 
-    fn canonical_host_path(&self, path: PathBuf) -> PathBuf {
-        if let Ok(canonical) = self.fs.canonicalize(&path) {
-            return canonical;
-        }
-        let (Some(dir), Some(name)) = (path.parent(), path.file_name()) else {
-            return path;
-        };
-        match self.fs.canonicalize(dir) {
-            Ok(dir) => dir.join(name),
-            Err(_) => path,
-        }
+    fn canonical_host_path(&self, path: &Path) -> PathBuf {
+        self.fs.canonicalize_without_root_dirs(path)
     }
 
     fn resolve_update_kind(
@@ -1161,8 +1152,8 @@ impl Analyzer {
                 continue;
             }
 
-            let path = self.fs.canonicalize(&raw_path).unwrap_or(raw_path);
-            if self.fs.metadata(&path).is_err() {
+            let path = self.fs.canonicalize_without_root_dirs(&raw_path);
+            if !self.fs.exists_without_root_dirs(&path) {
                 files_created = true;
                 structural_paths.push(crate::fs::normalize_path(&path).into_owned());
             }
@@ -1265,7 +1256,7 @@ impl Analyzer {
                 }
                 norm_path
             } else {
-                let canonical = self.fs.canonicalize(&raw_path).unwrap_or(raw_path);
+                let canonical = self.fs.canonicalize_without_root_dirs(&raw_path);
                 self.fs.remove_virtual_file(&canonical);
                 config_changed |= canonical
                     .extension()
