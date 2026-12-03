@@ -315,6 +315,7 @@ export function defer(
   enableTimerScheduling: boolean,
   sourceSpan: ParseSourceSpan | null,
   flags: ir.TDeferDetailsFlags | null,
+  errorResetUsed: boolean,
 ): ir.CreateOp {
   const args: Array<o.Expression> = [
     o.literal(selfSlot),
@@ -327,6 +328,7 @@ export function defer(
     placeholderConfig ?? o.literal(null),
     enableTimerScheduling ? o.importExpr(Identifiers.deferEnableTimerScheduling) : o.literal(null),
     o.literal(flags),
+    errorResetUsed ? o.importExpr(Identifiers.deferEnableReset) : o.literal(null),
   ];
 
   let expr: o.Expression;

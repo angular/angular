@@ -438,6 +438,22 @@
           "failureMessage": "Incorrect template"
         }
       ]
+    },
+    {
+      "description": "should expose `$reset` to the `@error` block",
+      "inputFiles": ["deferred_with_error_reset.ts", "deferred_with_error_reset_dep.ts"],
+      "compilationModeFilter": ["full compile", "linked compile"],
+      "expectations": [
+        {
+          "files": [
+            {
+              "expected": "deferred_with_error_reset_template.js",
+              "generated": "deferred_with_error_reset.js"
+            }
+          ],
+          "failureMessage": "Incorrect template"
+        }
+      ]
     }
   ]
 }
