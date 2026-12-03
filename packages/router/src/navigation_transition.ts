@@ -577,6 +577,7 @@ export class NavigationTransitions {
                   this.urlSerializer,
                   this.paramsInheritanceStrategy,
                   abortController.signal,
+                  this.options.componentLoadStrategy,
                 ),
 
                 // Update URL if in `eager` update mode
