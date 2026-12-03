@@ -30,10 +30,12 @@ import {
   BaseRouteReuseStrategy,
   DetachedRouteHandle,
   NavigationError,
+  NavigationSkipped,
   nonBlocking,
   provideRouter,
   RedirectCommand,
   ResolveStart,
+  ResourceContext,
   ResourceResult,
   Route,
   Router,
@@ -2289,6 +2291,119 @@ describe('Router resources integration', () => {
         expect(getReuseChecks()).toBe(0);
         expect(activeRoute.routeConfig?.data?.['version']).toBe('v1');
       });
+    });
+  });
+
+  describe('Synchronous re-entrant navigation during activation', () => {
+    it('should preserve newly created route injectors on synchronous same-url navigation in child constructor', async () => {
+      let injectorDestroyed = false;
+      let shouldTriggerReentrantNav = true;
+
+      @Component({template: ''})
+      class ReentrantChildCmp {
+        private readonly router = inject(Router);
+        constructor() {
+          if (shouldTriggerReentrantNav) {
+            shouldTriggerReentrantNav = false;
+            this.router.navigate([], {queryParamsHandling: 'merge', skipLocationChange: true});
+          }
+        }
+      }
+
+      const {harness, router} = await setupRouter([
+        {
+          path: 'parent',
+          component: ShellCmp,
+          children: [
+            {path: 'old', component: TargetCmp},
+            {
+              path: 'child',
+              component: ReentrantChildCmp,
+              resources: (ctx) => {
+                inject(DestroyRef).onDestroy(() => {
+                  injectorDestroyed = true;
+                });
+                return {
+                  data: nonBlocking(
+                    resource({
+                      params: () => ctx.queryParams()['q'] ?? 'none',
+                      loader: async ({params}) => `loaded:${params}`,
+                    }),
+                  ),
+                };
+              },
+            },
+          ],
+        },
+      ]);
+
+      await harness.navigateByUrl('/parent/old?q=1');
+      await harness.navigateByUrl('/parent/child?q=2');
+      await harness.fixture.whenStable();
+
+      expect(injectorDestroyed).toBe(false);
+      const childRoute = router.routerState.root.firstChild!.firstChild!;
+      expect(childRoute.resources!['data'].value()).toBe('loaded:2');
+
+      await harness.navigateByUrl('/parent/child?q=3');
+      await harness.fixture.whenStable();
+      expect(childRoute.resources!['data'].value()).toBe('loaded:3');
+    });
+
+    it('should not clear pending before unvisited child routes advance during re-entrant activation', async () => {
+      let childQueryParamsSignal: ResourceContext['queryParams'] | undefined;
+
+      const {harness, router} = await setupRouter([
+        {
+          path: 'parent',
+          component: ShellCmp,
+          children: [
+            {
+              path: 'child',
+              component: TargetCmp,
+              resources: (ctx) => {
+                childQueryParamsSignal = ctx.queryParams;
+                return {
+                  val: resource({
+                    params: () => ctx.queryParams()['c'],
+                    loader: async ({params}) => `child:${params}`,
+                  }),
+                };
+              },
+            },
+          ],
+        },
+      ]);
+
+      await harness.navigateByUrl('/parent/child?p=1&c=1');
+      const parentRoute = router.routerState.root.firstChild!;
+      const childRoute = parentRoute.firstChild!;
+      expect(childRoute.resources!['val'].value()).toBe('child:1');
+
+      parentRoute.queryParams.subscribe((qp) => {
+        if (qp['p'] === '2') {
+          router.navigate([], {queryParamsHandling: 'merge', skipLocationChange: true});
+        }
+      });
+
+      let signalValueDuringSkipped: string | undefined;
+      router.events.subscribe((e) => {
+        if (e instanceof NavigationSkipped) {
+          signalValueDuringSkipped = childQueryParamsSignal?.()['c'];
+        }
+      });
+
+      await harness.navigateByUrl('/parent/child?p=2&c=2');
+      await harness.fixture.whenStable();
+
+      expect(signalValueDuringSkipped).toBe('2');
+      expect(childQueryParamsSignal?.()['c']).toBe('2');
+      expect(childRoute.resources!['val'].value()).toBe('child:2');
+
+      await harness.navigateByUrl('/parent/child?p=3&c=3');
+      await harness.fixture.whenStable();
+      expect(childQueryParamsSignal?.()['c']).toBe('3');
+      expect(childRoute.resources!['val'].value()).toBe('child:3');
     });
   });
 });

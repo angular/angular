@@ -455,6 +455,7 @@ export class NavigationTransitions {
       switchMap((overallTransitionState) => {
         let abortable = true;
         let completedOrAborted = false;
+        let inActivation = false;
         const abortController = new AbortController();
         const shouldContinueNavigation = () => {
           return !completedOrAborted && this.currentTransition?.id === overallTransitionState.id;
@@ -793,22 +794,26 @@ export class NavigationTransitions {
           }),
 
           tap((t: NavigationTransition) => {
-            new ActivateRoutes(
-              router.routeReuseStrategy,
-              overallTransitionState.targetRouterState!,
-              overallTransitionState.currentRouterState,
-              (evt: Event) => this.events.next(evt),
-              this.inputBindingEnabled,
-            ).activate(this.rootContexts);
+            inActivation = true;
+            try {
+              new ActivateRoutes(
+                router.routeReuseStrategy,
+                overallTransitionState.targetRouterState!,
+                overallTransitionState.currentRouterState,
+                (evt: Event) => this.events.next(evt),
+                this.inputBindingEnabled,
+              ).activate(this.rootContexts);
+            } finally {
+              inActivation = false;
+            }
 
             // Prevent any cleanup of newly created routes once activated.
             t.newlyCreatedRoutes?.clear();
+            resetPendingRoutes(t.targetRouterState);
 
             if (!shouldContinueNavigation()) {
               return;
             }
-
-            resetPendingRoutes(t.targetRouterState);
 
             completedOrAborted = true;
             this.currentNavigation.update((nav) => {
@@ -875,11 +880,20 @@ export class NavigationTransitions {
                 typeof ngDevMode === 'undefined' || ngDevMode
                   ? `Navigation ID ${overallTransitionState.id} is not equal to the current navigation id ${this.navigationId}`
                   : '';
-              this.cancelNavigationTransition(
-                overallTransitionState,
-                cancelationReason,
-                NavigationCancellationCode.SupersededByNewNavigation,
-              );
+              if (inActivation) {
+                // Activation is synchronously finishing on the stack and will clear newlyCreatedRoutes and settled pending routes afterward.
+                this.notifyNavigationCanceled(
+                  overallTransitionState,
+                  cancelationReason,
+                  NavigationCancellationCode.SupersededByNewNavigation,
+                );
+              } else {
+                this.cancelNavigationTransition(
+                  overallTransitionState,
+                  cancelationReason,
+                  NavigationCancellationCode.SupersededByNewNavigation,
+                );
+              }
             }
             // Only clear current navigation if it is still set to the one that
             // finalized.
@@ -994,6 +1008,14 @@ export class NavigationTransitions {
     code: NavigationCancellationCode,
   ) {
     rollbackState(t);
+    this.notifyNavigationCanceled(t, reason, code);
+  }
+
+  private notifyNavigationCanceled(
+    t: NavigationTransition,
+    reason: string,
+    code: NavigationCancellationCode,
+  ) {
     if (!this.destroyed && !this.environmentInjector.destroyed) {
       const navCancel = new NavigationCancel(
         t.id,
@@ -1062,9 +1084,15 @@ function resetPendingRoutes(targetRouterState?: RouterState | null, isRollback =
     return;
   }
   const traverse = (node: TreeNode<ActivatedRoute>) => {
-    node.value.pending?.set(false);
-    if (isRollback && node.value.snapshot) {
-      node.value._futureSnapshot = node.value.snapshot;
+    if (isRollback) {
+      node.value.pending?.set(false);
+      if (node.value.snapshot) {
+        node.value._futureSnapshot = node.value.snapshot;
+      }
+    } else if (node.value._futureSnapshot === node.value.snapshot) {
+      // Only clear pending on settled routes so a synchronous re-entrant transition that already
+      // called `_setPending` preserves its pending state.
+      node.value.pending?.set(false);
     }
     node.children.forEach(traverse);
   };
