@@ -841,4 +841,80 @@ describe('References and Rename with TS 7 binary', () => {
       });
     });
   });
+
+  describe('element tag directive matching', () => {
+    it('resolves references and rename info for a component tag', async () => {
+      const compTsContent = `
+        import {Component} from '@angular/core';
+
+        @Component({
+          selector: 'my-comp',
+          template: '',
+        })
+        export class MyComp {}
+      `;
+      await env.createFile('my_comp.ts', compTsContent);
+
+      const appTsContent = `
+        import {Component} from '@angular/core';
+        import {MyComp} from './my_comp';
+
+        @Component({
+          selector: 'app-cmp',
+          template: '<my-c¦omp></my-comp>',
+          imports: [MyComp],
+        })
+        export class AppCmp {}
+      `;
+
+      await env.run('app_comp_tag.ts', appTsContent, async (ls, filePath) => {
+        const refs = await env.getReferencesAtPosition(ls, filePath);
+        expect(refs).not.toBeNull();
+        const compDeclRefs = refs!.filter((r) => r.uri.endsWith('/my_comp.ts'));
+        expect(compDeclRefs.length).toBe(1);
+        await assertTextSpans(compDeclRefs, ['MyComp'], (f) => env.getFileContent(f));
+
+        const info = await env.getRenameInfo(ls, filePath);
+        expect(info).not.toBeNull();
+        expect(info!.canRename).toBe(true);
+        expect(info!.displayName).toBe('my-comp');
+      });
+    });
+
+    it('does not match an attribute directive when cursor is on a plain element tag', async () => {
+      const dirTsContent = `
+        import {Directive} from '@angular/core';
+
+        @Directive({
+          selector: '[myDir]',
+        })
+        export class MyDir {}
+      `;
+      await env.createFile('attr_dir.ts', dirTsContent);
+
+      const appTsContent = `
+        import {Component} from '@angular/core';
+        import {MyDir} from './attr_dir';
+
+        @Component({
+          selector: 'app-cmp',
+          template: '<d¦iv myDir></div>',
+          imports: [MyDir],
+        })
+        export class AppCmp {}
+      `;
+
+      await env.run('app_attr_dir_tag.ts', appTsContent, async (ls, filePath) => {
+        const refs = await env.getReferencesAtPosition(ls, filePath);
+        expect(refs).toBeNull();
+
+        const info = await env.getRenameInfo(ls, filePath);
+        expect(info).not.toBeNull();
+        expect(info!.canRename).toBe(false);
+
+        const renameLocs = await env.findRenameLocations(ls, filePath);
+        expect(renameLocs).toBeNull();
+      });
+    });
+  });
 });

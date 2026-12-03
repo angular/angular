@@ -12,8 +12,11 @@ import {HybridCompiler} from '../../src/hybrid_compiler.js';
 import {UrlMetadata} from '../../src/types.js';
 import {TsGoFacade} from './facade.js';
 import {SymbolKind} from '@angular/compiler-cli/private/hybrid_analysis';
-import {getTargetAtPosition} from '@angular/language-service/private';
-import {getDirectiveMatchesForAttribute, isWithin} from './utils.js';
+import {
+  getDirectiveMatchesForAttribute,
+  getTargetAtPosition,
+  isWithin,
+} from '@angular/language-service/private';
 import {
   getTemplateLocationFromTcbLocation,
   positionToOffset,
@@ -136,15 +139,16 @@ export class DefinitionBuilder {
       case SymbolKind.Output:
       case SymbolKind.Input: {
         const bindings = ngSymbol.bindings;
+        type DirectiveWithTcb = {selector: string | null; tcbLocation?: {positionInFile: number}};
         if (!bindings || bindings.length === 0) {
           const directiveMatches =
             parent instanceof TmplAstElement || parent instanceof TmplAstTemplate
-              ? getDirectiveMatchesForAttribute(
+              ? getDirectiveMatchesForAttribute<DirectiveWithTcb>(
                   templateName,
                   parent,
                   setup.meta.resolvedDeclarations,
                 )
-              : new Set<{selector: string | null; tcbLocation?: {positionInFile: number}}>();
+              : new Set<DirectiveWithTcb>();
           if (directiveMatches.size > 0) {
             const defs = [];
             for (const dir of directiveMatches) {
@@ -172,8 +176,12 @@ export class DefinitionBuilder {
 
         const directiveMatches =
           parent instanceof TmplAstElement || parent instanceof TmplAstTemplate
-            ? getDirectiveMatchesForAttribute(templateName, parent, setup.meta.resolvedDeclarations)
-            : new Set<{selector: string | null; tcbLocation?: {positionInFile: number}}>();
+            ? getDirectiveMatchesForAttribute<DirectiveWithTcb>(
+                templateName,
+                parent,
+                setup.meta.resolvedDeclarations,
+              )
+            : new Set<DirectiveWithTcb>();
         for (const dir of directiveMatches) {
           if (dir.tcbLocation) {
             const pos = offsetToPosition(tcbResult.code, dir.tcbLocation.positionInFile);
