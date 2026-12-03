@@ -8,6 +8,9 @@
 
 import {TestBed} from '@angular/core/testing';
 import {
+  NavigationCancel,
+  NavigationEnd,
+  NavigationSkipped,
   NavigationStart,
   provideRouter,
   Event,
@@ -182,6 +185,139 @@ describe('withPlatformNavigation feature', () => {
       // wait for "rollback" navigation which is resetting the state
       await timeout();
       expect(navigation.transition).toBeNull();
+    });
+
+    async function startDeferredCommitNavigation() {
+      let activated = false;
+
+      @Component({template: '<router-outlet />', imports: [RouterOutlet]})
+      class RootCmp {}
+
+      @Component({template: ''})
+      class TargetCmp {
+        constructor() {
+          activated = true;
+        }
+      }
+
+      const fixture = TestBed.createComponent(RootCmp);
+      await fixture.whenStable();
+
+      router.resetConfig([
+        {path: '', children: []},
+        {path: 'target', component: TargetCmp},
+        {path: 'other', children: []},
+      ]);
+      await router.navigateByUrl('/');
+      await timeout();
+      const events: Event[] = [];
+      router.events.subscribe((e) => events.push(e));
+
+      const externalPrecommit = Promise.withResolvers<void>();
+      externalPrecommit.promise.catch(() => {});
+      navigation.addEventListener(
+        'navigate',
+        (e: any) => e.intercept({precommitHandler: () => externalPrecommit.promise}),
+        {once: true},
+      );
+
+      const navPromise = router.navigateByUrl('/target');
+      // Wait for guards/resolvers to finish so the transition awaits BeforeActivateRoutes commit.
+      await timeout();
+      return {navPromise, externalPrecommit, events, isActivated: () => activated};
+    }
+
+    it('can abort a navigation while awaiting deferred BeforeActivateRoutes commit', async () => {
+      const {navPromise, externalPrecommit, events, isActivated} =
+        await startDeferredCommitNavigation();
+      expect(router.currentNavigation()).not.toBeNull();
+      expect(isActivated()).toBe(false);
+
+      router.currentNavigation()!.abort();
+      expect(router.currentNavigation()).toBeNull();
+
+      externalPrecommit.resolve();
+      await expectAsync(navPromise).toBeResolvedTo(false);
+      await timeout();
+      expect(events.some((e) => e instanceof NavigationCancel)).toBe(true);
+      expect(events.some((e) => e instanceof NavigationEnd)).toBe(false);
+      expect(isActivated()).toBe(false);
+      expect(router.url).toBe('/');
+      expect(navigation.currentEntry!.url).not.toContain('/target');
+    });
+
+    it('cancels and does not commit router state when precommit rejects during BeforeActivateRoutes', async () => {
+      const {navPromise, externalPrecommit, events, isActivated} =
+        await startDeferredCommitNavigation();
+      expect(isActivated()).toBe(false);
+
+      externalPrecommit.reject(new Error('precommit rejected'));
+      await expectAsync(navPromise).toBeResolvedTo(false);
+      await timeout();
+
+      expect(router.currentNavigation()).toBeNull();
+      expect(events.some((e) => e instanceof NavigationCancel)).toBe(true);
+      expect(events.some((e) => e instanceof NavigationEnd)).toBe(false);
+      expect(navigation.currentEntry!.url).not.toContain('/target');
+      expect(router.url).toBe('/');
+      expect(isActivated()).toBe(false);
+    });
+
+    it('rolls back browser URL when superseded by a same-URL NavigationSkipped while awaiting deferred commit', async () => {
+      const {navPromise, externalPrecommit, events, isActivated} =
+        await startDeferredCommitNavigation();
+
+      const skipPromise = router.navigateByUrl('/');
+      await expectAsync(skipPromise).toBeResolvedTo(false);
+      expect(events.some((e) => e instanceof NavigationCancel)).toBe(true);
+      expect(events.some((e) => e instanceof NavigationSkipped)).toBe(true);
+
+      externalPrecommit.resolve();
+      await expectAsync(navPromise).toBeResolvedTo(false);
+      await timeout();
+
+      expect(router.currentNavigation()).toBeNull();
+      expect(events.some((e) => e instanceof NavigationEnd)).toBe(false);
+      expect(isActivated()).toBe(false);
+      expect(router.url).toBe('/');
+      expect(navigation.currentEntry!.url).not.toContain('/target');
+    });
+
+    it('rolls back browser URL when a same-URL NavigationSkipped occurs after abort while awaiting deferred commit', async () => {
+      const {navPromise, externalPrecommit, events, isActivated} =
+        await startDeferredCommitNavigation();
+
+      router.currentNavigation()!.abort();
+      expect(router.currentNavigation()).toBeNull();
+
+      const skipPromise = router.navigateByUrl('/');
+      await expectAsync(skipPromise).toBeResolvedTo(false);
+      expect(events.some((e) => e instanceof NavigationSkipped)).toBe(true);
+
+      externalPrecommit.resolve();
+      await expectAsync(navPromise).toBeResolvedTo(false);
+      await timeout();
+
+      expect(events.some((e) => e instanceof NavigationCancel)).toBe(true);
+      expect(events.some((e) => e instanceof NavigationEnd)).toBe(false);
+      expect(isActivated()).toBe(false);
+      expect(router.url).toBe('/');
+      expect(navigation.currentEntry!.url).not.toContain('/target');
+    });
+
+    it('does not roll back a superseding navigation to a different URL while awaiting deferred commit', async () => {
+      const {navPromise, externalPrecommit, isActivated} = await startDeferredCommitNavigation();
+
+      const otherPromise = router.navigateByUrl('/other');
+      externalPrecommit.resolve();
+
+      await expectAsync(navPromise).toBeResolvedTo(false);
+      await expectAsync(otherPromise).toBeResolvedTo(true);
+      await timeout();
+
+      expect(isActivated()).toBe(false);
+      expect(router.url).toBe('/other');
+      expect(navigation.currentEntry!.url).toContain('/other');
     });
 
     it('retains the original traversal NavigateEvent', async () => {

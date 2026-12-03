@@ -197,6 +197,10 @@ export class NavigationStateManager extends StateManager {
             return;
           }
         }
+        // Do not commit router state if the transition was canceled or superseded while awaiting commitUrl.
+        if (this.currentNavigation.routerTransition !== transition) {
+          return;
+        }
         // Commit the internal router state.
         this.commitTransition(transition);
         resolve();
@@ -364,6 +368,13 @@ export class NavigationStateManager extends StateManager {
       }
     }
 
+    this.rollbackBrowserHistory(isTraversalReset);
+  }
+
+  private rollbackBrowserHistory(
+    isTraversalReset = this.canceledNavigationResolution === 'computed' &&
+      this.navigation.currentEntry!.key !== this.activeHistoryEntry.key,
+  ): void {
     if (isTraversalReset) {
       // Traverse back to the specific `NavigationHistoryEntry` that was active before.
       handleResultRejections(
@@ -476,7 +487,13 @@ export class NavigationStateManager extends StateManager {
       resolve: resolvePrecommitHandler,
       reject: rejectPrecommitHandler,
     } = promiseWithResolvers<void>();
+    let canceled = false;
+    let entryBeforeCommit: NavigationHistoryEntry | null = null;
+    let rollbackIfCommitted = false;
     this.currentNavigation.rejectNavigateEvent = () => {
+      canceled = true;
+      rollbackIfCommitted =
+        entryBeforeCommit !== null && this.navigation.currentEntry?.id === entryBeforeCommit.id;
       event.signal.removeEventListener('abort', abortHandler);
       rejectPrecommitHandler();
       rejectHandler();
@@ -523,15 +540,31 @@ export class NavigationStateManager extends StateManager {
           };
           // this might be a path or an actual URL depending on the baseHref
           const pathOrUrl = this.location.prepareExternalUrl(internalPath);
-          (await redirect)(pathOrUrl, {state, history});
+          const redirectFn = await redirect;
+          if (canceled) {
+            return;
+          }
+          redirectFn(pathOrUrl, {state, history});
         }
+        entryBeforeCommit = this.navigation.currentEntry;
         resolvePrecommitHandler();
         // Wait for the Navigation API's own `committed` promise if available (part of transition object)
         // This ensures we respect the browser's timing for when the commit actually happens.
         try {
-          return await this.navigation.transition?.committed;
+          await this.navigation.transition?.committed;
         } catch {
           return;
+        }
+        // If this navigation was canceled while awaiting an external precommitHandler,
+        // rejectNavigateEvent() could not abort the browser commit. Roll back browser history
+        // if the browser still committed and no other navigation has taken over.
+        if (
+          rollbackIfCommitted &&
+          !this.currentNavigation.navigationEvent &&
+          !this.currentNavigation.routerTransition &&
+          this.navigation.currentEntry?.id !== entryBeforeCommit?.id
+        ) {
+          this.rollbackBrowserHistory();
         }
       };
     }
