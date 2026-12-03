@@ -459,6 +459,19 @@ export class NavigationTransitions {
         const shouldContinueNavigation = () => {
           return !completedOrAborted && this.currentTransition?.id === overallTransitionState.id;
         };
+        const createAndSetRouterState = (t: NavigationTransition): NavigationTransition => {
+          const {newlyCreatedRoutes, state} = createRouterState(
+            router.routeReuseStrategy,
+            t.targetSnapshot!,
+            t.currentRouterState,
+          );
+          this.currentTransition = overallTransitionState = {
+            ...t,
+            targetRouterState: state,
+            newlyCreatedRoutes,
+          };
+          return overallTransitionState;
+        };
         return of(overallTransitionState).pipe(
           switchMap((t) => {
             // It is possible that `switchMap` fails to cancel previous navigations if a new one happens synchronously while the operator
@@ -681,6 +694,8 @@ export class NavigationTransitions {
             }
 
             if (t.guards.canActivateChecks.length === 0) {
+              // TODO(v23): Run createRouterState before resolveData in 3p as well.
+              // g3-only t = createAndSetRouterState(t);
               return of(t);
             }
 
@@ -694,6 +709,9 @@ export class NavigationTransitions {
             if (!shouldContinueNavigation()) {
               return EMPTY;
             }
+
+            // TODO(v23): Run createRouterState before resolveData in 3p as well.
+            // g3-only t = createAndSetRouterState(t);
 
             let dataResolved = false;
             return of(t).pipe(
@@ -725,21 +743,9 @@ export class NavigationTransitions {
           }),
 
           switchMap((t: NavigationTransition) => {
-            const {newlyCreatedRoutes, state} = createRouterState(
-              router.routeReuseStrategy,
-              t.targetSnapshot!,
-              t.currentRouterState,
-            );
-            this.currentTransition =
-              overallTransitionState =
-              t =
-                {
-                  ...t,
-                  targetRouterState: state,
-                  newlyCreatedRoutes,
-                };
+            t = createAndSetRouterState(t); // 3p-only
             this.currentNavigation.update((nav) => {
-              nav!.targetRouterState = state;
+              nav!.targetRouterState = t.targetRouterState!;
               return nav;
             });
             return of(t);
@@ -1048,15 +1054,18 @@ function rollbackState(t: NavigationTransition): void {
     r._localInjector?.destroy();
     r._localInjector = undefined;
   }
-  resetPendingRoutes(t.targetRouterState);
+  resetPendingRoutes(t.targetRouterState, /* isRollback */ true);
 }
 
-function resetPendingRoutes(targetRouterState?: RouterState | null): void {
+function resetPendingRoutes(targetRouterState?: RouterState | null, isRollback = false): void {
   if (!targetRouterState) {
     return;
   }
   const traverse = (node: TreeNode<ActivatedRoute>) => {
     node.value.pending?.set(false);
+    if (isRollback && node.value.snapshot) {
+      node.value._futureSnapshot = node.value.snapshot;
+    }
     node.children.forEach(traverse);
   };
   traverse(targetRouterState._root);

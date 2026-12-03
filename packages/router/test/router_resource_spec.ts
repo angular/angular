@@ -27,11 +27,13 @@ import {TestBed} from '@angular/core/testing';
 import {
   ActivatedRoute,
   ActivatedRouteSnapshot,
+  BaseRouteReuseStrategy,
   DetachedRouteHandle,
   NavigationError,
   nonBlocking,
   provideRouter,
   RedirectCommand,
+  ResolveStart,
   ResourceResult,
   Route,
   Router,
@@ -2127,6 +2129,165 @@ describe('Router resources integration', () => {
         await expectAsync(navPromise).toBeRejectedWithError('Chunk load failed');
 
         expect(injectorDestroyed).toBe(true);
+      });
+    });
+
+    it('should not update router.routerState.root.firstChild to unactivated route before activation', async () => {
+      const resolverDeferred = promiseWithResolvers<string>();
+      const observedSnapshotsDuringResolveStart: Array<{
+        url: string;
+        snapshotDefined: boolean;
+        data: Record<string, any> | undefined;
+      }> = [];
+
+      const {harness, router} = await setupRouter([
+        {
+          path: 'a',
+          component: TargetCmp,
+          data: {page: 'A'},
+        },
+        {
+          path: 'b',
+          component: TargetCmp,
+          data: {page: 'B'},
+          resolve: {asyncVal: () => resolverDeferred.promise},
+        },
+      ]);
+
+      await harness.navigateByUrl('/a');
+      const rootRoute = router.routerState.root;
+      expect(rootRoute.firstChild?.snapshot?.data).toEqual({page: 'A'});
+
+      router.events.subscribe((e) => {
+        if (e instanceof ResolveStart) {
+          const child = rootRoute.firstChild;
+          observedSnapshotsDuringResolveStart.push({
+            url: router.url,
+            snapshotDefined: child?.snapshot !== undefined,
+            data: child?.snapshot?.data,
+          });
+        }
+      });
+
+      const navPromise = harness.navigateByUrl('/b');
+      await timeout();
+
+      expect(rootRoute.firstChild?.snapshot?.data).toEqual({page: 'A'});
+      resolverDeferred.resolve('done');
+      await navPromise;
+
+      expect(observedSnapshotsDuringResolveStart).toEqual([
+        {url: '/a', snapshotDefined: true, data: {page: 'A'}},
+      ]);
+      expect(rootRoute.firstChild?.snapshot?.data).toEqual({page: 'B', asyncVal: 'done'});
+    });
+
+    describe('Route reuse rollback and ResolveStart', () => {
+      async function setupReuseByKeyRouter(
+        secondRoute: Route,
+        features: RouterFeatures[] = [],
+      ): Promise<{
+        harness: RouterTestingHarness;
+        router: Router;
+        activeRoute: ActivatedRoute;
+        setUseFirst: (value: boolean) => void;
+        getReuseChecks: () => number;
+        resetReuseChecks: () => void;
+      }> {
+        let useFirst = true;
+        let reuseChecks = 0;
+
+        class ReuseByKeyStrategy extends BaseRouteReuseStrategy {
+          override shouldReuseRoute(
+            future: ActivatedRouteSnapshot,
+            curr: ActivatedRouteSnapshot,
+          ): boolean {
+            reuseChecks++;
+            return (
+              future.routeConfig === curr.routeConfig ||
+              (!!future.routeConfig?.data?.['reuseKey'] &&
+                future.routeConfig.data['reuseKey'] === curr.routeConfig?.data?.['reuseKey'])
+            );
+          }
+        }
+
+        TestBed.configureTestingModule({
+          providers: [
+            {provide: RouteReuseStrategy, useClass: ReuseByKeyStrategy},
+            provideRouter(
+              [
+                {
+                  path: 'item/:id',
+                  canMatch: [() => useFirst],
+                  data: {reuseKey: 'item', version: 'v1'},
+                  component: TargetCmp,
+                },
+                {
+                  path: 'item/:id',
+                  data: {reuseKey: 'item', version: 'v2'},
+                  ...secondRoute,
+                },
+              ],
+              ...features,
+              withRouterResources(),
+            ),
+          ],
+        });
+
+        const harness = await RouterTestingHarness.create('/item/1');
+        const router = TestBed.inject(Router);
+        const activeRoute = router.routerState.root.firstChild!;
+        expect(activeRoute.routeConfig?.data?.['version']).toBe('v1');
+
+        return {
+          harness,
+          router,
+          activeRoute,
+          setUseFirst: (value: boolean) => {
+            useFirst = value;
+          },
+          getReuseChecks: () => reuseChecks,
+          resetReuseChecks: () => {
+            reuseChecks = 0;
+          },
+        };
+      }
+
+      it('should restore ActivatedRoute.routeConfig on rollback when a reused route navigation fails', async () => {
+        const {harness, router, activeRoute, setUseFirst} = await setupReuseByKeyRouter(
+          {loadComponent: () => Promise.reject(new Error('load failed'))},
+          [withNavigationErrorHandler(() => {})],
+        );
+
+        setUseFirst(false);
+        await expectAsync(harness.navigateByUrl('/item/2')).toBeRejectedWithError('load failed');
+
+        expect(router.url).toBe('/item/1');
+        expect(activeRoute.routeConfig?.data?.['version']).toBe('v1');
+      });
+
+      it('should not create router state or reuse routes before ResolveStart cancels navigation', async () => {
+        const {harness, router, activeRoute, setUseFirst, getReuseChecks, resetReuseChecks} =
+          await setupReuseByKeyRouter({
+            component: TargetCmp,
+            resolve: {val: () => 'resolved'},
+          });
+
+        resetReuseChecks();
+        setUseFirst(false);
+        let versionDuringResolveStart: string | undefined;
+        router.events.subscribe((e) => {
+          if (e instanceof ResolveStart) {
+            versionDuringResolveStart = activeRoute.routeConfig?.data?.['version'];
+            router.currentNavigation()?.abort();
+          }
+        });
+
+        await harness.navigateByUrl('/item/2');
+
+        expect(versionDuringResolveStart).toBe('v1');
+        expect(getReuseChecks()).toBe(0);
+        expect(activeRoute.routeConfig?.data?.['version']).toBe('v1');
       });
     });
   });
