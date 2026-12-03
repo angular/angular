@@ -1115,6 +1115,7 @@ pub struct UrlData {
     pub id_kind: Option<crate::host::IdKind>,
     pub string_literal_span: Option<oxc_span::Span>,
     pub is_missing: bool,
+    pub host_error: Option<String>,
 }
 
 impl UrlData {
@@ -3046,7 +3047,14 @@ impl ClassData {
 
         if let Some(ref urls) = c.style_urls {
             for u in urls {
-                if u.is_missing {
+                if let Some(ref err) = u.host_error {
+                    let span = u.string_literal_span.unwrap_or(default_span);
+                    diagnostics.push(crate::NgDiagnostic::host_error(
+                        file_path.to_string_lossy().into_owned(),
+                        Some(crate::types::metadata::SpanMetadata::new(span, converter)),
+                        err.clone(),
+                    ));
+                } else if u.is_missing {
                     let span = u.string_literal_span.unwrap_or(default_span);
                     push_error(
                         diagnostics,
@@ -3061,7 +3069,14 @@ impl ClassData {
         }
 
         if let Some(ref t_url) = c.template_url {
-            if t_url.is_missing {
+            if let Some(ref err) = t_url.host_error {
+                let span = c.template_url_span.unwrap_or(default_span);
+                diagnostics.push(crate::NgDiagnostic::host_error(
+                    file_path.to_string_lossy().into_owned(),
+                    Some(crate::types::metadata::SpanMetadata::new(span, converter)),
+                    err.clone(),
+                ));
+            } else if t_url.is_missing {
                 let span = c.template_url_span.unwrap_or(default_span);
                 push_error(
                     diagnostics,

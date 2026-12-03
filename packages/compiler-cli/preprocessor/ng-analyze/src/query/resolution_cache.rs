@@ -1,4 +1,5 @@
 use std::collections::{HashMap, HashSet};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::RwLock;
 
 use crate::host::{HostError, ImportKind, ResolveRequest, ResolvedModule};
@@ -59,6 +60,9 @@ struct ResolutionCacheInner {
 #[derive(Default)]
 pub(crate) struct ResolutionCache {
     inner: RwLock<ResolutionCacheInner>,
+    /// Fast-path flag tracking whether any `Err(HostError)` was recorded in the current
+    /// generation, so healthy builds skip resolution-error scans without locking.
+    has_error_in_generation: AtomicBool,
 }
 
 impl ResolutionCache {
@@ -128,6 +132,9 @@ impl ResolutionCache {
                     .insert(importer);
             }
             Ok(None) | Err(_) => {
+                if outcome.is_err() {
+                    self.has_error_in_generation.store(true, Ordering::Release);
+                }
                 inner
                     .unresolved_by_importer
                     .entry(importer)
@@ -180,6 +187,7 @@ impl ResolutionCache {
         let mut guard = self.inner.write().unwrap();
         let inner = &mut *guard;
         inner.generation += 1;
+        self.has_error_in_generation.store(false, Ordering::Release);
         std::mem::take(&mut inner.unresolved_by_importer)
             .into_keys()
             .collect()
@@ -192,12 +200,62 @@ impl ResolutionCache {
         let mut guard = self.inner.write().unwrap();
         let inner = &mut *guard;
         inner.generation += 1;
+        self.has_error_in_generation.store(false, Ordering::Release);
         inner.importers_by_target.clear();
         let by_importer = std::mem::take(&mut inner.by_importer);
         let unresolved = std::mem::take(&mut inner.unresolved_by_importer);
         let mut importers: HashSet<FileId> = by_importer.into_keys().collect();
         importers.extend(unresolved.into_keys());
         importers
+    }
+
+    /// Whether any [`HostError`] has been recorded in the current generation.
+    pub fn has_errors(&self) -> bool {
+        self.has_error_in_generation.load(Ordering::Acquire)
+    }
+
+    /// Return `(specifier, target_id)` for every resolved lookup recorded for `importer` (sorted
+    /// deterministically). Includes entries retained across structure changes so cached importers
+    /// still map their specifiers to resolved targets.
+    pub fn resolved_targets_for_importer(&self, importer: FileId) -> Vec<(String, FileId)> {
+        let read = self.inner.read().unwrap();
+        let Some(entries) = read.by_importer.get(&importer) else {
+            return Vec::new();
+        };
+        let mut targets: Vec<(String, FileId)> = entries
+            .iter()
+            .filter_map(|(key, entry)| match &entry.outcome {
+                Ok(Some((target_id, _))) => Some((key.specifier.clone(), *target_id)),
+                _ => None,
+            })
+            .collect();
+        targets.sort();
+        targets.dedup();
+        targets
+    }
+
+    /// Return `(specifier, error_message)` for every current-generation [`HostError`] recorded
+    /// for `importer`, sorted deterministically.
+    pub fn errors_for_importer(&self, importer: FileId) -> Vec<(String, String)> {
+        let read = self.inner.read().unwrap();
+        let Some(entries) = read.by_importer.get(&importer) else {
+            return Vec::new();
+        };
+        let mut errors: Vec<(String, String)> = entries
+            .iter()
+            .filter_map(|(key, entry)| {
+                if entry.generation != read.generation {
+                    return None;
+                }
+                match &entry.outcome {
+                    Err(err) => Some((key.specifier.clone(), err.message.clone())),
+                    _ => None,
+                }
+            })
+            .collect();
+        errors.sort();
+        errors.dedup();
+        errors
     }
 }
 
