@@ -615,18 +615,74 @@ export class HybridCompiler {
     this.metadataByFile.delete(filePath);
   }
 
+  /**
+   * Evicts cached bindings and metadata for invalidated files that are not compiled program
+   * entrypoints (e.g. loose files opened in the language service or prefetched `.d.ts` files).
+   * Compiled program files (`lastChunkByFile`) are left to the delta stream so entries skipped
+   * by wire early cutoff retain their cached metadata and bindings, while files that actually
+   * changed are evicted when directly edited (`recordCanonicalInvalidations`) or when they
+   * stream or are removed in the delta pass.
+   */
+  private invalidateNonProgramFiles(invalidatedTsFiles: readonly string[]): void {
+    for (const filePath of invalidatedTsFiles) {
+      if (!this.incrementalEnabled || !this.lastChunkByFile.has(filePath)) {
+        this.invalidateCachedFile(filePath);
+      }
+    }
+  }
+
+  /**
+   * Builds a comparable signature of every component's `<ng-content>` selectors in `result`
+   * so delta updates can detect when consumers need re-binding.
+   */
+  private fileNgContentSignature(result: nga.AnalysisResult): string {
+    const ngContentParts: string[] = [];
+    for (const classMeta of result.classes) {
+      if (classMeta.component && classMeta.className) {
+        ngContentParts.push(
+          `${classMeta.className}:${this.ngContentSignatureOf(classMeta.component)}`,
+        );
+      }
+    }
+    return ngContentParts.join(';');
+  }
+
+  /**
+   * Drops cached bindings for components whose templates project content into `file` when
+   * `file`'s `<ng-content>` selectors have changed since the previous stream.
+   */
+  private invalidateNgContentConsumers(file: nga.AnalysisResult): void {
+    const prevSignature = this.ngContentSignatureByFile.get(file.filePath);
+    if (prevSignature === undefined || prevSignature === this.fileNgContentSignature(file)) {
+      return;
+    }
+    for (const consumer of this.componentTemplateConsumers.get(file.filePath) ?? []) {
+      this.fileCache.delete(consumer);
+    }
+  }
+
+  /**
+   * Drops cached template parses for any file in a freshly streamed chunk whose `<ng-content>`
+   * signature changed, so sibling components bound in the same chunk cannot read stale
+   * `parsedTemplates`.
+   */
+  private invalidateChangedNgContentFiles(chunk: nga.CompilationChunk): void {
+    for (const file of chunk.files) {
+      const prevSignature = this.ngContentSignatureByFile.get(file.filePath);
+      if (prevSignature !== undefined && prevSignature !== this.fileNgContentSignature(file)) {
+        this.fileCache.delete(file.filePath);
+      }
+    }
+  }
+
   private recordComponentTemplateConsumers(filePath: string, result: nga.AnalysisResult): void {
     for (const consumers of this.componentTemplateConsumers.values()) {
       consumers.delete(filePath);
     }
-    const ngContentParts: string[] = [];
     for (const cls of result.classes) {
       const component = cls.component;
       if (!component) {
         continue;
-      }
-      if (cls.className) {
-        ngContentParts.push(`${cls.className}:${this.ngContentSignatureOf(component)}`);
       }
       if (component.templateUrl?.resolvedPath) {
         this.knownResources.add(component.templateUrl.resolvedPath);
@@ -659,7 +715,7 @@ export class HybridCompiler {
         consumers.add(filePath);
       }
     }
-    const nextSignature = ngContentParts.join(';');
+    const nextSignature = this.fileNgContentSignature(result);
     const prevSignature = this.ngContentSignatureByFile.get(filePath);
     this.ngContentSignatureByFile.set(filePath, nextSignature);
     if (prevSignature !== undefined && prevSignature !== nextSignature) {
@@ -790,7 +846,7 @@ export class HybridCompiler {
   }
 
   async init() {
-    const iterator = this.optimize ? this.analyzer.analyzeOptimized() : this.analyzer.analyze();
+    const iterator = this.optimize ? this.analyzeOptimized() : this.analyze();
     for await (const _ of iterator) {
     }
   }
@@ -882,9 +938,7 @@ export class HybridCompiler {
     canonicalPaths?: readonly string[],
   ): void {
     this.recordCanonicalInvalidations(updates, canonicalPaths);
-    for (const filePath of invalidatedTsFiles) {
-      this.invalidateCachedFile(filePath);
-    }
+    this.invalidateNonProgramFiles(invalidatedTsFiles);
   }
 
   private async recordInvalidations(
@@ -989,23 +1043,24 @@ export class HybridCompiler {
   private async runUpdate(applyUpdate: () => Promise<string[]>): Promise<void> {
     try {
       const invalidatedTsFiles = await applyUpdate();
-      for (const filePath of invalidatedTsFiles) {
-        this.invalidateCachedFile(filePath);
-      }
+      this.invalidateNonProgramFiles(invalidatedTsFiles);
       const iterator = this.optimize
         ? this.analyzer.analyzeOptimizedDelta()
         : this.analyzer.analyzeDelta();
       for await (const chunk of iterator) {
         this.recordChunkDeclarationFiles(chunk);
-        if (chunk.files.length > 0 || (chunk.removedFiles && chunk.removedFiles.length > 0)) {
-          for (const file of chunk.files) {
-            this.invalidateCachedFile(file.filePath);
-          }
-          for (const removed of chunk.removedFiles ?? []) {
-            this.invalidateCachedFile(removed);
-          }
-          this.pendingDeltaChunks.push(chunk);
+        if (chunk.files.length === 0 && !chunk.removedFiles?.length) {
+          continue;
         }
+        for (const file of chunk.files) {
+          this.invalidateNgContentConsumers(file);
+          this.invalidateCachedFile(file.filePath);
+        }
+        for (const removed of chunk.removedFiles ?? []) {
+          this.invalidateCachedFile(removed);
+          this.lastChunkByFile.delete(removed);
+        }
+        this.pendingDeltaChunks.push(chunk);
       }
     } catch (error) {
       // A failed update may stop partway through, so there's no telling which cached analyses are
@@ -1039,6 +1094,7 @@ export class HybridCompiler {
     this.jsDirtyFiles.clear();
     this.pendingDeltaChunks.length = 0;
     for await (const chunk of chunks) {
+      this.invalidateChangedNgContentFiles(chunk);
       this.recordFullChunk(chunk);
       yield chunk;
     }
@@ -1107,6 +1163,14 @@ export class HybridCompiler {
       }
     }
     for await (const chunk of chunks) {
+      this.invalidateChangedNgContentFiles(chunk);
+      // Drop cached source text so streamed delta files re-read updated content if not already evicted.
+      for (const file of chunk.files) {
+        const cached = this.fileCache.get(file.filePath);
+        if (cached) {
+          cached.sourceContent = undefined;
+        }
+      }
       if (this.recordDeltaChunk(chunk, yieldedFiles)) {
         yield chunk;
       }
@@ -1222,6 +1286,13 @@ export class HybridCompiler {
     );
   }
 
+  /** Clears cached parsed templates and TCB artifacts when a file's bound inputs change. */
+  private clearParsedAndBoundState(fileAnalysis: FileAnalysis): void {
+    fileAnalysis.parsedTemplates.clear();
+    fileAnalysis.preparedTcbData = undefined;
+    fileAnalysis.tcb = undefined;
+  }
+
   private prepareFileAnalysisForBinding(
     result: nga.AnalysisResult,
     content?: string,
@@ -1253,20 +1324,19 @@ export class HybridCompiler {
       effectiveContent !== undefined
         ? this.computeBoundFingerprint(normalized, effectiveContent, result, knownMetadata)
         : undefined;
-    if (
-      fileAnalysis.preparedTcbData !== undefined &&
-      boundFingerprint !== undefined &&
-      fileAnalysis.boundFingerprint === boundFingerprint
-    ) {
-      return {fileAnalysis, effectiveContent, boundFingerprint, reuseExisting: true};
-    }
-    if (
-      fileAnalysis.boundFingerprint !== undefined &&
-      fileAnalysis.boundFingerprint !== boundFingerprint
-    ) {
-      fileAnalysis.parsedTemplates.clear();
-      fileAnalysis.preparedTcbData = undefined;
-      fileAnalysis.tcb = undefined;
+    if (boundFingerprint !== undefined) {
+      if (
+        fileAnalysis.preparedTcbData !== undefined &&
+        fileAnalysis.boundFingerprint === boundFingerprint
+      ) {
+        return {fileAnalysis, effectiveContent, boundFingerprint, reuseExisting: true};
+      }
+      if (
+        fileAnalysis.boundFingerprint !== undefined &&
+        fileAnalysis.boundFingerprint !== boundFingerprint
+      ) {
+        this.clearParsedAndBoundState(fileAnalysis);
+      }
     }
     return {fileAnalysis, effectiveContent, boundFingerprint, reuseExisting: false};
   }
@@ -1303,6 +1373,25 @@ export class HybridCompiler {
       effectiveContent !== undefined
         ? effectiveContent
         : await this.analyzer.getFileContent(filePath);
+    const resolvedFingerprint =
+      boundFingerprint ??
+      this.computeBoundFingerprint(filePath, fileContent, result, knownMetadata);
+    if (boundFingerprint === undefined) {
+      if (
+        fileAnalysis.preparedTcbData !== undefined &&
+        resolvedFingerprint !== undefined &&
+        fileAnalysis.boundFingerprint === resolvedFingerprint
+      ) {
+        fileAnalysis.sourceContent = fileContent;
+        return fileAnalysis;
+      }
+      if (
+        fileAnalysis.boundFingerprint !== undefined &&
+        fileAnalysis.boundFingerprint !== resolvedFingerprint
+      ) {
+        this.clearParsedAndBoundState(fileAnalysis);
+      }
+    }
     const tcbTargets = await buildTcbTargets(
       filePath,
       fileContent,
@@ -1319,7 +1408,7 @@ export class HybridCompiler {
       this.tracer,
     );
     const finalFingerprint =
-      boundFingerprint ??
+      resolvedFingerprint ??
       this.computeBoundFingerprint(filePath, fileContent, result, knownMetadata);
     const prepared = this.tracer.slice(SpanKind.PrepareTcbTargets, () =>
       prepareTcbTargets(

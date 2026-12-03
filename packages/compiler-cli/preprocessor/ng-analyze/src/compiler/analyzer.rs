@@ -774,7 +774,7 @@ impl Analyzer {
     /// Cancel the in-flight stream, if any, and return once its coordinator has stopped.
     ///
     /// The coordinator must be gone before this returns: it puts back the dirty files it took
-    /// ([`DirtyFilesSnapshot`]) when it stops, and the next stream reads them as soon as it starts.
+    /// ([`DeltaRunGuard`]) when it stops, and the next stream reads them as soon as it starts.
     /// On native targets the coordinator runs on the pool, so this waits for it to see the token
     /// (under a synchronous host that also lets the queries it awaits finish, see
     /// `run_coordinator`). On WASM there is no thread to wait on, so its handle is dropped and
@@ -2080,15 +2080,14 @@ impl Analyzer {
 
             async move {
                 if cancel_token.is_cancelled() {
-                    return (Err("Cancelled".to_string()), FileChunkInfo::default());
+                    return Err("Cancelled".to_string());
                 }
 
                 // TODO(diagnostics): surface `_local_res.errors` as a WireError on the
                 // AnalysisResult for consumers that don't run TypeScript.
-                let wire = QueryContext::new(engine)
+                Ok(QueryContext::new(engine)
                     .analyze_file_wire(local_res.file_id, is_optimized)
-                    .await;
-                (*wire).clone()
+                    .await)
             }
             .boxed()
         };
@@ -2182,14 +2181,11 @@ async fn run_coordinator<S, LA, FutLA, P, FutP>(
     LA: Fn(PathBuf) -> FutLA + Send + Sync + 'static + Clone,
     FutLA: std::future::Future<Output = Arc<FileData>> + Send + 'static,
     P: Fn(PathBuf, Arc<FileData>) -> FutP + Send + Sync + 'static + Clone,
-    FutP: std::future::Future<Output = (Result<crate::AnalysisResult, String>, FileChunkInfo)>
+    FutP: std::future::Future<Output = Result<Arc<crate::query::keys::WireFileResult>, String>>
         + Send
         + 'static,
 {
-    let mut seen = HashSet::new();
-    let mut visited_file_ids = HashSet::new();
     let mut pending_tasks = FuturesUnordered::new();
-    let mut uf = UnionFind::new();
 
     if cancel_token.is_cancelled() {
         return;
@@ -2232,13 +2228,15 @@ async fn run_coordinator<S, LA, FutLA, P, FutP>(
         return;
     }
 
-    let prev_program_files = Arc::new(engine.last_program_files.lock().unwrap().clone());
-    let dirty_snapshot = DirtyFilesSnapshot::take(&engine);
-    let delta_dirty_files = if is_delta {
-        dirty_snapshot.files().cloned()
-    } else {
-        None
-    };
+    let delta_guard = DeltaRunGuard::take(&engine);
+    let is_delta_pass = is_delta
+        && delta_guard
+            .prev_baseline
+            .as_ref()
+            .is_some_and(|b| b.is_optimized == is_optimized);
+    let delta_baseline = is_delta_pass
+        .then(|| delta_guard.prev_baseline.clone())
+        .flatten();
 
     // Spawns the per-file task: Stage-1 analysis (resolving static/dynamic dependencies),
     // dep fan-out over `event_sender`, and Stage-2 processing, checking cancellation at each await.
@@ -2246,8 +2244,9 @@ async fn run_coordinator<S, LA, FutLA, P, FutP>(
     // coordinator future stays `Send` without requiring the spawner to be `Sync`.
     let task_cancel_token = cancel_token.clone();
     let task_engine = engine.clone();
-    let task_delta_dirty = delta_dirty_files.clone();
-    let task_prev_program = prev_program_files.clone();
+    let task_delta_dirty = delta_guard.dirty_wire.clone();
+    let task_delta_direct = delta_guard.direct_edits.clone();
+    let task_delta_baseline = delta_baseline.clone();
     let spawn_file_task = move |path: PathBuf| {
         let event_sender = event_sender.clone();
         let local_analyzer = local_analyzer.clone();
@@ -2256,7 +2255,8 @@ async fn run_coordinator<S, LA, FutLA, P, FutP>(
         let cancel_wait = task_cancel_token.clone();
         let engine = task_engine.clone();
         let delta_dirty = task_delta_dirty.clone();
-        let prev_program = task_prev_program.clone();
+        let delta_direct = task_delta_direct.clone();
+        let delta_baseline = task_delta_baseline.clone();
         spawner
             .spawn_with_handle(async move {
                 let work = async move {
@@ -2286,27 +2286,54 @@ async fn run_coordinator<S, LA, FutLA, P, FutP>(
                     if cancel_token.is_cancelled() {
                         return;
                     }
-                    let is_dirty = match &delta_dirty {
-                        Some(dirty) => {
-                            dirty.contains(&file_id)
-                                || !prev_program.contains(&file_id)
+                    let directly_invalidated =
+                        delta_baseline.is_some() && delta_direct.contains(&file_id);
+                    let was_dirty = match &delta_baseline {
+                        Some(base) => {
+                            directly_invalidated
+                                || delta_dirty.contains(&file_id)
+                                || !base.program_files.contains(&file_id)
+                                || !base.wire_results.contains_key(&file_id)
                                 || !engine.has_cached_wire(file_id, is_optimized)
                         }
                         None => true,
                     };
-                    if !is_dirty
+                    if !was_dirty
                         && (!group_chunks_by_ng_module
                             || !local_res.may_have_non_standalone_class())
                     {
                         return;
                     }
-                    let (result, chunk_info) = processor(path, local_res).await;
+                    let (wire, is_dirty) = match processor(path, local_res).await {
+                        Ok(wire) => {
+                            let wire_match = classify_wire_result(
+                                file_id,
+                                &wire,
+                                directly_invalidated,
+                                delta_baseline.as_deref(),
+                            );
+                            let can_early_cutoff =
+                                !group_chunks_by_ng_module || !wire.1.has_non_standalone;
+                            match wire_match {
+                                WireMatch::SameArc if can_early_cutoff => return,
+                                WireMatch::EqualValue if can_early_cutoff => {
+                                    let _ = event_sender
+                                        .clone()
+                                        .send(CoordinatorEvent::WireUnchanged { file_id, wire })
+                                        .await;
+                                    return;
+                                }
+                                WireMatch::SameArc | WireMatch::EqualValue => (Ok(wire), false),
+                                WireMatch::Changed => (Ok(wire), true),
+                            }
+                        }
+                        Err(err) => (Err(err), true),
+                    };
                     let _ = event_sender
                         .clone()
                         .send(CoordinatorEvent::FileCompleted {
                             file_id,
-                            result,
-                            chunk_info,
+                            wire,
                             is_dirty,
                         })
                         .await;
@@ -2321,42 +2348,23 @@ async fn run_coordinator<S, LA, FutLA, P, FutP>(
             .unwrap()
     };
 
-    let mut valid_entrypoints = Vec::new();
-    let allow_custom_ext = !engine.is_synchronous_host();
-    for entry in entrypoints {
-        let virtual_fid = entry
-            .to_str()
-            .and_then(|s| engine.get_virtual_if_interned(s));
-        if let Some(file_id) = virtual_fid {
-            if !engine.lookup_external(file_id) && visited_file_ids.insert(file_id) {
-                valid_entrypoints.push(entry);
-            }
-            continue;
-        }
-        if !is_root_path(&engine, &entry, allow_custom_ext) {
-            continue;
-        }
-        // Dedupe on the case-folded path, but keep the caller's spelling.
-        if seen.insert(crate::fs::normalize_path(&entry).into_owned()) {
-            // Intern `FileId`s synchronously in entrypoint order before spawning async workers so
-            // `FileId` ordering is deterministic and reflects `tsconfig` root order.
-            let file_id = engine.intern_path(&entry);
-            if !engine.lookup_external(file_id) && visited_file_ids.insert(file_id) {
-                valid_entrypoints.push(entry);
-            }
-        }
-    }
-
-    for entry in valid_entrypoints {
-        if cancel_token.is_cancelled() {
-            break;
-        }
-        pending_tasks.push(spawn_file_task(entry));
-    }
+    let mut coordinator = CoordinatorState {
+        engine: &engine,
+        cancel_token: &cancel_token,
+        seen: HashSet::new(),
+        visited_file_ids: HashSet::new(),
+        spawn_file_task,
+        assembler: ChunkAssembler::new(&engine, final_sender, group_chunks_by_ng_module),
+        updated_wire_results: HashMap::new(),
+        errored_wire_files: HashSet::new(),
+        next_chunk_static_edges: HashMap::new(),
+        delta_baseline,
+        abandon_on_cancel,
+    };
+    coordinator.spawn_entrypoints(entrypoints, &mut pending_tasks);
 
     let mut event_receiver = event_receiver.fuse();
     let mut cancel_fut = cancel_token.clone().fuse();
-    let mut sent_declaration_files = HashSet::new();
     loop {
         if cancel_token.is_cancelled() {
             while pending_tasks.next().await.is_some() {}
@@ -2365,19 +2373,10 @@ async fn run_coordinator<S, LA, FutLA, P, FutP>(
 
         if pending_tasks.is_empty() {
             while let Ok(event) = event_receiver.get_mut().try_recv() {
-                handle_coordinator_event(
-                    event,
-                    &engine,
-                    &cancel_token,
-                    &mut seen,
-                    &mut visited_file_ids,
-                    &mut pending_tasks,
-                    &spawn_file_task,
-                    &mut uf,
-                    &mut sent_declaration_files,
-                    &final_sender,
-                    group_chunks_by_ng_module,
-                );
+                if !coordinator.process_event(event, &mut pending_tasks).await {
+                    while pending_tasks.next().await.is_some() {}
+                    return;
+                }
             }
             if pending_tasks.is_empty() {
                 break;
@@ -2391,145 +2390,164 @@ async fn run_coordinator<S, LA, FutLA, P, FutP>(
             }
             _ = pending_tasks.select_next_some() => {}
             event = event_receiver.select_next_some() => {
-                handle_coordinator_event(
-                    event,
-                    &engine,
-                    &cancel_token,
-                    &mut seen,
-                    &mut visited_file_ids,
-                    &mut pending_tasks,
-                    &spawn_file_task,
-                    &mut uf,
-                    &mut sent_declaration_files,
-                    &final_sender,
-                    group_chunks_by_ng_module,
-                );
+                if !coordinator.process_event(event, &mut pending_tasks).await {
+                    while pending_tasks.next().await.is_some() {}
+                    return;
+                }
             }
         }
     }
 
-    let mut remaining_states: Vec<_> = uf.states.drain().collect();
-    remaining_states.sort_by_key(|(root, _)| *root);
-    for (_, state) in remaining_states {
-        if !state.has_dirty {
-            continue;
-        }
-        if let Some(snd) = &final_sender {
-            let mut files: Vec<crate::AnalysisResult> = state.completed.into_values().collect();
-            files.sort_by_key(|f| f.file_id);
-            if !files.is_empty() {
-                let static_edges = compute_intra_chunk_static_edges(&engine, &files);
-                let declaration_files =
-                    take_unsent_declaration_files(&engine, &mut sent_declaration_files);
-                let _ = snd.unbounded_send(Ok(crate::CompilationChunk {
-                    files,
-                    static_edges,
-                    removed_files: None,
-                    declaration_files,
-                }));
-            }
+    for chunk in coordinator.assembler.drain_remaining_chunks() {
+        if !coordinator.emit_grouped_chunk(chunk).await {
+            return;
         }
     }
 
-    if delta_dirty_files.is_some() {
-        if let Some(snd) = &final_sender {
-            let mut removed: Vec<String> = prev_program_files
-                .difference(&visited_file_ids)
-                .map(|&fid| match engine.lookup_module(fid) {
-                    (id, crate::host::IdKind::Virtual) => id.as_str().to_owned(),
-                    (_, crate::host::IdKind::Path) => {
-                        crate::fs::path_to_string(engine.lookup_path(fid))
-                    }
-                })
-                .collect();
-            removed.sort_unstable();
-            if !removed.is_empty() {
-                let declaration_files =
-                    take_unsent_declaration_files(&engine, &mut sent_declaration_files);
-                let _ = snd.unbounded_send(Ok(crate::CompilationChunk {
-                    files: Vec::new(),
-                    static_edges: None,
-                    removed_files: Some(removed),
-                    declaration_files,
-                }));
-            }
-        }
-    }
+    coordinator.emit_removed_files();
+    coordinator.assembler.send_unsent_declaration_files();
 
-    if let Some(snd) = &final_sender {
-        if let Some(declaration_files) =
-            take_unsent_declaration_files(&engine, &mut sent_declaration_files)
-        {
-            let _ = snd.unbounded_send(Ok(crate::CompilationChunk {
-                files: Vec::new(),
-                static_edges: None,
-                removed_files: None,
-                declaration_files: Some(declaration_files),
-            }));
-        }
-    }
-
-    *engine.last_program_files.lock().unwrap() = visited_file_ids;
-    dirty_snapshot.consume();
+    let commit = coordinator.into_baseline_commit(is_optimized, is_delta_pass);
+    delta_guard.commit(commit);
 }
 
-/// The files marked dirty since the last completed stream, taken from the engine for one
+enum WireMatch {
+    /// Identical `Arc` pointer as the last completed stream's baseline.
+    SameArc,
+    /// Recomputed `Arc`, but equal by value to the last completed stream's baseline.
+    EqualValue,
+    /// Differs from the baseline (or no baseline / directly edited / errored).
+    Changed,
+}
+
+fn classify_wire_result(
+    file_id: FileId,
+    wire: &Arc<crate::query::keys::WireFileResult>,
+    directly_invalidated: bool,
+    delta_baseline: Option<&crate::query::engine::LastStreamBaseline>,
+) -> WireMatch {
+    if directly_invalidated || wire.0.is_err() {
+        return WireMatch::Changed;
+    }
+    let Some(base) = delta_baseline.filter(|b| b.program_files.contains(&file_id)) else {
+        return WireMatch::Changed;
+    };
+    let Some(prev) = base.wire_results.get(&file_id) else {
+        return WireMatch::Changed;
+    };
+    if Arc::ptr_eq(prev, wire) {
+        WireMatch::SameArc
+    } else if prev.as_ref() == wire.as_ref() {
+        WireMatch::EqualValue
+    } else {
+        WireMatch::Changed
+    }
+}
+
+fn import_graphs_match(
+    prev: &Option<Arc<crate::query::engine::StaticImportGraph>>,
+    curr: &Option<Arc<crate::query::engine::StaticImportGraph>>,
+) -> bool {
+    match (prev, curr) {
+        (None, None) => true,
+        (Some(prev), Some(curr)) => Arc::ptr_eq(prev, curr),
+        _ => false,
+    }
+}
+
+async fn ensure_import_graph_built(
+    engine: &Arc<crate::QueryEngine>,
+    cancel_token: &CancellationToken,
+    abandon_on_cancel: bool,
+) -> bool {
+    let graph_fut = engine.get_or_build_import_graph();
+    if !abandon_on_cancel {
+        graph_fut.await;
+        return true;
+    }
+    futures::pin_mut!(graph_fut);
+    !matches!(
+        futures::future::select(graph_fut, cancel_token.clone()).await,
+        futures::future::Either::Right(_)
+    )
+}
+
+struct BaselineCommit {
+    is_optimized: bool,
+    is_delta_pass: bool,
+    visited_file_ids: HashSet<FileId>,
+    updated_wire_results: HashMap<FileId, Arc<crate::query::keys::WireFileResult>>,
+    errored_wire_files: HashSet<FileId>,
+    chunk_static_edges: crate::query::engine::ChunkStaticEdgesMap,
+    static_import_graph: Option<Arc<crate::query::engine::StaticImportGraph>>,
+}
+
+/// Captures pending delta invalidations and the previous completed stream's baseline for one
 /// coordinator run.
 ///
-/// Taking the snapshot leaves an empty live set behind, so files marked while the run is in
-/// progress are kept for the next one. A run that completes has streamed every file in the
-/// snapshot and consumes it. A run that does not complete (every update cancels the in-flight
-/// stream) puts the snapshot back when dropped, so the next delta pass still re-streams those
-/// files, and still knows a baseline exists against which to report `removed_files`.
-struct DirtyFilesSnapshot {
+/// Pending `dirty_wire` and `direct_edits` are moved out while the run executes so concurrent
+/// invalidations stay queued for the next pass, while `baseline` is never mutated until commit.
+/// Dropping the guard without calling [`Self::commit`] (e.g. on cancellation) restores the taken
+/// invalidations so the next delta pass still sees every change relative to the last completed
+/// stream.
+struct DeltaRunGuard {
     engine: Arc<crate::QueryEngine>,
-    files: Option<Arc<HashSet<FileId>>>,
+    dirty_wire: Arc<HashSet<FileId>>,
+    direct_edits: Arc<HashSet<FileId>>,
+    prev_baseline: Option<Arc<crate::query::engine::LastStreamBaseline>>,
     consumed: bool,
 }
 
-impl DirtyFilesSnapshot {
+impl DeltaRunGuard {
     fn take(engine: &Arc<crate::QueryEngine>) -> Self {
-        let files = engine
-            .dirty_wire_files
-            .lock()
-            .ok()
-            .and_then(|mut guard| guard.as_mut().map(|set| Arc::new(std::mem::take(set))));
+        let mut delta = engine.delta_state.lock().unwrap();
+        let prev_baseline = delta.baseline.clone();
+        let dirty_wire = Arc::new(std::mem::take(&mut delta.dirty_wire));
+        let direct_edits = Arc::new(std::mem::take(&mut delta.direct_edits));
         Self {
             engine: engine.clone(),
-            files,
+            dirty_wire,
+            direct_edits,
+            prev_baseline,
             consumed: false,
         }
     }
 
-    /// The files to re-stream, or `None` before the first full stream completed.
-    fn files(&self) -> Option<&Arc<HashSet<FileId>>> {
-        self.files.as_ref()
-    }
-
-    /// Marks the run complete: the snapshot is spent, and from now on dirty files are tracked.
-    fn consume(mut self) {
+    fn commit(mut self, commit: BaselineCommit) {
         self.consumed = true;
-        if let Ok(mut guard) = self.engine.dirty_wire_files.lock() {
-            if guard.is_none() {
-                *guard = Some(HashSet::new());
+        self.prev_baseline = None;
+        let mut delta = self.engine.delta_state.lock().unwrap();
+        if let (true, Some(baseline_arc)) = (commit.is_delta_pass, delta.baseline.as_mut()) {
+            let base = Arc::make_mut(baseline_arc);
+            base.wire_results.extend(commit.updated_wire_results);
+            for fid in commit.errored_wire_files {
+                base.wire_results.remove(&fid);
             }
+            base.wire_results
+                .retain(|id, _| commit.visited_file_ids.contains(id));
+            base.program_files = commit.visited_file_ids;
+            base.chunk_static_edges = commit.chunk_static_edges;
+            base.static_import_graph = commit.static_import_graph;
+            return;
         }
+        delta.baseline = Some(Arc::new(crate::query::engine::LastStreamBaseline {
+            is_optimized: commit.is_optimized,
+            program_files: commit.visited_file_ids,
+            wire_results: commit.updated_wire_results,
+            chunk_static_edges: commit.chunk_static_edges,
+            static_import_graph: commit.static_import_graph,
+        }));
     }
 }
 
-impl Drop for DirtyFilesSnapshot {
+impl Drop for DeltaRunGuard {
     fn drop(&mut self) {
         if self.consumed {
             return;
         }
-        let Some(files) = self.files.take() else {
-            return;
-        };
-        if let Ok(mut guard) = self.engine.dirty_wire_files.lock() {
-            match guard.as_mut() {
-                Some(live) => live.extend(files.iter().copied()),
-                None => *guard = Some(Arc::unwrap_or_clone(files)),
-            }
+        if let Ok(mut delta) = self.engine.delta_state.lock() {
+            delta.dirty_wire.extend(self.dirty_wire.iter().copied());
+            delta.direct_edits.extend(self.direct_edits.iter().copied());
         }
     }
 }
@@ -2541,76 +2559,248 @@ pub enum CoordinatorEvent {
     SkippedNonRoot {
         file_id: FileId,
     },
+    WireUnchanged {
+        file_id: FileId,
+        wire: Arc<crate::query::keys::WireFileResult>,
+    },
     FileCompleted {
         file_id: FileId,
-        result: Result<crate::AnalysisResult, String>,
-        chunk_info: FileChunkInfo,
+        wire: Result<Arc<crate::query::keys::WireFileResult>, String>,
         is_dirty: bool,
     },
 }
 
-#[allow(clippy::too_many_arguments)]
-fn handle_coordinator_event(
-    event: CoordinatorEvent,
-    engine: &Arc<crate::QueryEngine>,
-    cancel_token: &CancellationToken,
-    seen: &mut HashSet<PathBuf>,
-    visited_file_ids: &mut HashSet<FileId>,
-    pending_tasks: &mut FuturesUnordered<futures::future::RemoteHandle<()>>,
-    spawn_file_task: &impl Fn(PathBuf) -> futures::future::RemoteHandle<()>,
-    uf: &mut UnionFind,
-    sent_declaration_files: &mut HashSet<String>,
-    final_sender: &Option<
-        futures::channel::mpsc::UnboundedSender<Result<crate::CompilationChunk, String>>,
-    >,
-    group_chunks_by_ng_module: bool,
-) {
-    match event {
-        CoordinatorEvent::DepsDiscovered { deps } => {
-            for dep in deps {
-                if cancel_token.is_cancelled() {
-                    break;
+struct CompletedGroupedChunk {
+    member_ids: Vec<FileId>,
+    files: Vec<Arc<crate::query::keys::WireFileResult>>,
+    has_dirty: bool,
+}
+
+struct CoordinatorState<'a, F> {
+    engine: &'a Arc<crate::QueryEngine>,
+    cancel_token: &'a CancellationToken,
+    seen: HashSet<PathBuf>,
+    visited_file_ids: HashSet<FileId>,
+    spawn_file_task: F,
+    assembler: ChunkAssembler<'a>,
+    updated_wire_results: HashMap<FileId, Arc<crate::query::keys::WireFileResult>>,
+    errored_wire_files: HashSet<FileId>,
+    next_chunk_static_edges: crate::query::engine::ChunkStaticEdgesMap,
+    delta_baseline: Option<Arc<crate::query::engine::LastStreamBaseline>>,
+    abandon_on_cancel: bool,
+}
+
+impl<'a, F> CoordinatorState<'a, F>
+where
+    F: Fn(PathBuf) -> futures::future::RemoteHandle<()>,
+{
+    fn spawn_entrypoints(
+        &mut self,
+        entrypoints: Vec<PathBuf>,
+        pending_tasks: &mut FuturesUnordered<futures::future::RemoteHandle<()>>,
+    ) {
+        let mut valid_entrypoints = Vec::new();
+        let allow_custom_ext = !self.engine.is_synchronous_host();
+        for entry in entrypoints {
+            let virtual_fid = entry
+                .to_str()
+                .and_then(|s| self.engine.get_virtual_if_interned(s));
+            if let Some(file_id) = virtual_fid {
+                if !self.engine.lookup_external(file_id) && self.visited_file_ids.insert(file_id) {
+                    valid_entrypoints.push(entry);
                 }
-                if let Some(file_id) = dep
-                    .to_str()
-                    .and_then(|s| engine.get_virtual_if_interned(s))
-                {
-                    if !engine.lookup_external(file_id) && visited_file_ids.insert(file_id) {
-                        pending_tasks.push(spawn_file_task(dep));
-                    }
-                    continue;
-                }
-                // `analyze_file_syntax_body` already filtered `program_dependencies` to modules
-                // whose authoritative `ModuleFormat` satisfies `is_ts_source()`, so custom
-                // path extensions (e.g. `.ng` with `format: 'ts'`) are spawned here too.
-                if seen.insert(crate::fs::normalize_path(&dep).into_owned()) {
-                    let file_id = engine.intern_path(&dep);
-                    if !engine.lookup_external(file_id) && visited_file_ids.insert(file_id) {
-                        pending_tasks.push(spawn_file_task(dep));
-                    }
+                continue;
+            }
+            if !is_root_path(self.engine, &entry, allow_custom_ext) {
+                continue;
+            }
+            // Dedupe on the case-folded path, but keep the caller's spelling.
+            if self
+                .seen
+                .insert(crate::fs::normalize_path(&entry).into_owned())
+            {
+                // Intern `FileId`s synchronously in entrypoint order before spawning async workers
+                // so `FileId` ordering is deterministic and reflects `tsconfig` root order.
+                let file_id = self.engine.intern_path(&entry);
+                if !self.engine.lookup_external(file_id) && self.visited_file_ids.insert(file_id) {
+                    valid_entrypoints.push(entry);
                 }
             }
         }
-        CoordinatorEvent::SkippedNonRoot { file_id } => {
-            visited_file_ids.remove(&file_id);
+
+        for entry in valid_entrypoints {
+            if self.cancel_token.is_cancelled() {
+                break;
+            }
+            pending_tasks.push((self.spawn_file_task)(entry));
         }
-        CoordinatorEvent::FileCompleted {
-            file_id,
-            result,
-            chunk_info,
-            is_dirty,
-        } => {
-            handle_completed_file(
-                engine,
+    }
+
+    fn handle_event(
+        &mut self,
+        event: CoordinatorEvent,
+        pending_tasks: &mut FuturesUnordered<futures::future::RemoteHandle<()>>,
+    ) -> Option<CompletedGroupedChunk> {
+        match event {
+            CoordinatorEvent::DepsDiscovered { deps } => {
+                for dep in deps {
+                    if self.cancel_token.is_cancelled() {
+                        break;
+                    }
+                    if let Some(file_id) = dep
+                        .to_str()
+                        .and_then(|s| self.engine.get_virtual_if_interned(s))
+                    {
+                        if !self.engine.lookup_external(file_id)
+                            && self.visited_file_ids.insert(file_id)
+                        {
+                            pending_tasks.push((self.spawn_file_task)(dep));
+                        }
+                        continue;
+                    }
+                    // `analyze_file_syntax_body` already filtered `program_dependencies` to modules
+                    // whose authoritative `ModuleFormat` satisfies `is_ts_source()`, so custom
+                    // path extensions (e.g. `.ng` with `format: 'ts'`) are spawned here too.
+                    if self
+                        .seen
+                        .insert(crate::fs::normalize_path(&dep).into_owned())
+                    {
+                        let file_id = self.engine.intern_path(&dep);
+                        if !self.engine.lookup_external(file_id)
+                            && self.visited_file_ids.insert(file_id)
+                        {
+                            pending_tasks.push((self.spawn_file_task)(dep));
+                        }
+                    }
+                }
+                None
+            }
+            CoordinatorEvent::SkippedNonRoot { file_id } => {
+                self.visited_file_ids.remove(&file_id);
+                None
+            }
+            CoordinatorEvent::WireUnchanged { file_id, wire } => {
+                self.errored_wire_files.remove(&file_id);
+                self.updated_wire_results.insert(file_id, wire);
+                None
+            }
+            CoordinatorEvent::FileCompleted {
                 file_id,
-                result,
-                chunk_info,
+                wire,
                 is_dirty,
-                uf,
-                sent_declaration_files,
-                final_sender,
-                group_chunks_by_ng_module,
-            );
+            } => {
+                match &wire {
+                    Ok(w) if w.0.is_ok() => {
+                        self.errored_wire_files.remove(&file_id);
+                        self.updated_wire_results.insert(file_id, w.clone());
+                    }
+                    _ => {
+                        self.updated_wire_results.remove(&file_id);
+                        self.errored_wire_files.insert(file_id);
+                    }
+                }
+                self.assembler
+                    .record_completed_file(file_id, wire, is_dirty)
+            }
+        }
+    }
+
+    async fn process_event(
+        &mut self,
+        event: CoordinatorEvent,
+        pending_tasks: &mut FuturesUnordered<futures::future::RemoteHandle<()>>,
+    ) -> bool {
+        let Some(chunk) = self.handle_event(event, pending_tasks) else {
+            return true;
+        };
+        self.emit_grouped_chunk(chunk).await
+    }
+
+    async fn emit_grouped_chunk(&mut self, chunk: CompletedGroupedChunk) -> bool {
+        if chunk.files.is_empty() {
+            return true;
+        }
+        if chunk.files.len() <= 1 {
+            if chunk.has_dirty {
+                self.assembler.send_wire_chunk(chunk.files, None);
+            }
+            return true;
+        }
+
+        let current_import_graph = self
+            .engine
+            .static_import_graph
+            .read()
+            .ok()
+            .and_then(|g| g.clone());
+        if let Some(prev_edges) = (!chunk.has_dirty)
+            .then_some(self.delta_baseline.as_deref())
+            .flatten()
+            .filter(|base| import_graphs_match(&base.static_import_graph, &current_import_graph))
+            .and_then(|base| base.chunk_static_edges.get(&chunk.member_ids))
+        {
+            self.next_chunk_static_edges
+                .insert(chunk.member_ids, prev_edges.clone());
+            return true;
+        }
+
+        if current_import_graph.is_none()
+            && !ensure_import_graph_built(self.engine, self.cancel_token, self.abandon_on_cancel)
+                .await
+        {
+            return false;
+        }
+
+        let static_edges = compute_intra_chunk_static_edges(self.engine, &chunk.member_ids);
+        let edges_changed = self.delta_baseline.as_deref().is_none_or(|base| {
+            base.chunk_static_edges.get(&chunk.member_ids) != Some(&static_edges)
+        });
+        self.next_chunk_static_edges
+            .insert(chunk.member_ids, static_edges.clone());
+
+        if chunk.has_dirty || edges_changed {
+            self.assembler.send_wire_chunk(chunk.files, static_edges);
+        }
+        true
+    }
+
+    fn emit_removed_files(&mut self) {
+        let (Some(base), true) = (&self.delta_baseline, self.assembler.has_sender()) else {
+            return;
+        };
+        let mut removed: Vec<String> = base
+            .program_files
+            .difference(&self.visited_file_ids)
+            .map(|&fid| match self.engine.lookup_module(fid) {
+                (id, crate::host::IdKind::Virtual) => id.as_str().to_owned(),
+                (_, crate::host::IdKind::Path) => {
+                    crate::fs::path_to_string(self.engine.lookup_path(fid))
+                }
+            })
+            .collect();
+        removed.sort_unstable();
+        if !removed.is_empty() {
+            self.assembler.send_chunk(Vec::new(), None, Some(removed));
+        }
+    }
+
+    /// Consumes the coordinator state, dropping `spawn_file_task` and `delta_baseline` so
+    /// `Arc::make_mut` in [`DeltaRunGuard::commit`] can update the stored baseline in place.
+    fn into_baseline_commit(self, is_optimized: bool, is_delta_pass: bool) -> BaselineCommit {
+        let static_import_graph = self
+            .engine
+            .static_import_graph
+            .read()
+            .ok()
+            .and_then(|g| g.clone());
+        BaselineCommit {
+            is_optimized,
+            is_delta_pass,
+            visited_file_ids: self.visited_file_ids,
+            updated_wire_results: self.updated_wire_results,
+            errored_wire_files: self.errored_wire_files,
+            chunk_static_edges: self.next_chunk_static_edges,
+            static_import_graph,
         }
     }
 }
@@ -2618,7 +2808,7 @@ fn handle_coordinator_event(
 struct ChunkState {
     members: HashSet<FileId>,
     expected: HashSet<FileId>,
-    completed: HashMap<FileId, crate::AnalysisResult>,
+    completed: HashMap<FileId, Arc<crate::query::keys::WireFileResult>>,
     has_dirty: bool,
 }
 
@@ -2691,19 +2881,19 @@ impl UnionFind {
 
 fn compute_intra_chunk_static_edges(
     engine: &Arc<crate::QueryEngine>,
-    chunk_files: &[crate::AnalysisResult],
+    chunk_file_ids: &[FileId],
 ) -> Option<HashMap<String, Vec<FileId>>> {
-    if chunk_files.len() <= 1 {
+    if chunk_file_ids.len() <= 1 {
         return None;
     }
 
-    let chunk_file_ids: HashSet<FileId> = chunk_files.iter().map(|f| f.file_id).collect();
+    let chunk_file_id_set: HashSet<FileId> = chunk_file_ids.iter().copied().collect();
     let mut static_edges: HashMap<String, Vec<FileId>> = HashMap::new();
 
     let guard = engine.static_import_graph.read().ok()?;
     let graph = guard.as_ref()?;
 
-    for &from_id in &chunk_file_ids {
+    for &from_id in chunk_file_ids {
         let mut visited = HashSet::new();
         visited.insert(from_id);
         let mut queue = std::collections::VecDeque::new();
@@ -2715,7 +2905,7 @@ fn compute_intra_chunk_static_edges(
                 continue;
             };
             for &dep in deps {
-                if chunk_file_ids.contains(&dep) && dep != from_id {
+                if chunk_file_id_set.contains(&dep) && dep != from_id {
                     targets.insert(dep);
                 }
                 if visited.insert(dep) {
@@ -2738,7 +2928,7 @@ fn compute_intra_chunk_static_edges(
     }
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct FileChunkInfo {
     pub has_non_standalone: bool,
     pub declared_file_ids: Vec<FileId>,
@@ -2842,114 +3032,210 @@ fn take_unsent_declaration_files(
     (!unsent.is_empty()).then_some(unsent)
 }
 
-#[allow(clippy::too_many_arguments)]
-fn handle_completed_file(
-    engine: &Arc<crate::QueryEngine>,
-    file_id: FileId,
-    result: Result<crate::AnalysisResult, String>,
-    chunk_info: FileChunkInfo,
-    is_dirty: bool,
-    uf: &mut UnionFind,
-    sent_declaration_files: &mut HashSet<String>,
-    final_sender: &Option<
-        futures::channel::mpsc::UnboundedSender<Result<crate::CompilationChunk, String>>,
-    >,
+fn clone_wire_results(
+    files: Vec<Arc<crate::query::keys::WireFileResult>>,
+) -> Vec<crate::AnalysisResult> {
+    files
+        .into_iter()
+        .filter_map(|wire| wire.0.as_ref().ok().cloned())
+        .collect()
+}
+
+/// Whether every expected member of `state` and every non-standalone class's declaring NgModule
+/// file have completed.
+///
+/// Waiting for the declaring NgModule fixes the streaming race where a component completes before
+/// its module. An ownerless non-standalone class (declared by no NgModule) is emitted, not errored
+/// — ngtsc compiles a component with a null scope:
+/// https://github.com/angular/angular/blob/83622ee/packages/compiler-cli/src/ngtsc/annotations/component/src/handler.ts#L1355-L1360
+fn is_chunk_ready(state: &ChunkState, engine: &crate::QueryEngine) -> bool {
+    if !state
+        .expected
+        .iter()
+        .all(|file_id| state.completed.contains_key(file_id))
+    {
+        return false;
+    }
+    for file_wire in state.completed.values() {
+        let Ok(file_res) = &file_wire.0 else {
+            continue;
+        };
+        for class in &file_res.classes {
+            let ClassOwner::HasNgModule(ref owner_path) = get_class_owner(class) else {
+                continue;
+            };
+            let owner_id = engine.intern_entry_or_dep(Path::new(owner_path));
+            if !state.completed.contains_key(&owner_id) {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+struct ChunkAssembler<'a> {
+    engine: &'a Arc<crate::QueryEngine>,
+    uf: UnionFind,
+    sent_declaration_files: HashSet<String>,
+    final_sender:
+        Option<futures::channel::mpsc::UnboundedSender<Result<crate::CompilationChunk, String>>>,
     group_by_ng_module: bool,
-) {
-    let res = match result {
-        Ok(res) => res,
-        Err(e) => {
-            if let Some(snd) = final_sender {
-                let _ = snd.unbounded_send(Err(e));
-            }
-            return;
-        }
-    };
+}
 
-    if !group_by_ng_module || !chunk_info.has_non_standalone {
-        if is_dirty {
-            if let Some(snd) = final_sender {
-                let declaration_files =
-                    take_unsent_declaration_files(engine, sent_declaration_files);
-                let _ = snd.unbounded_send(Ok(crate::CompilationChunk {
-                    files: vec![res],
-                    static_edges: None,
-                    removed_files: None,
-                    declaration_files,
-                }));
-            }
+impl<'a> ChunkAssembler<'a> {
+    fn new(
+        engine: &'a Arc<crate::QueryEngine>,
+        final_sender: Option<
+            futures::channel::mpsc::UnboundedSender<Result<crate::CompilationChunk, String>>,
+        >,
+        group_by_ng_module: bool,
+    ) -> Self {
+        Self {
+            engine,
+            uf: UnionFind::new(),
+            sent_declaration_files: HashSet::new(),
+            final_sender,
+            group_by_ng_module,
         }
-        return;
     }
 
-    uf.ensure_exists(file_id);
-    let root = uf.find(file_id);
-    if let Some(state) = uf.states.get_mut(&root) {
-        state.completed.insert(file_id, res);
-        state.has_dirty |= is_dirty;
+    fn has_sender(&self) -> bool {
+        self.final_sender.is_some()
     }
 
-    for &decl_file_id in &chunk_info.declared_file_ids {
-        uf.union(file_id, decl_file_id);
-    }
-
-    let root = uf.find(file_id);
-    let is_complete = if let Some(state) = uf.states.get(&root) {
-        let expected_all_completed = state
-            .expected
-            .iter()
-            .all(|f| state.completed.contains_key(f));
-
-        if expected_all_completed {
-            // Complete the chunk only once every non-standalone class's declaring NgModule
-            // file is also present (fixes the streaming race where a component completes
-            // before its module). An ownerless non-standalone class (declared by no NgModule)
-            // is emitted, not errored — ngtsc compiles a component with a null scope:
-            // https://github.com/angular/angular/blob/83622ee/packages/compiler-cli/src/ngtsc/annotations/component/src/handler.ts#L1355-L1360
-            let mut chunk_valid = true;
-            'outer: for file_res in state.completed.values() {
-                for class in &file_res.classes {
-                    let ClassOwner::HasNgModule(ref owner_path) = get_class_owner(class) else {
-                        continue;
-                    };
-                    let owner_id = engine.intern_entry_or_dep(Path::new(owner_path));
-                    if !state.completed.contains_key(&owner_id) {
-                        chunk_valid = false;
-                        break 'outer;
-                    }
-                }
-            }
-            chunk_valid
-        } else {
-            false
+    fn send_error(&self, err: String) {
+        if let Some(snd) = &self.final_sender {
+            let _ = snd.unbounded_send(Err(err));
         }
-    } else {
-        false
-    };
+    }
 
-    if is_complete {
-        let Some(mut state) = uf.states.remove(&root) else {
+    fn send_chunk(
+        &mut self,
+        files: Vec<crate::AnalysisResult>,
+        static_edges: Option<HashMap<String, Vec<FileId>>>,
+        removed_files: Option<Vec<String>>,
+    ) {
+        let Some(snd) = &self.final_sender else {
             return;
         };
-        if !state.has_dirty {
+        let declaration_files =
+            take_unsent_declaration_files(self.engine, &mut self.sent_declaration_files);
+        let _ = snd.unbounded_send(Ok(crate::CompilationChunk {
+            files,
+            static_edges,
+            removed_files,
+            declaration_files,
+        }));
+    }
+
+    fn send_wire_chunk(
+        &mut self,
+        files: Vec<Arc<crate::query::keys::WireFileResult>>,
+        static_edges: Option<HashMap<String, Vec<FileId>>>,
+    ) {
+        if self.final_sender.is_none() {
             return;
         }
-        let mut sorted_members: Vec<FileId> = state.members.into_iter().collect();
-        sorted_members.sort();
-        let files: Vec<_> = sorted_members
-            .iter()
-            .filter_map(|f| state.completed.remove(f))
-            .collect();
-        let static_edges = compute_intra_chunk_static_edges(engine, &files);
-        if let Some(snd) = final_sender {
-            let declaration_files = take_unsent_declaration_files(engine, sent_declaration_files);
-            let _ = snd.unbounded_send(Ok(crate::CompilationChunk {
-                files,
-                static_edges,
-                removed_files: None,
-                declaration_files,
-            }));
+        let files = clone_wire_results(files);
+        self.send_chunk(files, static_edges, None);
+    }
+
+    fn send_unsent_declaration_files(&mut self) {
+        let Some(snd) = &self.final_sender else {
+            return;
+        };
+        let Some(declaration_files) =
+            take_unsent_declaration_files(self.engine, &mut self.sent_declaration_files)
+        else {
+            return;
+        };
+        let _ = snd.unbounded_send(Ok(crate::CompilationChunk {
+            files: Vec::new(),
+            static_edges: None,
+            removed_files: None,
+            declaration_files: Some(declaration_files),
+        }));
+    }
+
+    fn record_completed_file(
+        &mut self,
+        file_id: FileId,
+        wire: Result<Arc<crate::query::keys::WireFileResult>, String>,
+        is_dirty: bool,
+    ) -> Option<CompletedGroupedChunk> {
+        let wire = match wire {
+            Ok(wire) => wire,
+            Err(err) => {
+                self.send_error(err);
+                return None;
+            }
+        };
+        if let Err(err) = &wire.0 {
+            self.send_error(err.clone());
+            return None;
         }
+
+        if !self.group_by_ng_module || !wire.1.has_non_standalone {
+            if is_dirty {
+                self.send_wire_chunk(vec![wire], None);
+            }
+            return None;
+        }
+
+        self.uf.ensure_exists(file_id);
+        for &decl_file_id in &wire.1.declared_file_ids {
+            self.uf.union(file_id, decl_file_id);
+        }
+        let root = self.uf.find(file_id);
+        if let Some(state) = self.uf.states.get_mut(&root) {
+            state.completed.insert(file_id, wire);
+            state.has_dirty |= is_dirty;
+        }
+
+        let is_complete = self
+            .uf
+            .states
+            .get(&root)
+            .is_some_and(|state| is_chunk_ready(state, self.engine));
+        if !is_complete {
+            return None;
+        }
+
+        let mut state = self.uf.states.remove(&root)?;
+        let mut sorted_members: Vec<FileId> = state.members.into_iter().collect();
+        sorted_members.sort_unstable();
+        let mut member_ids = Vec::with_capacity(state.completed.len());
+        let mut files = Vec::with_capacity(state.completed.len());
+        for fid in sorted_members {
+            if let Some(file_wire) = state.completed.remove(&fid) {
+                member_ids.push(fid);
+                files.push(file_wire);
+            }
+        }
+        Some(CompletedGroupedChunk {
+            member_ids,
+            files,
+            has_dirty: state.has_dirty,
+        })
+    }
+
+    fn drain_remaining_chunks(&mut self) -> Vec<CompletedGroupedChunk> {
+        let mut remaining_states: Vec<_> = self.uf.states.drain().collect();
+        remaining_states.sort_by_key(|(root, _)| *root);
+        remaining_states
+            .into_iter()
+            .map(|(_, state)| {
+                let mut entries: Vec<(FileId, Arc<crate::query::keys::WireFileResult>)> =
+                    state.completed.into_iter().collect();
+                entries.sort_by_key(|(fid, _)| *fid);
+                let (member_ids, files) = entries.into_iter().unzip();
+                CompletedGroupedChunk {
+                    member_ids,
+                    files,
+                    has_dirty: state.has_dirty,
+                }
+            })
+            .collect()
     }
 }
 
@@ -3028,39 +3314,35 @@ mod chunk_order_tests {
         })
     }
 
-    /// Feed `order` into `handle_completed_file` and return the resulting chunk partition (with
+    /// Feed `order` into `ChunkAssembler` and return the resulting chunk partition (with
     /// file paths within each chunk and the outer chunk list both sorted).
     fn chunks_for_completion_order(analyzer: &Analyzer, order: &[&str]) -> Vec<Vec<String>> {
         let engine = analyzer.engine.clone();
         let (sender, receiver) = futures::channel::mpsc::unbounded();
-        let final_sender = Some(sender);
-        let mut uf = UnionFind::new();
-        let mut sent_declaration_files = HashSet::new();
+        let mut assembler = ChunkAssembler::new(&engine, Some(sender), true);
+        let mut completed_grouped = Vec::new();
         for path in order {
             let (result, chunk_info) = optimized_result(&engine, path);
-            handle_completed_file(
-                &engine,
+            if let Some(chunk) = assembler.record_completed_file(
                 engine.intern_path(path),
-                Ok(result),
-                chunk_info,
+                Ok(Arc::new((Ok(result), chunk_info))),
                 true,
-                &mut uf,
-                &mut sent_declaration_files,
-                &final_sender,
-                true,
-            );
+            ) {
+                completed_grouped.push(clone_wire_results(chunk.files));
+            }
         }
-        drop(final_sender);
+        let pending = assembler
+            .drain_remaining_chunks()
+            .into_iter()
+            .map(|chunk| clone_wire_results(chunk.files))
+            .filter(|files| !files.is_empty());
+        drop(assembler);
 
         let streamed = futures::executor::block_on(receiver.collect::<Vec<_>>())
             .into_iter()
             .map(|chunk| chunk.expect("chunk").files);
-        let pending = uf
-            .states
-            .into_values()
-            .map(|state| state.completed.into_values().collect::<Vec<_>>())
-            .filter(|files| !files.is_empty());
         let mut chunks: Vec<Vec<String>> = streamed
+            .chain(completed_grouped)
             .chain(pending)
             .map(|files| {
                 let mut paths: Vec<String> = files.into_iter().map(|file| file.file_path).collect();
@@ -4638,12 +4920,11 @@ mod entry_point_tests {
         analyzer
             .set_entry_points_core(vec!["/project/c2.component.ts".to_string()])
             .unwrap();
-        let dirty_before = engine
-            .dirty_wire_files
-            .lock()
-            .unwrap()
-            .clone()
-            .expect("baseline");
+        let dirty_before = {
+            let delta = engine.delta_state.lock().unwrap();
+            assert!(delta.baseline.is_some(), "baseline");
+            delta.dirty_wire.clone()
+        };
         assert!(dirty_before.contains(&c2_id));
 
         // A delta run that cancels itself as soon as it processes a file.
@@ -4666,10 +4947,9 @@ mod entry_point_tests {
             let token = processor_token.clone();
             async move {
                 token.cancel();
-                let wire = QueryContext::new(engine)
+                Ok(QueryContext::new(engine)
                     .analyze_file_wire(local.file_id, true)
-                    .await;
-                (*wire).clone()
+                    .await)
             }
             .boxed()
         };
@@ -4690,16 +4970,17 @@ mod entry_point_tests {
         assert!(token.is_cancelled());
         drop(final_receiver);
 
-        let dirty_after = engine.dirty_wire_files.lock().unwrap().clone();
-        assert_eq!(
-            dirty_after.as_ref(),
-            Some(&dirty_before),
-            "a cancelled run must give the dirty files back"
-        );
-        assert!(
-            engine.last_program_files.lock().unwrap().contains(&c1),
-            "a cancelled run must not replace the baseline program"
-        );
+        {
+            let delta = engine.delta_state.lock().unwrap();
+            assert_eq!(
+                delta.dirty_wire, dirty_before,
+                "a cancelled run must give the dirty files back"
+            );
+            assert!(
+                delta.baseline.as_ref().unwrap().program_files.contains(&c1),
+                "a cancelled run must not replace the baseline program"
+            );
+        }
 
         // The next delta pass streams the dirty file and reports the file that left the program.
         let delta = collect_chunks(
@@ -4717,10 +4998,7 @@ mod entry_point_tests {
             .flatten()
             .collect();
         assert_eq!(removed, vec!["/project/c1.component.ts".to_string()]);
-        assert_eq!(
-            *engine.dirty_wire_files.lock().unwrap(),
-            Some(HashSet::new())
-        );
+        assert!(engine.delta_state.lock().unwrap().dirty_wire.is_empty());
     }
 
     /// Under a synchronous host a cancelled run must not finish while a file's analysis is still
@@ -4769,10 +5047,9 @@ mod entry_point_tests {
         let processor = move |_path: PathBuf, local: Arc<FileData>| {
             let engine = processor_engine.clone();
             async move {
-                let wire = QueryContext::new(engine)
+                Ok(QueryContext::new(engine)
                     .analyze_file_wire(local.file_id, true)
-                    .await;
-                (*wire).clone()
+                    .await)
             }
             .boxed()
         };
@@ -4816,6 +5093,119 @@ mod entry_point_tests {
         assert!(
             finished.load(Ordering::SeqCst),
             "the run must wait for the analysis it started"
+        );
+    }
+
+    #[test]
+    fn test_delta_tracks_wire_evictions_and_direct_edits_across_cache_repopulation() {
+        let mut files = HashMap::new();
+        files.insert(
+            "/project/tsconfig.json".to_string(),
+            r#"{
+                "compilerOptions": {"rootDirs": ["/project"]},
+                "files": ["child.ts", "parent.ts", "untouched.ts"]
+            }"#
+            .to_string(),
+        );
+        files.insert(
+            "/project/child.ts".to_string(),
+            "import { Component } from '@angular/core';\n\
+             @Component({selector: 'app-child', template: '<p>v1</p>'})\n\
+             export class ChildCmp {}\n"
+                .to_string(),
+        );
+        files.insert(
+            "/project/parent.ts".to_string(),
+            "import { Component } from '@angular/core';\n\
+             import { ChildCmp } from './child';\n\
+             @Component({selector: 'app-parent', imports: [ChildCmp], template: '<app-child></app-child>'})\n\
+             export class ParentCmp {}\n"
+                .to_string(),
+        );
+        files.insert(
+            "/project/untouched.ts".to_string(),
+            "import { Component } from '@angular/core';\n\
+             @Component({selector: 'app-untouched', template: '<p>ok</p>'})\n\
+             export class UntouchedCmp {}\n"
+                .to_string(),
+        );
+        files.insert(
+            "/project/unused_dep.ts".to_string(),
+            "export const UNUSED = 1;\n".to_string(),
+        );
+
+        let analyzer = Analyzer::new(AnalyzerOptions {
+            tsconfig_path: Some("/project/tsconfig.json".to_string()),
+            optimize: Some(true),
+            virtual_files: Some(files),
+            ..Default::default()
+        })
+        .expect("create analyzer");
+
+        let initial = analyzer.analyze_optimized().expect("initial stream");
+        while futures::executor::block_on(initial.next())
+            .expect("initial chunk")
+            .is_some()
+        {}
+
+        // Evicting a non-wire query (`ModuleExportMap`) for `untouched.ts` must not mark
+        // `untouched.ts`'s wire output dirty.
+        let untouched_id = analyzer.engine.intern_path("/project/untouched.ts");
+        let unused_dep_id = analyzer.engine.intern_path("/project/unused_dep.ts");
+        let _ = futures::executor::block_on(
+            analyzer
+                .engine
+                .query(QueryKey::ModuleExportMap(untouched_id)),
+        );
+        analyzer
+            .engine
+            .reverse_index
+            .write()
+            .unwrap()
+            .entry(unused_dep_id)
+            .or_default()
+            .insert(QueryKey::ModuleExportMap(untouched_id));
+        analyzer
+            .update_file_content(vec![FileUpdate {
+                file_path: "/project/unused_dep.ts".to_string(),
+                content: "export const UNUSED = 2;\n".to_string(),
+                id_kind: None,
+                format: None,
+            }])
+            .expect("update unused_dep.ts");
+
+        // Edit `child.ts` so `parent.ts`'s wire result changes, then call `get_metadata_for_file`
+        // on both `child.ts` and `parent.ts` to repopulate `engine.cache` before the delta pass.
+        analyzer
+            .update_file_content(vec![FileUpdate {
+                file_path: "/project/child.ts".to_string(),
+                content: "import { Component } from '@angular/core';\n\
+                          @Component({selector: 'app-child-v2', template: '<p>v2</p>'})\n\
+                          export class ChildCmp {}\n"
+                    .to_string(),
+                id_kind: None,
+                format: None,
+            }])
+            .expect("update child.ts");
+        let _ = analyzer
+            .get_metadata_for_file("/project/child.ts".to_string())
+            .expect("repopulate child.ts wire cache");
+        let _ = analyzer
+            .get_metadata_for_file("/project/parent.ts".to_string())
+            .expect("repopulate parent.ts wire cache");
+
+        let delta = analyzer.analyze_optimized_delta().expect("delta stream");
+        let mut delta_paths = Vec::new();
+        while let Some(chunk) = futures::executor::block_on(delta.next()).expect("delta chunk") {
+            delta_paths.extend(chunk.files.into_iter().map(|f| f.file_path));
+        }
+        delta_paths.sort();
+        assert_eq!(
+            delta_paths,
+            vec![
+                "/project/child.ts".to_string(),
+                "/project/parent.ts".to_string(),
+            ]
         );
     }
 

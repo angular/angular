@@ -15,7 +15,7 @@ use crate::compiler::decorators::component::{
 };
 use crate::compiler::decorators::ng_module::optimize_ng_module;
 
-use crate::query::keys::{CachedResult, QueryKey, QueryValue};
+use crate::query::keys::{CachedResult, QueryKey, QueryValue, WireFileResult};
 use crate::query::{FileId, FileIdInterner, QueryContext};
 use crate::resource_registry::ResourceRegistry;
 use crate::{ClassInfo, FileData, NgModuleComponentMap};
@@ -79,6 +79,26 @@ impl FirstAmbientGlobalCandidates {
     }
 }
 
+pub(crate) type ChunkStaticEdgesMap = HashMap<Vec<FileId>, Option<HashMap<String, Vec<FileId>>>>;
+
+#[derive(Clone)]
+pub(crate) struct LastStreamBaseline {
+    pub is_optimized: bool,
+    pub program_files: HashSet<FileId>,
+    /// Exact `Arc<WireFileResult>` delivered by the last completed stream per program file.
+    /// Shares the same `Arc` as `QueryEngine::cache` when unedited.
+    pub wire_results: HashMap<FileId, Arc<WireFileResult>>,
+    pub chunk_static_edges: ChunkStaticEdgesMap,
+    pub static_import_graph: Option<Arc<StaticImportGraph>>,
+}
+
+#[derive(Default)]
+pub(crate) struct DeltaState {
+    pub baseline: Option<Arc<LastStreamBaseline>>,
+    pub dirty_wire: HashSet<FileId>,
+    pub direct_edits: HashSet<FileId>,
+}
+
 /// The unified query engine.
 ///
 /// Every "question" the analyzer answers is a [`QueryKey`]; [`QueryEngine::query`] returns a cached,
@@ -122,11 +142,8 @@ pub struct QueryEngine {
     pub(crate) last_component_mapping: Mutex<Option<Arc<NgModuleComponentMap>>>,
     pub(crate) last_scope_registry:
         Mutex<Option<Arc<crate::query::module_scope::NgModuleScopeRegistry>>>,
-    /// Files whose cached queries were evicted since the last completed stream, or `None` before
-    /// the first full stream completes.
-    pub(crate) dirty_wire_files: Mutex<Option<HashSet<FileId>>>,
-    /// The set of `FileId`s that were part of the program in the last completed stream.
-    pub(crate) last_program_files: Mutex<HashSet<FileId>>,
+    /// Baseline from the last completed stream and pending invalidations for the next delta pass.
+    pub(crate) delta_state: Mutex<DeltaState>,
     pub(crate) reference_strategy: Arc<dyn crate::analyzer::import_emit::ReferenceEmitStrategy>,
     /// Explicit `r3_symbols.ts`; when unset, a root file with that name is used.
     pub(crate) r3_symbols_file: Option<PathBuf>,
@@ -252,8 +269,7 @@ impl QueryEngine {
             ambient_global_reverse_deps: RwLock::new(HashMap::new()),
             last_component_mapping: Mutex::new(None),
             last_scope_registry: Mutex::new(None),
-            dirty_wire_files: Mutex::new(None),
-            last_program_files: Mutex::new(HashSet::new()),
+            delta_state: Mutex::new(DeltaState::default()),
             reference_strategy,
             r3_symbols_file,
             r3_symbols_root: RwLock::new(None),
@@ -649,12 +665,35 @@ impl QueryEngine {
     /// Drop every cached query whose `SharedQuery` has not completed yet and cancel pending host
     /// batches so mid-wave cancellation never leaves parked queries behind in the cache.
     pub fn cancel_in_flight_queries(&self) {
-        for key in self.cache.remove_incomplete() {
-            if let Some(fid) = key.file_id() {
-                self.mark_file_dirty(fid);
-            }
-        }
+        let removed = self.cache.remove_incomplete();
         self.host.cancel_pending();
+        if removed.is_empty() {
+            return;
+        }
+        let Some(is_optimized) = self
+            .delta_state
+            .lock()
+            .ok()
+            .and_then(|d| d.baseline.as_ref().map(|b| b.is_optimized))
+        else {
+            return;
+        };
+        let dirty_ids: Vec<FileId> = removed
+            .iter()
+            .filter_map(QueryKey::file_id)
+            .filter(|&fid| {
+                !Self::is_pseudo_file_id(fid) && !self.has_cached_wire(fid, is_optimized)
+            })
+            .collect();
+        if dirty_ids.is_empty() {
+            return;
+        }
+        let Ok(mut delta) = self.delta_state.lock() else {
+            return;
+        };
+        if delta.baseline.is_some() {
+            delta.dirty_wire.extend(dirty_ids);
+        }
     }
 
     /// Purge every cached query that depends on `path` (file invalidation). Dropping the cached
@@ -667,26 +706,64 @@ impl QueryEngine {
         self.invalidate_file_id(file_id)
     }
 
-    /// Record that `file_id`'s wire analysis must be re-emitted on the next delta stream.
-    fn mark_file_dirty(&self, file_id: FileId) {
-        if file_id == ROOTS_FILE_ID
+    fn is_pseudo_file_id(file_id: FileId) -> bool {
+        file_id == ROOTS_FILE_ID
             || file_id == UNRESOLVED_IMPORTS_FILE_ID
             || file_id == R3_SYMBOLS_ROOT_FILE_ID
-        {
+    }
+
+    /// Record that `file_id`'s wire analysis was evicted or invalidated since the last stream.
+    fn mark_file_dirty(&self, file_id: FileId) {
+        if Self::is_pseudo_file_id(file_id) {
             return;
         }
-        if let Ok(mut guard) = self.dirty_wire_files.lock() {
-            if let Some(ref mut set) = *guard {
-                set.insert(file_id);
-            }
+        let Ok(mut delta) = self.delta_state.lock() else {
+            return;
+        };
+        if delta.baseline.is_some() {
+            delta.dirty_wire.insert(file_id);
+        }
+    }
+
+    /// Record that `file_id`'s own source or resource changed directly since the last stream.
+    fn mark_directly_invalidated(&self, file_id: FileId) {
+        if Self::is_pseudo_file_id(file_id) {
+            return;
+        }
+        let Ok(mut delta) = self.delta_state.lock() else {
+            return;
+        };
+        if delta.baseline.is_some() {
+            delta.dirty_wire.insert(file_id);
+            delta.direct_edits.insert(file_id);
         }
     }
 
     fn remove_cached_key(&self, key: &QueryKey) -> bool {
-        if let Some(fid) = key.file_id() {
-            self.mark_file_dirty(fid);
+        if self.cache.remove(key).is_none() {
+            return false;
         }
-        self.cache.remove(key).is_some()
+        let &QueryKey::AnalyzeFileWire {
+            file_id,
+            is_optimized,
+        } = key
+        else {
+            return true;
+        };
+        if Self::is_pseudo_file_id(file_id) {
+            return true;
+        }
+        let Ok(mut delta) = self.delta_state.lock() else {
+            return true;
+        };
+        if delta
+            .baseline
+            .as_ref()
+            .is_some_and(|b| b.is_optimized == is_optimized)
+        {
+            delta.dirty_wire.insert(file_id);
+        }
+        true
     }
 
     /// Whether `AnalyzeFileWire` for `file_id` and `is_optimized` is currently in the cache.
@@ -787,7 +864,7 @@ impl QueryEngine {
         }
         self.mark_ambient_global_names_stale(file_id);
         self.clear_ambient_global_dependents_for_file(file_id);
-        self.mark_file_dirty(file_id);
+        self.mark_directly_invalidated(file_id);
 
         let mut evicted_keys = if let Ok(mut r_index) = self.reverse_index.write() {
             r_index.remove(&file_id).unwrap_or_default()
@@ -845,6 +922,7 @@ impl QueryEngine {
         let Some(file_id) = file_id else {
             return Vec::new();
         };
+        self.mark_directly_invalidated(file_id);
         [
             QueryKey::AnalyzeFileSyntax(file_id),
             QueryKey::AnalyzeFileEvaluated(file_id),

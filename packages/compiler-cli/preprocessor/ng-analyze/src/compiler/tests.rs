@@ -11976,3 +11976,721 @@ export class H7Shared {}
         .unwrap();
     assert_eq!(styles, &[".shared { color: green; }".to_string()]);
 }
+
+#[test]
+fn test_analyze_delta_skips_unchanged_importers_on_dependency_edit() {
+    // Local mode: editing an imported service streams only the service, not unchanged components.
+    let mut local_files = HashMap::new();
+    local_files.insert(
+        "/project/tsconfig.json".to_string(),
+        r#"{
+            "compilerOptions": {"rootDirs": ["/project"]},
+            "angularCompilerOptions": {"generateExtraImportsInLocalMode": true},
+            "files": ["badge.d.ts", "store.ts", "cmp_a.ts", "cmp_b.ts"]
+        }"#
+        .to_string(),
+    );
+    local_files.insert(
+        "/project/badge.d.ts".to_string(),
+        "import * as i0 from '@angular/core';\n\
+         export declare class BadgeDir {\n\
+           value: string;\n\
+           static ɵdir: i0.ɵɵDirectiveDeclaration<BadgeDir, '[badge]', never, {'value': {'alias': 'value'; 'required': false}}, {}, never, never, true, never>;\n\
+         }\n"
+            .to_string(),
+    );
+    local_files.insert(
+        "/project/store.ts".to_string(),
+        "import { Injectable } from '@angular/core';\n\
+         @Injectable({providedIn: 'root'})\n\
+         export class Store { count(): number { return 1; } }\n"
+            .to_string(),
+    );
+    local_files.insert(
+        "/project/cmp_a.ts".to_string(),
+        "import { Component } from '@angular/core';\n\
+         import { BadgeDir } from './badge';\n\
+         import { Store } from './store';\n\
+         @Component({selector: 'cmp-a', imports: [BadgeDir], template: '<p badge>a</p>'})\n\
+         export class CmpA { constructor(readonly s: Store) {} }\n"
+            .to_string(),
+    );
+    local_files.insert(
+        "/project/cmp_b.ts".to_string(),
+        "import { Component } from '@angular/core';\n\
+         import { Store } from './store';\n\
+         @Component({selector: 'cmp-b', template: '<p>b</p>'})\n\
+         export class CmpB { constructor(readonly s: Store) {} }\n"
+            .to_string(),
+    );
+
+    let local_analyzer = Analyzer::new(AnalyzerOptions {
+        tsconfig_path: Some("/project/tsconfig.json".to_string()),
+        optimize: Some(false),
+        virtual_files: Some(local_files),
+        ..Default::default()
+    })
+    .expect("create local analyzer");
+
+    let initial = local_analyzer.analyze().expect("initial stream");
+    while futures::executor::block_on(initial.next())
+        .expect("initial chunk")
+        .is_some()
+    {}
+
+    local_analyzer
+        .update_file_content(vec![FileUpdate {
+            file_path: "/project/store.ts".to_string(),
+            content: "import { Injectable } from '@angular/core';\n\
+                      @Injectable({providedIn: 'root'})\n\
+                      export class Store {\n\
+                        label(): string { return 'x'; }\n\
+                        count(): number { return 2; }\n\
+                      }\n"
+            .to_string(),
+            id_kind: None,
+            format: None,
+        }])
+        .expect("update store.ts");
+
+    let delta = local_analyzer.analyze_delta().expect("delta stream");
+    let mut delta_paths = Vec::new();
+    while let Some(chunk) = futures::executor::block_on(delta.next()).expect("delta chunk") {
+        delta_paths.extend(chunk.files.into_iter().map(|f| f.file_path));
+    }
+    assert_eq!(delta_paths, vec!["/project/store.ts".to_string()]);
+
+    // Querying semantic metadata in local mode populates `(cmp_a, is_optimized: true)` against
+    // `badge.d.ts`; editing `badge.d.ts` must not mark `cmp_a` dirty for local `analyze_delta()`.
+    let _ = local_analyzer
+        .get_metadata_for_file("/project/cmp_a.ts".to_string())
+        .expect("cmp_a semantic metadata");
+    local_analyzer
+        .update_file_content(vec![FileUpdate {
+            file_path: "/project/badge.d.ts".to_string(),
+            content: "import * as i0 from '@angular/core';\n\
+                      export declare class BadgeDir {\n\
+                        renamed: string;\n\
+                        static ɵdir: i0.ɵɵDirectiveDeclaration<BadgeDir, '[badge]', never, {'renamed': {'alias': 'renamed'; 'required': false}}, {}, never, never, true, never>;\n\
+                      }\n"
+                .to_string(),
+            id_kind: None,
+            format: None,
+        }])
+        .expect("update badge.d.ts");
+
+    let dts_delta = local_analyzer.analyze_delta().expect("dts delta stream");
+    let mut dts_delta_paths = Vec::new();
+    while let Some(chunk) = futures::executor::block_on(dts_delta.next()).expect("dts delta chunk")
+    {
+        dts_delta_paths.extend(chunk.files.into_iter().map(|f| f.file_path));
+    }
+    assert!(
+        dts_delta_paths.is_empty(),
+        "expected no local-mode delta files on .d.ts edit, got: {dts_delta_paths:?}"
+    );
+
+    // Optimized mode: a private implementation edit in an imported directive skips the consumer,
+    // while an @Input() change re-streams both.
+    let mut opt_files = HashMap::new();
+    opt_files.insert(
+        "/project/tsconfig.json".to_string(),
+        r#"{
+            "compilerOptions": {"rootDirs": ["/project"]},
+            "files": ["dir.ts", "cmp.ts"]
+        }"#
+        .to_string(),
+    );
+    opt_files.insert(
+        "/project/dir.ts".to_string(),
+        "import { Directive, Input } from '@angular/core';\n\
+         @Directive({selector: '[appDir]'})\n\
+         export class Dir {\n\
+           @Input() value = '';\n\
+           private helper(): number { return 1; }\n\
+         }\n"
+        .to_string(),
+    );
+    opt_files.insert(
+        "/project/cmp.ts".to_string(),
+        "import { Component } from '@angular/core';\n\
+         import { Dir } from './dir';\n\
+         @Component({selector: 'app-cmp', imports: [Dir], template: '<div appDir [value]=\"v\"></div>'})\n\
+         export class Cmp { v = 'hi'; }\n"
+            .to_string(),
+    );
+
+    let opt_analyzer = Analyzer::new(AnalyzerOptions {
+        tsconfig_path: Some("/project/tsconfig.json".to_string()),
+        optimize: Some(true),
+        virtual_files: Some(opt_files),
+        ..Default::default()
+    })
+    .expect("create optimized analyzer");
+
+    let initial_opt = opt_analyzer.analyze_optimized().expect("initial stream");
+    while futures::executor::block_on(initial_opt.next())
+        .expect("initial chunk")
+        .is_some()
+    {}
+
+    opt_analyzer
+        .update_file_content(vec![FileUpdate {
+            file_path: "/project/dir.ts".to_string(),
+            content: "import { Directive, Input } from '@angular/core';\n\
+                      @Directive({selector: '[appDir]'})\n\
+                      export class Dir {\n\
+                        @Input() value = '';\n\
+                        private helper(): number { return 2; }\n\
+                      }\n"
+            .to_string(),
+            id_kind: None,
+            format: None,
+        }])
+        .expect("update dir.ts private method");
+
+    let delta_private = opt_analyzer
+        .analyze_optimized_delta()
+        .expect("delta stream");
+    let mut private_paths = Vec::new();
+    while let Some(chunk) = futures::executor::block_on(delta_private.next()).expect("delta chunk")
+    {
+        private_paths.extend(chunk.files.into_iter().map(|f| f.file_path));
+    }
+    assert_eq!(private_paths, vec!["/project/dir.ts".to_string()]);
+
+    opt_analyzer
+        .update_file_content(vec![FileUpdate {
+            file_path: "/project/dir.ts".to_string(),
+            content: "import { Directive, Input } from '@angular/core';\n\
+                      @Directive({selector: '[appDir]'})\n\
+                      export class Dir {\n\
+                        @Input() renamed = '';\n\
+                      }\n"
+            .to_string(),
+            id_kind: None,
+            format: None,
+        }])
+        .expect("update dir.ts input");
+
+    let delta_public = opt_analyzer
+        .analyze_optimized_delta()
+        .expect("delta stream");
+    let mut public_paths = Vec::new();
+    while let Some(chunk) = futures::executor::block_on(delta_public.next()).expect("delta chunk") {
+        public_paths.extend(chunk.files.into_iter().map(|f| f.file_path));
+    }
+    public_paths.sort();
+    assert_eq!(
+        public_paths,
+        vec!["/project/cmp.ts".to_string(), "/project/dir.ts".to_string()]
+    );
+}
+
+#[test]
+fn test_batching_host_cancelled_delta_preserves_direct_dirty_and_wire_baseline() {
+    use crate::host::{
+        HostBatchResults, IdKind, ModuleFormat, ModuleId, WireLoadResult, WireResolveResult,
+        WireSlotOutcome,
+    };
+
+    let (analyzer, batch_host) = Analyzer::new_core_with_batching_host(AnalyzerOptions {
+        entry_points: Some(vec![
+            "/bh/dir.ts".to_string(),
+            "/bh/consumer.ts".to_string(),
+            "/bh/edited.ts".to_string(),
+        ]),
+        optimize: Some(true),
+        virtual_files: Some(HashMap::from([
+            (
+                "/bh/dir.ts".to_string(),
+                "import { Directive, Input } from '@angular/core';\n\
+                 @Directive({selector: '[bhDir]'})\n\
+                 export class BhDir {\n\
+                   @Input() value = '';\n\
+                   private helper(): number { return 1; }\n\
+                 }\n"
+                .to_string(),
+            ),
+            (
+                "/bh/consumer.ts".to_string(),
+                "import { Component } from '@angular/core';\n\
+                 import { BhDir } from './dir';\n\
+                 @Component({selector: 'bh-consumer', imports: [BhDir], template: '<div bhDir [value]=\"v\"></div>'})\n\
+                 export class ConsumerCmp { v = 'a'; }\n"
+                    .to_string(),
+            ),
+            (
+                "/bh/edited.ts".to_string(),
+                "import { Component } from '@angular/core';\n\
+                 @Component({selector: 'bh-edited', template: '<p>v1</p>'})\n\
+                 export class EditedCmp {}\n"
+                    .to_string(),
+            ),
+        ])),
+        ..Default::default()
+    })
+    .unwrap();
+    let spawner = crate::compiler::analyzer::get_global_pool().clone();
+
+    let answer = |batch: crate::host::HostRequestBatch| {
+        let resolve = batch
+            .resolve
+            .into_iter()
+            .map(|req| match req.specifier.as_str() {
+                "./dir" => Some(WireSlotOutcome::Ok(WireResolveResult {
+                    id: ModuleId::from("/bh/dir.ts"),
+                    id_kind: IdKind::Path,
+                    format: Some(ModuleFormat::Ts),
+                    external: false,
+                    code: None,
+                })),
+                "./lazy_util" => Some(WireSlotOutcome::Ok(WireResolveResult {
+                    id: ModuleId::from("/bh/lazy_util.ts"),
+                    id_kind: IdKind::Path,
+                    format: Some(ModuleFormat::Ts),
+                    external: false,
+                    code: None,
+                })),
+                _ => None,
+            })
+            .collect();
+        let load = batch
+            .load
+            .into_iter()
+            .map(|req| {
+                (req.id.as_str() == "/bh/lazy_util.ts").then(|| {
+                    WireSlotOutcome::Ok(WireLoadResult {
+                        code: "export const LAZY = 1;\n".to_string(),
+                        format: Some(ModuleFormat::Ts),
+                    })
+                })
+            })
+            .collect();
+        HostBatchResults {
+            resolve,
+            load,
+            ..Default::default()
+        }
+    };
+
+    let rx0 = analyzer.analyze_optimized_core(spawner.clone()).unwrap();
+    let initial_chunks = drive_batching_stream(rx0, &batch_host, &answer);
+    let initial_count: usize = initial_chunks.iter().map(|c| c.files.len()).sum();
+    assert_eq!(initial_count, 3);
+
+    // Edit `dir.ts` (private method only, so `consumer.ts` wire output stays identical) and
+    // `edited.ts` (adding `./lazy_util` so the delta stream parks on `BatchingHost`).
+    analyzer
+        .update_file_content_core(vec![
+            FileUpdate {
+                file_path: "/bh/dir.ts".to_string(),
+                content: "import { Directive, Input } from '@angular/core';\n\
+                          @Directive({selector: '[bhDir]'})\n\
+                          export class BhDir {\n\
+                            @Input() value = '';\n\
+                            private helper(): number { return 2; }\n\
+                          }\n"
+                .to_string(),
+                id_kind: None,
+                format: None,
+            },
+            FileUpdate {
+                file_path: "/bh/edited.ts".to_string(),
+                content: "import { Component } from '@angular/core';\n\
+                          import { LAZY } from './lazy_util';\n\
+                          @Component({selector: 'bh-edited', template: '<p>v2</p>'})\n\
+                          export class EditedCmp { x = LAZY; }\n"
+                    .to_string(),
+                id_kind: None,
+                format: None,
+            },
+        ])
+        .unwrap();
+
+    // Start a delta stream, wait until `edited.ts` parks on `./lazy_util` (after
+    // `DeltaRunGuard::take` has moved pending invalidations out of `engine.delta_state`),
+    // then cancel mid-run without answering the batch.
+    let rx_cancelled = analyzer
+        .analyze_optimized_delta_core(spawner.clone())
+        .unwrap();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    loop {
+        if let Some(batch) = batch_host.take_pending_batch() {
+            if batch.resolve.iter().any(|r| r.specifier == "./lazy_util") {
+                break;
+            }
+            let results = answer(batch.clone());
+            batch_host.provide_results(batch.id, results).unwrap();
+            continue;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "timed out waiting for ./lazy_util resolve request"
+        );
+        std::thread::sleep(std::time::Duration::from_micros(200));
+    }
+    analyzer.cancel_current_analysis();
+    drop(rx_cancelled);
+
+    // A resumed delta stream must still emit both directly edited files while preserving
+    // `consumer.ts`'s baseline wire result for early cutoff.
+    let rx_resumed = analyzer.analyze_optimized_delta_core(spawner).unwrap();
+    let resumed_chunks = drive_batching_stream(rx_resumed, &batch_host, &answer);
+    let mut resumed_paths: Vec<String> = resumed_chunks
+        .into_iter()
+        .flat_map(|c| c.files.into_iter().map(|f| f.file_path))
+        .collect();
+    resumed_paths.sort();
+    assert_eq!(
+        resumed_paths,
+        vec![
+            "/bh/dir.ts".to_string(),
+            "/bh/edited.ts".to_string(),
+            "/bh/lazy_util.ts".to_string(),
+        ]
+    );
+}
+
+#[test]
+fn test_analyze_delta_re_streams_clean_ngmodule_chunk_when_static_edges_change() {
+    let mut files = HashMap::new();
+    files.insert(
+        "/project/tsconfig.json".to_string(),
+        r#"{
+            "compilerOptions": {"rootDirs": ["/project"]},
+            "files": ["cmp_a.ts", "cmp_b.ts", "cmp_c.ts", "mods.ts", "helper.ts"]
+        }"#
+        .to_string(),
+    );
+    files.insert(
+        "/project/helper.ts".to_string(),
+        "export function helper(): string { return 'v1'; }\n".to_string(),
+    );
+    files.insert(
+        "/project/cmp_a.ts".to_string(),
+        "import { Component } from '@angular/core';\n\
+         @Component({selector: 'cmp-a', standalone: false, template: '<cmp-b></cmp-b>'})\n\
+         export class CmpA {}\n"
+            .to_string(),
+    );
+    files.insert(
+        "/project/cmp_b.ts".to_string(),
+        "import { Component } from '@angular/core';\n\
+         import { helper } from './helper';\n\
+         @Component({selector: 'cmp-b', standalone: false, template: '<p>{{v}}</p>'})\n\
+         export class CmpB { v = helper(); }\n"
+            .to_string(),
+    );
+    files.insert(
+        "/project/cmp_c.ts".to_string(),
+        "import { Component } from '@angular/core';\n\
+         @Component({selector: 'cmp-c', standalone: false, template: '<cmp-a></cmp-a>'})\n\
+         export class CmpC {}\n"
+            .to_string(),
+    );
+    files.insert(
+        "/project/mods.ts".to_string(),
+        "import { NgModule } from '@angular/core';\n\
+         import { CmpA } from './cmp_a';\n\
+         import { CmpB } from './cmp_b';\n\
+         import { CmpC } from './cmp_c';\n\
+         @NgModule({declarations: [CmpA, CmpB], exports: [CmpA]})\n\
+         export class Mod1 {}\n\
+         @NgModule({declarations: [CmpC], imports: [Mod1]})\n\
+         export class Mod2 {}\n"
+            .to_string(),
+    );
+
+    let analyzer = Analyzer::new(AnalyzerOptions {
+        tsconfig_path: Some("/project/tsconfig.json".to_string()),
+        optimize: Some(true),
+        virtual_files: Some(files),
+        ..Default::default()
+    })
+    .expect("create analyzer");
+
+    let collect_chunks = |stream: crate::AnalysisIterator| {
+        let mut chunks = Vec::new();
+        while let Some(chunk) = futures::executor::block_on(stream.next()).expect("chunk") {
+            chunks.push(chunk);
+        }
+        chunks
+    };
+
+    let initial_chunks = collect_chunks(analyzer.analyze_optimized().expect("initial stream"));
+    let ngmodule_chunk = initial_chunks
+        .iter()
+        .find(|c| c.files.iter().any(|f| f.file_path == "/project/mods.ts"))
+        .expect("initial NgModule chunk");
+    let cmp_b_id = ngmodule_chunk
+        .files
+        .iter()
+        .find(|f| f.file_path == "/project/cmp_b.ts")
+        .unwrap()
+        .file_id;
+    let cmp_c_id = ngmodule_chunk
+        .files
+        .iter()
+        .find(|f| f.file_path == "/project/cmp_c.ts")
+        .unwrap()
+        .file_id;
+    let has_b_to_c_edge = |chunk: &crate::CompilationChunk| {
+        chunk
+            .static_edges
+            .as_ref()
+            .and_then(|edges| edges.get(&cmp_b_id.to_string()))
+            .is_some_and(|targets| targets.contains(&cmp_c_id))
+    };
+    assert!(!has_b_to_c_edge(ngmodule_chunk));
+
+    // Adding `import {CmpC} from './cmp_c'` to `helper.ts` leaves every NgModule chunk file's own
+    // `AnalysisResult` unchanged, but adds the transitive `cmp_b -> cmp_c` static edge.
+    analyzer
+        .update_file_content(vec![FileUpdate {
+            file_path: "/project/helper.ts".to_string(),
+            content: "import { CmpC } from './cmp_c';\n\
+                      export function helper(): string { return CmpC.name; }\n"
+                .to_string(),
+            id_kind: None,
+            format: None,
+        }])
+        .expect("add cmp_c import to helper.ts");
+    let added_chunks = collect_chunks(analyzer.analyze_optimized_delta().expect("delta add"));
+    let added_mod_chunk = added_chunks
+        .iter()
+        .find(|c| c.files.iter().any(|f| f.file_path == "/project/mods.ts"))
+        .expect("NgModule chunk must re-stream when static_edges adds cmp_b -> cmp_c");
+    assert!(has_b_to_c_edge(added_mod_chunk));
+
+    // A no-op comment edit on `helper.ts` keeps `static_edges` identical, so the NgModule chunk is
+    // skipped.
+    analyzer
+        .update_file_content(vec![FileUpdate {
+            file_path: "/project/helper.ts".to_string(),
+            content: "import { CmpC } from './cmp_c';\n\
+                      // comment only\n\
+                      export function helper(): string { return CmpC.name; }\n"
+                .to_string(),
+            id_kind: None,
+            format: None,
+        }])
+        .expect("comment edit on helper.ts");
+    let noop_chunks = collect_chunks(analyzer.analyze_optimized_delta().expect("delta noop"));
+    let noop_paths: Vec<String> = noop_chunks
+        .into_iter()
+        .flat_map(|c| c.files.into_iter().map(|f| f.file_path))
+        .collect();
+    assert_eq!(noop_paths, vec!["/project/helper.ts".to_string()]);
+
+    // Removing `import {CmpC} from './cmp_c'` from `helper.ts` drops the `cmp_b -> cmp_c` edge and
+    // must re-stream the NgModule chunk without it.
+    analyzer
+        .update_file_content(vec![FileUpdate {
+            file_path: "/project/helper.ts".to_string(),
+            content: "export function helper(): string { return 'v2'; }\n".to_string(),
+            id_kind: None,
+            format: None,
+        }])
+        .expect("remove cmp_c import from helper.ts");
+    let removed_chunks = collect_chunks(analyzer.analyze_optimized_delta().expect("delta remove"));
+    let removed_mod_chunk = removed_chunks
+        .iter()
+        .find(|c| c.files.iter().any(|f| f.file_path == "/project/mods.ts"))
+        .expect("NgModule chunk must re-stream when static_edges removes cmp_b -> cmp_c");
+    assert!(!has_b_to_c_edge(removed_mod_chunk));
+}
+
+#[test]
+fn test_analyze_optimized_rebuilds_static_edges_after_unrelated_edit() {
+    let mut files = HashMap::new();
+    files.insert(
+        "/project/tsconfig.json".to_string(),
+        r#"{
+            "compilerOptions": {"rootDirs": ["/project"]},
+            "files": ["cmp_a.ts", "cmp_b.ts", "mod.ts", "unrelated.ts"]
+        }"#
+        .to_string(),
+    );
+    files.insert(
+        "/project/cmp_a.ts".to_string(),
+        "import { Component } from '@angular/core';\n\
+         @Component({selector: 'cmp-a', standalone: false, template: '<cmp-b></cmp-b>'})\n\
+         export class CmpA {}\n"
+            .to_string(),
+    );
+    files.insert(
+        "/project/cmp_b.ts".to_string(),
+        "import { Component } from '@angular/core';\n\
+         import { CmpA } from './cmp_a';\n\
+         @Component({selector: 'cmp-b', standalone: false, template: '<p>{{n}}</p>'})\n\
+         export class CmpB { n = CmpA.name; }\n"
+            .to_string(),
+    );
+    files.insert(
+        "/project/mod.ts".to_string(),
+        "import { NgModule } from '@angular/core';\n\
+         import { CmpA } from './cmp_a';\n\
+         import { CmpB } from './cmp_b';\n\
+         @NgModule({declarations: [CmpA, CmpB]})\n\
+         export class Mod {}\n"
+            .to_string(),
+    );
+    files.insert(
+        "/project/unrelated.ts".to_string(),
+        "export const X = 1;\n".to_string(),
+    );
+
+    let analyzer = Analyzer::new(AnalyzerOptions {
+        tsconfig_path: Some("/project/tsconfig.json".to_string()),
+        optimize: Some(true),
+        virtual_files: Some(files),
+        ..Default::default()
+    })
+    .expect("create analyzer");
+
+    let collect_chunks = |stream: crate::AnalysisIterator| {
+        let mut chunks = Vec::new();
+        while let Some(chunk) = futures::executor::block_on(stream.next()).expect("chunk") {
+            chunks.push(chunk);
+        }
+        chunks
+    };
+
+    let run1 = collect_chunks(analyzer.analyze_optimized().expect("run 1"));
+    let mod_chunk_1 = run1
+        .iter()
+        .find(|c| c.files.iter().any(|f| f.file_path == "/project/mod.ts"))
+        .expect("run 1 NgModule chunk");
+    let cmp_a_id = mod_chunk_1
+        .files
+        .iter()
+        .find(|f| f.file_path == "/project/cmp_a.ts")
+        .unwrap()
+        .file_id;
+    let cmp_b_id = mod_chunk_1
+        .files
+        .iter()
+        .find(|f| f.file_path == "/project/cmp_b.ts")
+        .unwrap()
+        .file_id;
+    assert!(
+        mod_chunk_1
+            .static_edges
+            .as_ref()
+            .and_then(|e| e.get(&cmp_b_id.to_string()))
+            .is_some_and(|targets| targets.contains(&cmp_a_id)),
+        "expected cmp_b -> cmp_a static edge on run 1, got: {:?}",
+        mod_chunk_1.static_edges
+    );
+
+    // Editing an unrelated `.ts` file clears `static_import_graph` while leaving the NgModule
+    // files cached in `QueryEngine::cache`. A subsequent full `analyze_optimized()` pass must
+    // still rebuild the import graph and emit `static_edges`.
+    analyzer
+        .update_file_content(vec![FileUpdate {
+            file_path: "/project/unrelated.ts".to_string(),
+            content: "export const X = 2;\n".to_string(),
+            id_kind: None,
+            format: None,
+        }])
+        .expect("update unrelated.ts");
+
+    let run2 = collect_chunks(analyzer.analyze_optimized().expect("run 2"));
+    let mod_chunk_2 = run2
+        .iter()
+        .find(|c| c.files.iter().any(|f| f.file_path == "/project/mod.ts"))
+        .expect("run 2 NgModule chunk");
+    assert_eq!(mod_chunk_2.static_edges, mod_chunk_1.static_edges);
+}
+
+#[test]
+fn test_analyze_delta_edit_get_metadata_revert_uses_last_streamed_baseline() {
+    let mut files = HashMap::new();
+    files.insert(
+        "/project/tsconfig.json".to_string(),
+        r#"{
+            "compilerOptions": {"rootDirs": ["/project"]},
+            "files": ["dir.ts", "cmp.ts"]
+        }"#
+        .to_string(),
+    );
+    let dir_v1 = "import { Directive, Input } from '@angular/core';\n\
+                  @Directive({selector: '[appDir]'})\n\
+                  export class Dir { @Input() first = ''; }\n";
+    let dir_v2 = "import { Directive, Input } from '@angular/core';\n\
+                  @Directive({selector: '[appDir]'})\n\
+                  export class Dir { @Input() second = ''; }\n";
+    files.insert("/project/dir.ts".to_string(), dir_v1.to_string());
+    files.insert(
+        "/project/cmp.ts".to_string(),
+        "import { Component } from '@angular/core';\n\
+         import { Dir } from './dir';\n\
+         @Component({selector: 'app-cmp', imports: [Dir], template: '<div appDir [first]=\"v\"></div>'})\n\
+         export class Cmp { v = 'a'; }\n"
+            .to_string(),
+    );
+
+    let analyzer = Analyzer::new(AnalyzerOptions {
+        tsconfig_path: Some("/project/tsconfig.json".to_string()),
+        optimize: Some(true),
+        virtual_files: Some(files),
+        ..Default::default()
+    })
+    .expect("create analyzer");
+
+    let initial = analyzer.analyze_optimized().expect("initial stream");
+    while futures::executor::block_on(initial.next())
+        .expect("initial chunk")
+        .is_some()
+    {}
+
+    // Edit `dir.ts` to v2, then query `get_metadata_for_file(cmp.ts)` so `QueryEngine::cache`
+    // holds an intermediate v2 wire result that was never streamed to the consumer.
+    analyzer
+        .update_file_content(vec![FileUpdate {
+            file_path: "/project/dir.ts".to_string(),
+            content: dir_v2.to_string(),
+            id_kind: None,
+            format: None,
+        }])
+        .expect("update dir.ts to v2");
+    let intermediate = analyzer
+        .get_metadata_for_file("/project/cmp.ts".to_string())
+        .expect("query cmp.ts at v2");
+    let intermediate_fields = intermediate.classes[0]
+        .component
+        .as_ref()
+        .unwrap()
+        .resolved_declarations
+        .as_ref()
+        .unwrap()[0]
+        .fields
+        .as_ref()
+        .unwrap();
+    assert!(
+        intermediate_fields
+            .iter()
+            .any(|f| f.input.as_ref().is_some_and(|i| i.name == "second")),
+        "expected v2 input in intermediate metadata, got: {intermediate_fields:?}"
+    );
+
+    // Revert `dir.ts` back to v1 before running the delta stream. Because `cmp.ts`'s wire result
+    // matches the last completed stream's baseline (v1), `cmp.ts` must be skipped rather than
+    // compared against the intermediate v2 cache entry.
+    analyzer
+        .update_file_content(vec![FileUpdate {
+            file_path: "/project/dir.ts".to_string(),
+            content: dir_v1.to_string(),
+            id_kind: None,
+            format: None,
+        }])
+        .expect("revert dir.ts to v1");
+
+    let delta = analyzer.analyze_optimized_delta().expect("delta stream");
+    let mut delta_paths = Vec::new();
+    while let Some(chunk) = futures::executor::block_on(delta.next()).expect("delta chunk") {
+        delta_paths.extend(chunk.files.into_iter().map(|f| f.file_path));
+    }
+    assert_eq!(delta_paths, vec!["/project/dir.ts".to_string()]);
+}
