@@ -6,23 +6,18 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {Call, SafeCall} from '@angular/compiler';
-import {getTargetAtPosition, TargetNodeKind} from '@angular/language-service/private';
 import {
-  SignatureHelp,
-  SignatureHelpContext,
-  SignatureInformation,
-  MarkupContent,
-} from 'vscode-languageserver';
-import ts from 'typescript';
+  getTargetAtPosition,
+  resolveSignatureHelpTarget,
+  TargetNodeKind,
+} from '@angular/language-service/private';
+import {SignatureHelp, SignatureHelpContext, MarkupContent} from 'vscode-languageserver';
 
 import {HybridCompiler} from '../../src/hybrid_compiler.js';
 import {TemplateTypeChecker} from './type_checker.js';
 import {TsGoFacade} from './facade.js';
 import {getSetup} from './type_checker_setup.js';
-import {SymbolKind} from '@angular/compiler-cli/private/hybrid_analysis';
 import {getTcbPath, offsetToPosition} from './tcb_ls_util.js';
-import {findTightestNode} from './references_and_rename_utils.js';
 
 /**
  * Queries the TypeScript Language Service (via TsGoFacade) to get signature help for a template position.
@@ -67,56 +62,15 @@ export async function getSignatureHelp(
     meta.classKey,
     tcbSf,
   );
-  if (symbol === null || symbol.kind !== SymbolKind.Expression || !symbol.tcbLocation) {
+  const resolved = resolveSignatureHelpTarget(target, symbol, tcbSf);
+  if (resolved === null) {
     return null;
-  }
-
-  let shimPosition: number;
-  switch (target.context.kind) {
-    case TargetNodeKind.RawExpression: {
-      shimPosition = symbol.tcbLocation.positionInFile;
-
-      let callExpr: Call | SafeCall | null = null;
-      const parents = target.context.parents;
-      for (let i = parents.length - 1; i >= 0; i--) {
-        const parent = parents[i];
-        if (parent instanceof Call || parent instanceof SafeCall) {
-          callExpr = parent;
-          break;
-        }
-      }
-
-      if (callExpr === null) {
-        return null;
-      }
-      break;
-    }
-    case TargetNodeKind.CallExpressionInArgContext: {
-      let shimNode: ts.Node | null =
-        findTightestNode(tcbSf, symbol.tcbLocation.positionInFile) ?? null;
-
-      while (shimNode !== null) {
-        if (ts.isCallExpression(shimNode)) {
-          break;
-        }
-        shimNode = shimNode.parent ?? null;
-      }
-
-      if (shimNode === null || !ts.isCallExpression(shimNode)) {
-        return null;
-      }
-
-      shimPosition = shimNode.arguments.pos;
-      break;
-    }
-    default:
-      return null;
   }
 
   const tcbPath = getTcbPath(tsFilePath);
   await facade.ensureDocument(tcbPath, tcbCode);
 
-  const tcbPos = offsetToPosition(tcbCode, shimPosition);
+  const tcbPos = offsetToPosition(tcbCode, resolved.shimPosition);
   const res = await facade.getSignatureHelpAtPosition(tcbPath, tcbPos, context);
   if (!res || !res.signatures || res.signatures.length === 0) {
     return null;

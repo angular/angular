@@ -1020,6 +1020,46 @@ foo\`,
       }
     });
 
+    it('should include all 13 control-flow block keywords', async () => {
+      const appTs = `
+        import {Component} from '@angular/core';
+
+        @Component({
+          selector: 'app-cmp',
+          template: '@¦',
+        })
+        export class AppCmp {}
+      `;
+
+      await env.run('block_all_keywords_test.ts', appTs, async (ls, filePath) => {
+        const completions = await env.getCompletionsAtPosition(ls, filePath);
+        expectContain(completions, CompletionItemKind.Keyword, [
+          'if',
+          'else if',
+          'for',
+          'switch',
+          'case',
+          'defer',
+          'else',
+          'empty',
+          'placeholder',
+          'error',
+          'loading',
+          'default',
+          'boundary',
+        ]);
+        expectContainInsertTextWithSnippet(completions, CompletionItemKind.Keyword, [
+          'else {$1}',
+          'empty {$1}',
+          'placeholder {$1}',
+          'loading {$1}',
+          'error {$1}',
+          'boundary {$1}',
+          'defer ($1) {$2}',
+        ]);
+      });
+    });
+
     it('inside if', async () => {
       const appTs = `
         import {Component} from '@angular/core';

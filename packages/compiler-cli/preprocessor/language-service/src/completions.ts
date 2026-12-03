@@ -56,40 +56,27 @@ import ts from 'typescript';
 
 import {
   addAttributeCompletionEntries,
-  AttributeCompletionKind,
   buildAnimationCompletionEntries,
   buildAttributeCompletionTable,
 } from './attribute_completions.js';
 import {
+  buildBlockSnippet,
+  CompletionNodeContext,
+  getBlockCompletionsForParent,
   getTargetAtPosition,
-  TargetContext,
+  isBoundEventWithSyntheticHandler,
+  isWithin,
+  nodeContextFromTarget,
+  shouldIncludeAttributeCompletion,
   TargetNodeKind,
   TemplateTarget,
 } from '@angular/language-service/private';
-import {isBoundEventWithSyntheticHandler, isWithin} from './utils.js';
 import {HybridCompiler} from '../../src/hybrid_compiler.js';
 import {TsGoFacade} from './facade.js';
 import {getSetup, SetupResult} from './type_checker_setup.js';
 import {offsetToPosition} from './tcb_ls_util.js';
 
-export enum CompletionNodeContext {
-  None,
-  ElementTag,
-  ElementAttributeKey,
-  ElementAttributeValue,
-  EventValue,
-  TwoWayBinding,
-}
-
-function buildBlockSnippet(blockName: string, withParens: boolean): string {
-  if (blockName === 'for') {
-    return `${blockName} (\${1:item} of \${2:items}; track \${3:\\$index}) {$4}`;
-  }
-  if (withParens) {
-    return `${blockName} ($1) {$2}`;
-  }
-  return `${blockName} {$1}`;
-}
+export {CompletionNodeContext};
 
 export class CompletionBuilder {
   private readonly node: AST | TmplAstNode;
@@ -479,33 +466,8 @@ export class CompletionBuilder {
 
     const items: CompletionItem[] = [];
     for (const completion of table.values()) {
-      switch (completion.kind) {
-        case AttributeCompletionKind.DomEvent:
-          if (this.node instanceof TmplAstBoundAttribute) continue;
-          break;
-        case AttributeCompletionKind.DomAttribute:
-          if (this.node instanceof TmplAstBoundEvent) continue;
-          break;
-        case AttributeCompletionKind.DirectiveInput:
-          if (this.node instanceof TmplAstBoundEvent) continue;
-          if (
-            !completion.twoWayBindingSupported &&
-            this.nodeContext === CompletionNodeContext.TwoWayBinding
-          ) {
-            continue;
-          }
-          break;
-        case AttributeCompletionKind.DirectiveOutput:
-          if (this.node instanceof TmplAstBoundAttribute) continue;
-          break;
-        case AttributeCompletionKind.DirectiveAttribute:
-          if (
-            this.node instanceof TmplAstBoundAttribute ||
-            this.node instanceof TmplAstBoundEvent
-          ) {
-            continue;
-          }
-          break;
+      if (!shouldIncludeAttributeCompletion(completion, this.node, this.nodeContext)) {
+        continue;
       }
 
       addAttributeCompletionEntries(
@@ -657,24 +619,12 @@ export class CompletionBuilder {
   }
 
   private getBlockCompletions(): CompletionList | null {
-    let blocks: {name: string; withParens: boolean}[];
-    if (this.nodeParent instanceof TmplAstSwitchBlock || this.node instanceof TmplAstSwitchBlock) {
-      blocks = [
-        {name: 'case', withParens: true},
-        {name: 'default', withParens: false},
-      ];
-    } else {
-      blocks = [
-        {name: 'if', withParens: true},
-        {name: 'for', withParens: true},
-        {name: 'switch', withParens: true},
-        {name: 'defer', withParens: false},
-      ];
-    }
+    const blockParent = this.node instanceof TmplAstSwitchBlock ? this.node : this.nodeParent;
+    const blocks = getBlockCompletionsForParent(blockParent);
 
     const items: CompletionItem[] = blocks.map((b) => {
       const label = b.name;
-      const snippet = buildBlockSnippet(b.name, b.withParens);
+      const snippet = buildBlockSnippet(true, b.name, b.withParens);
       return {
         label,
         kind: CompletionItemKind.Keyword,
@@ -880,29 +830,6 @@ function collectAllEntitiesInScope(
 
   visitPath(nodes);
   return result;
-}
-
-function nodeContextFromTarget(target: TargetContext): CompletionNodeContext {
-  switch (target.kind) {
-    case TargetNodeKind.ElementInTagContext:
-      return CompletionNodeContext.ElementTag;
-    case TargetNodeKind.ElementInBodyContext:
-      return CompletionNodeContext.ElementAttributeKey;
-    case TargetNodeKind.TwoWayBindingContext:
-      return CompletionNodeContext.TwoWayBinding;
-    case TargetNodeKind.AttributeInKeyContext:
-      return CompletionNodeContext.ElementAttributeKey;
-    case TargetNodeKind.AttributeInValueContext:
-      if (target.node instanceof TmplAstBoundEvent) {
-        return CompletionNodeContext.EventValue;
-      } else if (target.node instanceof TmplAstTextAttribute) {
-        return CompletionNodeContext.ElementAttributeValue;
-      } else {
-        return CompletionNodeContext.None;
-      }
-    default:
-      return CompletionNodeContext.None;
-  }
 }
 
 export async function getCompletionsAtPosition(
