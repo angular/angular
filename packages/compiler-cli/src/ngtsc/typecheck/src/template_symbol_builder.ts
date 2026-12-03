@@ -20,6 +20,7 @@ import {
   R3Identifiers,
   ReferenceTarget,
   SafePropertyRead,
+  ScopedNode,
   TemplateEntity,
   TmplAstBoundAttribute,
   TmplAstBoundEvent,
@@ -82,6 +83,7 @@ export interface SymbolBoundTarget {
   ): SymbolDirectiveMeta | TmplAstElement | TmplAstTemplate | null;
   getReferenceTarget(ref: TmplAstReference): ReferenceTarget<SymbolDirectiveMeta> | null;
   getExpressionTarget(expr: AST): TemplateEntity | null;
+  getEntitiesInScope(node: ScopedNode | null): ReadonlySet<TemplateEntity>;
 }
 
 /**

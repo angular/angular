@@ -14,10 +14,18 @@ import {
   TmplAstBoundAttribute,
   TmplAstBoundEvent,
   TmplAstDeferredBlock,
+  TmplAstDeferredBlockError,
+  TmplAstDeferredBlockLoading,
+  TmplAstDeferredBlockPlaceholder,
   TmplAstDeferredTrigger,
   TmplAstElement,
+  TmplAstForLoopBlock,
+  TmplAstForLoopBlockEmpty,
+  TmplAstIfBlockBranch,
   TmplAstNode,
   TmplAstSwitchBlock,
+  TmplAstSwitchBlockCaseGroup,
+  TmplAstTemplate,
   TmplAstTextAttribute,
 } from '@angular/compiler';
 
@@ -53,6 +61,7 @@ import {
 } from '../../src/shared/smart_selection';
 import {
   getTargetAtPosition,
+  isScopedNode,
   SingleNodeTarget,
   TargetNodeKind,
 } from '../../src/shared/template_target';
@@ -450,6 +459,99 @@ describe('shared :ast modules', () => {
         '<span>',
         '@error',
       ]);
+    });
+  });
+
+  describe('template_target scopedNode', () => {
+    it('tracks innermost ScopedNode across templates and control-flow blocks', () => {
+      const root = parse('{{ tit¦le }}');
+      expect(getTargetAtPosition(root.nodes, root.position)!.scopedNode).toBeNull();
+
+      const forBody = parse(
+        '@for (item of items; track $index) { {{ it¦em }} } @empty { {{ x }} }',
+      );
+      expect(getTargetAtPosition(forBody.nodes, forBody.position)!.scopedNode).toBeInstanceOf(
+        TmplAstForLoopBlock,
+      );
+
+      const forTrack = parse('@for (item of items; track $in¦dex) { {{ item }} }');
+      expect(getTargetAtPosition(forTrack.nodes, forTrack.position)!.scopedNode).toBeInstanceOf(
+        TmplAstForLoopBlock,
+      );
+
+      const forExpr = parse('@for (item of it¦ems; track $index) { {{ item }} }');
+      expect(getTargetAtPosition(forExpr.nodes, forExpr.position)!.scopedNode).toBeNull();
+
+      const forEmpty = parse(
+        '@for (item of items; track $index) { {{ item }} } @empty { {{ x¦ }} }',
+      );
+      expect(getTargetAtPosition(forEmpty.nodes, forEmpty.position)!.scopedNode).toBeInstanceOf(
+        TmplAstForLoopBlockEmpty,
+      );
+
+      const ifBody = parse('@if (user; as alias) { {{ al¦ias }} }');
+      expect(getTargetAtPosition(ifBody.nodes, ifBody.position)!.scopedNode).toBeInstanceOf(
+        TmplAstIfBlockBranch,
+      );
+
+      const ifCond = parse('@if (us¦er; as alias) { {{ alias }} }');
+      expect(getTargetAtPosition(ifCond.nodes, ifCond.position)!.scopedNode).toBeNull();
+
+      const switchBody = parse('@switch (x) { @case (val) { {{ y¦ }} } }');
+      expect(getTargetAtPosition(switchBody.nodes, switchBody.position)!.scopedNode).toBeInstanceOf(
+        TmplAstSwitchBlockCaseGroup,
+      );
+
+      const switchCaseExpr = parse('@switch (x) { @case (va¦l) { {{ y }} } }');
+      expect(
+        getTargetAtPosition(switchCaseExpr.nodes, switchCaseExpr.position)!.scopedNode,
+      ).toBeNull();
+
+      const deferMain = parse('@defer (when cond) { {{ a¦ }} } @placeholder { {{ b }} }');
+      expect(getTargetAtPosition(deferMain.nodes, deferMain.position)!.scopedNode).toBeInstanceOf(
+        TmplAstDeferredBlock,
+      );
+
+      const deferTrigger = parse('@defer (when co¦nd) { {{ a }} }');
+      expect(getTargetAtPosition(deferTrigger.nodes, deferTrigger.position)!.scopedNode).toBeNull();
+
+      const deferPh = parse(
+        '@defer { a } @placeholder { {{ b¦ }} } @loading { {{ c }} } @error { {{ d }} }',
+      );
+      expect(getTargetAtPosition(deferPh.nodes, deferPh.position)!.scopedNode).toBeInstanceOf(
+        TmplAstDeferredBlockPlaceholder,
+      );
+
+      const deferLoading = parse(
+        '@defer { a } @placeholder { {{ b }} } @loading { {{ c¦ }} } @error { {{ d }} }',
+      );
+      expect(
+        getTargetAtPosition(deferLoading.nodes, deferLoading.position)!.scopedNode,
+      ).toBeInstanceOf(TmplAstDeferredBlockLoading);
+
+      const deferError = parse(
+        '@defer { a } @placeholder { {{ b }} } @loading { {{ c }} } @error { {{ d¦ }} }',
+      );
+      expect(getTargetAtPosition(deferError.nodes, deferError.position)!.scopedNode).toBeInstanceOf(
+        TmplAstDeferredBlockError,
+      );
+    });
+
+    it('keeps template intact while tracking innermost ScopedNode in mixed nesting and structural directives', () => {
+      const mixed = parse('<div *ngIf="ok">@for (item of items; track item) { {{ it¦em }} }</div>');
+      const mixedTarget = getTargetAtPosition(mixed.nodes, mixed.position)!;
+      expect(mixedTarget.template).toBeInstanceOf(TmplAstTemplate);
+      expect(mixedTarget.scopedNode).toBeInstanceOf(TmplAstForLoopBlock);
+      expect(isScopedNode(mixedTarget.scopedNode!)).toBeTrue();
+
+      const structuralExpr = parse(
+        '<div *ngFor="let outer of outers"><div *ngFor="let inner of ou¦ter"></div></div>',
+      );
+      const structuralTarget = getTargetAtPosition(structuralExpr.nodes, structuralExpr.position)!;
+      const outerTemplate = structuralExpr.nodes[0] as TmplAstTemplate;
+      // The inner *ngFor expression is evaluated in the outer template's scope, not the inner one.
+      expect(structuralTarget.scopedNode).toBe(outerTemplate);
+      expect(structuralTarget.template).not.toBe(outerTemplate);
     });
   });
 });

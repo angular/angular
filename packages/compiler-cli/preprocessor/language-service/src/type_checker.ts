@@ -120,6 +120,10 @@ class HybridSymbolBoundTarget implements SymbolBoundTarget {
   getExpressionTarget(expr: compiler.AST): compiler.TemplateEntity | null {
     return this.boundTarget.getExpressionTarget(expr);
   }
+
+  getEntitiesInScope(node: compiler.ScopedNode | null): ReadonlySet<compiler.TemplateEntity> {
+    return this.boundTarget.getEntitiesInScope(node);
+  }
 }
 
 export interface TcbResult {
