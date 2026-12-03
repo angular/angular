@@ -19,7 +19,9 @@ import {
 } from './utils.js';
 import type {PerfSummary, RustSummary, TraceEvent} from '../src/perf.js';
 import {SidecarAnalyzer} from '../src/analyzer_sidecar.js';
+import {HOST_ERROR_CODE} from '../src/diagnostic.js';
 import {createHybridCompiler, HybridCompiler, type IAnalyzer} from '../src/hybrid_compiler.js';
+import type {AnalysisResult} from '../src/types.js';
 import {run} from '../ngp.js';
 
 describe('ngp CLI (main.ts)', () => {
@@ -168,6 +170,72 @@ describe('ngp CLI (main.ts)', () => {
     const compiler = new HybridCompiler(fakeAnalyzer, {optimize: false});
     await run(compiler, {});
     expect(closed).toBe(true);
+  });
+
+  it('skips emitting files whose host load failed and writes HOST_ERROR_CODE to .ngdiag.json', async () => {
+    const dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'ngp-host-err-')));
+    const outDir = path.join(dir, 'out');
+    const localTsconfig = path.join(dir, 'tsconfig.json');
+    const goodPath = path.join(dir, 'good.ts');
+    const brokenPath = path.join(dir, 'broken.ts');
+    try {
+      await fs.writeFile(goodPath, 'export const GOOD = 1;\n');
+      const goodResult: AnalysisResult = {
+        fileId: 1,
+        filePath: goodPath,
+        format: 'ts',
+        importsEnd: 0,
+        classes: [],
+        imports: [],
+        typeOnlyExports: [],
+        diagnostics: [],
+        signalDebugNames: [],
+      };
+      const brokenResult: AnalysisResult = {
+        fileId: 2,
+        filePath: brokenPath,
+        importsEnd: 0,
+        classes: [],
+        imports: [],
+        typeOnlyExports: [],
+        diagnostics: [
+          {
+            category: 1,
+            code: HOST_ERROR_CODE,
+            messageText: `Failed to load module '${brokenPath}': EACCES: permission denied`,
+            filePath: brokenPath,
+          },
+        ],
+        signalDebugNames: [],
+      };
+      const fakeAnalyzer = {
+        analyze: async function* () {
+          yield {files: [goodResult, brokenResult]};
+        },
+        analyzeOptimized: async function* () {
+          yield {files: [goodResult, brokenResult]};
+        },
+        close: () => {},
+      } as unknown as IAnalyzer;
+
+      const compiler = new HybridCompiler(fakeAnalyzer, {optimize: false, rootDir: dir});
+      await run(compiler, {outDir, rootDir: dir, tsconfigPath: localTsconfig});
+
+      expect(await pathExists(path.join(outDir, 'good.ts'))).toBe(true);
+      expect(await pathExists(path.join(outDir, 'broken.ts'))).toBe(false);
+
+      const diagPath = path.join(dir, 'tsconfig.ngdiag.json');
+      expect(await pathExists(diagPath)).toBe(true);
+      const diag = JSON.parse(await fs.readFile(diagPath, 'utf-8')) as {
+        diagnostics: Array<{code: number; filePath?: string; messageText: string}>;
+      };
+      expect(diag.diagnostics.length).toBe(1);
+      expect(diag.diagnostics[0].code).toBe(HOST_ERROR_CODE);
+      expect(diag.diagnostics[0].filePath).toBe(brokenPath);
+      expect(diag.diagnostics[0].messageText).toContain('EACCES: permission denied');
+    } finally {
+      await fs.rm(dir, {recursive: true, force: true});
+    }
   });
 });
 

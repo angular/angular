@@ -969,6 +969,8 @@ export interface ResolvedResource {
   idKind?: IdKind;
   /** The file's text; absent when the resolved path could not be read (`NG2008`). */
   content?: string;
+  /** Failure message reported by `AnalyzerHost` when resolving or loading the resource failed. */
+  error?: string;
 }
 
 export interface ServiceMetadata {
