@@ -67,6 +67,37 @@ In your terminal, run the CLI command [`ng new`](cli/new) with the desired proje
 ng new <project-name>
 ```
 
+If you prefer not to install the Angular CLI globally, you can skip the previous step and create the project with your package manager instead. This runs `ng new` for you and supports all of its options:
+
+<docs-code-multifile>
+  <docs-code
+    header="npm"
+    language="shell"
+    >
+    npm init @angular@latest <project-name>
+    </docs-code>
+  <docs-code
+    header="pnpm"
+    language="shell"
+    >
+    pnpm create @angular <project-name>
+    </docs-code>
+  <docs-code
+    header="yarn"
+    language="shell"
+    >
+    yarn create @angular <project-name>
+    </docs-code>
+  <docs-code
+    header="bun"
+    language="shell"
+    >
+    bun create @angular <project-name>
+    </docs-code>
+</docs-code-multifile>
+
+The Angular CLI is installed as a local dependency of the new project, so you can still run its commands from the project directory through your package manager, for example `npx ng generate component`.
+
 You will be presented with some configuration options for your project. Use the arrow and enter keys to navigate and select which options you desire.
 
 If you don't have any preferences, just hit the enter key to take the default options and continue with the setup.
