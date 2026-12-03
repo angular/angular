@@ -7,7 +7,7 @@
  */
 
 import {Location, PlatformNavigation} from '@angular/common';
-import {ApplicationRef, Component, inject} from '@angular/core';
+import {ApplicationRef, Component, inject, signal} from '@angular/core';
 import {TestBed} from '@angular/core/testing';
 import {timeout} from '@angular/private/testing';
 import {RouterTestingHarness} from '@angular/router/testing';
@@ -501,6 +501,49 @@ export async function navigationIntegrationTestSuite(browserAPI: 'history' | 'na
       expect(navigationCancel).toBeDefined();
       expect(navigationCancel.url).toEqual('/a');
       expect(navigationCancel.code).toEqual(NavigationCancellationCode.SupersededByNewNavigation);
+    });
+
+    it('updates child route queryParams when parent queryParams triggers a same-url skipLocationChange navigation during activation', async () => {
+      @Component({
+        template: '{{ measure() }}',
+      })
+      class ChildCmp {
+        private readonly route = inject(ActivatedRoute);
+        private readonly router = inject(Router);
+        readonly measure = signal('');
+
+        constructor() {
+          this.route.parent!.queryParams.subscribe(() => {
+            this.router.navigate([], {
+              queryParams: {view: undefined},
+              queryParamsHandling: 'merge',
+              skipLocationChange: true,
+            });
+          });
+          this.route.queryParams.subscribe((qp) => {
+            this.measure.set(qp['measure'] ?? 'debt');
+          });
+        }
+      }
+
+      const router = setup([
+        {
+          path: 'parent/:id',
+          component: RootCmp,
+          children: [{path: 'child', component: ChildCmp}],
+        },
+      ]);
+      const harness = await RouterTestingHarness.create('/parent/1/child');
+      expect(harness.fixture.nativeElement.textContent).toBe('debt');
+
+      await router.navigate([], {
+        queryParams: {measure: 'issues'},
+        queryParamsHandling: 'merge',
+        skipLocationChange: true,
+      });
+      await harness.fixture.whenStable();
+
+      expect(harness.fixture.nativeElement.textContent).toBe('issues');
     });
 
     it('cancels navigation immediately if navigation happens during guard execution', async () => {

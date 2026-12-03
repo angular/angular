@@ -455,6 +455,7 @@ export class NavigationTransitions {
       switchMap((overallTransitionState) => {
         let abortable = true;
         let completedOrAborted = false;
+        let activationStarted = false;
         const abortController = new AbortController();
         const shouldContinueNavigation = () => {
           return !completedOrAborted && this.currentTransition?.id === overallTransitionState.id;
@@ -793,6 +794,7 @@ export class NavigationTransitions {
           }),
 
           tap((t: NavigationTransition) => {
+            activationStarted = true;
             new ActivateRoutes(
               router.routeReuseStrategy,
               overallTransitionState.targetRouterState!,
@@ -879,6 +881,7 @@ export class NavigationTransitions {
                 overallTransitionState,
                 cancelationReason,
                 NavigationCancellationCode.SupersededByNewNavigation,
+                /* resetFutureSnapshots */ !activationStarted,
               );
             }
             // Only clear current navigation if it is still set to the one that
@@ -890,7 +893,7 @@ export class NavigationTransitions {
           }),
           catchError((e) => {
             completedOrAborted = true;
-            rollbackState(overallTransitionState);
+            rollbackState(overallTransitionState, /* resetFutureSnapshots */ !activationStarted);
             // If the application is already destroyed, the catch block should not
             // execute anything in practice because other resources have already
             // been released and destroyed.
@@ -992,8 +995,9 @@ export class NavigationTransitions {
     t: NavigationTransition,
     reason: string,
     code: NavigationCancellationCode,
+    resetFutureSnapshots = true,
   ) {
-    rollbackState(t);
+    rollbackState(t, resetFutureSnapshots);
     if (!this.destroyed && !this.environmentInjector.destroyed) {
       const navCancel = new NavigationCancel(
         t.id,
@@ -1049,12 +1053,14 @@ export function isBrowserTriggeredNavigation(source: NavigationTrigger) {
   return source !== IMPERATIVE_NAVIGATION;
 }
 
-function rollbackState(t: NavigationTransition): void {
+function rollbackState(t: NavigationTransition, resetFutureSnapshots: boolean): void {
   for (const r of t.newlyCreatedRoutes ?? []) {
     r._localInjector?.destroy();
     r._localInjector = undefined;
   }
-  resetPendingRoutes(t.targetRouterState, /* isRollback */ true);
+  // Once ActivateRoutes begins advancing route snapshots, rolling back `_futureSnapshot` would
+  // clobber remaining child routes if a synchronous re-entrant navigation supersedes mid-activation.
+  resetPendingRoutes(t.targetRouterState, /* isRollback */ resetFutureSnapshots);
 }
 
 function resetPendingRoutes(targetRouterState?: RouterState | null, isRollback = false): void {
