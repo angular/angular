@@ -326,6 +326,7 @@ describe('after render hooks', () => {
         }
 
         TestBed.configureTestingModule({
+          rethrowApplicationErrors: false,
           providers: [COMMON_PROVIDERS, {provide: ErrorHandler, useClass: FakeErrorHandler}],
         });
         createAndAttachComponent(Comp);
@@ -958,6 +959,7 @@ describe('after render hooks', () => {
         }
 
         TestBed.configureTestingModule({
+          rethrowApplicationErrors: false,
           providers: [COMMON_PROVIDERS, {provide: ErrorHandler, useClass: FakeErrorHandler}],
         });
         createAndAttachComponent(Comp);
@@ -965,6 +967,34 @@ describe('after render hooks', () => {
         expect(log).toEqual([]);
         TestBed.inject(ApplicationRef).tick();
         expect(log).toEqual(['pass 1', 'fail 1', 'pass 2', 'fail 2']);
+      });
+
+      it('should rethrow errors in TestBed by default', () => {
+        const log: string[] = [];
+
+        @Injectable()
+        class FakeErrorHandler extends ErrorHandler {
+          override handleError(error: any): void {
+            log.push((error as Error).message);
+          }
+        }
+
+        @Component({template: ''})
+        class Comp {
+          constructor() {
+            afterNextRender(() => {
+              throw new Error('fail');
+            });
+          }
+        }
+
+        TestBed.configureTestingModule({
+          providers: [COMMON_PROVIDERS, {provide: ErrorHandler, useClass: FakeErrorHandler}],
+        });
+        createAndAttachComponent(Comp);
+
+        expect(() => TestBed.inject(ApplicationRef).tick()).toThrowError('fail');
+        expect(log).toEqual(['fail']);
       });
 
       it('should run callbacks in the correct phase and order', () => {
