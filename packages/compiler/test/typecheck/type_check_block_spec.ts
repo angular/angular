@@ -979,8 +979,246 @@ describe('type check blocks', () => {
       const TEMPLATE = `<label [for]="'test'"></label>`;
       const CONFIG = {...ALL_ENABLED_CONFIG, checkTypeOfDomBindings: true};
       expect(tcb(TEMPLATE, /* declarations */ undefined, CONFIG)).toContain(
-        '_t1["htmlFor"] = ("test");',
+        '_t1.htmlFor = ("test");',
       );
+    });
+  });
+
+  describe('custom element bindings', () => {
+    it('should emit element assertion and hoisted typed property target for custom elements', () => {
+      const TEMPLATE = `<my-widget [label]="title" [count]="n"></my-widget>`;
+      const block = tcb(TEMPLATE);
+      expect(block).toContain('i1.ɵassertCustomElement("my-widget", false);');
+      expect(block).toContain(
+        'var _t1 = (document.createElement("my-widget") as unknown as i1.ɵNgElementType<"my-widget">);',
+      );
+      expect(block).toContain('var _t2 = (_t1 as unknown as i1.ɵNgPropertyTarget<"my-widget">);');
+      expect(block).toContain('_t2.label = (((this).title));');
+      expect(block).toContain('_t2.count = (((this).n));');
+    });
+
+    it('should remap DOM property names on custom elements and attach a remap diagnostic marker', () => {
+      const TEMPLATE = `<my-widget [readonly]="isReadOnly"></my-widget>`;
+      const block = tcb(TEMPLATE, undefined, undefined, {emitSpans: true});
+      expect(block).toContain('_t2.readOnly /*D:remap:readonly:readOnly*/');
+    });
+
+    it('should use element access notation for unsafe custom element property keys', () => {
+      const TEMPLATE = `<my-widget [before-dispatch]="fn" [123]="num" [foo(]="broken" [foo?]="q"></my-widget>`;
+      const block = tcb(TEMPLATE);
+      expect(block).toContain('var _t2 = (_t1 as unknown as i1.ɵNgPropertyTarget<"my-widget">);');
+      expect(block).toContain('_t2["before-dispatch"] = (((this).fn));');
+      expect(block).toContain('_t2["123"] = (((this).num));');
+      expect(block).toContain('_t2["foo("] = (((this).broken));');
+      expect(block).toContain('_t2["foo?"] = (((this).q));');
+    });
+
+    it('should normalize uppercase custom element tag names in document.createElement and assertion', () => {
+      const TEMPLATE = `<MY-WIDGET #w [label]="title"></MY-WIDGET>`;
+      const block = tcb(TEMPLATE);
+      expect(block).toContain('i1.ɵassertCustomElement("my-widget", false);');
+      expect(block).toContain(
+        'var _t1 = (document.createElement("my-widget") as unknown as i1.ɵNgElementType<"my-widget">);',
+      );
+      expect(block).toContain('var _t2 = (_t1 as unknown as i1.ɵNgPropertyTarget<"my-widget">);');
+      expect(block).toContain('_t2.label = (((this).title));');
+    });
+
+    it('should skip assignment for disallowed event properties on custom elements', () => {
+      const TEMPLATE = `<my-widget [onclick]="fn"></my-widget>`;
+      const block = tcb(TEMPLATE);
+      expect(block).not.toContain('.onclick =');
+      expect(block).not.toContain('["onclick"] =');
+      expect(block).toContain('((this).fn);');
+    });
+
+    it('should strip the :xhtml: prefix in document.createElement inside foreignObject', () => {
+      const TEMPLATE = `<svg><foreignObject><my-widget [label]="title"></my-widget></foreignObject></svg>`;
+      const block = tcb(TEMPLATE);
+      expect(block).toContain(
+        'var _t1 = (document.createElement("my-widget") as unknown as i1.ɵNgElementType<"my-widget">);',
+      );
+      expect(block).toContain('var _t2 = (_t1 as unknown as i1.ɵNgPropertyTarget<"my-widget">);');
+      expect(block).toContain('_t2.label = (((this).title));');
+    });
+
+    it('should unwrap writable signals in two-way bindings on custom elements', () => {
+      const TEMPLATE = `<my-widget [(value)]="val"></my-widget>`;
+      const block = tcb(TEMPLATE);
+      expect(block).toContain('var _t2 = (_t1 as unknown as i1.ɵNgPropertyTarget<"my-widget">);');
+      expect(block).toContain('_t2.value = i1.ɵunwrapWritableSignal((((this).val)));');
+    });
+
+    it('should emit attribute and event type checks for custom elements', () => {
+      const TEMPLATE = `<my-dialog variant="primary" [attr.size]="sz" (closed)="onClose($event)"></my-dialog>`;
+      const block = tcb(TEMPLATE);
+      expect(block).toContain(
+        'var _t1: i1.ɵNgAttributeType<"my-dialog", "size"> | null | undefined = (((this).sz));',
+      );
+      expect(block).toContain('var _t2: i1.ɵNgAttributeType<"my-dialog", "variant"> = "primary";');
+      expect(block).toContain(
+        '(_t3 as unknown as i1.ɵNgEventTarget<"my-dialog", "closed", typeof _t3>).addEventListener("closed", ($event): any => { (this).onClose($event); });',
+      );
+    });
+
+    it('should not emit custom element helpers when NO_ERRORS_SCHEMA is present', () => {
+      const TEMPLATE = `<my-widget #w [label]="title" (closed)="onClose($event)"></my-widget>`;
+      const block = tcb(TEMPLATE, undefined, undefined, {
+        schemas: [{name: 'no-errors-schema'}],
+      });
+      expect(block).not.toContain('ɵassertCustomElement');
+      expect(block).not.toContain('ɵNgElementType');
+      expect(block).not.toContain('ɵNgPropertyTarget');
+      expect(block).not.toContain('ɵNgEventTarget');
+      expect(block).toContain('((this).title);');
+    });
+
+    it('should not emit custom element helpers when CUSTOM_ELEMENTS_SCHEMA is present and checkCustomElementsUnderSchema is false', () => {
+      const TEMPLATE = `<my-widget #w [label]="title" (closed)="onClose($event)"></my-widget>`;
+      const block = tcb(
+        TEMPLATE,
+        undefined,
+        {checkCustomElementsUnderSchema: false},
+        {
+          schemas: [{name: 'custom-elements'}],
+        },
+      );
+      expect(block).not.toContain('ɵassertCustomElement');
+      expect(block).not.toContain('ɵNgElementType');
+      expect(block).not.toContain('ɵNgPropertyTarget');
+      expect(block).not.toContain('ɵNgEventTarget');
+      expect(block).toContain('((this).title);');
+    });
+
+    it('should emit property target under CUSTOM_ELEMENTS_SCHEMA without ɵassertCustomElement when checkCustomElementsUnderSchema is true', () => {
+      const TEMPLATE = `<my-widget [label]="title"></my-widget>`;
+      const block = tcb(TEMPLATE, undefined, undefined, {
+        schemas: [{name: 'custom-elements'}],
+      });
+      expect(block).not.toContain('ɵassertCustomElement');
+      expect(block).toContain(
+        'var _t1 = (document.createElement("my-widget") as unknown as i1.ɵNgElementType<"my-widget">);',
+      );
+      expect(block).toContain('var _t2 = (_t1 as unknown as i1.ɵNgPropertyTarget<"my-widget">);');
+      expect(block).toContain('_t2.label = (((this).title));');
+    });
+
+    it('should not emit custom element helpers when an Angular component matches the tag', () => {
+      const TEMPLATE = `<my-widget [unknownProp]="title" (click)="onClick($event)"></my-widget>`;
+      const block = tcb(TEMPLATE, [
+        {type: 'directive', name: 'MyWidgetCmp', selector: 'my-widget', isComponent: true},
+      ]);
+      expect(block).not.toContain('ɵassertCustomElement');
+      expect(block).not.toContain('ɵNgElementType');
+      expect(block).not.toContain('ɵNgPropertyTarget');
+      expect(block).not.toContain('ɵNgEventTarget');
+      expect(block).toContain('var _t1 = document.createElement("my-widget");');
+      expect(block).toContain('((this).title);');
+    });
+
+    it('should check unclaimed properties against ɵNgElementType when a tag-matching directive matches the tag', () => {
+      const TEMPLATE = `<sl-input [value]="val"></sl-input>`;
+      const block = tcb(TEMPLATE, [{type: 'directive', name: 'SlInputCva', selector: 'sl-input'}]);
+      expect(block).not.toContain('ɵassertCustomElement');
+      expect(block).not.toContain('ɵNgPropertyTarget');
+      expect(block).toContain(
+        'var _t1 = (document.createElement("sl-input") as unknown as i1.ɵNgElementType<"sl-input">);',
+      );
+      expect(block).toContain('_t1.value = (((this).val));');
+    });
+
+    it('should keep ɵNgPropertyTarget for tag-matching directives under CUSTOM_ELEMENTS_SCHEMA so unknown elements degrade to any', () => {
+      const TEMPLATE = `<my-unknown-wc [customProp]="val"></my-unknown-wc>`;
+      const block = tcb(
+        TEMPLATE,
+        [{type: 'directive', name: 'MyUnknownDir', selector: 'my-unknown-wc'}],
+        {checkCustomElementsUnderSchema: true},
+        {schemas: [{name: 'custom-elements'}]},
+      );
+      expect(block).not.toContain('ɵassertCustomElement');
+      expect(block).toContain(
+        'var _t2 = (_t1 as unknown as i1.ɵNgPropertyTarget<"my-unknown-wc">);',
+      );
+      expect(block).toContain('_t2.customProp = (((this).val));');
+    });
+
+    it('should still check [attr.*] bindings even when a directive claims a property input of the same name', () => {
+      const TEMPLATE = `<my-dialog myDir [attr.mode]="mode"></my-dialog>`;
+      const block = tcb(TEMPLATE, [
+        {type: 'directive', name: 'MyDir', selector: '[myDir]', inputs: {mode: 'mode'}},
+      ]);
+      expect(block).toContain(
+        'var _t1: i1.ɵNgAttributeType<"my-dialog", "mode"> | null | undefined = (((this).mode));',
+      );
+    });
+
+    it('should normalize uppercase custom element attribute names in ɵNgAttributeType', () => {
+      const TEMPLATE = `<my-dialog VARIANT="primary" [attr.SIZE]="sz"></my-dialog>`;
+      const block = tcb(TEMPLATE);
+      expect(block).toContain(
+        'var _t1: i1.ɵNgAttributeType<"my-dialog", "size"> | null | undefined = (((this).sz));',
+      );
+      expect(block).toContain('var _t2: i1.ɵNgAttributeType<"my-dialog", "variant"> = "primary";');
+    });
+
+    it('should honor strictNullInputBindings: false for custom element property bindings', () => {
+      const TEMPLATE = `<my-widget [label]="title"></my-widget>`;
+      const block = tcb(TEMPLATE, undefined, {strictNullInputBindings: false});
+      expect(block).toContain('_t2.label = ((((this).title))!);');
+    });
+
+    it('should emit custom element assignments for unclaimed bindings when only an enhancer directive matches the tag', () => {
+      const TEMPLATE = `<my-widget enhance [label]="title"></my-widget>`;
+      const block = tcb(TEMPLATE, [
+        {type: 'directive', name: 'EnhanceDir', selector: 'my-widget[enhance]'},
+      ]);
+      expect(block).toContain(
+        'var _t1 = (document.createElement("my-widget") as unknown as i1.ɵNgElementType<"my-widget">);',
+      );
+      expect(block).toContain('_t1.label = (((this).title));');
+    });
+
+    it('should skip assignment for aria-* and security-sanitized properties on custom elements', () => {
+      const TEMPLATE = `<my-widget [aria-describedby]="desc" [aria-hidden]="hidden" [innerHTML]="html"></my-widget>`;
+      const block = tcb(TEMPLATE);
+      expect(block).not.toContain('aria-describedby');
+      expect(block).not.toContain('aria-hidden');
+      expect(block).not.toContain('.innerHTML =');
+      expect(block).toContain('((this).desc);');
+      expect(block).toContain('((this).hidden);');
+      expect(block).toContain('((this).html);');
+    });
+
+    it('should still check security-sanitized properties on native elements when checkTypeOfDomBindings is true', () => {
+      const TEMPLATE = `<div [innerHTML]="html"></div>`;
+      const block = tcb(TEMPLATE, undefined, {checkTypeOfDomBindings: true});
+      expect(block).toContain('_t1.innerHTML = (((this).html));');
+    });
+
+    it('should check property existence without assignability when checkTypeOfInputBindings is false', () => {
+      const TEMPLATE = `<my-widget [label]="title"></my-widget>`;
+      const block = tcb(TEMPLATE, undefined, {checkTypeOfInputBindings: false});
+      expect(block).toContain('_t2.label;');
+      expect(block).not.toContain('_t2.label =');
+      expect(block).toContain('((((this).title)) as any);');
+    });
+
+    it('should not emit custom element helpers when checkTemplateBodies is false', () => {
+      const TEMPLATE = `<my-widget #w [label]="title" (closed)="onClose($event)"></my-widget>`;
+      const block = tcb(TEMPLATE, undefined, {checkTemplateBodies: false});
+      expect(block).not.toContain('ɵassertCustomElement');
+      expect(block).not.toContain('ɵNgElementType');
+      expect(block).not.toContain('ɵNgPropertyTarget');
+      expect(block).not.toContain('ɵNgEventTarget');
+    });
+
+    it('should not emit custom element helpers when allowCustomElementTypeChecking is false', () => {
+      const TEMPLATE = `<my-widget #w [label]="title" (closed)="onClose($event)"></my-widget>`;
+      const block = tcb(TEMPLATE, undefined, {allowCustomElementTypeChecking: false});
+      expect(block).not.toContain('ɵassertCustomElement');
+      expect(block).not.toContain('ɵNgElementType');
+      expect(block).not.toContain('ɵNgPropertyTarget');
+      expect(block).not.toContain('ɵNgEventTarget');
     });
   });
 
@@ -1155,8 +1393,10 @@ describe('type check blocks', () => {
       unusedStandaloneImports: 'warning',
       allowSignalsInTwoWayBindings: true,
       allowDomEventAssertion: true,
+      allowCustomElementTypeChecking: true,
       checkUnknownElements: true,
       checkTypeOfNgTemplateBindings: true,
+      checkCustomElementsUnderSchema: true,
     };
 
     describe('config.applyTemplateContextGuards', () => {

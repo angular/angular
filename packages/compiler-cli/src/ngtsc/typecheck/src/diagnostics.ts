@@ -5,8 +5,15 @@
  * Use of this source code is governed by an MIT-style license that can be
  * found in the LICENSE file at https://angular.dev/license
  */
+import {
+  formatRemappedPropertyHint,
+  formatUnknownElementMessage,
+  parseRemappedPropertyMarker,
+} from '@angular/compiler';
 import ts from 'typescript';
 
+import {ErrorCode, ngErrorCode} from '../../diagnostics';
+import {getTokenAtPosition} from '../../util/src/typescript';
 import {TemplateDiagnostic} from '../api';
 import {makeTemplateDiagnostic} from '../diagnostics';
 
@@ -48,6 +55,101 @@ export function shouldReportDiagnostic(diagnostic: ts.Diagnostic): boolean {
   return true;
 }
 
+export function checkAssertCustomElementDiagnostic(
+  diagnostic: ts.Diagnostic,
+): {tagName: string; isStandalone: boolean} | null {
+  if (diagnostic.code !== 2345 || diagnostic.file === undefined || diagnostic.start === undefined) {
+    return null;
+  }
+  const token = getTokenAtPosition(diagnostic.file, diagnostic.start);
+  let node: ts.Node | undefined = token;
+  while (node !== undefined && !ts.isCallExpression(node)) {
+    if (ts.isStatement(node)) {
+      break;
+    }
+    node = node.parent;
+  }
+  if (node !== undefined && ts.isCallExpression(node)) {
+    const expr = node.expression;
+    const name = ts.isPropertyAccessExpression(expr)
+      ? expr.name.text
+      : ts.isIdentifier(expr)
+        ? expr.text
+        : '';
+    if (name === 'ɵassertCustomElement') {
+      const firstArg = node.arguments[0];
+      if (firstArg && ts.isStringLiteral(firstArg)) {
+        const secondArg = node.arguments[1];
+        const isStandalone = secondArg?.kind !== ts.SyntaxKind.FalseKeyword;
+        return {tagName: firstArg.text, isStandalone};
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * Checks whether a `TS2339` / `TS2551` diagnostic occurred on a custom element property access
+ * whose name was remapped by `DomElementSchemaRegistry.getMappedPropName` (e.g. `readonly` ->
+ * `readOnly`), and returns a hint explaining the runtime remapping if so.
+ */
+export function getRemappedPropertyHint(diagnostic: ts.Diagnostic): string | null {
+  if (
+    (diagnostic.code !== 2339 && diagnostic.code !== 2551) ||
+    diagnostic.file === undefined ||
+    diagnostic.start === undefined
+  ) {
+    return null;
+  }
+  return getRemappedPropertyHintAtPosition(diagnostic.file, diagnostic.start);
+}
+
+/**
+ * Looks up a `D:remap:<original>:<mapped>` marker on the property/element access node at `position`.
+ */
+export function getRemappedPropertyHintAtPosition(
+  sourceFile: ts.SourceFile,
+  position: number,
+): string | null {
+  let node: ts.Node | undefined = getTokenAtPosition(sourceFile, position);
+  while (node !== undefined && !ts.isStatement(node)) {
+    const match = ts.forEachTrailingCommentRange(
+      sourceFile.text,
+      node.getEnd(),
+      (pos, end, kind) => {
+        if (kind !== ts.SyntaxKind.MultiLineCommentTrivia) {
+          return undefined;
+        }
+        const commentText = sourceFile.text.substring(pos + 2, end - 2);
+        return parseRemappedPropertyMarker(commentText) ?? undefined;
+      },
+    );
+    if (match !== undefined) {
+      return formatRemappedPropertyHint(match.original, match.mapped);
+    }
+    node = node.parent;
+  }
+  return null;
+}
+
+export function appendHintToDiagnosticMessage(
+  messageText: string | ts.DiagnosticMessageChain,
+  hint: string,
+): string | ts.DiagnosticMessageChain {
+  if (typeof messageText === 'string') {
+    return `${messageText}\n${hint}`;
+  }
+  return {
+    ...messageText,
+    next: [
+      ...(messageText.next ?? []),
+      {messageText: hint, category: messageText.category, code: 0},
+    ],
+  };
+}
+
+export {formatUnknownElementMessage};
+
 /**
  * Attempts to translate a TypeScript diagnostic produced during template type-checking to their
  * location of origin, based on the comments that are emitted in the TCB code.
@@ -74,13 +176,32 @@ export function translateDiagnostic(
   }
 
   const {sourceLocation, sourceMapping: templateSourceMapping, span} = fullMapping;
+
+  const customElementInfo = checkAssertCustomElementDiagnostic(diagnostic);
+  if (customElementInfo !== null) {
+    return makeTemplateDiagnostic(
+      sourceLocation.id,
+      templateSourceMapping,
+      span,
+      ts.DiagnosticCategory.Error,
+      ngErrorCode(ErrorCode.SCHEMA_INVALID_ELEMENT),
+      formatUnknownElementMessage(customElementInfo.tagName, customElementInfo.isStandalone),
+    );
+  }
+
+  const remapHint = getRemappedPropertyHint(diagnostic);
+  const messageText =
+    remapHint !== null
+      ? appendHintToDiagnosticMessage(diagnostic.messageText, remapHint)
+      : diagnostic.messageText;
+
   return makeTemplateDiagnostic(
     sourceLocation.id,
     templateSourceMapping,
     span,
     diagnostic.category,
     diagnostic.code,
-    diagnostic.messageText,
+    messageText,
     undefined,
     diagnostic.reportsDeprecated !== undefined
       ? {

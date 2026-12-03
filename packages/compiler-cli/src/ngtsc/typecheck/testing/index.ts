@@ -196,8 +196,10 @@ export function tcb(
     useInlineTypeConstructors: true,
     allowSignalsInTwoWayBindings: true,
     allowDomEventAssertion: true,
+    allowCustomElementTypeChecking: true,
     checkUnknownElements: true,
     checkTypeOfNgTemplateBindings: true,
+    checkCustomElementsUnderSchema: true,
     ...config,
   };
   options = options || {emitSpans: false};

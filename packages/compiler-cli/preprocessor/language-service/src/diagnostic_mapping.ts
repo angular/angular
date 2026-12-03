@@ -7,8 +7,13 @@
  */
 
 import ts from 'typescript';
+import {
+  formatRemappedPropertyHint,
+  formatUnknownElementMessage,
+  parseRemappedPropertyMarker,
+} from '@angular/compiler';
 import {HybridCompiler} from '../../src/hybrid_compiler.js';
-import {Diagnostic, Position} from 'vscode-languageserver';
+import {Diagnostic, DiagnosticSeverity, Position} from 'vscode-languageserver';
 import * as path from 'node:path';
 import {URI} from 'vscode-uri';
 
@@ -21,6 +26,7 @@ import {
 } from './tcb_ls_util.js';
 import {hasIgnoreForDiagnosticsMarker} from './comments.js';
 import {makeClassKey} from '../../src/compiler-utils.js';
+import {ErrorCode} from '../../src/error_code.js';
 
 /**
  * Fallback check for ignore markers when the AST is broken due to syntax errors
@@ -46,6 +52,105 @@ function findClosestPrecedingNode(
   }
   visit(node);
   return bestNode;
+}
+
+const TRAILING_SPAN_COMMENT_REGEX = /^(\d+),(\d+)$/;
+
+function findTokenAtOffset(sourceFile: ts.SourceFile, offset: number): ts.Node | undefined {
+  function visit(node: ts.Node): ts.Node | undefined {
+    if (offset < node.getStart(sourceFile) || offset >= node.getEnd()) {
+      return undefined;
+    }
+    for (const child of node.getChildren(sourceFile)) {
+      const found = visit(child);
+      if (found !== undefined) {
+        return found;
+      }
+    }
+    return node;
+  }
+  return visit(sourceFile);
+}
+
+function readTrailingSpanComment(
+  tcbSf: ts.SourceFile,
+  node: ts.Node,
+): {start: number; end: number} | null {
+  return (
+    ts.forEachTrailingCommentRange(tcbSf.text, node.getEnd(), (pos, end, kind) => {
+      if (kind !== ts.SyntaxKind.MultiLineCommentTrivia) {
+        return undefined;
+      }
+      const match = TRAILING_SPAN_COMMENT_REGEX.exec(tcbSf.text.substring(pos + 2, end - 2));
+      if (match === null) {
+        return undefined;
+      }
+      return {start: parseInt(match[1], 10), end: parseInt(match[2], 10)};
+    }) ?? null
+  );
+}
+
+function checkAssertCustomElementLspDiagnostic(
+  diag: Diagnostic,
+  tcbSf: ts.SourceFile,
+  offset: number,
+): {tagName: string; isStandalone: boolean; span: {start: number; end: number} | null} | null {
+  if (diag.code !== 2345 && diag.code !== '2345') {
+    return null;
+  }
+  let node = findTokenAtOffset(tcbSf, offset);
+  while (node !== undefined && !ts.isCallExpression(node)) {
+    if (ts.isStatement(node)) {
+      break;
+    }
+    node = node.parent;
+  }
+  if (node !== undefined && ts.isCallExpression(node)) {
+    const expr = node.expression;
+    const name = ts.isPropertyAccessExpression(expr)
+      ? expr.name.text
+      : ts.isIdentifier(expr)
+        ? expr.text
+        : '';
+    if (name === 'ɵassertCustomElement') {
+      const firstArg = node.arguments[0];
+      if (firstArg && ts.isStringLiteral(firstArg)) {
+        const secondArg = node.arguments[1];
+        const isStandalone = secondArg?.kind !== ts.SyntaxKind.FalseKeyword;
+        return {
+          tagName: firstArg.text,
+          isStandalone,
+          span: readTrailingSpanComment(tcbSf, node),
+        };
+      }
+    }
+  }
+  return null;
+}
+
+function getRemappedPropertyLspHint(
+  diag: Diagnostic,
+  tcbSf: ts.SourceFile,
+  offset: number,
+): string | null {
+  if (diag.code !== 2339 && diag.code !== '2339' && diag.code !== 2551 && diag.code !== '2551') {
+    return null;
+  }
+  let node = findTokenAtOffset(tcbSf, offset);
+  while (node !== undefined && !ts.isStatement(node)) {
+    const match = ts.forEachTrailingCommentRange(tcbSf.text, node.getEnd(), (pos, end, kind) => {
+      if (kind !== ts.SyntaxKind.MultiLineCommentTrivia) {
+        return undefined;
+      }
+      const commentText = tcbSf.text.substring(pos + 2, end - 2);
+      return parseRemappedPropertyMarker(commentText) ?? undefined;
+    });
+    if (match !== undefined) {
+      return formatRemappedPropertyHint(match.original, match.mapped);
+    }
+    node = node.parent;
+  }
+  return null;
 }
 
 export interface MappedLocation {
@@ -204,23 +309,45 @@ export async function mapDiagnostics(
       continue;
     }
 
-    const startPos = offsetToPosition(content, mappedLocation.span.start);
-    const endPos = offsetToPosition(content, mappedLocation.span.end);
+    const diagOffset = positionToOffset(tcbCode, diag.range.start);
+    const customElementInfo = checkAssertCustomElementLspDiagnostic(diag, tcbSf, diagOffset);
+    const effectiveSpan = customElementInfo?.span ?? mappedLocation.span;
+    const startPos = offsetToPosition(content, effectiveSpan.start);
+    const endPos = offsetToPosition(content, effectiveSpan.end);
 
     if (!results[templateFilePath]) {
       results[templateFilePath] = [];
     }
 
-    const mappedDiag: Diagnostic = {
-      ...diag,
-      range: {
-        start: startPos,
-        end: endPos,
-      },
-      source: 'angular',
-    };
+    let mappedDiag: Diagnostic;
+    if (customElementInfo !== null) {
+      mappedDiag = {
+        range: {
+          start: startPos,
+          end: endPos,
+        },
+        code: Math.abs(ErrorCode.SCHEMA_INVALID_ELEMENT),
+        severity: DiagnosticSeverity.Error,
+        message: formatUnknownElementMessage(
+          customElementInfo.tagName,
+          customElementInfo.isStandalone,
+        ),
+        source: 'angular',
+      };
+    } else {
+      const remapHint = getRemappedPropertyLspHint(diag, tcbSf, diagOffset);
+      mappedDiag = {
+        ...diag,
+        range: {
+          start: startPos,
+          end: endPos,
+        },
+        message: remapHint !== null ? `${diag.message}\n${remapHint}` : diag.message,
+        source: 'angular',
+      };
+    }
 
-    if (diag.relatedInformation) {
+    if (customElementInfo === null && diag.relatedInformation) {
       const mappedInfo = [];
       for (const relInfo of diag.relatedInformation) {
         if (URI.parse(relInfo.location.uri).fsPath === currentTcbFsPath) {

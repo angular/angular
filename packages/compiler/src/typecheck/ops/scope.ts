@@ -563,18 +563,25 @@ export class Scope {
       // If there are no directives, then all inputs are unclaimed inputs, so queue an operation
       // to add them if needed.
       if (node instanceof Element) {
-        this.opQueue.push(
-          new TcbUnclaimedInputsOp(this.tcb, this, node.inputs, node, claimedInputs),
-        );
-
         // Skip DOM schema checks for elements matched as foreign components.
         // An element can never match both an Angular directive and a foreign component
         // without throwing a fatal error, so we are guaranteed that directives is empty
         // and we only need to intercept in this directiveless block.
         const isForeign = this.tcb.boundTarget.getForeignComponent(node) !== null;
+        this.opQueue.push(
+          new TcbUnclaimedInputsOp(
+            this.tcb,
+            this,
+            node.inputs,
+            node,
+            claimedInputs,
+            /* checkCustomElementBindings */ !isForeign,
+          ),
+        );
+
         if (!isForeign) {
           this.opQueue.push(
-            new TcbDomSchemaCheckerOp(this.tcb, node, /* checkElement */ true, claimedInputs),
+            new TcbDomSchemaCheckerOp(this.tcb, this, node, /* checkElement */ true, claimedInputs),
           );
         }
       } else if (isExplicitNgTemplate(node) && this.tcb.env.config.checkTypeOfNgTemplateBindings) {
@@ -585,7 +592,7 @@ export class Scope {
           new TcbUnclaimedInputsOp(this.tcb, this, node.inputs, node, claimedInputs),
         );
         this.opQueue.push(
-          new TcbDomSchemaCheckerOp(this.tcb, node, /* checkElement */ false, claimedInputs),
+          new TcbDomSchemaCheckerOp(this.tcb, this, node, /* checkElement */ false, claimedInputs),
         );
       }
       return;
@@ -660,7 +667,22 @@ export class Scope {
         }
       }
 
-      this.opQueue.push(new TcbUnclaimedInputsOp(this.tcb, this, node.inputs, node, claimedInputs));
+      const hasComponent = directives.some((dir) => dir.isComponent);
+      const checkCustomElementBindings = node instanceof Element && !hasComponent;
+      const hasDirectiveMatchingTag =
+        checkCustomElementBindings &&
+        directives.some((dir) => matchesTagName(dir.selector, node.name));
+      this.opQueue.push(
+        new TcbUnclaimedInputsOp(
+          this.tcb,
+          this,
+          node.inputs,
+          node,
+          claimedInputs,
+          checkCustomElementBindings,
+          hasDirectiveMatchingTag,
+        ),
+      );
 
       const schemaClaimedInputs = new Set<string>(claimedInputs);
       if (explicitNgTemplate) {
@@ -683,7 +705,14 @@ export class Scope {
       const checkElement =
         node instanceof Element && this.requiresUnknownElementCheck(node, directives);
       this.opQueue.push(
-        new TcbDomSchemaCheckerOp(this.tcb, node, checkElement, schemaClaimedInputs),
+        new TcbDomSchemaCheckerOp(
+          this.tcb,
+          this,
+          node,
+          checkElement,
+          schemaClaimedInputs,
+          hasComponent,
+        ),
       );
     }
   }
@@ -812,7 +841,17 @@ export class Scope {
         const isForeign = this.tcb.boundTarget.getForeignComponent(node) !== null;
         if (!isForeign) {
           const checkElement = this.requiresUnknownElementCheck(node, directives);
-          this.opQueue.push(new TcbDomSchemaCheckerOp(this.tcb, node, checkElement, claimedInputs));
+          const hasComponent = directives?.some((dir) => dir.isComponent) ?? false;
+          this.opQueue.push(
+            new TcbDomSchemaCheckerOp(
+              this.tcb,
+              this,
+              node,
+              checkElement,
+              claimedInputs,
+              hasComponent,
+            ),
+          );
         }
       } else if (isExplicitNgTemplate(node) && this.tcb.env.config.checkTypeOfNgTemplateBindings) {
         const schemaClaimedInputs = new Set<string>();
@@ -834,7 +873,13 @@ export class Scope {
           }
         }
         this.opQueue.push(
-          new TcbDomSchemaCheckerOp(this.tcb, node, /* checkElement */ false, schemaClaimedInputs),
+          new TcbDomSchemaCheckerOp(
+            this.tcb,
+            this,
+            node,
+            /* checkElement */ false,
+            schemaClaimedInputs,
+          ),
         );
       }
 
@@ -934,7 +979,7 @@ export class Scope {
     this.hostElementOpMap.set(node, opIndex);
     this.opQueue.push(
       new TcbUnclaimedInputsOp(this.tcb, this, node.bindings, node, null),
-      new TcbDomSchemaCheckerOp(this.tcb, node, false, null),
+      new TcbDomSchemaCheckerOp(this.tcb, this, node, false, null),
     );
     this.appendOutputsOfElementLikeNode(node, null, node.listeners);
   }
