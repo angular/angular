@@ -9,41 +9,53 @@
 import {TemplateTypeChecker} from './type_checker.js';
 import {getSetup} from './type_checker_setup.js';
 import {HybridCompiler} from '../../src/hybrid_compiler.js';
-import {TsGoFacade, StructuralQuickInfo} from './facade.js';
+import {TsGoFacade} from './facade.js';
 import {SymbolKind} from '@angular/compiler-cli/private/hybrid_analysis';
-import {getTargetAtPosition, SingleNodeTarget} from '@angular/language-service/private';
 import {
-  getQuickInfoForBuiltIn,
+  BuiltInQuickInfo,
+  getBuiltInQuickInfo,
+  getDirectiveMatchesForAttribute,
+  getDollarAnyQuickInfo,
+  getDollarSafeNavigationMigrationQuickInfo,
+  getNgTemplateQuickInfo,
+  getTargetAtPosition,
+  getTextSpanOfNode,
   isDollarAny,
-  createDollarAnyQuickInfo,
-  createNgTemplateQuickInfo,
-} from './quick_info_built_ins.js';
-import {getTextSpanOfNode, getDirectiveMatchesForAttribute, isWithin} from './utils.js';
+  isDollarSafeNavigationMigration,
+  SingleNodeTarget,
+} from '@angular/language-service/private';
 import {offsetToPosition} from './tcb_ls_util.js';
 import {
+  AST,
   PropertyRead,
-  TmplAstVariable,
-  TmplAstReference,
-  TmplAstTextAttribute,
+  TmplAstBlockNode,
   TmplAstBoundAttribute,
   TmplAstBoundEvent,
-  TmplAstDeferredBlock,
-  TmplAstDeferredBlockPlaceholder,
-  TmplAstDeferredBlockLoading,
-  TmplAstDeferredBlockError,
-  TmplAstForLoopBlockEmpty,
   TmplAstDeferredTrigger,
-  TmplAstForLoopBlock,
-  ParseSourceSpan,
-  AST,
   TmplAstNode,
+  TmplAstReference,
+  TmplAstTextAttribute,
+  TmplAstVariable,
 } from '@angular/compiler';
+
+function formatBuiltInQuickInfo(info: BuiltInQuickInfo): {
+  text: string;
+  span: {start: number; length: number};
+} {
+  const typeSuffix = info.type ? `: ${info.type}` : '';
+  const linksText = info.links.join('\n\n');
+  const text = `\`\`\`keyword\n(${info.kind}) ${info.name}${typeSuffix}\n\`\`\`\n\n${info.docString}${linksText ? '\n\n' + linksText : ''}`;
+  return {
+    text,
+    span: info.span,
+  };
+}
 
 export async function getHover(
   filePath: string,
   offset: number,
   position: {line: number; character: number},
-  fileContent: string,
+  _fileContent: string,
   hybridCompiler: HybridCompiler,
   templateTypeChecker: TemplateTypeChecker,
   facade: TsGoFacade,
@@ -69,28 +81,29 @@ export async function getHover(
   const parent = target.parent;
   const textSpan = node ? getTextSpanOfNode(node) : undefined;
 
-  if (node && isDollarAny(node)) {
-    const quickInfo = createDollarAnyQuickInfo();
-    return {
-      text: quickInfo.text,
-      span: textSpan,
-    };
-  }
+  if (node) {
+    if (node instanceof TmplAstDeferredTrigger || node instanceof TmplAstBlockNode) {
+      const builtIn = getBuiltInQuickInfo(node, offset);
+      if (builtIn !== undefined) {
+        return formatBuiltInQuickInfo(builtIn);
+      }
+    }
 
-  if (parent && isDollarAny(parent) && parent.receiver === node) {
-    const quickInfo = createDollarAnyQuickInfo();
-    return {
-      text: quickInfo.text,
-      span: textSpan,
-    };
-  }
+    if (isDollarAny(node)) {
+      return formatBuiltInQuickInfo(getDollarAnyQuickInfo(node));
+    }
 
-  const builtinQuickInfo = createQuickInfoForBuiltIn(node, offset, fileContent);
-  if (builtinQuickInfo) {
-    return {
-      text: builtinQuickInfo.text,
-      span: textSpan,
-    };
+    if (parent && isDollarAny(parent) && parent.receiver === node) {
+      return formatBuiltInQuickInfo(getDollarAnyQuickInfo(parent));
+    }
+
+    if (isDollarSafeNavigationMigration(node)) {
+      return formatBuiltInQuickInfo(getDollarSafeNavigationMigrationQuickInfo(node));
+    }
+
+    if (parent && isDollarSafeNavigationMigration(parent) && parent.receiver === node) {
+      return formatBuiltInQuickInfo(getDollarSafeNavigationMigrationQuickInfo(parent));
+    }
   }
 
   let templateName = '';
@@ -122,7 +135,7 @@ export async function getHover(
   let quickInfo: {text: string; span?: {start: number; length: number}} | null = null;
 
   if (ngSymbol) {
-    const location = getSymbolLocation(ngSymbol, templateName, selection?.isDirective);
+    const location = getSymbolLocation(ngSymbol, templateName, node, selection?.isDirective);
     if (location) {
       if ('text' in location) {
         quickInfo = location;
@@ -158,7 +171,7 @@ export async function getHover(
   if (quickInfo) {
     const res = {
       text: quickInfo.text,
-      span: textSpan,
+      span: quickInfo.span ?? textSpan,
     };
     return res;
   }
@@ -169,10 +182,11 @@ export async function getHover(
 function getSymbolLocation(
   symbol: any,
   templateName: string,
+  node: AST | TmplAstNode | null,
   isDirectiveFallback?: boolean,
 ):
   | {offset: number; templateName: string; isDirective: boolean; overrideKind?: string}
-  | StructuralQuickInfo
+  | {text: string; span?: {start: number; length: number}}
   | null {
   const kind = symbol.kind;
   switch (kind) {
@@ -210,7 +224,7 @@ function getSymbolLocation(
           overrideKind: 'directive',
         };
       }
-      return createNgTemplateQuickInfo();
+      return node ? formatBuiltInQuickInfo(getNgTemplateQuickInfo(node)) : null;
     case SymbolKind.Pipe:
       return {
         offset: symbol.tcbLocation.positionInFile,
@@ -238,11 +252,10 @@ function getSymbolLocation(
       if (!symbol.host || !symbol.host.directives) {
         return null;
       }
-      const directives = getDirectiveMatchesForAttribute(
-        templateName,
-        symbol.host.templateNode,
-        symbol.host.directives,
-      );
+      const directives = getDirectiveMatchesForAttribute<{
+        selector: string | null;
+        tcbLocation?: {positionInFile: number};
+      }>(templateName, symbol.host.templateNode, symbol.host.directives);
       const dirSymbol = directives.size > 0 ? directives.values().next().value : null;
       if (!dirSymbol || !dirSymbol.tcbLocation) {
         return null;
@@ -389,44 +402,4 @@ function cleanupTcbText(
     return `\`\`\`tsx\n${code}\n\`\`\`${doc}`;
   }
   return `${code}${doc}`;
-}
-
-function createQuickInfoForBuiltIn(
-  node: AST | TmplAstNode | null,
-  offset: number,
-  fileContent: string,
-): StructuralQuickInfo | null {
-  let partSpan: ParseSourceSpan | null = null;
-  if (node instanceof TmplAstDeferredTrigger) {
-    if (node.prefetchSpan !== null && isWithin(offset, node.prefetchSpan)) {
-      partSpan = node.prefetchSpan;
-    } else if (node.hydrateSpan && isWithin(offset, node.hydrateSpan)) {
-      partSpan = node.hydrateSpan;
-    } else if (node.whenOrOnSourceSpan !== null && isWithin(offset, node.whenOrOnSourceSpan)) {
-      partSpan = node.whenOrOnSourceSpan;
-    } else if (node.nameSpan !== null && isWithin(offset, node.nameSpan)) {
-      partSpan = node.nameSpan;
-    }
-  } else if (
-    node instanceof TmplAstDeferredBlock ||
-    node instanceof TmplAstDeferredBlockError ||
-    node instanceof TmplAstDeferredBlockLoading ||
-    node instanceof TmplAstDeferredBlockPlaceholder ||
-    (node instanceof TmplAstForLoopBlockEmpty && isWithin(offset, node.nameSpan))
-  ) {
-    partSpan = node.nameSpan;
-  } else if (
-    node instanceof TmplAstForLoopBlock &&
-    node.trackKeywordSpan &&
-    isWithin(offset, node.trackKeywordSpan)
-  ) {
-    partSpan = node.trackKeywordSpan;
-  }
-
-  if (partSpan === null) {
-    return null;
-  }
-
-  const builtinName = fileContent.substring(partSpan.start.offset, partSpan.end.offset).trim();
-  return getQuickInfoForBuiltIn(builtinName);
 }

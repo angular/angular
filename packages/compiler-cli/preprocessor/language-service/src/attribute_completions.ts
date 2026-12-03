@@ -25,22 +25,18 @@ import {
   TextEdit,
 } from 'vscode-languageserver';
 
-import {makeElementSelector} from './utils.js';
+import {
+  AsciiSortPriority,
+  AttributeCompletionKind,
+  getStructuralAttributes,
+  makeElementSelector,
+  selectorAttributes,
+} from '@angular/language-service/private';
 import {createInputPropertyMapping, createOutputPropertyMapping} from '../../src/tcb_adapter.js';
 
-const REGISTRY = new DomElementSchemaRegistry();
+export {AsciiSortPriority, AttributeCompletionKind, getStructuralAttributes};
 
-/**
- * Differentiates different kinds of `AttributeCompletion`s.
- */
-export enum AttributeCompletionKind {
-  DomAttribute,
-  DomEvent,
-  DirectiveAttribute,
-  StructuralDirectiveAttribute,
-  DirectiveInput,
-  DirectiveOutput,
-}
+const REGISTRY = new DomElementSchemaRegistry();
 
 export interface DomAttributeCompletion {
   kind: AttributeCompletionKind.DomAttribute;
@@ -82,69 +78,6 @@ export type AttributeCompletion =
   | DirectiveInputCompletion
   | DirectiveOutputCompletion
   | DomEventCompletion;
-
-export enum AsciiSortPriority {
-  First = '!',
-  Second = '"',
-}
-
-function* selectorAttributes(selector: CssSelector): Iterable<[string, string]> {
-  for (let i = 0; i < selector.attrs.length; i += 2) {
-    yield [selector.attrs[i], selector.attrs[i + 1]];
-  }
-}
-
-export function getStructuralAttributes(meta: {
-  selector?: string | null;
-  inputs?: ClassPropertyMapping;
-}): string[] {
-  if (!meta.selector) {
-    return [];
-  }
-
-  const structuralAttributes: string[] = [];
-  const selectors = CssSelector.parse(meta.selector);
-  for (const selector of selectors) {
-    if (selector.element !== null && selector.element !== 'ng-template') {
-      continue;
-    }
-
-    const attributeSelectors = Array.from(selectorAttributes(selector));
-    if (!attributeSelectors.every(([_, attrValue]) => attrValue === '')) {
-      continue;
-    }
-
-    const attributes = attributeSelectors.map(([attrName, _]) => attrName);
-    const baseAttr = attributes.reduce(
-      (prev, curr) => (prev === null || curr.length < prev.length ? curr : prev),
-      null as string | null,
-    );
-    if (baseAttr === null) {
-      continue;
-    }
-
-    const isValid = (attr: string): boolean => {
-      if (attr === baseAttr) {
-        return true;
-      }
-      if (!attr.startsWith(baseAttr)) {
-        return false;
-      }
-      if (meta.inputs && !meta.inputs.hasBindingPropertyName(attr)) {
-        return false;
-      }
-      return true;
-    };
-
-    if (!attributes.every(isValid)) {
-      continue;
-    }
-
-    structuralAttributes.push(baseAttr);
-  }
-
-  return structuralAttributes;
-}
 
 function extractInputsAndOutputs(decl: any): {
   inputs: ClassPropertyMapping<TcbInputMapping>;
@@ -319,7 +252,7 @@ export function buildAttributeCompletionTable(
       }
     } else {
       const structuralAttributes = getStructuralAttributes({
-        selector: currentDir.selector,
+        selector: currentDir.selector ?? null,
         inputs,
       });
       for (const attrName of structuralAttributes) {
