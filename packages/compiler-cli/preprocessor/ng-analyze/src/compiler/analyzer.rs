@@ -874,6 +874,35 @@ impl Analyzer {
         }
     }
 
+    /// Invalidate components referencing a `rootDirs` peer of a newly created file (or its
+    /// un-canonicalized path when a previously missing resource is created as a symlink).
+    ///
+    /// Creating a file can shadow an existing lower-priority peer (e.g. `src/x.html` shadowing
+    /// `bin/x.html`) or satisfy a previously missing resource registered under another `rootDirs`
+    /// entry's lenient fallback (e.g. `bin/x.html` created while `src/x.html` was registered).
+    fn invalidate_root_dirs_resource_peers(
+        &self,
+        raw_path: &Path,
+        canonical_path: &Path,
+        invalidated_paths: &mut Vec<String>,
+    ) {
+        let mut seen = HashSet::new();
+        seen.insert(crate::fs::normalize_path(canonical_path).into_owned());
+        if seen.insert(crate::fs::normalize_path(raw_path).into_owned()) {
+            self.handle_template_change(raw_path, invalidated_paths);
+        }
+        for lookup_path in [canonical_path, raw_path] {
+            for peer in self.fs.root_dirs_peer_paths(lookup_path) {
+                if seen.insert(crate::fs::normalize_path(&peer).into_owned()) {
+                    self.handle_template_change(&peer, invalidated_paths);
+                }
+            }
+            if raw_path == canonical_path {
+                break;
+            }
+        }
+    }
+
     /// Evict all cached queries derived from `path`.
     ///
     /// Unconditionally evicts `path` regardless of extension (including `.d.ts`, `.mts`, `.tsx`,
@@ -1142,6 +1171,11 @@ impl Analyzer {
                 if !existed {
                     files_created = true;
                     structural_paths.push(crate::fs::normalize_path(&norm_path).into_owned());
+                    self.invalidate_root_dirs_resource_peers(
+                        Path::new(&update.file_path),
+                        &norm_path,
+                        &mut paths_to_invalidate,
+                    );
                 }
                 if update.format.is_some() {
                     let (_, kind_evicted) = self.engine.intern_updated(
@@ -1165,6 +1199,11 @@ impl Analyzer {
             if self.fs.metadata(&path).is_err() {
                 files_created = true;
                 structural_paths.push(crate::fs::normalize_path(&path).into_owned());
+                self.invalidate_root_dirs_resource_peers(
+                    Path::new(&update.file_path),
+                    &path,
+                    &mut paths_to_invalidate,
+                );
             }
             config_changed |= path
                 .extension()
@@ -1293,6 +1332,13 @@ impl Analyzer {
                 self.push_evicted_paths(evicted, &mut ts_paths_to_invalidate);
             }
             self.invalidate_changed_path(&path, &mut ts_paths_to_invalidate);
+            if matches!(update.update_type, crate::FileUpdateType::Created) {
+                self.invalidate_root_dirs_resource_peers(
+                    Path::new(&update.file_path),
+                    &path,
+                    &mut ts_paths_to_invalidate,
+                );
+            }
             if let Some(fid) = interned_fid {
                 let format_evicted = self.engine.clear_file_format(fid, is_deleted);
                 self.push_evicted_paths(format_evicted, &mut ts_paths_to_invalidate);

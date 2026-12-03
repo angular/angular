@@ -373,6 +373,104 @@ impl OverlayFileSystem {
         self.physical.exists(path)
     }
 
+    /// Match `normalized_path` against the longest configured `rootDirs` prefix, falling back to
+    /// the longest canonicalized `rootDirs` prefix when `preserve_symlinks` is `false`.
+    /// Returns `(matched_index, relative_subpath, matched_via_canonical_root)`.
+    fn match_root_dir_prefix(
+        &self,
+        normalized_path: &Path,
+        root_dirs: &[PathBuf],
+        preserve_symlinks: bool,
+    ) -> Option<(usize, PathBuf, bool)> {
+        if let Some(matched) = root_dirs.iter().enumerate().find_map(|(idx, root)| {
+            strip_root_dir_prefix(normalized_path, root).map(|rel| (idx, rel.to_path_buf(), false))
+        }) {
+            return Some(matched);
+        }
+        if preserve_symlinks {
+            return None;
+        }
+        root_dirs
+            .iter()
+            .enumerate()
+            .filter_map(|(idx, root)| {
+                crate::perf::count(Counter::FsCanonicalizeCalls, 1);
+                let canon_root = self.physical.canonicalize(root).ok()?;
+                let norm_canon_root = normalize_path(&canon_root);
+                let rel = strip_root_dir_prefix(normalized_path, &norm_canon_root)?;
+                Some((norm_canon_root.as_os_str().len(), idx, rel.to_path_buf()))
+            })
+            .max_by_key(|(len, idx, _)| (*len, std::cmp::Reverse(*idx)))
+            .map(|(_, idx, rel)| (idx, rel, true))
+    }
+
+    /// Return every peer path that `path` maps to in other configured `rootDirs`.
+    ///
+    /// Matches `path` against the longest `rootDirs` prefix (or, when `preserve_symlinks` is
+    /// `false` and no configured entry matches directly, the longest canonicalized `rootDirs`
+    /// prefix) and projects the relative subpath into every remaining `rootDirs` entry. When
+    /// `preserve_symlinks` is `false`, each existing non-virtual peer also includes its physical
+    /// canonical path so lookups match canonical keys stored in
+    /// [`crate::resource_registry::ResourceRegistry`].
+    pub(crate) fn root_dirs_peer_paths(&self, path: &Path) -> Vec<PathBuf> {
+        let root_dirs = {
+            let guard = self.root_dirs.read().unwrap();
+            if guard.len() <= 1 {
+                return Vec::new();
+            }
+            guard.clone()
+        };
+
+        let abs_path = if is_absolute_path(path) {
+            std::borrow::Cow::Borrowed(path)
+        } else {
+            std::borrow::Cow::Owned(self.cwd.join(path))
+        };
+        let normalized_path = normalize_path(&abs_path);
+        let preserve_symlinks = self.preserve_symlinks.load(Ordering::Relaxed);
+
+        let Some((matched_idx, rel_path, matched_via_canonical)) =
+            self.match_root_dir_prefix(&normalized_path, &root_dirs, preserve_symlinks)
+        else {
+            return Vec::new();
+        };
+        if rel_path.as_os_str().is_empty() {
+            return Vec::new();
+        }
+
+        let mut peers = Vec::new();
+        let mut seen = HashSet::new();
+        seen.insert(normalized_path.into_owned());
+        let mut push_unique = |candidate: PathBuf| {
+            if seen.insert(normalize_path(&candidate).into_owned()) {
+                peers.push(candidate);
+            }
+        };
+
+        if matched_via_canonical {
+            push_unique(root_dirs[matched_idx].join(&rel_path));
+        }
+
+        for (idx, target_root) in root_dirs.iter().enumerate() {
+            if idx == matched_idx {
+                continue;
+            }
+            let candidate = target_root.join(&rel_path);
+            let is_virtual_file = self
+                .get_virtual_entry(&candidate)
+                .is_some_and(|vf| !vf.is_dir);
+            if !preserve_symlinks && !is_virtual_file {
+                crate::perf::count(Counter::FsCanonicalizeCalls, 1);
+                if let Ok(canon) = self.physical.canonicalize(&candidate) {
+                    push_unique(canon);
+                }
+            }
+            push_unique(candidate);
+        }
+
+        peers
+    }
+
     /// Attempt to resolve a file across configured `rootDirs`.
     /// Matches only the longest `rootDirs` prefix (matching TypeScript's
     /// `tryLoadModuleUsingRootDirs` and `ngtsc`'s `LogicalFileSystem`) and checks the remaining
@@ -1494,6 +1592,126 @@ mod tests {
             fs.root_dirs(),
             vec![PathBuf::from("/ws/src"), PathBuf::from("/ws/gen")]
         );
+    }
+
+    #[test]
+    fn test_root_dirs_peer_paths_basic_nested_and_relative() {
+        let mut fs = OverlayFileSystem::new_with_overlay();
+        assert!(
+            fs.root_dirs_peer_paths(Path::new("/ws/src/x.html"))
+                .is_empty()
+        );
+
+        fs.set_root_dirs(vec![PathBuf::from("/ws/src")]);
+        assert!(
+            fs.root_dirs_peer_paths(Path::new("/ws/src/x.html"))
+                .is_empty()
+        );
+
+        fs.set_root_dirs(vec![
+            PathBuf::from("/ws/out/bin"),
+            PathBuf::from("/ws/out/sub"),
+            PathBuf::from("/ws/out"),
+            PathBuf::from("/ws"),
+        ]);
+        fs.cwd = Arc::new(PathBuf::from("/ws"));
+
+        // Path outside `rootDirs` or equal to a root dir itself returns no peers.
+        assert!(
+            fs.root_dirs_peer_paths(Path::new("/other/x.html"))
+                .is_empty()
+        );
+        assert!(fs.root_dirs_peer_paths(Path::new("/ws/out/bin")).is_empty());
+
+        // Relative path resolves against `cwd` and matches longest prefix (`/ws/out/bin`).
+        let peers = fs.root_dirs_peer_paths(Path::new("out/bin/pkg/x.html"));
+        assert_eq!(
+            peers,
+            vec![
+                PathBuf::from("/ws/out/sub/pkg/x.html"),
+                PathBuf::from("/ws/out/pkg/x.html"),
+                PathBuf::from("/ws/pkg/x.html"),
+            ]
+        );
+
+        // `/ws/out/sub/only.html` matches longest prefix `/ws/out/sub` (`rel = only.html`), not `/ws/out`.
+        let nested_peers = fs.root_dirs_peer_paths(Path::new("/ws/out/sub/only.html"));
+        assert_eq!(
+            nested_peers,
+            vec![
+                PathBuf::from("/ws/out/bin/only.html"),
+                PathBuf::from("/ws/out/only.html"),
+                PathBuf::from("/ws/only.html"),
+            ]
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn test_root_dirs_peer_paths_symlinks() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        let src_dir = root.join("src");
+        let real_bin = root.join("real_bin");
+        let cas_dir = root.join("cas");
+        let bin_link = root.join("bin");
+        std::fs::create_dir_all(&src_dir).unwrap();
+        std::fs::create_dir_all(&real_bin).unwrap();
+        std::fs::create_dir_all(&cas_dir).unwrap();
+        std::os::unix::fs::symlink(&real_bin, &bin_link).unwrap();
+
+        let real_bin_x = real_bin.join("x.html");
+        std::fs::write(&real_bin_x, "<p>x</p>").unwrap();
+        let cas_blob = cas_dir.join("sha256_cas");
+        std::fs::write(&cas_blob, "<p>cas</p>").unwrap();
+        std::os::unix::fs::symlink(&cas_blob, bin_link.join("cas.html")).unwrap();
+
+        let normalize_set = |paths: Vec<PathBuf>| -> HashSet<PathBuf> {
+            paths
+                .into_iter()
+                .map(|p| normalize_path(&p).into_owned())
+                .collect()
+        };
+
+        // 1. `preserve_symlinks = false`: existing physical peers include canonical targets
+        //    (directory and CAS file symlinks), and canonical inputs match canonicalized roots.
+        let fs = OverlayFileSystem::new_with_overlay();
+        fs.set_preserve_symlinks(false);
+        fs.set_root_dirs(vec![src_dir.clone(), bin_link.clone()]);
+
+        let peers_existing = normalize_set(fs.root_dirs_peer_paths(&src_dir.join("x.html")));
+        assert!(peers_existing.contains(normalize_path(&real_bin_x).as_ref()));
+        assert!(peers_existing.contains(normalize_path(&bin_link.join("x.html")).as_ref()));
+
+        let peers_cas = normalize_set(fs.root_dirs_peer_paths(&src_dir.join("cas.html")));
+        assert!(peers_cas.contains(normalize_path(&cas_blob).as_ref()));
+        assert!(peers_cas.contains(normalize_path(&bin_link.join("cas.html")).as_ref()));
+
+        let peers_from_real = normalize_set(fs.root_dirs_peer_paths(&real_bin_x));
+        assert!(peers_from_real.contains(normalize_path(&src_dir.join("x.html")).as_ref()));
+        assert!(peers_from_real.contains(normalize_path(&bin_link.join("x.html")).as_ref()));
+
+        // Virtual file at `bin_link/virt.html` keeps its logical virtual path without following
+        // physical symlinks.
+        fs.upsert_file(bin_link.join("virt.html"), "<p>v</p>".to_string());
+        let peers_virtual = normalize_set(fs.root_dirs_peer_paths(&src_dir.join("virt.html")));
+        assert_eq!(
+            peers_virtual,
+            HashSet::from([normalize_path(&bin_link.join("virt.html")).into_owned()])
+        );
+
+        // 2. `preserve_symlinks = true`: peers stay logical and do not follow symlinks.
+        let fs_preserved = OverlayFileSystem::new_with_overlay();
+        fs_preserved.set_preserve_symlinks(true);
+        fs_preserved.set_root_dirs(vec![src_dir.clone(), bin_link.clone()]);
+
+        let preserved_peers =
+            normalize_set(fs_preserved.root_dirs_peer_paths(&src_dir.join("x.html")));
+        assert_eq!(
+            preserved_peers,
+            HashSet::from([normalize_path(&bin_link.join("x.html")).into_owned()])
+        );
+        assert!(fs_preserved.root_dirs_peer_paths(&real_bin_x).is_empty());
     }
 
     #[cfg(unix)]

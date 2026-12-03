@@ -11166,12 +11166,49 @@ fn test_invalidate_created_template_shadows_lower_priority_root_dir() {
         }])
         .unwrap();
 
-    // Baseline: ResourceRegistry only indexes `bin/x.html`, so `Created(src/x.html)` misses
-    // `app.ts` and leaves the cached V1 template stale.
-    assert_eq!(invalidated, Vec::<String>::new());
+    let app_path_str = app_path.to_string_lossy().into_owned();
+    assert_eq!(invalidated, vec![app_path_str.clone()]);
+    let updated = analyzer
+        .get_metadata_for_file(app_path_str.clone())
+        .expect("updated app.ts metadata");
+    let updated_cmp = updated.classes[0].component.as_ref().unwrap();
+    assert_eq!(updated_cmp.template.as_deref(), Some("<p>V2</p>"));
+    assert_eq!(
+        updated_cmp
+            .template_url
+            .as_ref()
+            .map(|u| u.resolved_path.as_str()),
+        Some(src_html.to_string_lossy().as_ref())
+    );
+
+    // After re-analysis, editing shadowed `bin/x.html` does not invalidate `app.ts`, while
+    // editing `src/x.html` does.
+    std::fs::write(&bin_html, "<p>V1_EDITED</p>").unwrap();
+    assert_eq!(
+        analyzer
+            .invalidate_files(vec![FileInvalidation {
+                file_path: bin_html.to_string_lossy().into_owned(),
+                update_type: FileUpdateType::Changed,
+                id_kind: None,
+            }])
+            .unwrap(),
+        Vec::<String>::new()
+    );
+
+    std::fs::write(&src_html, "<p>V3</p>").unwrap();
+    assert_eq!(
+        analyzer
+            .invalidate_files(vec![FileInvalidation {
+                file_path: src_html.to_string_lossy().into_owned(),
+                update_type: FileUpdateType::Changed,
+                id_kind: None,
+            }])
+            .unwrap(),
+        vec![app_path_str]
+    );
     assert_eq!(
         root_dirs_component_template(&analyzer, &app_path).as_deref(),
-        Some("<p>V1</p>")
+        Some("<p>V3</p>")
     );
 }
 
@@ -11226,15 +11263,17 @@ fn test_invalidate_created_resources_in_peer_root_dir_after_missing() {
         ])
         .unwrap();
 
-    // Baseline: ResourceRegistry registered lenient fallbacks under `src/`, so `Created` in `bin/`
-    // misses `app.ts` and leaves both resources missing.
-    assert_eq!(invalidated, Vec::<String>::new());
+    assert_eq!(invalidated, vec![app_path_str.clone()]);
     let updated = analyzer
         .get_metadata_for_file(app_path_str)
         .expect("updated app.ts metadata");
     let updated_cmp = updated.classes[0].component.as_ref().unwrap();
-    assert_eq!(updated_cmp.template.as_deref(), None);
-    assert_eq!(updated_cmp.styles_from_urls.as_deref(), Some(&[][..]));
+    assert_eq!(updated_cmp.template.as_deref(), Some("<p>V2</p>"));
+    assert_eq!(
+        updated_cmp.styles_from_urls.as_deref(),
+        Some(&[".x { color: green; }".to_string()][..])
+    );
+    assert!(updated.diagnostics.is_empty(), "{:?}", updated.diagnostics);
 }
 
 #[test]
@@ -11277,11 +11316,10 @@ fn test_invalidate_created_rooted_resource_in_subdir_across_root_dirs() {
         }])
         .unwrap();
 
-    // Baseline: `Created(src/sub/x.html)` misses `app.ts` registered under `bin/sub/x.html`.
-    assert_eq!(invalidated, Vec::<String>::new());
+    assert_eq!(invalidated, vec![app_path.to_string_lossy().into_owned()]);
     assert_eq!(
         root_dirs_component_template(&analyzer, &app_path).as_deref(),
-        Some("<p>BIN_SUB</p>")
+        Some("<p>SRC_SUB</p>")
     );
 }
 
@@ -11323,10 +11361,14 @@ fn test_update_file_content_created_template_in_peer_root_dir_after_missing() {
         }])
         .unwrap();
 
-    // Baseline: creating virtual `/project/bin/x.html` does not invalidate `/project/src/app.ts`
-    // registered under lenient `/project/src/x.html`.
-    assert!(!invalidated.iter().any(|p| p == "/project/src/app.ts"));
-    assert_eq!(root_dirs_component_template(&analyzer, app_path), None);
+    assert!(
+        invalidated.iter().any(|p| p == "/project/src/app.ts"),
+        "{invalidated:?}"
+    );
+    assert_eq!(
+        root_dirs_component_template(&analyzer, app_path).as_deref(),
+        Some("<p>V2</p>")
+    );
 }
 
 #[cfg(unix)]
@@ -11400,15 +11442,14 @@ fn test_invalidate_created_template_across_symlinked_root_dir() {
                 id_kind: None,
             }])
             .unwrap();
-        // Baseline: `Created(src/x.html)` misses `a.ts` registered under symlinked `bin/`.
         assert_eq!(
             inv_a,
-            Vec::<String>::new(),
+            vec![a_path.to_string_lossy().into_owned()],
             "preserve_symlinks={preserve_symlinks}"
         );
         assert_eq!(
             root_dirs_component_template(&analyzer, &a_path).as_deref(),
-            Some("<p>V1</p>"),
+            Some("<p>V2</p>"),
             "preserve_symlinks={preserve_symlinks}"
         );
 
@@ -11424,15 +11465,14 @@ fn test_invalidate_created_template_across_symlinked_root_dir() {
                 id_kind: None,
             }])
             .unwrap();
-        // Baseline: `Created(bin/cas.html)` misses `b.ts` registered under lenient `src/cas.html`.
         assert_eq!(
             inv_b,
-            Vec::<String>::new(),
+            vec![b_path.to_string_lossy().into_owned()],
             "preserve_symlinks={preserve_symlinks}"
         );
         assert_eq!(
-            root_dirs_component_template(&analyzer, &b_path),
-            None,
+            root_dirs_component_template(&analyzer, &b_path).as_deref(),
+            Some("<p>CAS</p>"),
             "preserve_symlinks={preserve_symlinks}"
         );
 
@@ -11452,15 +11492,14 @@ fn test_invalidate_created_template_across_symlinked_root_dir() {
                 id_kind: None,
             }])
             .unwrap();
-        // Baseline: `Created(y.html)` misses `c.ts` registered under lenient `src/y.html`.
         assert_eq!(
             inv_c,
-            Vec::<String>::new(),
+            vec![c_path.to_string_lossy().into_owned()],
             "preserve_symlinks={preserve_symlinks}"
         );
         assert_eq!(
-            root_dirs_component_template(&analyzer, &c_path),
-            None,
+            root_dirs_component_template(&analyzer, &c_path).as_deref(),
+            Some("<p>REAL_Y</p>"),
             "preserve_symlinks={preserve_symlinks}"
         );
     }
