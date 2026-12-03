@@ -76,7 +76,7 @@ export class NsComp {
       features: [i0.ɵɵHostDirectivesFeature([ns.DepA])],
       decls: 0,
       vars: 0,
-      template: function NsComp_Template(rf: number, ctx: any): any {},
+      template: /* @ɵɵgenerated */ function NsComp_Template(rf: number, ctx: any): any {},
       encapsulation: 2,
     });
   static {
@@ -120,7 +120,7 @@ export class NsComp2 {
       features: [i0.ɵɵHostDirectivesFeature([{ directive: ns.DepA, inputs: ['a', 'b'] }])],
       decls: 0,
       vars: 0,
-      template: function NsComp2_Template(rf: number, ctx: any): any {},
+      template: /* @ɵɵgenerated */ function NsComp2_Template(rf: number, ctx: any): any {},
       encapsulation: 2,
     });
   static {
