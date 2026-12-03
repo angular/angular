@@ -163,6 +163,9 @@ Choose one of the following browser providers based on your needs:
   <docs-code header="bun" language="shell">
     bun add --dev @vitest/browser-playwright playwright
   </docs-code>
+  <docs-code header="vlt" language="shell">
+    vlt install --save-dev @vitest/browser-playwright playwright
+  </docs-code>
 </docs-code-multifile>
 
 ### WebdriverIO
@@ -182,6 +185,9 @@ Choose one of the following browser providers based on your needs:
   <docs-code header="bun" language="shell">
     bun add --dev @vitest/browser-webdriverio webdriverio
   </docs-code>
+  <docs-code header="vlt" language="shell">
+    vlt install --save-dev @vitest/browser-webdriverio webdriverio
+  </docs-code>
 </docs-code-multifile>
 
 ### Preview
@@ -200,6 +206,9 @@ The `@vitest/browser-preview` provider is designed for WebContainer environments
   </docs-code>
   <docs-code header="bun" language="shell">
     bun add --dev @vitest/browser-preview
+  </docs-code>
+  <docs-code header="vlt" language="shell">
+    vlt install --save-dev @vitest/browser-preview
   </docs-code>
 </docs-code-multifile>
 

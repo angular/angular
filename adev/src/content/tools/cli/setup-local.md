@@ -62,6 +62,12 @@ To install the Angular CLI, open a terminal window and run the following command
      >
      bun install -g @angular/cli
      </docs-code>
+   <docs-code
+     header="vlt"
+     language="shell"
+     >
+     vlt install -g @angular/cli
+     </docs-code>
 
  </docs-code-multifile>
 
@@ -107,6 +113,12 @@ Run with `sudo` to execute the command as the root user and enter your password 
      language="shell"
      >
      sudo bun install -g @angular/cli
+     </docs-code>
+   <docs-code
+     header="vlt"
+     language="shell"
+     >
+     sudo vlt install -g @angular/cli
      </docs-code>
 
  </docs-code-multifile>

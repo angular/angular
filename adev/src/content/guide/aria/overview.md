@@ -22,6 +22,9 @@ Angular Aria is a collection of headless, accessible directives that implement c
   <docs-code header="bun" language="shell">
     bun add @angular/aria
   </docs-code>
+  <docs-code header="vlt" language="shell">
+    vlt install @angular/aria
+  </docs-code>
 </docs-code-multifile>
 
 ## Showcase

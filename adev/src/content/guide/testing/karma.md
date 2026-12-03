@@ -33,6 +33,9 @@ To add Karma and Jasmine to an existing project, follow these steps:
       <docs-code header="bun" language="shell">
         bun add --dev karma karma-chrome-launcher karma-coverage karma-jasmine karma-jasmine-html-reporter jasmine-core @types/jasmine
       </docs-code>
+      <docs-code header="vlt" language="shell">
+        vlt install --save-dev karma karma-chrome-launcher karma-coverage karma-jasmine karma-jasmine-html-reporter jasmine-core @types/jasmine
+      </docs-code>
     </docs-code-multifile>
 
 2.  **Configure the test runner in `angular.json`:**

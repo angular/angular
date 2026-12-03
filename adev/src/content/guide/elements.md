@@ -31,6 +31,9 @@ To add the `@angular/elements` package to your workspace, run the following comm
   <docs-code header="bun" language="shell">
     bun add @angular/elements
   </docs-code>
+  <docs-code header="vlt" language="shell">
+    vlt install @angular/elements
+  </docs-code>
 </docs-code-multifile>
 
 ### How it works

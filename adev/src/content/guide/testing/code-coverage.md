@@ -19,6 +19,9 @@ To generate code coverage reports with Vitest, you must install the `@vitest/cov
   <docs-code header="bun" language="shell">
     bun add --dev @vitest/coverage-v8
   </docs-code>
+  <docs-code header="vlt" language="shell">
+    vlt install --save-dev @vitest/coverage-v8
+  </docs-code>
 </docs-code-multifile>
 
 ## Generating a report

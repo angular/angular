@@ -50,6 +50,9 @@ Next, open a terminal in your Angular project's root directory and run the follo
   <docs-code header="bun" language="shell">
     bun add tailwindcss @tailwindcss/postcss postcss
   </docs-code>
+  <docs-code header="vlt" language="shell">
+    vlt install tailwindcss @tailwindcss/postcss postcss
+  </docs-code>
 </docs-code-multifile>
 
 ### 3. Configure PostCSS Plugins

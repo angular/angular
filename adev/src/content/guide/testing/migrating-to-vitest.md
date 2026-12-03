@@ -25,6 +25,9 @@ Install `vitest` and a DOM emulation library. While browser testing is still pos
   <docs-code header="bun" language="shell">
     bun add --dev vitest jsdom
   </docs-code>
+  <docs-code header="vlt" language="shell">
+    vlt install --save-dev vitest jsdom
+  </docs-code>
 </docs-code-multifile>
 
 ### 2. Update `angular.json`
@@ -80,6 +83,9 @@ You can now delete `karma.conf.js` and `src/test.ts` from your project and unins
   <docs-code header="bun" language="shell">
     bun remove karma karma-chrome-launcher karma-coverage karma-jasmine karma-jasmine-html-reporter jasmine-core
   </docs-code>
+  <docs-code header="vlt" language="shell">
+    vlt uninstall karma karma-chrome-launcher karma-coverage karma-jasmine karma-jasmine-html-reporter jasmine-core
+  </docs-code>
 </docs-code-multifile>
 
 ### 5. Configure browser mode (optional)
@@ -106,6 +112,9 @@ Choose one of the following browser providers based on your needs:
   </docs-code>
   <docs-code header="bun" language="shell">
     bun add --dev @vitest/browser-playwright
+  </docs-code>
+  <docs-code header="vlt" language="shell">
+    vlt install --save-dev @vitest/browser-playwright
   </docs-code>
 </docs-code-multifile>
 
