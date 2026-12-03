@@ -655,7 +655,7 @@ export function getAttributeCompletionSymbol(
  */
 function* selectorAttributes(selector: CssSelector): Iterable<[string, string]> {
   for (let i = 0; i < selector.attrs.length; i += 2) {
-    yield [selector.attrs[0], selector.attrs[1]];
+    yield [selector.attrs[i], selector.attrs[i + 1]];
   }
 }
 
