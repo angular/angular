@@ -202,8 +202,8 @@
       ],
       "source": {
         "filePath": "/src/aria/accordion/accordion-panel.ts",
-        "startLine": 42,
-        "endLine": 124
+        "startLine": 43,
+        "endLine": 125
       }
     },
     {
@@ -657,6 +657,10 @@
       "@angular/core"
     ],
     [
+      "signal",
+      "@angular/core"
+    ],
+    [
       "_IdGenerator",
       "@angular/cdk/a11y"
     ],
@@ -674,10 +678,6 @@
     ],
     [
       "model",
-      "@angular/core"
-    ],
-    [
-      "signal",
       "@angular/core"
     ],
     [
