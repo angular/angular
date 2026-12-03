@@ -9,14 +9,17 @@
 import {
   computed,
   ɵformatRuntimeError as formatRuntimeError,
+  inject,
   ɵRuntimeError as RuntimeError,
   Service,
   Signal,
 } from '@angular/core';
 
+import {AUXILIARY_OUTLETS_FEATURE} from './auxiliary_outlets_feature';
 import {RuntimeErrorCode} from './errors';
 import type {Router} from './router';
 import {convertToParamMap, ParamMap, Params, PRIMARY_OUTLET} from './shared';
+import {containsSimpleTree, serializeSimpleUrlTree, SimpleUrlSerializer} from './simple_url_tree';
 import {equalArraysOrString, shallowEqual} from './utils/collection';
 
 /**
@@ -128,8 +131,9 @@ export function isActive(
   matchOptions?: Partial<IsActiveMatchOptions>,
 ): Signal<boolean> {
   const urlTree = url instanceof UrlTree ? url : router.parseUrl(url);
+  const containsTreeFn = router._auxOutlets?.containsTree ?? containsSimpleTree;
   return computed(() =>
-    containsTree(
+    containsTreeFn(
       router.lastSuccessfulNavigation()?.finalUrl ?? new UrlTree(),
       urlTree,
       matchOptions,
@@ -312,7 +316,9 @@ export class UrlTree {
 
   /** @docs-private */
   toString(): string {
-    return DEFAULT_SERIALIZER.serialize(this);
+    return _registeredDefaultSerializer
+      ? _registeredDefaultSerializer.serialize(this)
+      : serializeSimpleUrlTree(this);
   }
 }
 
@@ -350,7 +356,7 @@ export class UrlSegmentGroup {
 
   /** @docs-private */
   toString(): string {
-    return serializePaths(this);
+    return this.segments.map((p) => p.toString()).join('/');
   }
 }
 
@@ -399,7 +405,7 @@ export class UrlSegment {
 
   /** @docs-private */
   toString(): string {
-    return serializePath(this);
+    return _serializeSegmentPath ? _serializeSegmentPath(this) : encodeUriSegment(this.path);
   }
 }
 
@@ -442,7 +448,10 @@ export function mapChildrenIntoArray<T>(
  *
  * @publicApi
  */
-@Service({factory: () => new DefaultUrlSerializer()})
+@Service({
+  factory: () =>
+    inject(AUXILIARY_OUTLETS_FEATURE, {optional: true})?.serializer ?? new SimpleUrlSerializer(),
+})
 export abstract class UrlSerializer {
   /** Parse a url into a `UrlTree` */
   abstract parse(url: string): UrlTree;
@@ -470,6 +479,11 @@ export abstract class UrlSerializer {
  * @publicApi
  */
 export class DefaultUrlSerializer implements UrlSerializer {
+  constructor() {
+    _registeredDefaultSerializer = this;
+    _serializeSegmentPath = serializePath;
+  }
+
   /** Parses a url into a `UrlTree` */
   parse(url: string): UrlTree {
     const p = new UrlParser(url);
@@ -506,7 +520,7 @@ const DUMMY_BASE_URL = 'http://fake';
  * where leading dot segments collapse to `//` (such as `/.//` or `/..//`), resolve to an external
  * origin or a protocol-relative pathname.
  */
-function isProtocolRelative(url: string): boolean {
+export function isProtocolRelative(url: string): boolean {
   try {
     const resolved = new URL(url, DUMMY_BASE_URL);
     return resolved.origin !== DUMMY_BASE_URL || resolved.pathname.startsWith('//');
@@ -515,7 +529,8 @@ function isProtocolRelative(url: string): boolean {
   }
 }
 
-const DEFAULT_SERIALIZER = new DefaultUrlSerializer();
+let _registeredDefaultSerializer: UrlSerializer | null = null;
+let _serializeSegmentPath: ((path: UrlSegment) => string) | null = null;
 
 export function serializePaths(segment: UrlSegmentGroup): string {
   return segment.segments.map((p) => serializePath(p)).join('/');
@@ -632,7 +647,7 @@ function serializeMatrixParams(params: {[key: string]: string}): string {
     .join('');
 }
 
-function serializeQueryParams(params: {[key: string]: any}): string {
+export function serializeQueryParams(params: {[key: string]: any}): string {
   const strParams: string[] = Object.entries(params)
     .map(([name, value]) => {
       return Array.isArray(value)

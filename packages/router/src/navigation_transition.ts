@@ -22,6 +22,7 @@ import {
 import {BehaviorSubject, combineLatest, EMPTY, from, Observable, of, Subject} from 'rxjs';
 import {catchError, filter, finalize, map, switchMap, take, takeUntil, tap} from 'rxjs/operators';
 
+import {AUXILIARY_OUTLETS_FEATURE} from './auxiliary_outlets_feature';
 import {createRouterState} from './create_router_state';
 
 import {INPUT_BINDER} from './directives/router_outlet';
@@ -375,6 +376,7 @@ export class NavigationTransitions {
   private readonly routerResourcesFeature = inject(ROUTER_RESOURCES_FEATURE, {
     optional: true,
   });
+  private readonly auxOutlets = inject(AUXILIARY_OUTLETS_FEATURE, {optional: true});
 
   navigationId = 0;
   get hasRequestedNavigation() {
@@ -565,6 +567,7 @@ export class NavigationTransitions {
                   this.urlSerializer,
                   this.paramsInheritanceStrategy,
                   abortController.signal,
+                  this.auxOutlets?.recognize,
                 ),
 
                 // Update URL if in `eager` update mode
@@ -715,7 +718,7 @@ export class NavigationTransitions {
 
             let dataResolved = false;
             return of(t).pipe(
-              resolveData(this.paramsInheritanceStrategy),
+              resolveData(this.paramsInheritanceStrategy, this.urlSerializer),
               tap({
                 next: () => {
                   dataResolved = true;

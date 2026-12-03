@@ -34,6 +34,7 @@ import {NAVIGATION_ERROR_HANDLER} from './navigation_transition';
 import {
   getBootstrapListener,
   rootRoute,
+  withAuxiliaryOutletsAndMatrixParams,
   withComponentInputBinding,
   withDebugTracing,
   withDisabledInitialNavigation,
@@ -158,6 +159,7 @@ export class RouterModule {
             ).ɵproviders
           : [],
         config?.enableViewTransitions ? withViewTransitions().ɵproviders : [],
+        withAuxiliaryOutletsAndMatrixParams().ɵproviders,
         provideRouterInitializer(),
       ],
     };

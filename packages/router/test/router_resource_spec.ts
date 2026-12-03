@@ -43,6 +43,7 @@ import {
   withComponentInputBinding,
   withNavigationErrorHandler,
   withRouterConfig,
+  withAuxiliaryOutletsAndMatrixParams,
   withRouterResources,
 } from '@angular/router';
 import {of} from 'rxjs';
@@ -1647,18 +1648,21 @@ describe('Router resources integration', () => {
       });
 
       it('should inherit parent resources into every named outlet sibling', async () => {
-        const {harness, router} = await setupRouter([
-          {
-            path: 'parent',
-            resources: () => ({
-              shared: resource({loader: async () => 'shared-value'}),
-            }),
-            children: [
-              {path: 'primary', component: TargetCmp},
-              {path: 'aux', outlet: 'side', component: TargetCmp},
-            ],
-          },
-        ]);
+        const {harness, router} = await setupRouter(
+          [
+            {
+              path: 'parent',
+              resources: () => ({
+                shared: resource({loader: async () => 'shared-value'}),
+              }),
+              children: [
+                {path: 'primary', component: TargetCmp},
+                {path: 'aux', outlet: 'side', component: TargetCmp},
+              ],
+            },
+          ],
+          withAuxiliaryOutletsAndMatrixParams(),
+        );
 
         await harness.navigateByUrl('/parent/(primary//side:aux)');
 

@@ -17,7 +17,11 @@ import {RouterModule} from '../src/router_module';
 import {ActivatedRoute, ActivatedRouteSnapshot} from '../src/router_state';
 import {Params, PRIMARY_OUTLET} from '../src/shared';
 import {DefaultUrlSerializer, UrlSerializer, UrlTree} from '../src/url_tree';
-import {provideRouter, withRouterConfig} from '../src';
+import {
+  provideRouter,
+  withAuxiliaryOutletsAndMatrixParams,
+  withRouterConfig,
+} from '../src';
 import {timeout} from '@angular/private/testing';
 
 describe('createUrlTree', () => {
@@ -33,6 +37,9 @@ describe('createUrlTree', () => {
 
   let router: Router;
   beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [provideRouter([], withAuxiliaryOutletsAndMatrixParams())],
+    });
     router = TestBed.inject(Router);
     router.resetConfig([
       {

@@ -77,6 +77,7 @@ export {Navigation, NavigationExtras, UrlCreationOptions} from './navigation_tra
 export {DefaultTitleStrategy, TitleStrategy} from './page_title_strategy';
 export {
   AutoCleanupInjectorsFeature,
+  AuxiliaryOutletsAndMatrixParamsFeature,
   ComponentInputBindingFeature,
   DebugTracingFeature,
   DisabledInitialNavigationFeature,
@@ -97,6 +98,7 @@ export {
   withEnabledBlockingInitialNavigation,
   withExperimentalAutoCleanupInjectors,
   withAutoCleanupInjectors,
+  withAuxiliaryOutletsAndMatrixParams,
   withExperimentalPlatformNavigation,
   withHashLocation,
   withInMemoryScrolling,

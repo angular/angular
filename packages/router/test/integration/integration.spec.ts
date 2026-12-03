@@ -28,7 +28,11 @@ import {
 } from '../../index';
 
 import {useAutoTick} from '@angular/private/testing';
-import {provideRouter, withExperimentalPlatformNavigation} from '../../src/provide_router';
+import {
+  provideRouter,
+  withAuxiliaryOutletsAndMatrixParams,
+  withExperimentalPlatformNavigation,
+} from '../../src/provide_router';
 import {RouterTestingHarness} from '../../testing';
 import {duplicateInFlightNavigationsIntegrationSuite} from './duplicate_in_flight_navigations.spec';
 import {eagerUrlUpdateStrategyIntegrationSuite} from './eager_url_update_strategy.spec';
@@ -79,6 +83,7 @@ for (const browserAPI of ['navigation', 'history'] as const) {
           {provide: Console, useValue: noopConsole},
           provideRouter(
             [{path: 'simple', component: SimpleCmp}],
+            withAuxiliaryOutletsAndMatrixParams(),
             browserAPI === 'navigation'
               ? withExperimentalPlatformNavigation()
               : (makeEnvironmentProviders([]) as any),
