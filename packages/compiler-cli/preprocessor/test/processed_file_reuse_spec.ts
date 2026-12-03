@@ -9,8 +9,10 @@
 import * as fs from 'node:fs/promises';
 import * as path from 'path';
 import {resolveFixtureNodeModules, resolveWasmBinding} from './utils.js';
-import {createAnalyzer} from '../api.js';
+import {createAnalyzer, run} from '../api.js';
+import {makeClassKey} from '../src/compiler-utils.js';
 import {HybridCompiler} from '../src/hybrid_compiler.js';
+import {createTracer} from '../src/perf.js';
 import type {ProcessedFile} from '../src/processor.js';
 import {buildTypeCheckingConfig} from '../src/tcb.js';
 import {FileUpdateType} from '../src/types.js';
@@ -411,5 +413,682 @@ describe('HybridCompiler processed output reuse', () => {
 
     incremental.analyzer.close();
     oneShot.analyzer.close();
+  });
+
+  async function createCustomSession(
+    testName: string,
+    projectFiles: Record<string, string>,
+    optimize: boolean,
+    incremental = true,
+  ) {
+    const tmpBase = process.env['TEST_TMPDIR'] || path.resolve(process.cwd(), '.tmp');
+    const root = path.resolve(tmpBase, 'processed_file_reuse', testName);
+    await fs.rm(root, {recursive: true, force: true});
+    await fs.mkdir(root, {recursive: true});
+    for (const [name, content] of Object.entries(projectFiles)) {
+      const fullPath = path.join(root, name);
+      await fs.mkdir(path.dirname(fullPath), {recursive: true});
+      await fs.writeFile(fullPath, content);
+    }
+    const tracer = createTracer();
+    const analyzer = await createAnalyzer(path.join(root, 'tsconfig.json'), {
+      backend: 'wasm',
+      wasmBinding: resolveWasmBinding(),
+      optimize,
+      nodeModulesPathOverride: resolveFixtureNodeModules(),
+    });
+    const compiler = new HybridCompiler(analyzer, {
+      optimize,
+      tcbConfig: buildTypeCheckingConfig({strictTemplates: true}),
+      incremental,
+      tracer,
+    });
+    return {root, analyzer, compiler, tracer};
+  }
+
+  for (const mode of ['updateFileContent', 'applyInvalidations'] as const) {
+    it(`preserves local-mode cached metadata for early-cutoff files after ${mode}`, async () => {
+      const localFiles: Record<string, string> = {
+        'tsconfig.json': JSON.stringify({
+          compilerOptions: {},
+          angularCompilerOptions: {
+            compilationMode: 'experimental-local',
+            generateExtraImportsInLocalMode: true,
+          },
+          files: ['ext.d.ts', 'helper.ts', 'cmp.ts', 'mod.ts'],
+        }),
+        'ext.d.ts': `
+          import * as i0 from '@angular/core';
+          export declare class ExtModule {
+            static ɵmod: i0.ɵɵNgModuleDeclaration<ExtModule, never, never, never>;
+          }
+        `,
+        'helper.ts': `export function helper(): number { return 1; }\n`,
+        'cmp.ts': `
+          import {Component} from '@angular/core';
+          import {helper} from './helper';
+          @Component({
+            selector: 'app-cmp',
+            standalone: false,
+            template: '<link rel="stylesheet" href="./linked.css"><p>{{n}}</p>',
+          })
+          export class Cmp {
+            n = helper();
+          }
+        `,
+        'mod.ts': `
+          import {NgModule} from '@angular/core';
+          import {Cmp} from './cmp';
+          import {ExtModule} from './ext';
+          @NgModule({declarations: [Cmp], imports: [ExtModule]})
+          export class Mod {}
+        `,
+        'linked.css': '.linked { color: red; }',
+      };
+      const {root, analyzer, compiler, tracer} = await createCustomSession(
+        `local_early_cutoff_${mode}`,
+        localFiles,
+        false,
+      );
+      try {
+        const cmpPath = path.join(root, 'cmp.ts');
+        const helperPath = path.join(root, 'helper.ts');
+        const linkedCssPath = path.join(root, 'linked.css');
+
+        const first = await compiler.compile();
+        const firstCode = first.get(cmpPath)!.magicString.toString();
+        expect(firstCode).toContain("import './ext';");
+        expect(firstCode).toContain('// @ts-ignore');
+        expect(firstCode).toContain('color: red');
+
+        const updatedHelper = `export function helper(): number { return 2; } // updated\n`;
+        await fs.writeFile(helperPath, updatedHelper);
+        if (mode === 'updateFileContent') {
+          await compiler.updateFileContent([{filePath: helperPath, content: updatedHelper}]);
+        } else {
+          const changes = [{filePath: helperPath, updateType: FileUpdateType.Changed}];
+          const invalidated = await analyzer.invalidateFiles(changes);
+          compiler.applyInvalidations(changes, invalidated);
+        }
+        await compiler.compile();
+
+        expect(await compiler.getTypeCheckIdMap(cmpPath)).not.toBeNull();
+        const cachedMetadata = await compiler.getCachedMetadata(cmpPath);
+        expect(cachedMetadata?.classes[0]?.component?.localCompilationExtraImports).toContain(
+          './ext',
+        );
+
+        await fs.writeFile(linkedCssPath, '.linked { color: blue; }');
+        tracer.take();
+        const cssChanges = [{filePath: linkedCssPath, updateType: FileUpdateType.Changed}];
+        if (mode === 'updateFileContent') {
+          await compiler.invalidateFiles(cssChanges);
+        } else {
+          const invalidatedCss = await analyzer.invalidateFiles(cssChanges);
+          compiler.applyInvalidations(cssChanges, invalidatedCss);
+        }
+        const third = await compiler.compile();
+        const thirdCode = third.get(cmpPath)!.magicString.toString();
+        expect(thirdCode).toContain('color: blue');
+        expect(thirdCode).toContain('// @ts-ignore');
+        expect(thirdCode).toContain("import './ext';");
+        expect(tracer.take().summary.node.counters['TemplatesParsed'] ?? 0).toBe(0);
+      } finally {
+        analyzer.close();
+      }
+    });
+
+    it(`preserves cached metadata for early-cutoff dependencies after ${mode}`, async () => {
+      const optFiles: Record<string, string> = {
+        'tsconfig.json': JSON.stringify({
+          compilerOptions: {},
+          files: ['dir.ts', 'child.ts', 'parent.ts'],
+        }),
+        'dir.ts': `
+          import {Directive, Input} from '@angular/core';
+          @Directive({selector: '[dir]'})
+          export class Dir {
+            @Input() first = '';
+            private helper(): number { return 1; }
+          }
+        `,
+        'child.ts': `
+          import {Component} from '@angular/core';
+          import {Dir} from './dir';
+          @Component({
+            selector: 'app-child',
+            imports: [Dir],
+            template: '<div dir [first]="v"><ng-content select="[slot]"></ng-content></div>',
+          })
+          export class ChildCmp {
+            v = 'a';
+          }
+        `,
+        'parent.ts': `
+          import {Component} from '@angular/core';
+          import {ChildCmp} from './child';
+          @Component({
+            selector: 'app-parent',
+            imports: [ChildCmp],
+            template: '<app-child><span slot>hi</span></app-child>',
+          })
+          export class ParentCmp {}
+        `,
+      };
+      const {root, analyzer, compiler, tracer} = await createCustomSession(
+        `opt_early_cutoff_${mode}`,
+        optFiles,
+        true,
+      );
+      try {
+        const dirPath = path.join(root, 'dir.ts');
+        const childPath = path.join(root, 'child.ts');
+        const parentPath = path.join(root, 'parent.ts');
+
+        const first = await compiler.compile();
+        const firstChildPrepared = compiler.fileCache.get(childPath)?.preparedTcbData;
+        const parentMetadata = (await compiler.getCachedMetadata(parentPath))!;
+        expect(firstChildPrepared).toBeTruthy();
+
+        const updatedDir = optFiles['dir.ts'].replace('return 1;', 'return 2;');
+        await fs.writeFile(dirPath, updatedDir);
+        if (mode === 'updateFileContent') {
+          await compiler.updateFileContent([{filePath: dirPath, content: updatedDir}]);
+        } else {
+          // Include a non-program `.ts` file in the same batch without `canonicalPaths` to ensure
+          // it does not wipe cached bindings for early-cutoff program files.
+          const unrelatedPath = path.join(root, 'unrelated.ts');
+          await fs.writeFile(unrelatedPath, 'export const UNRELATED = 1;\n');
+          const changes = [
+            {filePath: dirPath, updateType: FileUpdateType.Changed},
+            {filePath: unrelatedPath, updateType: FileUpdateType.Created},
+          ];
+          const invalidated = await analyzer.invalidateFiles(changes);
+          compiler.applyInvalidations(changes, invalidated);
+        }
+        await compiler.compile();
+
+        expect(compiler.fileCache.get(childPath)?.preparedTcbData).toBe(firstChildPrepared);
+        tracer.take();
+        const reprocessedParent = await compiler.processFile(
+          parentPath,
+          optFiles['parent.ts'],
+          parentMetadata,
+        );
+        expect(reprocessedParent).toBe(first.get(parentPath)!);
+        expect(tracer.take().summary.node.counters['FilesReused']).toBeGreaterThan(0);
+      } finally {
+        analyzer.close();
+      }
+    });
+  }
+
+  it('preserves program fileCache on early cutoff after init() while evicting loose files', async () => {
+    const lsFiles: Record<string, string> = {
+      'tsconfig.json': JSON.stringify({
+        compilerOptions: {},
+        files: ['dir.ts', 'child.ts', 'cmp.ts'],
+      }),
+      'dir.ts': `
+        import {Directive, Input} from '@angular/core';
+        @Directive({selector: '[dir]'})
+        export class Dir {
+          @Input() first = '';
+          private helper(): number { return 1; }
+        }
+      `,
+      'child.ts': `
+        import {Component} from '@angular/core';
+        @Component({
+          selector: 'app-child',
+          template: '<ng-content select="[slot-a]"></ng-content>',
+        })
+        export class ChildCmp {}
+      `,
+      'cmp.ts': `
+        import {Component} from '@angular/core';
+        import {ChildCmp} from './child';
+        import {Dir} from './dir';
+        @Component({
+          selector: 'app-cmp',
+          imports: [Dir, ChildCmp],
+          template: '<div dir [first]="v"></div><app-child><span slot-a>x</span></app-child>',
+        })
+        export class Cmp {
+          v = 'a';
+        }
+      `,
+      'loose.ts': `
+        import {Component} from '@angular/core';
+        import {Dir} from './dir';
+        @Component({
+          selector: 'app-loose',
+          imports: [Dir],
+          template: '<div dir [first]="v" [second]="v"></div>',
+        })
+        export class LooseCmp {
+          v = 'a';
+        }
+      `,
+    };
+    const {root, analyzer, compiler} = await createCustomSession(
+      'ls_init_early_cutoff',
+      lsFiles,
+      true,
+    );
+    try {
+      await compiler.init();
+      const dirPath = path.join(root, 'dir.ts');
+      const childPath = path.join(root, 'child.ts');
+      const cmpPath = path.join(root, 'cmp.ts');
+      const loosePath = path.join(root, 'loose.ts');
+
+      expect(await compiler.getTcbForFile(cmpPath)).toContain('_t1.first');
+      const initialLooseTcb = await compiler.getTcbForFile(loosePath);
+      expect(initialLooseTcb).toContain('_t1.first');
+      expect(initialLooseTcb).not.toContain('_t1.second');
+      const firstCmpPrepared = compiler.fileCache.get(cmpPath)?.preparedTcbData;
+      expect(firstCmpPrepared).toBeTruthy();
+      expect(compiler.fileCache.has(loosePath)).toBeTrue();
+
+      // Private-method edit on `dir.ts`: `cmp.ts` (program file) keeps its binding via early
+      // cutoff, while `loose.ts` (outside the program) is evicted eagerly.
+      const privateEdit = lsFiles['dir.ts'].replace('return 1;', 'return 2;');
+      await fs.writeFile(dirPath, privateEdit);
+      await compiler.updateFileContent([{filePath: dirPath, content: privateEdit}]);
+      expect(compiler.fileCache.get(cmpPath)?.preparedTcbData).toBe(firstCmpPrepared);
+      expect(compiler.fileCache.has(loosePath)).toBeFalse();
+
+      // Editing `child.ts`'s `<ng-content>` selector must still refresh `cmp.ts`'s bound target.
+      const childUpdated = lsFiles['child.ts'].replace('slot-a', 'slot-b');
+      await fs.writeFile(childPath, childUpdated);
+      await compiler.updateFileContent([{filePath: childPath, content: childUpdated}]);
+      const componentMetadata = (await compiler.getClassMetadata(cmpPath))!;
+      const classKey = makeClassKey('Cmp', componentMetadata.classes[0].span.start);
+      const afterNgContent = await compiler.getBoundTarget(cmpPath, classKey);
+      const childDir = afterNgContent!.getUsedDirectives().find((d) => d.name === 'ChildCmp');
+      expect(childDir?.ngContentSelectors).toEqual(['[slot-b]']);
+
+      // Public `@Input()` edit on `dir.ts` updates TCBs for both program and loose files.
+      expect(await compiler.getTcbForFile(loosePath)).toContain('_t1.first');
+      const publicEdit = privateEdit.replace("@Input() first = '';", "@Input() second = '';");
+      await fs.writeFile(dirPath, publicEdit);
+      await compiler.updateFileContent([{filePath: dirPath, content: publicEdit}]);
+      expect(await compiler.getTcbForFile(cmpPath)).not.toContain('_t1.first');
+      const updatedLooseTcb = await compiler.getTcbForFile(loosePath);
+      expect(updatedLooseTcb).not.toContain('_t1.first');
+      expect(updatedLooseTcb).toContain('_t1.second');
+    } finally {
+      analyzer.close();
+    }
+  });
+
+  it('evicts removed program files that become loose files after init()', async () => {
+    const projectFiles: Record<string, string> = {
+      'tsconfig.json': JSON.stringify({
+        compilerOptions: {},
+        files: ['dir.ts', 'cmp.ts'],
+      }),
+      'dir.ts': `
+        import {Directive, Input} from '@angular/core';
+        @Directive({selector: '[dir]'})
+        export class Dir {
+          @Input() first = '';
+        }
+      `,
+      'cmp.ts': `
+        import {Component} from '@angular/core';
+        import {Dir} from './dir';
+        @Component({
+          selector: 'app-cmp',
+          imports: [Dir],
+          template: '<div dir [first]="v" [second]="v"></div>',
+        })
+        export class Cmp {
+          v = 'a';
+        }
+      `,
+    };
+    const {root, analyzer, compiler} = await createCustomSession(
+      'ls_init_removed_program_file',
+      projectFiles,
+      true,
+    );
+    try {
+      await compiler.init();
+      const dirPath = path.join(root, 'dir.ts');
+      const cmpPath = path.join(root, 'cmp.ts');
+
+      // Drop `cmp.ts` from the program, then bind it as a loose file.
+      await compiler.setEntryPoints([dirPath]);
+      const beforeTcb = await compiler.getTcbForFile(cmpPath);
+      expect(beforeTcb).toContain('_t1.first');
+      expect(beforeTcb).not.toContain('_t1.second');
+
+      // Editing `dir.ts` must evict `cmp.ts` (now loose) even though it was once in `init()`.
+      const updatedDir = projectFiles['dir.ts'].replace(
+        "@Input() first = '';",
+        "@Input() second = '';",
+      );
+      await fs.writeFile(dirPath, updatedDir);
+      await compiler.updateFileContent([{filePath: dirPath, content: updatedDir}]);
+
+      const afterTcb = await compiler.getTcbForFile(cmpPath);
+      expect(afterTcb).not.toContain('_t1.first');
+      expect(afterTcb).toContain('_t1.second');
+    } finally {
+      analyzer.close();
+    }
+  });
+
+  it('refreshes ngContentSelectors after init() when incremental is false', async () => {
+    const projectFiles: Record<string, string> = {
+      'tsconfig.json': JSON.stringify({
+        compilerOptions: {},
+        files: ['child.ts', 'parent.ts'],
+      }),
+      'child.ts': `
+        import {Component} from '@angular/core';
+        @Component({
+          selector: 'app-child',
+          template: '<ng-content select="[slot-a]"></ng-content>',
+        })
+        export class ChildCmp {}
+      `,
+      'parent.ts': `
+        import {Component} from '@angular/core';
+        import {ChildCmp} from './child';
+        @Component({
+          selector: 'app-parent',
+          imports: [ChildCmp],
+          template: '<app-child><span slot-a>x</span></app-child>',
+        })
+        export class ParentCmp {}
+      `,
+    };
+    const {root, analyzer, compiler} = await createCustomSession(
+      'ls_init_non_incremental_ng_content',
+      projectFiles,
+      true,
+      false,
+    );
+    try {
+      await compiler.init();
+      const childPath = path.join(root, 'child.ts');
+      const parentPath = path.join(root, 'parent.ts');
+      const parentMetadata = (await compiler.getClassMetadata(parentPath))!;
+      const classKey = makeClassKey('ParentCmp', parentMetadata.classes[0].span.start);
+
+      const before = await compiler.getBoundTarget(parentPath, classKey);
+      expect(before!.getUsedDirectives()[0].ngContentSelectors).toEqual(['[slot-a]']);
+
+      const updatedChild = projectFiles['child.ts'].replace('slot-a', 'slot-b');
+      await fs.writeFile(childPath, updatedChild);
+      await compiler.updateFileContent([{filePath: childPath, content: updatedChild}]);
+
+      const after = await compiler.getBoundTarget(parentPath, classKey);
+      expect(after!.getUsedDirectives()[0].ngContentSelectors).toEqual(['[slot-b]']);
+    } finally {
+      analyzer.close();
+    }
+  });
+
+  it('evicts stale sourceContent when applyInvalidations receives a symlinked .ts path without canonicalPaths', async () => {
+    const tmpBase = process.env['TEST_TMPDIR'] || path.resolve(process.cwd(), '.tmp');
+    const baseDir = path.resolve(tmpBase, 'processed_file_reuse', 'symlink_apply_invalidations');
+    await fs.rm(baseDir, {recursive: true, force: true});
+    const realRoot = path.join(baseDir, 'real');
+    const linkRoot = path.join(baseDir, 'link');
+    await fs.mkdir(realRoot, {recursive: true});
+    await fs.symlink(realRoot, linkRoot, 'dir');
+
+    const canonicalRoot = await fs.realpath(realRoot);
+    const appPath = path.join(canonicalRoot, 'app.ts');
+    const symlinkAppPath = path.join(linkRoot, 'app.ts');
+    const appSource = (template: string) => `
+      import {Component} from '@angular/core';
+      @Component({selector: 'app-root', template: '${template}'})
+      export class AppComponent {}
+    `;
+    await fs.writeFile(
+      path.join(canonicalRoot, 'tsconfig.json'),
+      JSON.stringify({compilerOptions: {}, files: ['app.ts']}),
+    );
+    await fs.writeFile(appPath, appSource('<p>v1</p>'));
+
+    const analyzer = await createAnalyzer(path.join(canonicalRoot, 'tsconfig.json'), {
+      backend: 'wasm',
+      wasmBinding: resolveWasmBinding(),
+      optimize: true,
+      nodeModulesPathOverride: resolveFixtureNodeModules(),
+    });
+    const compiler = new HybridCompiler(analyzer, {
+      optimize: true,
+      tcbConfig: buildTypeCheckingConfig({strictTemplates: true}),
+      incremental: true,
+    });
+    try {
+      const first = await compiler.compile();
+      expect(first.get(appPath)!.magicString.toString()).toContain('v1');
+
+      await fs.writeFile(appPath, appSource('<p>v2-updated-template</p>'));
+      const changes = [{filePath: symlinkAppPath, updateType: FileUpdateType.Changed}];
+      const invalidated = await analyzer.invalidateFiles(changes);
+      compiler.applyInvalidations(changes, invalidated);
+
+      const second = await compiler.compile();
+      expect(second.get(appPath)!.magicString.toString()).toContain('v2-updated-template');
+      expect(second.get(appPath)!.magicString.toString()).not.toContain('v1');
+    } finally {
+      analyzer.close();
+      await fs.rm(baseDir, {recursive: true, force: true});
+    }
+  });
+
+  it('re-emits remote scoping when an external helper edit changes intra-chunk staticEdges', async () => {
+    const projectFiles: Record<string, string> = {
+      'tsconfig.json': JSON.stringify({
+        compilerOptions: {},
+        files: ['cmp_a.ts', 'cmp_b.ts', 'cmp_c.ts', 'mods.ts', 'helper.ts'],
+      }),
+      'helper.ts': `export function helper(): string { return 'v1'; }\n`,
+      'cmp_a.ts': `
+        import {Component} from '@angular/core';
+        @Component({selector: 'cmp-a', standalone: false, template: '<cmp-b></cmp-b>'})
+        export class CmpA {}
+      `,
+      'cmp_b.ts': `
+        import {Component} from '@angular/core';
+        import {helper} from './helper';
+        @Component({selector: 'cmp-b', standalone: false, template: '<p>{{v}}</p>'})
+        export class CmpB {
+          v = helper();
+        }
+      `,
+      'cmp_c.ts': `
+        import {Component} from '@angular/core';
+        @Component({selector: 'cmp-c', standalone: false, template: '<cmp-a></cmp-a>'})
+        export class CmpC {}
+      `,
+      'mods.ts': `
+        import {NgModule} from '@angular/core';
+        import {CmpA} from './cmp_a';
+        import {CmpB} from './cmp_b';
+        import {CmpC} from './cmp_c';
+        @NgModule({declarations: [CmpA, CmpB], exports: [CmpA]})
+        export class Mod1 {}
+        @NgModule({declarations: [CmpC], imports: [Mod1]})
+        export class Mod2 {}
+      `,
+    };
+    const {root, analyzer, compiler} = await createCustomSession(
+      'static_edges_remote_scoping',
+      projectFiles,
+      true,
+    );
+    try {
+      const helperPath = path.join(root, 'helper.ts');
+      const modsPath = path.join(root, 'mods.ts');
+
+      const first = await compiler.compile();
+      expect(first.get(modsPath)!.magicString.toString()).not.toContain('ɵɵsetComponentScope');
+
+      const helperWithCycle = `import {CmpC} from './cmp_c';\nexport function helper(): string { return CmpC.name; }\n`;
+      await fs.writeFile(helperPath, helperWithCycle);
+      await compiler.updateFileContent([{filePath: helperPath, content: helperWithCycle}]);
+      const second = await compiler.compile();
+      expect(second.get(modsPath)!.magicString.toString()).toContain('ɵɵsetComponentScope');
+
+      const helperWithoutCycle = `export function helper(): string { return 'v2'; }\n`;
+      await fs.writeFile(helperPath, helperWithoutCycle);
+      await compiler.updateFileContent([{filePath: helperPath, content: helperWithoutCycle}]);
+      const third = await compiler.compile();
+      expect(third.get(modsPath)!.magicString.toString()).not.toContain('ɵɵsetComponentScope');
+    } finally {
+      analyzer.close();
+    }
+  });
+
+  for (const driver of ['compile', 'run'] as const) {
+    it(`refreshes dependency ngContentSelectors and NG8011 after external template edit via applyInvalidations (${driver})`, async () => {
+      const projectFiles: Record<string, string> = {
+        'tsconfig.json': JSON.stringify({
+          compilerOptions: {},
+          files: ['mods.ts', 'parent.ts', 'child.ts'],
+        }),
+        'mods.ts': `
+          import {NgModule} from '@angular/core';
+          import {ChildCmp} from './child';
+          import {ParentCmp} from './parent';
+          @NgModule({declarations: [ParentCmp, ChildCmp]})
+          export class Mod {}
+        `,
+        'child.ts': `
+          import {Component} from '@angular/core';
+          @Component({selector: 'app-child', standalone: false, templateUrl: './child.html'})
+          export class ChildCmp {}
+        `,
+        'child.html': '<ng-content select="[slot-a]"></ng-content>',
+        'parent.ts': `
+          import {Component} from '@angular/core';
+          @Component({
+            selector: 'app-parent',
+            standalone: false,
+            template: '<app-child>@if (show) {<span slot-b>x</span><span slot-b>y</span>}</app-child>',
+          })
+          export class ParentCmp {
+            show = true;
+          }
+        `,
+      };
+      const {root, analyzer, compiler} = await createCustomSession(
+        `external_template_ng_content_${driver}`,
+        projectFiles,
+        true,
+      );
+      const build = async () => {
+        if (driver === 'compile') {
+          await compiler.compile();
+        } else {
+          await run(compiler, {inPlace: true, rootDir: root, keepAnalyzerAlive: true});
+        }
+      };
+      try {
+        const parentPath = path.join(root, 'parent.ts');
+        const childHtmlPath = path.join(root, 'child.html');
+        const parentNg8011 = () =>
+          compiler.getDiagnostics().filter((d) => d.code === 8011 && d.filePath === parentPath);
+        const parentNgContentSelectors = async () => {
+          const parentMetadata = (await compiler.getClassMetadata(parentPath))!;
+          const classKey = makeClassKey('ParentCmp', parentMetadata.classes[0].span.start);
+          const boundTarget = await compiler.getBoundTarget(parentPath, classKey);
+          return boundTarget!.getUsedDirectives().map((d) => d.ngContentSelectors);
+        };
+
+        await build();
+        expect(parentNg8011()).toEqual([]);
+        expect(await parentNgContentSelectors()).toEqual([['[slot-a]']]);
+
+        await fs.writeFile(childHtmlPath, '<ng-content select="[slot-b]"></ng-content>');
+        const changes = [{filePath: childHtmlPath, updateType: FileUpdateType.Changed}];
+        const invalidated = await analyzer.invalidateFiles(changes);
+        compiler.applyInvalidations(changes, invalidated);
+        await build();
+
+        expect(parentNg8011().length).toBe(2);
+        expect(await parentNgContentSelectors()).toEqual([['[slot-b]']]);
+      } finally {
+        analyzer.close();
+      }
+    });
+  }
+
+  it('refreshes dependency ngContentSelectors and NG8011 after imported template constant edit via applyInvalidations', async () => {
+    const projectFiles: Record<string, string> = {
+      'tsconfig.json': JSON.stringify({
+        compilerOptions: {},
+        files: ['mods.ts', 'parent.ts', 'child.ts', 'tpl.d.ts'],
+      }),
+      'tpl.d.ts': `export declare const CHILD_TEMPLATE = '<ng-content select="[slot-a]"></ng-content>';\n`,
+      'mods.ts': `
+        import {NgModule} from '@angular/core';
+        import {ChildCmp} from './child';
+        import {ParentCmp} from './parent';
+        @NgModule({declarations: [ParentCmp, ChildCmp]})
+        export class Mod {}
+      `,
+      'child.ts': `
+        import {Component} from '@angular/core';
+        import {CHILD_TEMPLATE} from './tpl';
+        @Component({selector: 'app-child', standalone: false, template: CHILD_TEMPLATE})
+        export class ChildCmp {}
+      `,
+      'parent.ts': `
+        import {Component} from '@angular/core';
+        @Component({
+          selector: 'app-parent',
+          standalone: false,
+          template: '<app-child>@if (show) {<span slot-b>x</span><span slot-b>y</span>}</app-child>',
+        })
+        export class ParentCmp {
+          show = true;
+        }
+      `,
+    };
+    const {root, analyzer, compiler} = await createCustomSession(
+      'imported_template_constant_ng_content',
+      projectFiles,
+      true,
+    );
+    try {
+      const parentPath = path.join(root, 'parent.ts');
+      const templateDtsPath = path.join(root, 'tpl.d.ts');
+      const parentNg8011 = () =>
+        compiler.getDiagnostics().filter((d) => d.code === 8011 && d.filePath === parentPath);
+      const parentNgContentSelectors = async () => {
+        const parentMetadata = (await compiler.getClassMetadata(parentPath))!;
+        const classKey = makeClassKey('ParentCmp', parentMetadata.classes[0].span.start);
+        const boundTarget = await compiler.getBoundTarget(parentPath, classKey);
+        return boundTarget!.getUsedDirectives().map((d) => d.ngContentSelectors);
+      };
+
+      await compiler.compile();
+      expect(parentNg8011()).toEqual([]);
+      expect(await parentNgContentSelectors()).toEqual([['[slot-a]']]);
+
+      await fs.writeFile(
+        templateDtsPath,
+        `export declare const CHILD_TEMPLATE = '<ng-content select="[slot-b]"></ng-content>';\n`,
+      );
+      const changes = [{filePath: templateDtsPath, updateType: FileUpdateType.Changed}];
+      const invalidated = await analyzer.invalidateFiles(changes);
+      compiler.applyInvalidations(changes, invalidated);
+      await compiler.compile();
+
+      expect(parentNg8011().length).toBe(2);
+      expect(await parentNgContentSelectors()).toEqual([['[slot-b]']]);
+    } finally {
+      analyzer.close();
+    }
   });
 });
