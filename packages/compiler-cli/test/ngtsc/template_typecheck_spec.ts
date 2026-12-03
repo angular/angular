@@ -3113,6 +3113,29 @@ runInEachFileSystem(() => {
           'Child nodes are defined here.',
         );
       });
+
+      it('should poison component and suppress follow-on template errors when foreignImports is malformed', () => {
+        env.write(
+          'test.ts',
+          `
+          ${foreignSetupCode}
+
+          @Component({
+            selector: 'test',
+            template: '<FancyButton [label]="missingProp"></FancyButton>',
+            // @ts-ignore: intentionally malformed foreignImports entry for diagnostic test.
+            foreignImports: [FancyButton],
+          })
+          export class TestCmp {}
+        `,
+        );
+        const diags = env.driveDiagnostics();
+        expect(diags.length).toEqual(1);
+        expect(diags[0].code).toEqual(ngErrorCode(ErrorCode.VALUE_HAS_WRONG_TYPE));
+        expect(diags[0].messageText).toEqual(
+          `Each foreign import must be a call expression, e.g. 'myImport(MyComponent)'.`,
+        );
+      });
     });
 
     it('should detect a duplicate variable declaration', () => {
