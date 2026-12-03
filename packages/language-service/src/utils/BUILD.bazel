@@ -9,5 +9,7 @@ ts_project(
         "//:node_modules/typescript",
         "//packages/compiler",
         "//packages/compiler-cli",
+        "//packages/language-service/src/shared:ast",
+        "//packages/language-service/src/shared:tcb",
     ],
 )
