@@ -20,7 +20,17 @@ import {
   ɵWritable as Writable,
 } from '@angular/core';
 import {BehaviorSubject, combineLatest, EMPTY, from, Observable, of, Subject} from 'rxjs';
-import {catchError, filter, finalize, map, switchMap, take, takeUntil, tap} from 'rxjs/operators';
+import {
+  catchError,
+  filter,
+  finalize,
+  map,
+  switchMap,
+  take,
+  takeUntil,
+  tap,
+  throwIfEmpty,
+} from 'rxjs/operators';
 
 import {createRouterState} from './create_router_state';
 
@@ -57,6 +67,7 @@ import {
 import {
   isNavigationCancelingError,
   isRedirectingNavigationCancelingError,
+  navigationCancelingError,
   redirectingNavigationError,
 } from './navigation_canceling_error';
 import {ActivateRoutes} from './operators/activate_routes';
@@ -962,31 +973,24 @@ export class NavigationTransitions {
       return of(t);
     }
 
-    let dataResolved = false;
     return of(t).pipe(
       resolveData(this.paramsInheritanceStrategy),
-      tap({
-        next: () => {
-          dataResolved = true;
-          const resolveEnd = new ResolveEnd(
-            t.id,
-            this.urlSerializer.serialize(t.extractedUrl),
-            this.urlSerializer.serialize(t.urlAfterRedirects!),
-            t.targetSnapshot!,
-          );
-          this.events.next(resolveEnd);
-        },
-        complete: () => {
-          if (!dataResolved) {
-            this.cancelNavigationTransition(
-              t,
-              typeof ngDevMode === 'undefined' || ngDevMode
-                ? `At least one route resolver didn't emit any value.`
-                : '',
-              NavigationCancellationCode.NoDataFromResolver,
-            );
-          }
-        },
+      throwIfEmpty(() =>
+        navigationCancelingError(
+          typeof ngDevMode === 'undefined' || ngDevMode
+            ? `At least one route resolver didn't emit any value.`
+            : '',
+          NavigationCancellationCode.NoDataFromResolver,
+        ),
+      ),
+      tap(() => {
+        const resolveEnd = new ResolveEnd(
+          t.id,
+          this.urlSerializer.serialize(t.extractedUrl),
+          this.urlSerializer.serialize(t.urlAfterRedirects!),
+          t.targetSnapshot!,
+        );
+        this.events.next(resolveEnd);
       }),
     );
   }
