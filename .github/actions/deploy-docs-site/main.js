@@ -38652,6 +38652,11 @@ var ChildProcess = class {
       const env3 = sanitizeEnvironmentPath(options.env ?? process.env, getExcludedDirsForCwd(options.cwd));
       Log.debug(`Executing command: ${sanitize(commandText)}`);
       const childProcess = _spawn(command2, args, { ...options, env: env3, stdio: "inherit" });
+      childProcess.on("error", (err) => {
+        const sanitizedErr = sanitizeError(err);
+        Log.debug(`Command "${sanitize(commandText)}" failed with error: ${sanitizedErr.message}`);
+        reject(sanitizedErr);
+      });
       childProcess.on("close", (status) => status === 0 ? resolve5() : reject(status));
     });
   }
@@ -38691,7 +38696,10 @@ function processAsyncCmd(command2, options, childProcess) {
     let stderr = "";
     Log.debug(`Executing command: ${sanitize(command2)}`);
     childProcess.on("error", (err) => {
-      reject(err);
+      const sanitizedErr = sanitizeError(err);
+      const printFn = options.mode === "on-error" ? Log.error : Log.debug;
+      printFn(`Command "${sanitize(command2)}" failed with error: ${sanitizedErr.message}`);
+      reject(sanitizedErr);
     });
     if (options.input !== void 0) {
       assert(childProcess.stdin, "Cannot write process `input` if there is no pipe `stdin` channel.");
@@ -38717,8 +38725,10 @@ function processAsyncCmd(command2, options, childProcess) {
       const status = statusFromExitCodeAndSignal(exitCode, signal);
       const printFn = status !== 0 && options.mode === "on-error" ? Log.error : Log.debug;
       printFn(`Command "${sanitize(command2)}" completed with ${exitDescription}.`);
-      printFn(`Process output: 
+      if (!options.sensitiveOutput) {
+        printFn(`Process output: 
 ${sanitize(logOutput)}`);
+      }
       if (status === 0 || options.suppressErrorOnFailingExitCode) {
         resolve5({ stdout, stderr, status });
       } else {
@@ -38731,7 +38741,44 @@ function sanitize(value) {
   if (!value) {
     return "";
   }
-  return value.replace(/(https?:\/\/)([^@:/]*)(:[^@/]+)?@/g, "$1<TOKEN>@");
+  return value.replace(/(https?:\/\/)([^@:/]*)(:[^@/]+)?@/g, "$1<TOKEN>@").replace(/(Authorization\s*:\s*(?:Bearer|Basic)\s+)[^\s'"]+/gi, "$1<REDACTED>").replace(/(:_(?:authToken|password)=)[^\s'"]+/gi, "$1<REDACTED>").replace(/\bya29\.[A-Za-z0-9._-]+\b/g, "<REDACTED_TOKEN>").replace(/\bgh[pousr]_[A-Za-z0-9_]{36,255}\b/g, "<REDACTED_GITHUB_TOKEN>").replace(/\bgithub_pat_[A-Za-z0-9_]{22,255}\b/g, "<REDACTED_GITHUB_PAT>").replace(/\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g, "<REDACTED_JWT>");
+}
+function sanitizeError(err) {
+  if (!(err instanceof Error)) {
+    return new Error(sanitize(String(err)));
+  }
+  const sanitized = new Error(sanitize(err.message));
+  sanitized.name = err.name;
+  if (err.stack !== void 0) {
+    sanitized.stack = sanitize(err.stack);
+  }
+  const extra = err;
+  const target = sanitized;
+  if (extra.code !== void 0) {
+    target.code = extra.code;
+  }
+  if (extra.errno !== void 0) {
+    target.errno = extra.errno;
+  }
+  if (extra.syscall !== void 0) {
+    target.syscall = sanitize(extra.syscall);
+  }
+  if (extra.path !== void 0) {
+    target.path = sanitize(extra.path);
+  }
+  if (extra.cmd !== void 0) {
+    target.cmd = sanitize(extra.cmd);
+  }
+  if (Array.isArray(extra.spawnargs)) {
+    target.spawnargs = extra.spawnargs.map((arg) => sanitize(arg));
+  }
+  if (typeof extra.stdout === "string") {
+    target.stdout = sanitize(extra.stdout);
+  }
+  if (typeof extra.stderr === "string") {
+    target.stderr = sanitize(extra.stderr);
+  }
+  return sanitized;
 }
 function determineRepoBaseDirFromCwd() {
   const { stdout, stderr, status } = ChildProcess.spawnSync("git", ["rev-parse", "--show-toplevel"]);
@@ -58498,7 +58545,9 @@ function expand2(template, context3) {
         }
         expression.split(/,/g).forEach(function(variable) {
           var tmp = /([^:\*]*)(?::(\d+)|(\*))?/.exec(variable);
-          values.push(getValues2(context3, operator, tmp[1], tmp[2] || tmp[3]));
+          values.push(
+            ...getValues2(context3, operator, tmp[1], tmp[2] || tmp[3])
+          );
         });
         if (operator && operator !== "+") {
           var separator = ",";
@@ -58790,7 +58839,21 @@ var customFormat2 = /^-?\d+n$/;
 var bigIntsStringify2 = /([\[:])?"(-?\d+)n"($|\s*[,\}\]])/g;
 var noiseStringify2 = /([\[:])?("-?\d+n+)n("$|"\s*[,\}\]])/g;
 var isUnstringifiable2 = (val) => val === void 0 || typeof val === "function" || typeof val === "symbol";
-var isRawJSON2 = (val) => val !== null && typeof val === "object" && val.constructor && val.constructor.name === "RawJSON";
+var isRawJSON2 = (val) => typeof JSON.isRawJSON === "function" && JSON.isRawJSON(val);
+var decodeMarkedString = (value) => {
+  if (typeof value !== "string")
+    return value;
+  if (customFormat2.test(value))
+    return BigInt(value.slice(0, -1));
+  if (noiseValue2.test(value))
+    return value.slice(0, -1);
+  return value;
+};
+var applyUserReviver = (reviver, thisArg, key, value, context3) => {
+  if (typeof reviver !== "function")
+    return value;
+  return reviver.call(thisArg, key, value, context3);
+};
 var stringifyIteratively2 = (rootValue, replacer, spaceParam) => {
   let space = "";
   if (typeof spaceParam === "number") {
@@ -58800,21 +58863,12 @@ var stringifyIteratively2 = (rootValue, replacer, spaceParam) => {
   }
   const isFunctionReplacer = typeof replacer === "function";
   const propertyList = Array.isArray(replacer) ? new Set(replacer.map(String)) : null;
+  const supportsRawJSON = "rawJSON" in JSON;
   const prepareVal = (parent, key, val) => {
     const isObject = val !== null && typeof val === "object";
     const hasToJSON = isObject && typeof val.toJSON === "function";
     if (hasToJSON) {
       val = val.toJSON(key);
-    }
-    const isNoise = typeof val === "string" && noiseValue2.test(val);
-    if (isNoise)
-      return val + "n";
-    const isBigInt = typeof val === "bigint";
-    if (isBigInt) {
-      const supportsRawJSON = "rawJSON" in JSON;
-      if (supportsRawJSON)
-        return JSON.rawJSON(val.toString());
-      return val.toString() + "n";
     }
     if (isFunctionReplacer) {
       val = replacer.call(parent, key, val);
@@ -58825,6 +58879,14 @@ var stringifyIteratively2 = (rootValue, replacer, spaceParam) => {
       if (isPrimitiveWrapper) {
         val = val.valueOf();
       }
+    }
+    if (!supportsRawJSON && typeof val === "string" && noiseValue2.test(val)) {
+      return val + "n";
+    }
+    if (typeof val === "bigint") {
+      if (supportsRawJSON)
+        return JSON.rawJSON(val.toString());
+      return val.toString() + "n";
     }
     return val;
   };
@@ -58954,52 +59016,54 @@ var stringifyIteratively2 = (rootValue, replacer, spaceParam) => {
   }
   return chunks.join("");
 };
+var createStringifyReplacer = (replacer, mapBigInt, markNoise) => {
+  const isFunctionReplacer = typeof replacer === "function";
+  const propertyList = Array.isArray(replacer) ? new Set(replacer.map(String)) : null;
+  return function(key, val) {
+    const isTopLevel = key === "";
+    const isPlainHolderObject = typeof this === "object" && this !== null && !Array.isArray(this);
+    const isFilteredKey = !isTopLevel && propertyList !== null && isPlainHolderObject && !propertyList.has(String(key));
+    if (isFilteredKey)
+      return void 0;
+    if (isFunctionReplacer) {
+      val = replacer.call(this, key, val);
+    }
+    if (markNoise && typeof val === "string" && noiseValue2.test(val)) {
+      return val + "n";
+    }
+    if (typeof val === "bigint") {
+      return mapBigInt(val);
+    }
+    return val;
+  };
+};
 var JSONStringify2 = (value, replacer, space) => {
   try {
     const supportsRawJSON = "rawJSON" in JSON;
     if (supportsRawJSON) {
       return originalStringify2(
         value,
-        (key, val) => {
-          if (typeof val === "bigint")
-            return JSON.rawJSON(val.toString());
-          const hasFunctionReplacer = typeof replacer === "function";
-          if (hasFunctionReplacer)
-            return replacer(key, val);
-          const isKeyInArrayReplacer = Array.isArray(replacer) && replacer.includes(key);
-          if (isKeyInArrayReplacer)
-            return val;
-          return val;
-        },
+        createStringifyReplacer(
+          replacer,
+          (val) => JSON.rawJSON(val.toString()),
+          false
+        ),
         space
       );
     }
-    if (!value)
+    if (!value && typeof value !== "bigint") {
       return originalStringify2(value, replacer, space);
+    }
     const convertedToCustomJSON = originalStringify2(
       value,
-      (key, val) => {
-        const isNoise = typeof val === "string" && noiseValue2.test(val);
-        if (isNoise)
-          return val.toString() + "n";
-        if (typeof val === "bigint")
-          return val.toString() + "n";
-        const hasFunctionReplacer = typeof replacer === "function";
-        if (hasFunctionReplacer)
-          return replacer(key, val);
-        const isKeyInArrayReplacer = Array.isArray(replacer) && replacer.includes(key);
-        if (isKeyInArrayReplacer)
-          return val;
-        return val;
-      },
+      createStringifyReplacer(replacer, (val) => val.toString() + "n", true),
       space
     );
     const processedJSON = convertedToCustomJSON.replace(
       bigIntsStringify2,
       "$1$2$3"
     );
-    const denoisedJSON = processedJSON.replace(noiseStringify2, "$1$2$3");
-    return denoisedJSON;
+    return processedJSON.replace(noiseStringify2, "$1$2$3");
   } catch (error2) {
     if (error2 instanceof RangeError) {
       const convertedJSON = stringifyIteratively2(value, replacer, space);
@@ -59032,31 +59096,20 @@ var isContextSourceSupported2 = () => {
     return false;
   }
 };
-var convertMarkedBigIntsReviver2 = (key, value, context3, userReviver) => {
-  const isCustomFormatBigInt = typeof value === "string" && customFormat2.test(value);
-  if (isCustomFormatBigInt)
-    return BigInt(value.slice(0, -1));
-  const isNoiseValue = typeof value === "string" && noiseValue2.test(value);
-  if (isNoiseValue)
-    return value.slice(0, -1);
-  const hasUserReviver = typeof userReviver === "function";
-  if (!hasUserReviver)
-    return value;
-  return userReviver(key, value, context3);
+var convertMarkedBigIntsReviver2 = function(key, value, context3, userReviver) {
+  value = decodeMarkedString(value);
+  return applyUserReviver(userReviver, this, key, value, context3);
 };
 var JSONParseV22 = (text, reviver) => {
-  return JSON.parse(text, (key, value, context3) => {
+  return JSON.parse(text, function(key, value, context3) {
     const isNumber = typeof value === "number";
-    const isOutOfBounds = value > Number.MAX_SAFE_INTEGER || value < Number.MIN_SAFE_INTEGER;
-    const isBigNumber = isNumber && isOutOfBounds;
-    const isInt = context3 && intRegex2.test(context3.source);
-    const isBigInt = isBigNumber && isInt;
+    const isBigNumber = isNumber && (value > Number.MAX_SAFE_INTEGER || value < Number.MIN_SAFE_INTEGER);
+    const hasSource = context3 !== void 0 && typeof context3.source === "string";
+    const isIntSource = hasSource && intRegex2.test(context3.source);
+    const isBigInt = isBigNumber && isIntSource;
     if (isBigInt)
-      return BigInt(context3.source);
-    const hasCustomReviver = typeof reviver === "function";
-    if (!hasCustomReviver)
-      return value;
-    return reviver(key, value, context3);
+      value = BigInt(context3.source);
+    return applyUserReviver(reviver, this, key, value, context3);
   });
 };
 var MAX_INT2 = Number.MAX_SAFE_INTEGER.toString();
@@ -59080,21 +59133,8 @@ var applyReviverIteratively2 = (parsed, userReviver) => {
       }
     } else {
       const { parent, key } = node;
-      let value = parent[key];
-      if (typeof value === "string") {
-        const isCustomFormatBigInt = customFormat2.test(value);
-        if (isCustomFormatBigInt) {
-          value = BigInt(value.slice(0, -1));
-        } else {
-          const isNoise = noiseValue2.test(value);
-          if (isNoise)
-            value = value.slice(0, -1);
-        }
-      }
-      const hasUserReviver = typeof userReviver === "function";
-      if (hasUserReviver) {
-        value = userReviver.call(parent, key, value);
-      }
+      let value = decodeMarkedString(parent[key]);
+      value = applyUserReviver(userReviver, parent, key, value);
       const isDeleted = value === void 0;
       if (isDeleted) {
         delete parent[key];
@@ -59124,16 +59164,21 @@ var serializeBigInts2 = (text) => {
   );
 };
 var JSONParse2 = (text, reviver) => {
-  if (!text)
+  if (typeof text !== "string" || !text)
     return originalParse2(text, reviver);
   try {
     if (isContextSourceSupported2())
       return JSONParseV22(text, reviver);
     const serializedData = serializeBigInts2(text);
-    return originalParse2(
-      serializedData,
-      (key, value, context3) => convertMarkedBigIntsReviver2(key, value, context3, reviver)
-    );
+    return originalParse2(serializedData, function(key, value, context3) {
+      return convertMarkedBigIntsReviver2.call(
+        this,
+        key,
+        value,
+        context3,
+        reviver
+      );
+    });
   } catch (error2) {
     if (error2 instanceof RangeError) {
       const serializedData = serializeBigInts2(text);
@@ -59180,7 +59225,7 @@ var RequestError2 = class extends Error {
     this.request = requestCopy;
   }
 };
-var VERSION22 = "10.0.16";
+var VERSION22 = "10.0.19";
 var defaults_default2 = {
   headers: {
     "user-agent": `octokit-request.js/${VERSION22} ${getUserAgent2()}`
@@ -59250,10 +59295,7 @@ async function fetchWrapper2(requestOptions) {
   }
   const status = fetchResponse.status;
   const url = fetchResponse.url;
-  const responseHeaders = {};
-  for (const [key, value] of fetchResponse.headers) {
-    responseHeaders[key] = value;
-  }
+  const responseHeaders = Object.fromEntries(fetchResponse.headers);
   const octokitResponse = {
     url,
     status,
@@ -59323,7 +59365,7 @@ async function getResponseData2(response) {
   }
 }
 function isJSONResponse2(mimetype) {
-  return mimetype.type === "application/json" || mimetype.type === "application/scim+json";
+  return mimetype.type === "application/json" || mimetype.type === "application/graphql-response+json" || mimetype.type === "application/scim+json";
 }
 function toErrorMessage2(data) {
   if (typeof data === "string") {
@@ -59335,9 +59377,9 @@ function toErrorMessage2(data) {
   if (typeof data === "object" && data !== null && "message" in data) {
     const objectData = data;
     const suffix = "documentation_url" in objectData ? ` - ${objectData.documentation_url}` : "";
-    return Array.isArray(objectData.errors) ? `${objectData.message}: ${objectData.errors.map((v) => JSON.stringify(v)).join(", ")}${suffix}` : `${objectData.message}${suffix}`;
+    return Array.isArray(objectData.errors) ? `${objectData.message}: ${objectData.errors.map((v) => JSONStringify2(v)).join(", ")}${suffix}` : `${objectData.message}${suffix}`;
   }
-  return `Unknown error: ${JSON.stringify(data)}`;
+  return `Unknown error: ${JSONStringify2(data)}`;
 }
 function withDefaults22(oldEndpoint, newDefaults) {
   const endpoint22 = oldEndpoint.defaults(newDefaults);
@@ -66402,7 +66444,7 @@ content-type/dist/index.js:
 @octokit/graphql/dist-bundle/index.js:
   (* v8 ignore if -- @preserve *)
 
-@angular/ng-dev/bundles/chunk-DRPSWF72.mjs:
+@angular/ng-dev/bundles/chunk-ZFIREXTK.mjs:
   (*! Bundled license information:
   
   yargs-parser/build/lib/string-utils.js:
@@ -66443,7 +66485,7 @@ content-type/dist/index.js:
      *)
   *)
 
-@angular/ng-dev/bundles/chunk-J2FF75LQ.mjs:
+@angular/ng-dev/bundles/chunk-OXAY4EXK.mjs:
   (*! Bundled license information:
   
   content-type/dist/index.js:

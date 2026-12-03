@@ -18,6 +18,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: angular/dev-infra/github-actions/branch-manager@58d8c8503c6172d011f47060d2c8902bc7b15b6c # main
+      - uses: angular/dev-infra/github-actions/branch-manager@923659393f9a36c7ff5d37a2a1fdb805e4fa7bb0 # main
         with:
           angular-robot-key: ${{ secrets.ANGULAR_ROBOT_PRIVATE_KEY }}

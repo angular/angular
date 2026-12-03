@@ -16,7 +16,7 @@ jobs:
     if: github.event_name == 'pull_request_target'
     runs-on: ubuntu-latest
     steps:
-      - uses: angular/dev-infra/github-actions/labeling/pull-request@58d8c8503c6172d011f47060d2c8902bc7b15b6c # main
+      - uses: angular/dev-infra/github-actions/labeling/pull-request@923659393f9a36c7ff5d37a2a1fdb805e4fa7bb0 # main
         with:
           angular-robot-key: ${{ secrets.ANGULAR_ROBOT_PRIVATE_KEY }}
           labels: '{"requires: TGP": ["packages/core/primitives/**/{*,.*}"]}'
@@ -24,14 +24,14 @@ jobs:
     if: github.event_name == 'pull_request_target'
     runs-on: ubuntu-latest
     steps:
-      - uses: angular/dev-infra/github-actions/post-approval-changes@58d8c8503c6172d011f47060d2c8902bc7b15b6c # main
+      - uses: angular/dev-infra/github-actions/post-approval-changes@923659393f9a36c7ff5d37a2a1fdb805e4fa7bb0 # main
         with:
           angular-robot-key: ${{ secrets.ANGULAR_ROBOT_PRIVATE_KEY }}
   issue_labels:
     if: github.event_name == 'issues'
     runs-on: ubuntu-latest
     steps:
-      - uses: angular/dev-infra/github-actions/labeling/issue@58d8c8503c6172d011f47060d2c8902bc7b15b6c # main
+      - uses: angular/dev-infra/github-actions/labeling/issue@923659393f9a36c7ff5d37a2a1fdb805e4fa7bb0 # main
         with:
           angular-robot-key: ${{ secrets.ANGULAR_ROBOT_PRIVATE_KEY }}
           google-generative-ai-key: ${{ secrets.GOOGLE_GENERATIVE_AI_KEY }}
