@@ -949,7 +949,6 @@
       "nextNgElementId",
       "nextNotification",
       "ngOnChangesSetInput",
-      "ngZoneToken",
       "noLeftoversInUrl",
       "noMatch",
       "noSideEffects",

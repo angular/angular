@@ -504,7 +504,6 @@
       "nativeRemoveNode",
       "nextNgElementId",
       "nextNotification",
-      "ngZoneToken",
       "noSideEffects",
       "nodeAnimationRuntime",
       "noop",

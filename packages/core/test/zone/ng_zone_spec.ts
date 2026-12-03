@@ -10,7 +10,14 @@
 import type {} from 'zone.js';
 
 import {firstValueFrom} from 'rxjs';
-import {Component, EventEmitter, NgZone, provideZoneChangeDetection} from '../../src/core';
+import {
+  Component,
+  EventEmitter,
+  Injectable,
+  NgZone,
+  provideZoneChangeDetection,
+  provideZonelessChangeDetection,
+} from '../../src/core';
 import {TestBed} from '../../testing';
 import {Log} from '../../testing/src/testing_internal';
 
@@ -18,6 +25,7 @@ import {isBrowser} from '@angular/private/testing';
 import {scheduleCallbackWithRafRace as scheduler} from '../../src/util/callback_scheduler';
 import {global} from '../../src/util/global';
 import {NoopNgZone} from '../../src/zone/ng_zone';
+import {INTERNAL_NG_ZONE} from '../../src/zone/ng_zone_token';
 import {ZoneJsNgZone} from '../../src/zone/zone_js_ng_zone';
 
 const resultTimer = 1000;
@@ -1380,6 +1388,52 @@ function commonTests() {
         // into a follow-up test
         await firstValueFrom(coalesceZone.onMicrotaskEmpty);
       });
+    });
+  });
+
+  describe('INTERNAL_NG_ZONE and custom NgZone providers', () => {
+    it('resolves INTERNAL_NG_ZONE to null and NgZone to NoopNgZone by default in zoneless mode', () => {
+      expect(TestBed.inject(INTERNAL_NG_ZONE)).toBeNull();
+      const zone = TestBed.inject(NgZone);
+      expect(zone).toBeInstanceOf(NoopNgZone);
+      expect(zone instanceof NgZone).toBeFalse();
+    });
+
+    it('aliases INTERNAL_NG_ZONE when NgZone is re-provided via useValue', () => {
+      const customZone = new NoopNgZone();
+      TestBed.configureTestingModule({
+        providers: [{provide: NgZone, useValue: customZone}],
+      });
+
+      expect(TestBed.inject(NgZone)).toBe(customZone);
+      expect(TestBed.inject(INTERNAL_NG_ZONE)).toBe(customZone);
+    });
+
+    it('aliases INTERNAL_NG_ZONE when NgZone is re-provided via useClass', () => {
+      @Injectable()
+      class CustomNgZone extends NgZone {
+        readonly isCustom = true;
+        constructor() {
+          super();
+        }
+      }
+
+      TestBed.configureTestingModule({
+        providers: [{provide: NgZone, useClass: CustomNgZone}],
+      });
+
+      const zone = TestBed.inject(NgZone);
+      expect(zone).toBeInstanceOf(CustomNgZone);
+      expect(TestBed.inject(INTERNAL_NG_ZONE)).toBe(zone);
+    });
+
+    it('resolves INTERNAL_NG_ZONE to null when provideZonelessChangeDetection overrides provideZoneChangeDetection', () => {
+      TestBed.configureTestingModule({
+        providers: [provideZoneChangeDetection(), provideZonelessChangeDetection()],
+      });
+
+      expect(TestBed.inject(INTERNAL_NG_ZONE)).toBeNull();
+      expect(TestBed.inject(NgZone)).toBeInstanceOf(NoopNgZone);
     });
   });
 }

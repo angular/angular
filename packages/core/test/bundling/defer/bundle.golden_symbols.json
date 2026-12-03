@@ -610,7 +610,6 @@
       "nextBindingIndex",
       "nextNgElementId",
       "nextNotification",
-      "ngZoneToken",
       "noSideEffects",
       "nodeAnimationRuntime",
       "noop",

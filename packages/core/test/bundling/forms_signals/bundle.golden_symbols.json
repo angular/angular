@@ -863,7 +863,6 @@
       "nextNgElementId",
       "nextNotification",
       "ngOnChangesSetInput",
-      "ngZoneToken",
       "noSideEffects",
       "nodeAnimationRuntime",
       "noop",

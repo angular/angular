@@ -12,9 +12,12 @@ import type {} from 'zone.js';
 import {ɵɵdefineInjectable} from '../di/interface/defs';
 import {RuntimeError, RuntimeErrorCode} from '../errors';
 import {EventEmitter} from '../event_emitter';
-import {assertNotInAngularZone, isAngularZoneProperty, isInAngularZone} from './ng_zone_token';
 
-export {isAngularZoneProperty};
+// The below is needed as otherwise a number of targets fail in G3 due to:
+// ERROR - [JSC_UNDEFINED_VARIABLE] variable Zone is undeclared
+declare const Zone: any;
+
+export const isAngularZoneProperty = 'isAngularZone';
 
 /**
  * An injectable service for executing work inside or outside of the Angular zone.
@@ -136,7 +139,8 @@ export class NgZone {
     This method checks whether the method call happens within an Angular Zone instance.
   */
   static isInAngularZone(): boolean {
-    return isInAngularZone();
+    // Zone needs to be checked, because this method might be called even when NoopNgZone is used.
+    return typeof Zone !== 'undefined' && Zone.current.get(isAngularZoneProperty) === true;
   }
 
   /**
@@ -155,7 +159,12 @@ export class NgZone {
     Assures that the method is called outside of the Angular Zone, otherwise throws an error.
   */
   static assertNotInAngularZone(): void {
-    assertNotInAngularZone();
+    if (NgZone.isInAngularZone()) {
+      throw new RuntimeError(
+        RuntimeErrorCode.UNEXPECTED_ZONE_STATE,
+        ngDevMode && 'Expected to not be in Angular Zone, but it is!',
+      );
+    }
   }
 
   /**
@@ -214,6 +223,9 @@ export class NgZone {
   runOutsideAngular<T>(fn: (...args: any[]) => T): T {
     return fn();
   }
+
+  /** @nocollapse */
+  static ɵisNgZone = true;
 
   /** @nocollapse */
   static ɵprov = /** @pureOrBreakMyCode */ /* @__PURE__ */ ɵɵdefineInjectable({

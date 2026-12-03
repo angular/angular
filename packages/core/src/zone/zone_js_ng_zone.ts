@@ -16,7 +16,6 @@ import {noop} from '../util/noop';
 
 import {AsyncStackTaggingZoneSpec} from './async-stack-tagging';
 import {InternalNgZoneOptions, isAngularZoneProperty, NgZone, NgZonePrivate} from './ng_zone';
-import {registerNgZoneToken} from './ng_zone_token';
 
 // The below is needed as otherwise a number of targets fail in G3 due to:
 // ERROR - [JSC_UNDEFINED_VARIABLE] variable Zone is undeclared
@@ -37,7 +36,6 @@ export class ZoneJsNgZone extends NgZone {
     shouldCoalesceRunChangeDetection?: boolean;
   }) {
     super(options);
-    registerNgZoneToken(NgZone);
     const {
       enableLongStackTrace = false,
       shouldCoalesceEventChangeDetection = false,

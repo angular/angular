@@ -1341,6 +1341,8 @@ export class NgZone {
     runOutsideAngular<T>(fn: (...args: any[]) => T): T;
     runTask<T>(fn: (...args: any[]) => T, applyThis?: any, applyArgs?: any[], name?: string): T;
     // (undocumented)
+    static ɵisNgZone: boolean;
+    // (undocumented)
     static ɵprov: _angular_core.ɵɵInjectableDeclaration<NgZone>;
 }
 
@@ -1934,7 +1936,7 @@ export class TemplateRef<C> {
 
 // @public
 export class Testability implements PublicTestability {
-    constructor(_ngZone: NgZone | null, registry: TestabilityRegistry, testabilityGetter: GetTestability);
+    constructor(_ngZone: NgZone, registry: TestabilityRegistry, testabilityGetter: GetTestability);
     findProviders(using: any, provider: string, exactMatch: boolean): any[];
     isStable(): boolean;
     whenStable(doneCb: Function, timeout?: number, updateCb?: Function): void;
