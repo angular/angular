@@ -694,68 +694,35 @@ export class NavigationTransitions {
               return EMPTY;
             }
 
-            if (t.guards.canActivateChecks.length === 0) {
-              // TODO(v23): Run createRouterState before resolveData in 3p as well.
-              // g3-only t = createAndSetRouterState(t);
-              return of(t);
-            }
-
-            const resolveStart = new ResolveStart(
-              t.id,
-              this.urlSerializer.serialize(t.extractedUrl),
-              this.urlSerializer.serialize(t.urlAfterRedirects!),
-              t.targetSnapshot!,
-            );
-            this.events.next(resolveStart);
-            if (!shouldContinueNavigation()) {
-              return EMPTY;
+            if (t.guards.canActivateChecks.length > 0) {
+              const resolveStart = new ResolveStart(
+                t.id,
+                this.urlSerializer.serialize(t.extractedUrl),
+                this.urlSerializer.serialize(t.urlAfterRedirects!),
+                t.targetSnapshot!,
+              );
+              this.events.next(resolveStart);
+              if (!shouldContinueNavigation()) {
+                return EMPTY;
+              }
             }
 
             // TODO(v23): Run createRouterState before resolveData in 3p as well.
             // g3-only t = createAndSetRouterState(t);
 
-            let dataResolved = false;
-            return of(t).pipe(
-              resolveData(this.paramsInheritanceStrategy),
-              tap({
-                next: () => {
-                  dataResolved = true;
-                  const resolveEnd = new ResolveEnd(
-                    t.id,
-                    this.urlSerializer.serialize(t.extractedUrl),
-                    this.urlSerializer.serialize(t.urlAfterRedirects!),
-                    t.targetSnapshot!,
-                  );
-                  this.events.next(resolveEnd);
-                },
-                complete: () => {
-                  if (!dataResolved) {
-                    this.cancelNavigationTransition(
-                      t,
-                      typeof ngDevMode === 'undefined' || ngDevMode
-                        ? `At least one route resolver didn't emit any value.`
-                        : '',
-                      NavigationCancellationCode.NoDataFromResolver,
-                    );
-                  }
-                },
-              }),
-            );
+            return this.resolveTransitionData(t);
           }),
 
           map((t: NavigationTransition) => createAndSetRouterState(t)), // 3p-only
 
           // --- LOAD COMPONENTS AND RESOURCES ---
-          switchMap((t: NavigationTransition) => {
-            const loadComponents$ = of(t).pipe(loadComponents(this.configLoader));
-            if (!this.routerResourcesFeature) {
-              return loadComponents$;
-            }
-            const setupResources$ = of(t).pipe(
-              this.routerResourcesFeature.setupAndRunResources(abortController.signal),
-            );
-            return combineLatest([loadComponents$, setupResources$]).pipe(map(() => t));
-          }),
+          switchMap((t: NavigationTransition) =>
+            this.runWithResources(
+              t,
+              of(t).pipe(loadComponents(this.configLoader)),
+              abortController.signal,
+            ),
+          ),
           tap((t: NavigationTransition) => {
             this.currentNavigation.update((nav) => {
               nav!.targetRouterState = t.targetRouterState!;
@@ -988,6 +955,54 @@ export class NavigationTransitions {
         // casting because `pipe` returns observable({}) when called with 8+ arguments
       }),
     ) as Observable<NavigationTransition>;
+  }
+
+  private resolveTransitionData(t: NavigationTransition): Observable<NavigationTransition> {
+    if (t.guards.canActivateChecks.length === 0) {
+      return of(t);
+    }
+
+    let dataResolved = false;
+    return of(t).pipe(
+      resolveData(this.paramsInheritanceStrategy),
+      tap({
+        next: () => {
+          dataResolved = true;
+          const resolveEnd = new ResolveEnd(
+            t.id,
+            this.urlSerializer.serialize(t.extractedUrl),
+            this.urlSerializer.serialize(t.urlAfterRedirects!),
+            t.targetSnapshot!,
+          );
+          this.events.next(resolveEnd);
+        },
+        complete: () => {
+          if (!dataResolved) {
+            this.cancelNavigationTransition(
+              t,
+              typeof ngDevMode === 'undefined' || ngDevMode
+                ? `At least one route resolver didn't emit any value.`
+                : '',
+              NavigationCancellationCode.NoDataFromResolver,
+            );
+          }
+        },
+      }),
+    );
+  }
+
+  private runWithResources(
+    t: NavigationTransition,
+    work$: Observable<NavigationTransition>,
+    abortSignal: AbortSignal,
+  ): Observable<NavigationTransition> {
+    if (!this.routerResourcesFeature) {
+      return work$;
+    }
+    const setupResources$ = of(t).pipe(
+      this.routerResourcesFeature.setupAndRunResources(abortSignal),
+    );
+    return combineLatest([work$, setupResources$]).pipe(map(() => t));
   }
 
   private cancelNavigationTransition(
