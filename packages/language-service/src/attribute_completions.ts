@@ -18,61 +18,20 @@ import {
   PotentialDirective,
   TemplateSymbol,
   TemplateTypeChecker,
-  TypeCheckableDirectiveMeta,
 } from '@angular/compiler-cli';
 import ts from 'typescript';
 
-import {DisplayInfoKind, unsafeCastDisplayInfoKindToScriptElementKind} from './utils/display_parts';
+import {
+  AsciiSortPriority,
+  AttributeCompletionKind,
+  getStructuralAttributes,
+} from './shared/completion_utils';
+import {selectorAttributes} from './shared/template_utils';
 import {makeElementSelector} from './utils';
+import {DisplayInfoKind, unsafeCastDisplayInfoKindToScriptElementKind} from './utils/display_parts';
 import {getClassDeclarationFromSymbolReference} from './utils/ts_utils';
 
-/**
- * Differentiates different kinds of `AttributeCompletion`s.
- */
-export enum AttributeCompletionKind {
-  /**
-   * Completion of an attribute from the HTML schema.
-   *
-   * Attributes often have a corresponding DOM property of the same name.
-   */
-  DomAttribute,
-
-  /**
-   * Completion of a property from the DOM schema.
-   *
-   * `DomProperty` completions are generated only for properties which don't share their name with
-   * an HTML attribute.
-   */
-  DomProperty,
-
-  /**
-   * Completion of an event from the DOM schema.
-   */
-  DomEvent,
-
-  /**
-   * Completion of an attribute that results in a new directive being matched on an element.
-   */
-  DirectiveAttribute,
-
-  /**
-   * Completion of an attribute that results in a new structural directive being matched on an
-   * element.
-   */
-  StructuralDirectiveAttribute,
-
-  /**
-   * Completion of an input from a directive which is either present on the element, or becomes
-   * present after the addition of this attribute.
-   */
-  DirectiveInput,
-
-  /**
-   * Completion of an output from a directive which is either present on the element, or becomes
-   * present after the addition of this attribute.
-   */
-  DirectiveOutput,
-}
+export {AsciiSortPriority, AttributeCompletionKind};
 
 /**
  * Completion of an attribute from the DOM schema.
@@ -429,19 +388,6 @@ function buildSnippet(insertSnippet: true | undefined, text: string): string | u
 }
 
 /**
- * Used to ensure Angular completions appear before DOM completions. Inputs and Outputs are
- * prioritized first while attributes which would match an additional directive are prioritized
- * second.
- *
- * This sort priority is based on the ASCII table. Other than `space`, the `!` is the first
- * printable character in the ASCII ordering.
- */
-export enum AsciiSortPriority {
-  First = '!',
-  Second = '"',
-}
-
-/**
  * Given an `AttributeCompletion`, add any available completions to a `ts.CompletionEntry` array of
  * results.
  *
@@ -647,82 +593,6 @@ export function getAttributeCompletionSymbol(
       if (!dirSymbol) return null;
       return checker.getDeclaredTypeOfSymbol(dirSymbol).getProperty(classPropertyName) ?? null;
   }
-}
-
-/**
- * Iterates over `CssSelector` attributes, which are internally represented in a zipped array style
- * which is not conducive to straightforward iteration.
- */
-function* selectorAttributes(selector: CssSelector): Iterable<[string, string]> {
-  for (let i = 0; i < selector.attrs.length; i += 2) {
-    yield [selector.attrs[i], selector.attrs[i + 1]];
-  }
-}
-
-function getStructuralAttributes(meta: TypeCheckableDirectiveMeta): string[] {
-  if (meta.selector === null) {
-    return [];
-  }
-
-  const structuralAttributes: string[] = [];
-  const selectors = CssSelector.parse(meta.selector);
-  for (const selector of selectors) {
-    if (selector.element !== null && selector.element !== 'ng-template') {
-      // This particular selector does not apply under structural directive syntax.
-      continue;
-    }
-
-    // Every attribute of this selector must be name-only - no required values.
-    const attributeSelectors = Array.from(selectorAttributes(selector));
-    if (!attributeSelectors.every(([_, attrValue]) => attrValue === '')) {
-      continue;
-    }
-
-    // Get every named selector.
-    const attributes = attributeSelectors.map(([attrName, _]) => attrName);
-
-    // Find the shortest attribute. This is the structural directive "base", and all potential
-    // input bindings must begin with the base. E.g. in `*ngFor="let a of b"`, `ngFor` is the
-    // base attribute, and the `of` binding key corresponds to an input of `ngForOf`.
-    const baseAttr = attributes.reduce(
-      (prev, curr) => (prev === null || curr.length < prev.length ? curr : prev),
-      null as string | null,
-    );
-    if (baseAttr === null) {
-      // No attributes in this selector?
-      continue;
-    }
-
-    // Validate that the attributes are compatible with use as a structural directive.
-    const isValid = (attr: string): boolean => {
-      // The base attribute is valid by default.
-      if (attr === baseAttr) {
-        return true;
-      }
-
-      // Non-base attributes must all be prefixed with the base attribute.
-      if (!attr.startsWith(baseAttr)) {
-        return false;
-      }
-
-      // Non-base attributes must also correspond to directive inputs.
-      if (!meta.inputs.hasBindingPropertyName(attr)) {
-        return false;
-      }
-
-      // This attribute is compatible.
-      return true;
-    };
-
-    if (!attributes.every(isValid)) {
-      continue;
-    }
-
-    // This attribute is valid as a structural attribute for this directive.
-    structuralAttributes.push(baseAttr);
-  }
-
-  return structuralAttributes;
 }
 
 export function buildAnimationCompletionEntries(
