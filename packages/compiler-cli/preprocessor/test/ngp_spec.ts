@@ -18,6 +18,7 @@ import {
   resolveSidecarBinary,
 } from './utils.js';
 import type {PerfSummary, RustSummary, TraceEvent} from '../src/perf.js';
+import {SidecarAnalyzer} from '../src/analyzer_sidecar.js';
 import {createHybridCompiler, HybridCompiler, type IAnalyzer} from '../src/hybrid_compiler.js';
 import {run} from '../ngp.js';
 
@@ -170,23 +171,20 @@ describe('ngp CLI (main.ts)', () => {
   });
 });
 
-describe('ngp CLI output of unchanged files', () => {
-  const ngpPath = path.resolve(import.meta.dirname, '../main.js');
-
-  const SERVICE_CONTENT = `export class Logger {
+const SERVICE_CONTENT = `export class Logger {
   log(message: string): void {
     console.log(message);
   }
 }
 `;
-  const COMPONENT_CONTENT = `import {Component} from '@angular/core';
+const COMPONENT_CONTENT = `import {Component} from '@angular/core';
 
 @Component({selector: 'my-cmp', template: '<div>{{ name }}</div>'})
 export class MyComponent {
   name = 'hello';
 }
 `;
-  const INJECTABLE_CONTENT = `import {Injectable} from '@angular/core';
+const INJECTABLE_CONTENT = `import {Injectable} from '@angular/core';
 
 @Injectable({providedIn: 'root'})
 export class DataService {
@@ -195,6 +193,9 @@ export class DataService {
   }
 }
 `;
+
+describe('ngp CLI output of unchanged files', () => {
+  const ngpPath = path.resolve(import.meta.dirname, '../main.js');
 
   let tempDir: string;
   let tsconfigPath: string;
@@ -212,9 +213,11 @@ export class DataService {
     const tsconfig = {compilerOptions: {strict: true}, files: Object.keys(files)};
     await fs.writeFile(tsconfigPath, JSON.stringify(tsconfig));
     await Promise.all(
-      Object.entries(files).map(([name, content]) =>
-        fs.writeFile(path.join(tempDir, name), content),
-      ),
+      Object.entries(files).map(async ([name, content]) => {
+        const filePath = path.join(tempDir, name);
+        await fs.mkdir(path.dirname(filePath), {recursive: true});
+        await fs.writeFile(filePath, content);
+      }),
     );
   }
 
@@ -331,6 +334,155 @@ export class DataService {
     } finally {
       await fs.rm(outDir, {recursive: true, force: true});
     }
+  });
+});
+
+describe('ngp sparse _overlayDir mode', () => {
+  let tempRoot: string;
+  let projectDir: string;
+  let overlayDir: string;
+  let tsconfigPath: string;
+
+  async function setupProject(files: Record<string, string>): Promise<void> {
+    tempRoot = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'ngp-overlay-test-')));
+    projectDir = path.join(tempRoot, 'project');
+    overlayDir = path.join(tempRoot, 'overlay');
+    await fs.mkdir(projectDir, {recursive: true});
+
+    const nodeModules = getOrCreateSyntheticNodeModules();
+    if (nodeModules) {
+      await fs.symlink(nodeModules, path.join(projectDir, 'node_modules'), 'dir');
+    }
+
+    tsconfigPath = path.join(projectDir, 'tsconfig.json');
+    await fs.writeFile(
+      tsconfigPath,
+      JSON.stringify({compilerOptions: {strict: true}, files: Object.keys(files)}),
+    );
+    await Promise.all(
+      Object.entries(files).map(async ([rel, content]) => {
+        const filePath = path.join(projectDir, rel);
+        await fs.mkdir(path.dirname(filePath), {recursive: true});
+        await fs.writeFile(filePath, content);
+      }),
+    );
+  }
+
+  async function runOverlay(
+    tsconfig: string,
+    rootDir: string,
+    targetOverlayDir: string,
+  ): Promise<void> {
+    const analyzer = new SidecarAnalyzer(resolveSidecarBinary());
+    await analyzer.initialize(tsconfig, true);
+    const compiler = createHybridCompiler(analyzer, {optimize: true, rootDir, incremental: false});
+    await run(compiler, {_overlayDir: targetOverlayDir, rootDir, tsconfigPath: tsconfig});
+  }
+
+  const overlayOutputs = (baseDir: string, relTsPath: string) => {
+    const base = path.join(baseDir, relTsPath.replace(/\.ts$/, ''));
+    return [`${base}.ng.ts`, `${base}.ng.ts.map`, `${base}.ngtypecheck.ts`];
+  };
+
+  afterEach(async () => {
+    if (tempRoot) {
+      await fs.rm(tempRoot, {recursive: true, force: true});
+    }
+  });
+
+  it('writes sparse outputs into _overlayDir with relative source maps and leaves sources untouched', async () => {
+    await setupProject({
+      'sub/my_cmp.ts': COMPONENT_CONTENT,
+      'data_service.ts': INJECTABLE_CONTENT,
+      'logger.ts': SERVICE_CONTENT,
+    });
+
+    await runOverlay(tsconfigPath, projectDir, overlayDir);
+
+    // Source tree remains completely untouched.
+    for (const rel of ['sub/my_cmp.ts', 'data_service.ts', 'logger.ts']) {
+      for (const sibling of overlayOutputs(projectDir, rel)) {
+        expect(await pathExists(sibling))
+          .withContext(sibling)
+          .toBe(false);
+      }
+    }
+
+    // Component writes .ng.ts, .ng.ts.map, and non-empty .ngtypecheck.ts mirrored under overlayDir.
+    const [cmpNgTs, cmpMapPath, cmpTcb] = overlayOutputs(overlayDir, 'sub/my_cmp.ts');
+    expect(await fs.readFile(cmpNgTs, 'utf-8')).toContain('ɵcmp');
+    const tcb = await fs.readFile(cmpTcb, 'utf-8');
+    expect(tcb.trim()).not.toBe('');
+    expect(tcb).not.toContain('// Empty TCB');
+
+    // Source map points back to the original .ts file via relative path.
+    const sourceMap = JSON.parse(await fs.readFile(cmpMapPath, 'utf-8')) as {sources: string[]};
+    expect(sourceMap.sources.length).toBe(1);
+    expect(path.resolve(path.dirname(cmpMapPath), sourceMap.sources[0])).toBe(
+      path.join(projectDir, 'sub/my_cmp.ts'),
+    );
+
+    // Changed file without template writes .ng.ts and .map, but no empty .ngtypecheck.ts.
+    const [svcNgTs, svcMap, svcTcb] = overlayOutputs(overlayDir, 'data_service.ts');
+    expect(await fs.readFile(svcNgTs, 'utf-8')).toContain('ɵprov');
+    expect(await pathExists(svcMap)).toBe(true);
+    expect(await pathExists(svcTcb)).toBe(false);
+
+    // Unchanged plain TS file produces no outputs at all.
+    for (const output of overlayOutputs(overlayDir, 'logger.ts')) {
+      expect(await pathExists(output))
+        .withContext(output)
+        .toBe(false);
+    }
+  });
+
+  it('rejects combining _overlayDir with outDir or inPlace and still closes analyzer', async () => {
+    for (const conflict of [{outDir: '/tmp/out'}, {inPlace: true}]) {
+      let closed = false;
+      const fakeAnalyzer = {
+        analyze: async function* () {},
+        analyzeOptimized: async function* () {},
+        close: () => {
+          closed = true;
+        },
+      } as unknown as IAnalyzer;
+      const compiler = new HybridCompiler(fakeAnalyzer, {optimize: false});
+
+      await expectAsync(
+        run(compiler, {_overlayDir: '/tmp/overlay', ...conflict}),
+      ).toBeRejectedWithError(/_overlayDir cannot be combined with outDir or inPlace/);
+      expect(closed).toBe(true);
+    }
+  });
+
+  it('refuses to emit files outside rootDir', async () => {
+    await setupProject({'../outside/outside.ts': INJECTABLE_CONTENT});
+
+    await expectAsync(runOverlay(tsconfigPath, projectDir, overlayDir)).toBeRejectedWithError(
+      /Refusing to emit .* outside _overlayDir/,
+    );
+    expect(await pathExists(path.join(tempRoot, 'outside.ng.ts'))).toBe(false);
+    expect(await pathExists(path.join(tempRoot, 'outside/outside.ng.ts'))).toBe(false);
+  });
+
+  it('canonicalizes symlinked rootDir and _overlayDir via analyzer.canonicalPaths', async () => {
+    await setupProject({'sub/my_cmp.ts': COMPONENT_CONTENT});
+    const symlinkRoot = path.join(tempRoot, 'project-link');
+    await fs.symlink(projectDir, symlinkRoot, 'dir');
+    await fs.mkdir(overlayDir, {recursive: true});
+    const symlinkOverlay = path.join(tempRoot, 'overlay-link');
+    await fs.symlink(overlayDir, symlinkOverlay, 'dir');
+
+    await runOverlay(path.join(symlinkRoot, 'tsconfig.json'), symlinkRoot, symlinkOverlay);
+
+    const [cmpNgTs, cmpMapPath, cmpTcb] = overlayOutputs(overlayDir, 'sub/my_cmp.ts');
+    expect(await fs.readFile(cmpNgTs, 'utf-8')).toContain('ɵcmp');
+    expect(await pathExists(cmpTcb)).toBe(true);
+
+    const sourceMap = JSON.parse(await fs.readFile(cmpMapPath, 'utf-8')) as {sources: string[]};
+    expect(path.resolve(path.dirname(cmpMapPath), sourceMap.sources[0])).toBe(
+      path.join(projectDir, 'sub/my_cmp.ts'),
+    );
   });
 });
 
