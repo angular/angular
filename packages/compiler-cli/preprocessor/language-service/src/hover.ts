@@ -10,7 +10,7 @@ import {TemplateTypeChecker} from './type_checker.js';
 import {getSetup} from './type_checker_setup.js';
 import {HybridCompiler} from '../../src/hybrid_compiler.js';
 import {TsGoFacade, StructuralQuickInfo} from './facade.js';
-import {SymbolKind} from './symbols.js';
+import {SymbolKind} from '@angular/compiler-cli/private/hybrid_analysis';
 import {getTargetAtPosition, SingleNodeTarget} from '@angular/language-service/private';
 import {
   getQuickInfoForBuiltIn,

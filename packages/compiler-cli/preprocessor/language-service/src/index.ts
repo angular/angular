@@ -11,7 +11,7 @@ export * from './hover.js';
 export * from './definitions.js';
 export * from './completions.js';
 export * from './attribute_completions.js';
-export * from './symbols.js';
+export {SymbolKind} from '@angular/compiler-cli/private/hybrid_analysis';
 export * from './quick_info_built_ins.js';
 export * from './utils.js';
 export * from './language_service.js';
