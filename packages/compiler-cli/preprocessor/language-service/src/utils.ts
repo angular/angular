@@ -247,7 +247,9 @@ export function isWithin(
 ): boolean {
   const start = typeof span.start === 'number' ? span.start : span.start.offset;
   const end = typeof span.end === 'number' ? span.end : span.end.offset;
-  return start <= position && position < end;
+  // Note both start and end are inclusive because we want to match conditions
+  // like ¦start and end¦ where ¦ is the cursor.
+  return start <= position && position <= end;
 }
 
 export function isBoundEventWithSyntheticHandler(event: TmplAstBoundEvent): boolean {
