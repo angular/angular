@@ -11,6 +11,7 @@ import {HybridCompiler} from '../../src/hybrid_compiler.js';
 import {Diagnostic, Position} from 'vscode-languageserver';
 import * as path from 'node:path';
 import {URI} from 'vscode-uri';
+import {shouldReportTemplateDiagnostic} from '@angular/compiler-cli/private/hybrid_analysis';
 
 import {
   positionToOffset,
@@ -57,22 +58,13 @@ export interface MappedLocation {
  * Determines if the diagnostic should be reported. Some diagnostics are produced because of the
  * way TCBs are generated; those diagnostics should not be reported as type check errors of the
  * template.
- *
- * @see https://github.com/angular/angular/blob/2896c93/packages/compiler-cli/src/ngtsc/typecheck/src/diagnostics.ts#L20-L32
  */
-const IGNORED_DIAGNOSTIC_CODES = new Set<number | string>([
-  6133, // $var is declared but its value is never read.
-  6199, // All variables are unused.
-  2695, // Left side of comma operator is unused and has no side effects.
-  7006, // Parameter '$event' implicitly has an 'any' type.
-]);
-
-export function shouldReportDiagnostic(diagnostic: Diagnostic): boolean {
-  const {code} = diagnostic;
-  if (code !== undefined && IGNORED_DIAGNOSTIC_CODES.has(code)) {
-    return false;
-  }
-  return true;
+export function shouldReportDiagnostic(
+  diagnostic: Diagnostic,
+  tcbCode?: string,
+  startOffset?: number,
+): boolean {
+  return shouldReportTemplateDiagnostic(diagnostic.code, tcbCode, startOffset);
 }
 
 function findNodeAt(sourceFile: ts.SourceFile, position: number): ts.Node | undefined {
@@ -173,7 +165,8 @@ export async function mapDiagnostics(
   const fileContentCache = new Map<string, string | null>();
 
   for (const diag of diagnostics) {
-    if (!shouldReportDiagnostic(diag)) {
+    const startOffset = positionToOffset(tcbCode, diag.range.start);
+    if (!shouldReportDiagnostic(diag, tcbCode, startOffset)) {
       continue;
     }
 
