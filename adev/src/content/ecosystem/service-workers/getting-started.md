@@ -155,7 +155,7 @@ Now look at how the browser and service worker handle the updated application.
 
 ## Service worker configuration
 
-Angular service workers support comprehensive configuration options through the `SwRegistrationOptions` interface, providing fine-grained control over registration behavior, caching, and script execution.
+Pass service worker registration options as a plain object to `provideServiceWorker()`. `SwRegistrationOptions` is declared as an abstract class because it also serves as a dependency injection token for `ServiceWorkerModule`; Angular does not instantiate it.
 
 ### Enabling and disabling service workers
 
