@@ -12,6 +12,7 @@ import {
   findNodeFromSerializedPosition,
   queryDirectiveForest,
 } from '../../../ng-devtools-backend/src/lib/directive-forest';
+import {getHydrationMismatchNode} from '../../../ng-devtools-backend/src/lib/hydration/hydration-mismatch';
 import {getInjectorFromElementNode} from '../../../ng-devtools-backend/src/lib/injector-tree/injector-tree';
 
 import {ElementPosition, SignalNodePosition} from '../../../protocol';
@@ -65,6 +66,14 @@ const chromeWindowExtensions = {
       return undefined;
     }
     return node.nativeElement;
+  },
+  findHydrationMismatchNodeByPosition: (serializedId: string): Node | undefined => {
+    const node = findNodeFromSerializedPosition(serializedId);
+    if (node === null) {
+      console.error(`Cannot find element associated with node ${serializedId}`);
+      return undefined;
+    }
+    return getHydrationMismatchNode(node.nativeElement) ?? node.nativeElement;
   },
   findSignalNodeByPosition: (args: any): any => {
     const ng = ngDebugClient();

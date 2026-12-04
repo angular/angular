@@ -6,7 +6,10 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {ɵDebugSignalGraph as InternalDebugSignalGraph} from '@angular/core';
+import {
+  ɵDebugSignalGraph as InternalDebugSignalGraph,
+  ɵHydratedNode as HydrationNode,
+} from '@angular/core';
 import {debounceTime} from 'rxjs';
 import {
   ComponentExplorerViewQuery,
@@ -36,7 +39,7 @@ import {
 
 import {ComponentInspector} from './component-inspector/component-inspector';
 import {setConsoleReference} from './console/set-console-reference';
-import {queryDirectiveForest} from './directive-forest';
+import {findNodeInForest, queryDirectiveForest} from './directive-forest';
 import {
   getLatestDirectiveState,
   logDirectiveValue,
@@ -44,6 +47,11 @@ import {
 } from './directive-forest/directive-state/directive-state';
 import {getDirectiveForestManager} from './directive-forest/manager';
 import {getDirectiveCdStrategy} from './directive-forest/utils/directive';
+import {
+  getHydrationMismatchNode,
+  highlightHydrationMismatchByPosition,
+  unhighlightHydrationMismatch,
+} from './hydration/hydration-mismatch';
 import {loadHydrationOverlays} from './hydration/hydration-overlays';
 import {
   getElementInjectorElement,
@@ -123,6 +131,7 @@ export const subscribeToClientEvents = (
 
   messageBus.on('updateState', updateDirectiveState);
   messageBus.on('logValue', logDirectiveValue);
+  messageBus.on('logHydrationMismatchNode', logHydrationMismatchNode);
 
   messageBus.on('getInjectorProviders', getInjectorProvidersCallback(messageBus));
 
@@ -410,7 +419,13 @@ const setupInspector = (messageBus: MessageBus<Events>): ComponentInspector => {
   messageBus.on('createHighlightOverlay', (position: ElementPosition) => {
     inspector.highlightByPosition(position);
   });
-  messageBus.on('removeHighlightOverlay', () => inspector.unhighlight());
+  messageBus.on('highlightHydrationMismatchNode', (position: ElementPosition) => {
+    highlightHydrationMismatchByPosition(position);
+  });
+  messageBus.on('removeHighlightOverlay', () => {
+    inspector.unhighlight();
+    unhighlightHydrationMismatch();
+  });
 
   return inspector;
 };
@@ -573,6 +588,25 @@ const getInjectorProvidersCallback =
 
     messageBus.emit('latestInjectorProviders', [injector, serializedProviderRecords]);
   };
+
+const logHydrationMismatchNode = (position: ElementPosition): void => {
+  const forest = getDirectiveForestManager().getDirectiveForest();
+  const host = findNodeInForest(position, forest);
+  if (!host) {
+    return;
+  }
+  const info = (host as HydrationNode).__ngDebugHydrationInfo__;
+  const mismatchNode = getHydrationMismatchNode(host);
+  if (mismatchNode) {
+    const label =
+      info?.status === 'mismatched' && info.isParentFallback
+        ? 'Hydration mismatch parent element (expected node was missing):'
+        : 'Hydration mismatch DOM node:';
+    log(label, mismatchNode);
+    return;
+  }
+  log('Hydration mismatch component host:', host);
+};
 
 const logProvider = (
   serializedInjector: SerializedInjector,
