@@ -1274,9 +1274,11 @@ import {Component, input} from '@angular/core';
     <input [(ngModel)]="inputB().prop.prop" />
     <input (ngModelChange)="inputC() = $event" />
     <input (ngModelChange)="inputD().prop = $event + inputF()" />
+    <input (ngModelChange)="inputG() ??= $event" />
   `,
   host: {
     '(click)': 'inputE() = true',
+    '(focus)': 'inputH() += 1',
   },
 })
 class TwoWayBinding {
@@ -1286,6 +1288,8 @@ class TwoWayBinding {
   readonly inputD = input({ prop: '' });
   readonly inputE = input(false);
   readonly inputF = input('');
+  readonly inputG = input<string | null>(null);
+  readonly inputH = input(0);
 }
 @@@@@@ temporary_variables.ts @@@@@@
 
@@ -1483,6 +1487,19 @@ import {input} from '@angular/core';
 export class TestCmp {
   readonly testParenthesisInput = input(false);
   readonly notMutated = input(true);
+  readonly nullishAssigned = input<boolean | null>(null);
+  readonly nullishAssignedInMethod = input<{
+    foo?: string;
+}>();
+
+  testNullishAssignment() {
+    this.nullishAssigned ??= true;
+  }
+
+  testNullishAssignmentWithPropertyWrite() {
+    this.nullishAssignedInMethod ??= {};
+    this.nullishAssignedInMethod().foo ??= 'x';
+  }
 
   testParenthesis() {
     // prettier-ignore
