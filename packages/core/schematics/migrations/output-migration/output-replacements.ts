@@ -42,10 +42,14 @@ export function calculateDeclarationReplacement(
   info: ProgramInfo,
   node: ts.PropertyDeclaration,
   aliasParam?: string,
+  fallbackPayloadType?: ts.TypeNode,
 ): Replacement {
   const sf = node.getSourceFile();
 
-  const payloadTypes = getPayloadTypes(node);
+  let payloadTypes = getPayloadTypes(node);
+  if (payloadTypes === undefined && fallbackPayloadType !== undefined) {
+    payloadTypes = ts.factory.createNodeArray([fallbackPayloadType]);
+  }
 
   const outputCall = ts.factory.createCallExpression(
     ts.factory.createIdentifier('output'),
