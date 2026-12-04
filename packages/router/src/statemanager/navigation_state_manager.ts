@@ -197,6 +197,10 @@ export class NavigationStateManager extends StateManager {
             return;
           }
         }
+        // Do not commit router state if the transition was canceled or superseded while awaiting commitUrl.
+        if (this.currentNavigation.routerTransition !== transition) {
+          return;
+        }
         // Commit the internal router state.
         this.commitTransition(transition);
         resolve();
@@ -323,6 +327,13 @@ export class NavigationStateManager extends StateManager {
    * state before the transition.
    */
   private async cancel(transition: RouterNavigation, cause: NavigationCancel | NavigationError) {
+    // If commitUrl() already resolved our precommitHandler while awaiting an external precommit
+    // handler, rejectNavigateEvent() cannot abort the browser commit. Track the in-flight
+    // committed promise so we can roll back browser history if it still commits after cancel.
+    const pendingCommitted =
+      this.currentNavigation.navigationEvent && !this.currentNavigation.commitUrl
+        ? this.navigation.transition?.committed
+        : undefined;
     this.currentNavigation.rejectNavigateEvent?.();
     const clearedState = {}; // Marker to detect if a new navigation started during async ops.
     this.currentNavigation = clearedState;
@@ -337,18 +348,32 @@ export class NavigationStateManager extends StateManager {
       }
       return;
     }
+    // If the current browser entry ID is already the same as our target active entry,
+    // no browser history manipulation is needed unless a commit was already in flight.
+    if (this.navigation.currentEntry!.id === this.activeHistoryEntry.id) {
+      if (!pendingCommitted) {
+        this.resetInternalState(transition.finalUrl, false);
+        return;
+      }
+      try {
+        await pendingCommitted;
+      } catch {
+        return;
+      }
+      if (
+        this.currentNavigation !== clearedState ||
+        this.navigation.currentEntry!.id === this.activeHistoryEntry.id
+      ) {
+        return;
+      }
+    }
+
     // Determine if the rollback should be a traversal to a specific previous entry
     // or a replacement of the current URL.
     const isTraversalReset =
       this.canceledNavigationResolution === 'computed' &&
       this.navigation.currentEntry!.key !== this.activeHistoryEntry.key;
     this.resetInternalState(transition.finalUrl, isTraversalReset);
-
-    // If the current browser entry ID is already the same as our target active entry,
-    // no browser history manipulation is needed.
-    if (this.navigation.currentEntry!.id === this.activeHistoryEntry.id) {
-      return;
-    }
 
     // If the cancellation was not due to a guard or resolver (e.g., superseded by another
     // navigation, or aborted by user), there's a race condition. Another navigation might
