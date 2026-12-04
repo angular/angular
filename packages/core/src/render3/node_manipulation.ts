@@ -8,6 +8,7 @@
 
 import {consumerDestroy, setActiveConsumer} from '../../primitives/signals';
 
+import {ErrorHandler} from '../error_handler';
 import {RuntimeError, RuntimeErrorCode} from '../errors';
 import {NotificationSource} from '../change_detection/scheduling/zoneless_scheduling';
 import {hasInSkipHydrationBlockFlag} from '../hydration/skip_hydration';
@@ -256,11 +257,11 @@ export function detachViewFromDOM(tView: TView, lView: LView) {
  *
  *  @param rootView The view to destroy
  */
-export function destroyViewTree(rootView: LView): void {
+export function destroyViewTree(rootView: LView, isCreationAbort = false): void {
   // If the view has no children, we can clean it up and return early.
   let lViewOrLContainer = rootView[CHILD_HEAD];
   if (!lViewOrLContainer) {
-    return cleanUpView(rootView[TVIEW], rootView);
+    return cleanUpView(rootView[TVIEW], rootView, isCreationAbort);
   }
 
   while (lViewOrLContainer) {
@@ -281,13 +282,16 @@ export function destroyViewTree(rootView: LView): void {
       // should be called in order from the bottom up.
       while (lViewOrLContainer && !lViewOrLContainer![NEXT] && lViewOrLContainer !== rootView) {
         if (isLView(lViewOrLContainer)) {
-          cleanUpView(lViewOrLContainer[TVIEW], lViewOrLContainer);
+          cleanUpView(lViewOrLContainer[TVIEW], lViewOrLContainer, isCreationAbort);
         }
         lViewOrLContainer = lViewOrLContainer[PARENT];
       }
       if (lViewOrLContainer === null) lViewOrLContainer = rootView;
       if (isLView(lViewOrLContainer)) {
-        cleanUpView(lViewOrLContainer[TVIEW], lViewOrLContainer);
+        cleanUpView(lViewOrLContainer[TVIEW], lViewOrLContainer, isCreationAbort);
+      }
+      if (lViewOrLContainer === rootView) {
+        break;
       }
       next = lViewOrLContainer && lViewOrLContainer![NEXT];
     }
@@ -327,6 +331,41 @@ export function destroyLView(tView: TView, lView: LView) {
 }
 
 /**
+ * Tears down a partially created view tree after creation throws, without running
+ * `ngOnDestroy` hooks (directives have not received bindings, view queries, or `ngOnInit`,
+ * and node-scoped providers share `tView.destroyHooks`; use `DestroyRef` for creation-abort
+ * cleanup) or performing DOM removal / `renderer.destroyNode` (avoiding mutation of
+ * potentially hydrated or caller-owned host DOM). Isolates each cleanup and `DestroyRef`
+ * callback so secondary throws cannot abort remaining teardown or mask the primary
+ * creation error.
+ */
+export function abortViewCreation(rootView: LView): void {
+  destroyViewTree(rootView, true);
+}
+
+function invokeCleanup(
+  lView: LView,
+  isolate: boolean,
+  fn: (this: any) => void,
+  context?: unknown,
+): void {
+  if (!isolate) {
+    fn.call(context);
+    return;
+  }
+  try {
+    fn.call(context);
+  } catch (err) {
+    try {
+      lView[INJECTOR]?.get(ErrorHandler, null)?.handleError(err);
+    } catch {
+      // Ignore errors from injector lookup or rethrowing ErrorHandlers so remaining
+      // teardown completes and the primary creation error is preserved.
+    }
+  }
+}
+
+/**
  * Calls onDestroys hooks for all directives and pipes in a given view and then removes all
  * listeners. Listeners are removed as the last step so events delivered in the onDestroys hooks
  * can be propagated to @Output listeners.
@@ -334,7 +373,7 @@ export function destroyLView(tView: TView, lView: LView) {
  * @param tView `TView` for the `LView` to clean up.
  * @param lView The LView to clean up
  */
-function cleanUpView(tView: TView, lView: LView): void {
+function cleanUpView(tView: TView, lView: LView, isCreationAbort = false): void {
   if (isDestroyed(lView)) {
     return;
   }
@@ -354,11 +393,14 @@ function cleanUpView(tView: TView, lView: LView): void {
 
     lView[REACTIVE_TEMPLATE_CONSUMER] && consumerDestroy(lView[REACTIVE_TEMPLATE_CONSUMER]);
 
-    executeOnDestroys(tView, lView);
-    processCleanups(tView, lView);
+    if (!isCreationAbort) {
+      executeOnDestroys(tView, lView);
+    }
+    processCleanups(tView, lView, isCreationAbort);
     // For component views only, the local renderer is destroyed at clean up time.
     if (lView[TVIEW].type === TViewType.Component) {
-      lView[RENDERER].destroy();
+      const renderer = lView[RENDERER];
+      invokeCleanup(lView, isCreationAbort, renderer.destroy, renderer);
     }
 
     const declarationContainer = lView[DECLARATION_LCONTAINER];
@@ -384,34 +426,42 @@ function cleanUpView(tView: TView, lView: LView): void {
 }
 
 /** Removes listeners and unsubscribes from output subscriptions */
-function processCleanups(tView: TView, lView: LView): void {
+function processCleanups(tView: TView, lView: LView, isCreationAbort = false): void {
   ngDevMode && assertNotReactive(processCleanups.name);
   const tCleanup = tView.cleanup;
-  const lCleanup = lView[CLEANUP]!;
-  if (tCleanup !== null) {
-    for (let i = 0; i < tCleanup.length - 1; i += 2) {
-      if (typeof tCleanup[i] === 'string') {
-        // This is a native DOM listener. It will occupy 4 entries in the TCleanup array (hence i +=
-        // 2 at the end of this block).
-        const targetIdx = tCleanup[i + 3];
-        ngDevMode && assertNumber(targetIdx, 'cleanup target must be a number');
-        if (targetIdx >= 0) {
-          // Destroy anything whose teardown is a function call (e.g. QueryList, ModelSignal).
-          lCleanup[targetIdx]();
-        } else {
-          // Subscription
-          lCleanup[-targetIdx].unsubscribe();
-        }
-        i += 2;
-      } else {
-        // This is a cleanup function that is grouped with the index of its context
-        const context = lCleanup[tCleanup[i + 1]];
-        tCleanup[i].call(context);
-      }
-    }
-  }
+  const lCleanup = lView[CLEANUP];
   if (lCleanup !== null) {
     lView[CLEANUP] = null;
+    if (tCleanup !== null) {
+      for (let i = 0; i < tCleanup.length - 1; i += 2) {
+        if (typeof tCleanup[i] === 'string') {
+          // This is a native DOM listener. It will occupy 4 entries in the TCleanup array (hence
+          // i += 2 at the end of this block).
+          const targetIdx = tCleanup[i + 3];
+          ngDevMode && assertNumber(targetIdx, 'cleanup target must be a number');
+          if (targetIdx >= 0) {
+            // Destroy anything whose teardown is a function call (e.g. QueryList, ModelSignal).
+            const cleanupFn = lCleanup[targetIdx];
+            if (!isCreationAbort || cleanupFn !== undefined) {
+              invokeCleanup(lView, isCreationAbort, cleanupFn);
+            }
+          } else {
+            // Subscription
+            const subscription = lCleanup[-targetIdx];
+            if (!isCreationAbort || subscription !== undefined) {
+              invokeCleanup(lView, isCreationAbort, subscription.unsubscribe, subscription);
+            }
+          }
+          i += 2;
+        } else {
+          // This is a cleanup function that is grouped with the index of its context
+          const context = lCleanup[tCleanup[i + 1]];
+          if (!isCreationAbort || context !== undefined) {
+            invokeCleanup(lView, isCreationAbort, tCleanup[i], context);
+          }
+        }
+      }
+    }
   }
   const destroyHooks = lView[ON_DESTROY_HOOKS];
   if (destroyHooks !== null) {
@@ -421,7 +471,7 @@ function processCleanups(tView: TView, lView: LView): void {
     for (let i = 0; i < destroyHooks.length; i++) {
       const destroyHooksFn = destroyHooks[i];
       ngDevMode && assertFunction(destroyHooksFn, 'Expecting destroy hook to be a function.');
-      destroyHooksFn();
+      invokeCleanup(lView, isCreationAbort, destroyHooksFn);
     }
   }
 
@@ -430,7 +480,7 @@ function processCleanups(tView: TView, lView: LView): void {
   if (effects !== null) {
     lView[EFFECTS] = null;
     for (const effect of effects) {
-      effect.destroy();
+      invokeCleanup(lView, isCreationAbort, effect.destroy, effect);
     }
   }
 }
