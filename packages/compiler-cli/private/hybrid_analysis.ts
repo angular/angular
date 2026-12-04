@@ -18,11 +18,19 @@ export {ImportManager} from '../src/ngtsc/translator';
 export {type ReferenceEmitter} from '../src/ngtsc/imports';
 export * from './hybrid_preprocessor';
 export type {ReflectionHost, ClassDeclaration} from '../src/ngtsc/reflection';
-export type {TypeCheckSourceResolver} from '../src/ngtsc/typecheck/src/tcb_util';
 export {
+  findSourceLocation,
+  findTypeCheckBlock,
+  isInHostBindingTcb,
+  type TypeCheckSourceResolver,
+} from '../src/ngtsc/typecheck/src/tcb_util';
+export {
+  findAllMatchingNodes,
   findFirstMatchingNode,
   ExpressionIdentifier,
   hasExpressionIdentifier,
+  hasIgnoreForDiagnosticsMarker,
+  readSpanComment,
 } from '../src/ngtsc/typecheck/src/comments';
 export {
   SymbolBuilder,

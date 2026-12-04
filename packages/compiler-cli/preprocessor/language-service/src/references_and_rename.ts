@@ -26,7 +26,7 @@ import {
 } from './references_and_rename_utils.js';
 import {getTcbPath, offsetToPosition} from './tcb_ls_util.js';
 import {canonicalizePath} from './utils.js';
-import {SymbolKind} from './symbols.js';
+import {SymbolKind} from '@angular/compiler-cli/private/hybrid_analysis';
 
 export interface RenameInfo {
   canRename: boolean;

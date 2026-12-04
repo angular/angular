@@ -6,7 +6,6 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import ts from 'typescript';
 export {
   getLineStarts,
   positionToOffset,
@@ -50,17 +49,4 @@ export function getTemplateLocationFromTcbLocation(
 
 export function getTcbPath(tsFilePath: string): string {
   return `${tsFilePath.replace(/\.ts$/, '')}.ngtypecheck.ts`;
-}
-
-export function isTcbFunction(
-  node: ts.Node,
-  expectedId?: string,
-): node is ts.FunctionDeclaration & {name: ts.Identifier} {
-  if (!ts.isFunctionDeclaration(node) || !node.name) {
-    return false;
-  }
-  const isMatch = expectedId
-    ? node.name.text === `_${expectedId}`
-    : node.name.text.startsWith('_tcb');
-  return isMatch && node.parameters.length === 1 && node.parameters[0].name.getText() === 'this';
 }

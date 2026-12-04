@@ -25,14 +25,18 @@ import {
   CssSelector,
   ExpressionIdentifier,
 } from '@angular/compiler';
-import {hasExpressionIdentifier} from '@angular/compiler-cli/private/hybrid_analysis';
+import {
+  findSourceLocation,
+  hasExpressionIdentifier,
+  isInHostBindingTcb,
+  SymbolKind,
+} from '@angular/compiler-cli/private/hybrid_analysis';
 import ts from 'typescript';
 import {Location, Range} from 'vscode-languageserver';
 import {URI} from 'vscode-uri';
 import {fileURLToPath} from 'node:url';
 
 import {getTargetAtPosition, TargetNodeKind} from '@angular/language-service/private';
-import {SymbolKind} from './symbols.js';
 import {TemplateTypeChecker} from './type_checker.js';
 import {SetupResult} from './type_checker_setup.js';
 import {HybridCompiler} from '../../src/hybrid_compiler.js';
@@ -40,10 +44,8 @@ import {
   getTemplateLocationFromTcbLocation,
   offsetToPosition,
   positionToOffset,
-  isTcbFunction,
   getTcbPath,
 } from './tcb_ls_util.js';
-import {readSpanComment} from './comments.js';
 import {isWithin, getDirectiveMatchesForAttribute, canonicalizePath} from './utils.js';
 import {makeClassKey} from '../../src/compiler-utils.js';
 import {ClassMetadata} from '../../src/types.js';
@@ -496,21 +498,22 @@ export async function convertToTemplateDocumentSpan(
     }
   }
 
-  let currentNode: ts.Node | undefined = effectiveNode ?? tcbNode;
-  let typeCheckId: string | undefined;
-  while (currentNode !== undefined) {
-    if (isTcbFunction(currentNode)) {
-      typeCheckId = currentNode.name.text.substring(1);
-      break;
-    }
-    currentNode = currentNode.parent;
-  }
+  const lookupNode = effectiveNode ?? tcbNode;
+  const sourceLocation = lookupNode
+    ? findSourceLocation(lookupNode, tcbSf, /*isDiagnosticsRequest*/ false)
+    : null;
+  const typeCheckId = sourceLocation?.id;
 
   const metadata = await hybridCompiler.getClassMetadata(tsFilePath);
   const typeCheckIdMap = await hybridCompiler.getTypeCheckIdMap(tsFilePath);
   let templatePath = tsFilePath;
 
-  if (metadata && typeCheckIdMap && typeCheckId) {
+  if (
+    metadata &&
+    typeCheckIdMap &&
+    typeCheckId &&
+    (!lookupNode || !isInHostBindingTcb(lookupNode))
+  ) {
     for (const cls of metadata.classes ?? []) {
       if (cls.className && cls.component?.templateUrl) {
         const classKey = makeClassKey(cls.className, cls.span.start);
@@ -523,19 +526,9 @@ export async function convertToTemplateDocumentSpan(
     }
   }
 
-  let mapped: {start: number; end: number} | null = null;
-  let currNode: ts.Node | undefined = effectiveNode ?? tcbNode;
-  while (currNode && !isTcbFunction(currNode)) {
-    const span = readSpanComment(currNode, tcbSf);
-    if (span) {
-      mapped = {start: span.start, end: span.end};
-      break;
-    }
-    currNode = currNode.parent;
-  }
-  if (!mapped) {
-    mapped = getTemplateLocationFromTcbLocation(tcbCode, startOffset);
-  }
+  const mapped: {start: number; end: number} | null = sourceLocation
+    ? {start: sourceLocation.span.start, end: sourceLocation.span.end}
+    : getTemplateLocationFromTcbLocation(tcbCode, startOffset);
   if (!mapped) {
     return null;
   }

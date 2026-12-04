@@ -20,7 +20,7 @@ import {HybridCompiler} from '../../src/hybrid_compiler.js';
 import {TemplateTypeChecker} from './type_checker.js';
 import {TsGoFacade} from './facade.js';
 import {getSetup} from './type_checker_setup.js';
-import {SymbolKind} from './symbols.js';
+import {SymbolKind} from '@angular/compiler-cli/private/hybrid_analysis';
 import {getTcbPath, offsetToPosition} from './tcb_ls_util.js';
 import {findTightestNode} from './references_and_rename_utils.js';
 
