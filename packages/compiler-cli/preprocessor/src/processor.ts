@@ -2715,10 +2715,10 @@ function buildPropDecoratorsExpr(
     let predicateExpr: o.Expression = new o.WrappedNodeExpr(
       new RawSource(predicateStr, [query.predicateSpan]),
     );
-    // `memberMetadataFromSignalQuery`: a locator that is not string-literal-like (the only case
-    // in which a signal query has no selectors) is wrapped in `forwardRef`. When the user already
-    // wrote `forwardRef(() => ...)`, preserve the local `forwardRef` identifier to match ngtsc.
-    if (!query.predicateSelectors) {
+    // AOT `ɵsetClassMetadata` (`memberMetadataFromSignalQuery`) wraps non-string locators in
+    // `forwardRef`. JIT `static propDecorators` (`queryFunctionsTransforms`) passes the predicate
+    // through unchanged, so only re-wrap when `ng-analyze` unwrapped a user-written `forwardRef`.
+    if (!query.predicateSelectors && (!isJit || query.isForwardRef)) {
       const prefixBeforePredicate = s.original.slice(
         query.propertySpan?.start ?? classMeta.span.start,
         query.predicateSpan.start,

@@ -207,7 +207,7 @@ describe('jit: true Angular member and constructor parameter decorator downlevel
   it('includes both traditional member decorators and signal APIs in static propDecorators for jit: true', async () => {
     const outputs = await compileFiles({
       '/test.ts': `
-        import {Component, Input, input, model, output, viewChild, contentChild, ElementRef} from '@angular/core';
+        import {Component, Input, forwardRef, input, model, output, viewChild, contentChild, ElementRef} from '@angular/core';
 
         export class ChildCmp {}
 
@@ -222,6 +222,7 @@ describe('jit: true Angular member and constructor parameter decorator downlevel
           readonly sigModel = model(0, {alias: 'modelAlias'});
           readonly sigOut = output<string>();
           readonly child = viewChild.required(ChildCmp);
+          readonly forwardChild = viewChild(forwardRef(() => ChildCmp));
           readonly projected = contentChild<ElementRef>('proj');
         }
       `,
@@ -242,8 +243,9 @@ describe('jit: true Angular member and constructor parameter decorator downlevel
       "sigModel: [{type: i0.Input, args: [{isSignal: true, alias: 'modelAlias', required: false}]}, {type: i0.Output, args: ['modelAliasChange']}]",
     );
     expect(content).toContain("sigOut: [{type: i0.Output, args: ['sigOut']}]");
+    expect(content).toContain('child: [{type: i0.ViewChild, args: [ChildCmp, {isSignal: true}]}]');
     expect(content).toContain(
-      'child: [{type: i0.ViewChild, args: [i0.forwardRef(() => ChildCmp), {isSignal: true}]}]',
+      'forwardChild: [{type: i0.ViewChild, args: [forwardRef(() => ChildCmp), {isSignal: true}]}]',
     );
     expect(content).toContain(
       "projected: [{type: i0.ContentChild, args: ['proj', {isSignal: true}]}]",
