@@ -961,6 +961,50 @@ runInEachFileSystem((os: string) => {
       expect(env.getContents('test.js')).not.toContain('NonJitComponent.prototype, "nonJitInput"');
     });
 
+    it('should not wrap signal query predicates in forwardRef for components marked as `jit: true`', () => {
+      env.write(
+        'test.ts',
+        `
+        import {Component, contentChild, contentChildren, forwardRef, viewChild, viewChildren} from '@angular/core';
+
+        @Component({selector: 'child', template: ''})
+        export class ChildComponent {}
+
+        @Component({
+          template: '<child />',
+          imports: [ChildComponent],
+          jit: true,
+        })
+        export class JitHostComponent {
+          child = viewChild.required(ChildComponent);
+          children = viewChildren(ChildComponent);
+          projected = contentChild(ChildComponent);
+          projectedAll = contentChildren(ChildComponent);
+          explicitForward = viewChild(forwardRef(() => ChildComponent));
+        }
+      `,
+      );
+
+      env.driveMain();
+
+      const js = trim(env.getContents('test.js')).replace(/,\s*\]/g, ']');
+      expect(js).toContain(
+        'child: [{ type: i0.ViewChild, args: [ChildComponent, { isSignal: true }] }]',
+      );
+      expect(js).toContain(
+        'children: [{ type: i0.ViewChildren, args: [ChildComponent, { isSignal: true }] }]',
+      );
+      expect(js).toContain(
+        'projected: [{ type: i0.ContentChild, args: [ChildComponent, { isSignal: true }] }]',
+      );
+      expect(js).toContain(
+        'projectedAll: [{ type: i0.ContentChildren, args: [ChildComponent, { isSignal: true }] }]',
+      );
+      expect(js).toContain(
+        'explicitForward: [{ type: i0.ViewChild, args: [forwardRef(() => ChildComponent), { isSignal: true }] }]',
+      );
+    });
+
     it('should run JIT transform for `NgModule` marked as `jit: true`', () => {
       env.write(
         'test.ts',
