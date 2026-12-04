@@ -14,7 +14,7 @@ import {
 } from '@angular/common';
 import {Component} from '@angular/core';
 import {TestBed} from '@angular/core/testing';
-import {provideRouter, RouterLink} from '@angular/router';
+import {provideRouter, RouterLink, withAuxiliaryOutletsAndMatrixParams} from '@angular/router';
 import {RouterTestingHarness} from '@angular/router/testing';
 
 @Component({
@@ -157,10 +157,13 @@ describe('Trailing Slash Integration', () => {
   it('should handle auxiliary routes with trailing slash', async () => {
     TestBed.configureTestingModule({
       providers: [
-        provideRouter([
-          {path: 'a', component: HomeCmp},
-          {path: 'b', outlet: 'aux', component: ChildCmp},
-        ]),
+        provideRouter(
+          [
+            {path: 'a', component: HomeCmp},
+            {path: 'b', outlet: 'aux', component: ChildCmp},
+          ],
+          withAuxiliaryOutletsAndMatrixParams(),
+        ),
         {provide: LocationStrategy, useClass: TrailingSlashPathLocationStrategy},
       ],
     });

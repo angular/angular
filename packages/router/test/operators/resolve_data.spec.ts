@@ -8,7 +8,13 @@
 
 import {Component} from '@angular/core';
 import {TestBed} from '@angular/core/testing';
-import {ActivatedRouteSnapshot, provideRouter, Router, withRouterConfig} from '../../index';
+import {
+  ActivatedRouteSnapshot,
+  provideRouter,
+  Router,
+  withAuxiliaryOutletsAndMatrixParams,
+  withRouterConfig,
+} from '../../index';
 import {RouterTestingHarness} from '../../testing';
 import {EMPTY, interval, NEVER, of} from 'rxjs';
 import {useAutoTick} from '@angular/private/testing';
@@ -56,33 +62,36 @@ describe('resolveData operator', () => {
     let bValue = 0;
     TestBed.configureTestingModule({
       providers: [
-        provideRouter([
-          {
-            path: 'a',
-            runGuardsAndResolvers: () => false,
-            children: [
-              {
-                path: '',
-                resolve: {d0: () => ++value},
-                runGuardsAndResolvers: 'always',
-                children: [],
-              },
-            ],
-          },
-          {
-            path: 'b',
-            outlet: 'aux',
-            runGuardsAndResolvers: () => false,
-            children: [
-              {
-                path: '',
-                resolve: {d1: () => ++bValue},
-                runGuardsAndResolvers: 'always',
-                children: [],
-              },
-            ],
-          },
-        ]),
+        provideRouter(
+          [
+            {
+              path: 'a',
+              runGuardsAndResolvers: () => false,
+              children: [
+                {
+                  path: '',
+                  resolve: {d0: () => ++value},
+                  runGuardsAndResolvers: 'always',
+                  children: [],
+                },
+              ],
+            },
+            {
+              path: 'b',
+              outlet: 'aux',
+              runGuardsAndResolvers: () => false,
+              children: [
+                {
+                  path: '',
+                  resolve: {d1: () => ++bValue},
+                  runGuardsAndResolvers: 'always',
+                  children: [],
+                },
+              ],
+            },
+          ],
+          withAuxiliaryOutletsAndMatrixParams(),
+        ),
       ],
     });
     const router = TestBed.inject(Router);

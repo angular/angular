@@ -10,10 +10,11 @@ import {EnvironmentInjector, Type} from '@angular/core';
 import {MonoTypeOperatorFunction} from 'rxjs';
 import {mergeMap} from 'rxjs/operators';
 
+import type {RecognizeFn} from '../auxiliary_outlets_feature';
 import type {Route} from '../models';
 import type {NavigationTransition} from '../navigation_transition';
-import {recognize as recognizeFn} from '../recognize';
 import type {RouterConfigLoader} from '../router_config_loader';
+import {simpleRecognize} from '../simple_recognize';
 import type {UrlSerializer} from '../url_tree';
 
 export function recognize(
@@ -24,6 +25,7 @@ export function recognize(
   serializer: UrlSerializer,
   paramsInheritanceStrategy: 'emptyOnly' | 'always',
   abortSignal: AbortSignal,
+  recognizeFn: RecognizeFn = simpleRecognize,
 ): MonoTypeOperatorFunction<NavigationTransition> {
   return mergeMap(async (t) => {
     const {state: targetSnapshot, tree: urlAfterRedirects} = await recognizeFn(
