@@ -8,6 +8,7 @@
 
 export {type SymbolReference, SymbolKind} from '../src/ngtsc/typecheck/api';
 export type {ClassDeclaration} from '../src/ngtsc/reflection';
+export {shouldReportTemplateDiagnostic} from '../src/ngtsc/typecheck/src/diagnostics';
 export {
   findSourceLocation,
   findTypeCheckBlock,
