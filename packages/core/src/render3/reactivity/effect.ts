@@ -124,9 +124,10 @@ export type EffectCleanupRegisterFn = (cleanupFn: EffectCleanupFn) => void;
  * component tree, such as in a root service.
  *
  * The two effect types differ in their timing. Component effects run as a component lifecycle
- * event during Angular's synchronization (change detection) process, and can safely read input
- * signals or create/destroy views that depend on component state. Root effects run as microtasks
- * and have no connection to the component tree or change detection.
+ * event during Angular's synchronization (change detection) process, before their component is
+ * checked, and can safely read input signals or create/destroy views that depend on component
+ * state. Root effects also run during change detection, but at the start of the process, before
+ * any component is checked, and have no connection to the component tree.
  *
  * `effect()` must be run in injection context, unless the `injector` option is manually specified.
  *
