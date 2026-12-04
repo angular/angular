@@ -1300,21 +1300,22 @@ fn complete_across_files(files: &[(&str, &str)], consumer: &str) -> ResolvedValu
         let parsed = ctx.parse_file(file).await;
         let syntax = {
             let guard = parsed.lock().expect("ParsedFile lock poisoned");
-            let dep = guard.borrow_dependent();
-            let import_map = extract_import_map(&dep.module_record);
-            let last_expr = dep
-                .program
-                .body
-                .iter()
-                .rev()
-                .find_map(|stmt| match stmt {
-                    oxc_ast::ast::Statement::ExpressionStatement(s) => Some(&s.expression),
-                    _ => None,
-                })
-                .expect("consumer must end with an expression statement");
-            let env = ResolvedEnv::new();
-            let input = EvalInput::new(dep, &import_map, file, EvalMode::Syntax, &env, foreign);
-            evaluate_expression(last_expr, &input)
+            guard.with_dependent(|_, dep| {
+                let import_map = extract_import_map(&dep.module_record);
+                let last_expr = dep
+                    .program
+                    .body
+                    .iter()
+                    .rev()
+                    .find_map(|stmt| match stmt {
+                        oxc_ast::ast::Statement::ExpressionStatement(s) => Some(&s.expression),
+                        _ => None,
+                    })
+                    .expect("consumer must end with an expression statement");
+                let env = ResolvedEnv::new();
+                let input = EvalInput::new(dep, &import_map, file, EvalMode::Syntax, &env, foreign);
+                evaluate_expression(last_expr, &input)
+            })
         };
         super::evaluate_value_completely(&ctx, &syntax, foreign).await
     })
@@ -1653,21 +1654,22 @@ fn complete_across_files_with_dts(
         let parsed = ctx.parse_file(file).await;
         let syntax = {
             let guard = parsed.lock().expect("ParsedFile lock poisoned");
-            let dep = guard.borrow_dependent();
-            let import_map = extract_import_map(&dep.module_record);
-            let last_expr = dep
-                .program
-                .body
-                .iter()
-                .rev()
-                .find_map(|stmt| match stmt {
-                    oxc_ast::ast::Statement::ExpressionStatement(s) => Some(&s.expression),
-                    _ => None,
-                })
-                .expect("consumer must end with an expression statement");
-            let env = ResolvedEnv::new();
-            let input = EvalInput::new(dep, &import_map, file, EvalMode::Syntax, &env, foreign);
-            evaluate_expression(last_expr, &input)
+            guard.with_dependent(|_, dep| {
+                let import_map = extract_import_map(&dep.module_record);
+                let last_expr = dep
+                    .program
+                    .body
+                    .iter()
+                    .rev()
+                    .find_map(|stmt| match stmt {
+                        oxc_ast::ast::Statement::ExpressionStatement(s) => Some(&s.expression),
+                        _ => None,
+                    })
+                    .expect("consumer must end with an expression statement");
+                let env = ResolvedEnv::new();
+                let input = EvalInput::new(dep, &import_map, file, EvalMode::Syntax, &env, foreign);
+                evaluate_expression(last_expr, &input)
+            })
         };
         super::evaluate_value_completely(&ctx, &syntax, foreign).await
     })

@@ -53,13 +53,13 @@ pub(crate) fn ts_class_signal_facts(
     })
 }
 
-pub(crate) fn dts_class_signal_facts<'a>(
+pub(crate) fn dts_class_signal_facts<'a, 's>(
     class: &Class<'a>,
     reference_id: ReferenceId,
     semantic: &Semantic<'a>,
     import_map: &HashMap<String, ImportedSymbol>,
     super_class: Option<DeclarationTuple>,
-    signal_input_names: impl IntoIterator<Item = &'a str>,
+    signal_input_names: impl IntoIterator<Item = &'s str>,
 ) -> (OwnSignalFacts, Option<ClassSignalFacts>) {
     let mut own = extract_own_signal_facts(class, semantic, import_map, false, true);
     for name in signal_input_names {
@@ -580,9 +580,9 @@ impl<'a> SignalDetectCtx<'a, '_> {
     }
 }
 
-fn decompose_signal_callee<'a>(
-    callee: &'a Expression<'a>,
-) -> Option<(&'a IdentifierReference<'a>, Option<&'a str>, bool)> {
+fn decompose_signal_callee<'r, 'a>(
+    callee: &'r Expression<'a>,
+) -> Option<(&'r IdentifierReference<'a>, Option<&'r str>, bool)> {
     if let Expression::Identifier(ident) = callee {
         return Some((ident, None, false));
     }
@@ -740,12 +740,10 @@ async fn resolve_signal_facts(
     let syntax = ctx.analyze_file_syntax(decl_file_id).await;
     let parsed = ctx.parse_file(decl_file_id).await;
     let guard = parsed.lock().unwrap();
-    let symbol_name = guard
-        .borrow_dependent()
-        .semantic
-        .scoping()
-        .symbol_name(resolved.symbol_id);
-    syntax.signal_facts.get(symbol_name).cloned()
+    guard.with_dependent(|_, dep| {
+        let symbol_name = dep.semantic.scoping().symbol_name(resolved.symbol_id);
+        syntax.signal_facts.get(symbol_name).cloned()
+    })
 }
 
 /// Flatten `own` signal members with inherited signal members along the `extends` chain,

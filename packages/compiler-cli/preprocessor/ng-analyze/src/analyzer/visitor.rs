@@ -27,15 +27,15 @@ use super::{
 };
 
 /// Visitor that collects Angular decorated classes (non-optimized mode)
-pub struct ClassVisitor<'a> {
-    source_text: &'a str,
-    converter: &'a Utf8ToUtf16,
-    file_path: &'a Path,
+pub struct ClassVisitor<'a, 'b> {
+    source_text: &'b str,
+    converter: &'b Utf8ToUtf16,
+    file_path: &'b Path,
     file_id: crate::query::FileId,
-    import_map: &'a std::collections::HashMap<String, ImportedSymbol>,
-    angular_imports: &'a crate::analyzer::imports::AngularImports,
-    semantic: &'a Semantic<'a>,
-    local_exported_names: &'a HashSet<&'a str>,
+    import_map: &'b std::collections::HashMap<String, ImportedSymbol>,
+    angular_imports: &'b crate::analyzer::imports::AngularImports,
+    semantic: &'b Semantic<'a>,
+    local_exported_names: &'b HashSet<&'b str>,
     file_exports: FileExportInfo,
     compile_non_exported_classes: bool,
     enable_hmr: bool,
@@ -48,17 +48,17 @@ pub struct ClassVisitor<'a> {
     diagnostics: Vec<crate::NgDiagnostic>,
 }
 
-impl<'a> ClassVisitor<'a> {
+impl<'a, 'b> ClassVisitor<'a, 'b> {
     #[allow(clippy::too_many_arguments)]
     pub fn new(
-        source_text: &'a str,
-        converter: &'a Utf8ToUtf16,
-        semantic: &'a Semantic<'a>,
-        file_path: &'a Path,
+        source_text: &'b str,
+        converter: &'b Utf8ToUtf16,
+        semantic: &'b Semantic<'a>,
+        file_path: &'b Path,
         file_id: crate::query::FileId,
-        import_map: &'a std::collections::HashMap<String, ImportedSymbol>,
-        angular_imports: &'a crate::analyzer::imports::AngularImports,
-        local_exported_names: &'a HashSet<&'a str>,
+        import_map: &'b std::collections::HashMap<String, ImportedSymbol>,
+        angular_imports: &'b crate::analyzer::imports::AngularImports,
+        local_exported_names: &'b HashSet<&'b str>,
         file_exports: FileExportInfo,
         compile_non_exported_classes: bool,
         enable_hmr: bool,
@@ -560,7 +560,7 @@ fn process_class_common<'a>(
     import_map: &std::collections::HashMap<String, ImportedSymbol>,
     angular_imports: &crate::analyzer::imports::AngularImports,
     semantic: &Semantic<'a>,
-    local_exported_names: &HashSet<&'a str>,
+    local_exported_names: &HashSet<&str>,
     eval: &crate::evaluator::EvalInput<'a, '_>,
     enable_hmr: bool,
     super_class: Option<crate::DeclarationTuple>,
@@ -966,13 +966,13 @@ struct ClassVisitorOutput {
 /// [`super::load_syntax_resources`] to complete Stage 1, otherwise `template`, `template_url` and
 /// `style_urls` stay unset.
 #[allow(clippy::too_many_arguments)]
-pub fn analyze_parsed(
+pub fn analyze_parsed<'a>(
     path: &Path,
     file_id: crate::query::FileId,
     source_text: &str,
-    program: &oxc_ast::ast::Program<'_>,
-    module_record: &oxc_syntax::module_record::ModuleRecord<'_>,
-    semantic: &Semantic<'_>,
+    program: &oxc_ast::ast::Program<'a>,
+    module_record: &oxc_syntax::module_record::ModuleRecord<'a>,
+    semantic: &Semantic<'a>,
     converter: &Utf8ToUtf16,
     is_core: bool,
     compile_non_exported_classes: bool,
@@ -1416,7 +1416,7 @@ mod tests {
     fn has_non_exported_generic_bounds<'a>(
         type_parameters: &Option<oxc_allocator::Box<oxc_ast::ast::TSTypeParameterDeclaration<'a>>>,
         semantic: &Semantic<'a>,
-        local_exported_names: &HashSet<&'a str>,
+        local_exported_names: &HashSet<&str>,
         import_map: &HashMap<String, ImportedSymbol>,
     ) -> bool {
         extract_type_parameters(

@@ -48,7 +48,7 @@ pub enum EvalMode {
 
 /// Everything one evaluation pass needs about the file it runs in.
 pub struct EvalInput<'a, 'e> {
-    pub semantic: &'a Semantic<'a>,
+    pub semantic: &'e Semantic<'a>,
     /// The file being evaluated.
     pub file: FileId,
     /// Local import bindings, from
@@ -65,7 +65,7 @@ impl<'a, 'e> EvalInput<'a, 'e> {
     /// Build an input from a cached [`ParsedFileDependent`] view (the normal production path —
     /// no loose `source_text`/`Semantic` threading).
     pub fn new(
-        parsed: &'a ParsedFileDependent<'a>,
+        parsed: &'e ParsedFileDependent<'a>,
         import_map: &'e HashMap<String, ImportedSymbol>,
         file: FileId,
         mode: EvalMode,
@@ -88,14 +88,14 @@ impl<'a, 'e> EvalInput<'a, 'e> {
 /// to the parameter's `SymbolId`, which is cleaner.)
 pub(crate) type Scope = HashMap<oxc_semantic::SymbolId, ResolvedValue>;
 
-pub fn evaluate_expression(expr: &Expression<'_>, input: &EvalInput<'_, '_>) -> ResolvedValue {
+pub fn evaluate_expression<'a>(expr: &Expression<'a>, input: &EvalInput<'a, '_>) -> ResolvedValue {
     Interpreter::new(input).visit_expression_direct(expr, &Scope::new())
 }
 
 /// Evaluate a TypeScript type node. Sync, single-file.
-pub fn evaluate_type(
-    ts_type: &oxc_ast::ast::TSType<'_>,
-    input: &EvalInput<'_, '_>,
+pub fn evaluate_type<'a>(
+    ts_type: &oxc_ast::ast::TSType<'a>,
+    input: &EvalInput<'a, '_>,
 ) -> ResolvedValue {
     Interpreter::new(input).visit_type(ts_type, &Scope::new())
 }
@@ -277,10 +277,10 @@ pub fn evaluate_symbol_declaration(
     interp.visit_declaration(symbol_id, span, &Scope::new())
 }
 
-fn symbol_value_declaration<'a>(
-    semantic: &'a Semantic<'a>,
+fn symbol_value_declaration<'s, 'a>(
+    semantic: &'s Semantic<'a>,
     symbol_id: oxc_semantic::SymbolId,
-) -> &'a oxc_semantic::AstNode<'a> {
+) -> &'s oxc_semantic::AstNode<'a> {
     let primary = semantic.symbol_declaration(symbol_id);
     if matches!(
         primary.kind(),

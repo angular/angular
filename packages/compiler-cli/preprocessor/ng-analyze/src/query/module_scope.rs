@@ -514,11 +514,7 @@ impl<'a> ScopeEnv<'a> {
         let parsed = self.ctx.parse_file(reference.file).await;
         let span = {
             let guard = parsed.lock().unwrap();
-            guard
-                .borrow_dependent()
-                .semantic
-                .scoping()
-                .symbol_span(reference_id.symbol)
+            guard.with_dependent(|_, dep| dep.semantic.scoping().symbol_span(reference_id.symbol))
         };
         self.wire_span(reference.file, span).await
     }

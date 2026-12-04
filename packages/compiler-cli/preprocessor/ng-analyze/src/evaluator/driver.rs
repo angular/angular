@@ -51,18 +51,19 @@ async fn reevaluate_ast_expression(
     let node_id = node_id?;
     let parsed = ctx.parse_file(file_id).await;
     let guard = parsed.lock().expect("ParsedFile lock poisoned");
-    let dep = guard.borrow_dependent();
-    let import_map = crate::analyzer::extract_import_map(&dep.module_record);
-    let input = EvalInput {
-        semantic: &dep.semantic,
-        file: file_id,
-        import_map: &import_map,
-        mode: EvalMode::Semantic,
-        env,
-        foreign,
-    };
+    guard.with_dependent(|_, dep| {
+        let import_map = crate::analyzer::extract_import_map(&dep.module_record);
+        let input = EvalInput {
+            semantic: &dep.semantic,
+            file: file_id,
+            import_map: &import_map,
+            mode: EvalMode::Semantic,
+            env,
+            foreign,
+        };
 
-    crate::evaluator::interpreter::evaluate_node_id(node_id, &input)
+        crate::evaluator::interpreter::evaluate_node_id(node_id, &input)
+    })
 }
 
 /// Resolves all [`IncompleteValue`] holes in `value` via `ctx`, demoting any remaining
@@ -336,29 +337,32 @@ fn run_task_locked(
     foreign: &[&dyn ForeignFunctionResolver],
 ) -> ResolvedValue {
     let guard = parsed.lock().expect("ParsedFile lock poisoned");
-    let dep = guard.borrow_dependent();
-    let import_map = extract_import_map(&dep.module_record);
-    let input = EvalInput {
-        semantic: &dep.semantic,
-        file: file_id,
-        import_map: &import_map,
-        mode: EvalMode::Semantic,
-        env,
-        foreign,
-    };
-    match task {
-        EvalTask::Declaration { symbol } => evaluate_symbol_declaration(*symbol, &input),
-        EvalTask::DefaultExpression => match find_default_export_expression(dep) {
-            Some(expr) => evaluate_expression(expr, &input),
-            None => ResolvedValue::dynamic(file_id, Span::default(), DynamicReason::ExportNotFound),
-        },
-        EvalTask::Member { base, member } => evaluate_static_member(base, member, &input),
-        EvalTask::Call {
-            callee,
-            args,
-            call_span,
-        } => evaluate_function_call(callee, args, *call_span, &input),
-    }
+    guard.with_dependent(|_, dep| {
+        let import_map = extract_import_map(&dep.module_record);
+        let input = EvalInput {
+            semantic: &dep.semantic,
+            file: file_id,
+            import_map: &import_map,
+            mode: EvalMode::Semantic,
+            env,
+            foreign,
+        };
+        match task {
+            EvalTask::Declaration { symbol } => evaluate_symbol_declaration(*symbol, &input),
+            EvalTask::DefaultExpression => match find_default_export_expression(dep) {
+                Some(expr) => evaluate_expression(expr, &input),
+                None => {
+                    ResolvedValue::dynamic(file_id, Span::default(), DynamicReason::ExportNotFound)
+                }
+            },
+            EvalTask::Member { base, member } => evaluate_static_member(base, member, &input),
+            EvalTask::Call {
+                callee,
+                args,
+                call_span,
+            } => evaluate_function_call(callee, args, *call_span, &input),
+        }
+    })
 }
 
 /// Identity of a Member/Call resolution for cycle detection and memoization.
@@ -554,18 +558,19 @@ async fn resolve_ambient_global(
         let parsed = ctx.parse_file(dts_file_id).await;
         let found = {
             let guard = parsed.lock().expect("ParsedFile lock poisoned");
-            let dep = guard.borrow_dependent();
-            find_ambient_global_value_symbol(dep, &name).map(|symbol_id| {
-                let import_map = extract_import_map(&dep.module_record);
-                let input = EvalInput {
-                    semantic: &dep.semantic,
-                    file: dts_file_id,
-                    import_map: &import_map,
-                    mode: EvalMode::Semantic,
-                    env: &ResolvedEnv::new(),
-                    foreign,
-                };
-                (symbol_id, evaluate_symbol_declaration(symbol_id, &input))
+            guard.with_dependent(|_, dep| {
+                find_ambient_global_value_symbol(dep, &name).map(|symbol_id| {
+                    let import_map = extract_import_map(&dep.module_record);
+                    let input = EvalInput {
+                        semantic: &dep.semantic,
+                        file: dts_file_id,
+                        import_map: &import_map,
+                        mode: EvalMode::Semantic,
+                        env: &ResolvedEnv::new(),
+                        foreign,
+                    };
+                    (symbol_id, evaluate_symbol_declaration(symbol_id, &input))
+                })
             })
         };
         let Some((symbol_id, probe)) = found else {
@@ -769,12 +774,13 @@ fn resolve_named_export<'a, 's>(
                 // `ClassInfo::name_span` is UTF-16; `ValueReference::span` must be a byte span.
                 let (symbol_name, symbol_span) = {
                     let guard = parsed.lock().unwrap();
-                    let dep = guard.borrow_dependent();
-                    let scoping = dep.semantic.scoping();
-                    (
-                        scoping.symbol_name(decl.symbol_id).to_string(),
-                        scoping.symbol_span(decl.symbol_id),
-                    )
+                    guard.with_dependent(|_, dep| {
+                        let scoping = dep.semantic.scoping();
+                        (
+                            scoping.symbol_name(decl.symbol_id).to_string(),
+                            scoping.symbol_span(decl.symbol_id),
+                        )
+                    })
                 };
 
                 if let Some(info) = syntax.class_index.get(&symbol_name) {
@@ -806,17 +812,18 @@ fn resolve_named_export<'a, 's>(
 
                 let probe = {
                     let guard = parsed.lock().unwrap();
-                    let dep = guard.borrow_dependent();
-                    let import_map = extract_import_map(&dep.module_record);
-                    let input = EvalInput {
-                        semantic: &dep.semantic,
-                        file: decl_file_id,
-                        import_map: &import_map,
-                        mode: EvalMode::Semantic,
-                        env: &ResolvedEnv::new(),
-                        foreign,
-                    };
-                    evaluate_symbol_declaration(decl.symbol_id, &input)
+                    guard.with_dependent(|_, dep| {
+                        let import_map = extract_import_map(&dep.module_record);
+                        let input = EvalInput {
+                            semantic: &dep.semantic,
+                            file: decl_file_id,
+                            import_map: &import_map,
+                            mode: EvalMode::Semantic,
+                            env: &ResolvedEnv::new(),
+                            foreign,
+                        };
+                        evaluate_symbol_declaration(decl.symbol_id, &input)
+                    })
                 };
 
                 // Parity: re-run the declaration the chase resolved (as `visitDeclaration` does),
@@ -2534,22 +2541,23 @@ mod tests {
             let parsed = ctx.parse_file(file_id).await;
             let probe = {
                 let guard = parsed.lock().unwrap();
-                let dep = guard.borrow_dependent();
-                let symbol_id = dep
-                    .semantic
-                    .scoping()
-                    .get_root_binding(name.into())
-                    .expect("exported const binding");
-                let import_map = extract_import_map(&dep.module_record);
-                let input = EvalInput {
-                    semantic: &dep.semantic,
-                    file: file_id,
-                    import_map: &import_map,
-                    mode: EvalMode::Semantic,
-                    env: &ResolvedEnv::new(),
-                    foreign: &[],
-                };
-                evaluate_symbol_declaration(symbol_id, &input)
+                guard.with_dependent(|_, dep| {
+                    let symbol_id = dep
+                        .semantic
+                        .scoping()
+                        .get_root_binding(name.into())
+                        .expect("exported const binding");
+                    let import_map = extract_import_map(&dep.module_record);
+                    let input = EvalInput {
+                        semantic: &dep.semantic,
+                        file: file_id,
+                        import_map: &import_map,
+                        mode: EvalMode::Semantic,
+                        env: &ResolvedEnv::new(),
+                        foreign: &[],
+                    };
+                    evaluate_symbol_declaration(symbol_id, &input)
+                })
             };
             evaluate_value_completely(&ctx, &probe, &[]).await
         })

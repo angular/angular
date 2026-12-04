@@ -153,12 +153,10 @@ async fn resolve_di_facts(
     let syntax = ctx.analyze_file_syntax(decl_file_id).await;
     let parsed = ctx.parse_file(decl_file_id).await;
     let guard = parsed.lock().unwrap();
-    let symbol_name = guard
-        .borrow_dependent()
-        .semantic
-        .scoping()
-        .symbol_name(resolved.symbol_id);
-    syntax.di_facts.get(symbol_name).cloned()
+    guard.with_dependent(|_, dep| {
+        let symbol_name = dep.semantic.scoping().symbol_name(resolved.symbol_id);
+        syntax.di_facts.get(symbol_name).cloned()
+    })
 }
 
 /// The facts of the class a reference points at.

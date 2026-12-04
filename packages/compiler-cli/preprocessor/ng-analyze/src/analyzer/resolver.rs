@@ -29,12 +29,10 @@ pub async fn resolve_declaration_async(
     let evaluated = ctx.analyze_file_evaluated(decl_file_id).await;
     let parsed = ctx.parse_file(decl_file_id).await;
     let guard = parsed.lock().unwrap();
-    let symbol_name = guard
-        .borrow_dependent()
-        .semantic
-        .scoping()
-        .symbol_name(resolved.symbol_id);
-    evaluated.class_index.get(symbol_name).cloned()
+    guard.with_dependent(|_, dep| {
+        let symbol_name = dep.semantic.scoping().symbol_name(resolved.symbol_id);
+        evaluated.class_index.get(symbol_name).cloned()
+    })
 }
 
 fn field_key(field: &crate::AngularFieldMetadata) -> Option<(&str, &str)> {

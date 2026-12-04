@@ -106,11 +106,11 @@ pub struct UnexportedType {
 }
 
 impl FunctionFacts {
-    fn of(
-        params: &FormalParameters<'_>,
+    fn of<'a>(
+        params: &FormalParameters<'a>,
         type_parameters: Option<&TSTypeParameterDeclaration<'_>>,
         signature_count: usize,
-        semantic: &Semantic<'_>,
+        semantic: &Semantic<'a>,
     ) -> Self {
         let first_param = match (params.items.first(), &params.rest) {
             (Some(param), _) => match &param.type_annotation {
@@ -129,7 +129,7 @@ impl FunctionFacts {
     }
 
     /// Facts for an arrow function or function expression written in place.
-    fn of_expression(expr: &Expression<'_>, semantic: &Semantic<'_>) -> Option<Self> {
+    fn of_expression<'a>(expr: &Expression<'a>, semantic: &Semantic<'a>) -> Option<Self> {
         match expr {
             Expression::ArrowFunctionExpression(arrow) => Some(Self::of(
                 &arrow.params,
@@ -148,7 +148,7 @@ impl FunctionFacts {
     }
 }
 
-fn typed_param(ty: &TSType<'_>, semantic: &Semantic<'_>) -> FirstParam {
+fn typed_param<'a>(ty: &TSType<'a>, semantic: &Semantic<'a>) -> FirstParam {
     let mut finder = UnexportedTypeFinder {
         semantic,
         is_self_contained: true,
@@ -296,9 +296,9 @@ fn is_statically_exported(symbol_id: SymbolId, semantic: &Semantic<'_>) -> bool 
 }
 
 /// [`FunctionFacts`] for the function declarations at the top level of a file, by name.
-pub(crate) fn collect_function_facts(
-    program: &Program<'_>,
-    semantic: &Semantic<'_>,
+pub(crate) fn collect_function_facts<'a>(
+    program: &Program<'a>,
+    semantic: &Semantic<'a>,
 ) -> HashMap<String, FunctionFacts> {
     let mut declarations: Vec<(&str, Vec<&Function<'_>>)> = Vec::new();
     for statement in &program.body {
@@ -382,10 +382,10 @@ impl InputTransformSite {
     /// Classify the `transform` expression `expr` of `input`. `Err` carries the error detail when
     /// the value is neither a reference nor a dynamic value, which ngtsc rejects in every
     /// compilation mode.
-    pub(crate) fn new(
+    pub(crate) fn new<'a>(
         input: &str,
-        expr: &Expression<'_>,
-        eval: &EvalInput<'_, '_>,
+        expr: &Expression<'a>,
+        eval: &EvalInput<'a, '_>,
     ) -> Result<Self, String> {
         Ok(Self {
             input: input.to_string(),
@@ -425,9 +425,9 @@ impl InputTransformSite {
     }
 }
 
-fn classify_transform(
-    expr: &Expression<'_>,
-    eval: &EvalInput<'_, '_>,
+fn classify_transform<'a>(
+    expr: &Expression<'a>,
+    eval: &EvalInput<'a, '_>,
 ) -> Result<TransformTarget, String> {
     if let Some(facts) = FunctionFacts::of_expression(expr, eval.semantic) {
         return Ok(TransformTarget::Inline(facts));
@@ -694,12 +694,12 @@ async fn imported_function_facts(
     let parsed = ctx.parse_file(file_id).await;
     let symbol_name = {
         let guard = parsed.lock().unwrap();
-        guard
-            .borrow_dependent()
-            .semantic
-            .scoping()
-            .symbol_name(resolved.symbol_id)
-            .to_string()
+        guard.with_dependent(|_, dep| {
+            dep.semantic
+                .scoping()
+                .symbol_name(resolved.symbol_id)
+                .to_string()
+        })
     };
     let facts = syntax
         .function_facts

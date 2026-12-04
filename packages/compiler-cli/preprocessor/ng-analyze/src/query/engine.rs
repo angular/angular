@@ -619,7 +619,7 @@ impl QueryEngine {
             .parse_file(self.intern_entry_or_dep(&r3_symbols_file))
             .await;
         let guard = parsed.lock().unwrap();
-        crate::analyzer::utils::exports_its_just_angular(guard.borrow_dependent().program)
+        guard.with_dependent(|_, dep| crate::analyzer::utils::exports_its_just_angular(dep.program))
     }
 
     pub(crate) fn get_interned_file_id(&self, path: &Path) -> Option<FileId> {
@@ -1863,18 +1863,19 @@ impl QueryEngine {
         if parsed_format.is_some_and(crate::host::ModuleFormat::is_dts) {
             let (converter, result, errors) = {
                 let guard = parsed.lock().unwrap();
-                let source_text = &guard.borrow_owner().source_text;
-                let dep = guard.borrow_dependent();
-                let converter = Arc::new(crate::utils::Utf8ToUtf16::new(source_text));
-                let result = crate::analyzer::analyze_dts(
-                    dep.program,
-                    source_text,
-                    file_id,
-                    &dep.module_record,
-                    &dep.semantic,
-                    &converter,
-                );
-                (converter, result, dep.errors.clone())
+                guard.with_dependent(|owner, dep| {
+                    let source_text = &owner.source_text;
+                    let converter = Arc::new(crate::utils::Utf8ToUtf16::new(source_text));
+                    let result = crate::analyzer::analyze_dts(
+                        dep.program,
+                        source_text,
+                        file_id,
+                        &dep.module_record,
+                        &dep.semantic,
+                        &converter,
+                    );
+                    (converter, result, dep.errors.clone())
+                })
             };
             let (class_index, symbol_index) =
                 class_index_from_registrations(&file_path, &result.registrations);
@@ -1912,23 +1913,24 @@ impl QueryEngine {
             !self.lookup_external(file_id) && self.is_angular_core_compilation(ctx).await;
         let (converter, mut analysis, errors) = {
             let guard = parsed.lock().unwrap();
-            let source_text = &guard.borrow_owner().source_text;
-            let dep = guard.borrow_dependent();
-            let converter = Arc::new(crate::utils::Utf8ToUtf16::new(source_text));
-            let analysis = crate::analyzer::analyze_parsed(
-                &file_path,
-                file_id,
-                source_text,
-                dep.program,
-                &dep.module_record,
-                &dep.semantic,
-                &converter,
-                is_core,
-                self.compile_non_exported_classes,
-                self.enable_hmr,
-                self.implicit_standalone,
-            );
-            (converter, analysis, dep.errors.clone())
+            guard.with_dependent(|owner, dep| {
+                let source_text = &owner.source_text;
+                let converter = Arc::new(crate::utils::Utf8ToUtf16::new(source_text));
+                let analysis = crate::analyzer::analyze_parsed(
+                    &file_path,
+                    file_id,
+                    source_text,
+                    dep.program,
+                    &dep.module_record,
+                    &dep.semantic,
+                    &converter,
+                    is_core,
+                    self.compile_non_exported_classes,
+                    self.enable_hmr,
+                    self.implicit_standalone,
+                );
+                (converter, analysis, dep.errors.clone())
+            })
         };
 
         // Resolve component resources and static/dynamic module dependencies concurrently through
@@ -2882,8 +2884,9 @@ async fn reached_through_type_only_hop(
         }
         let parsed = ctx.parse_file(*file_id).await;
         let guard = parsed.lock().unwrap();
-        let dep = guard.borrow_dependent();
-        if crate::analyzer::utils::binds_type_only(&dep.module_record, local_name) {
+        if guard.with_dependent(|_, dep| {
+            crate::analyzer::utils::binds_type_only(&dep.module_record, local_name)
+        }) {
             return true;
         }
     }
@@ -2893,10 +2896,9 @@ async fn reached_through_type_only_hop(
         }
         let parsed = ctx.parse_file(*file_id).await;
         let guard = parsed.lock().unwrap();
-        if crate::analyzer::utils::exports_type_only(
-            guard.borrow_dependent().program,
-            exported_name,
-        ) {
+        if guard.with_dependent(|_, dep| {
+            crate::analyzer::utils::exports_type_only(dep.program, exported_name)
+        }) {
             return true;
         }
     }
@@ -2907,9 +2909,10 @@ async fn reached_through_type_only_hop(
 async fn namespace_is_type_only(file: &Path, name: &str, ctx: &QueryContext) -> bool {
     let parsed = ctx.parse_file(ctx.engine.intern_path(file)).await;
     let guard = parsed.lock().unwrap();
-    let dep = guard.borrow_dependent();
-    crate::analyzer::utils::binds_type_only(&dep.module_record, name)
-        || crate::analyzer::utils::exports_type_only(dep.program, name)
+    guard.with_dependent(|_, dep| {
+        crate::analyzer::utils::binds_type_only(&dep.module_record, name)
+            || crate::analyzer::utils::exports_type_only(dep.program, name)
+    })
 }
 
 pub fn resolve_symbol_value_kind<'a>(
@@ -3114,22 +3117,23 @@ async fn resolve_export_equals_namespace_member(
     let file_id = ctx.engine.intern_path(target_file);
     let parsed = ctx.parse_file(file_id).await;
     let guard = parsed.lock().unwrap();
-    let dep = guard.borrow_dependent();
-    let stmts = &dep.program.body;
-    let scoping = dep.semantic.scoping();
-    let root_scope = scoping.root_scope_id();
+    guard.with_dependent(|_, dep| {
+        let stmts = &dep.program.body;
+        let scoping = dep.semantic.scoping();
+        let root_scope = scoping.root_scope_id();
 
-    if let Some(target) = export_equals_target(stmts) {
-        let path = format!("{target}.{member_path}");
-        if let Some(kind) = resolve_namespace_path(stmts, root_scope, scoping, &path) {
-            return Some(kind);
+        if let Some(target) = export_equals_target(stmts) {
+            let path = format!("{target}.{member_path}");
+            if let Some(kind) = resolve_namespace_path(stmts, root_scope, scoping, &path) {
+                return Some(kind);
+            }
         }
-    }
-    // `inner.X` may also name a namespace the file declares beside the `export =` target.
-    if !member_path.contains('.') {
-        return None;
-    }
-    resolve_namespace_path(stmts, root_scope, scoping, member_path)
+        // `inner.X` may also name a namespace the file declares beside the `export =` target.
+        if !member_path.contains('.') {
+            return None;
+        }
+        resolve_namespace_path(stmts, root_scope, scoping, member_path)
+    })
 }
 
 /// Classifies `member` as the `declare module '<specifier>'` blocks in the tsconfig's `.d.ts`
@@ -3149,19 +3153,24 @@ async fn resolve_ambient_module_member(
     for &file_id in candidates {
         let parsed = ctx.parse_file(file_id).await;
         let guard = parsed.lock().unwrap();
-        let dep = guard.borrow_dependent();
-        for stmt in &dep.program.body {
-            let oxc_ast::ast::Statement::TSExternalModuleDeclaration(decl) = stmt else {
-                continue;
-            };
-            if decl.id.value.as_str() != specifier {
-                continue;
+        let found_value = guard.with_dependent(|_, dep| {
+            for stmt in &dep.program.body {
+                let oxc_ast::ast::Statement::TSExternalModuleDeclaration(decl) = stmt else {
+                    continue;
+                };
+                if decl.id.value.as_str() != specifier {
+                    continue;
+                }
+                match resolve_in_ambient_module(decl, dep, member) {
+                    Some(SymbolValueKind::Value) => return true,
+                    Some(SymbolValueKind::TypeOnly) => kind = Some(SymbolValueKind::TypeOnly),
+                    _ => kind = kind.or(Some(SymbolValueKind::Unresolved)),
+                }
             }
-            match resolve_in_ambient_module(decl, dep, member) {
-                Some(SymbolValueKind::Value) => return Some(SymbolValueKind::Value),
-                Some(SymbolValueKind::TypeOnly) => kind = Some(SymbolValueKind::TypeOnly),
-                _ => kind = kind.or(Some(SymbolValueKind::Unresolved)),
-            }
+            false
+        });
+        if found_value {
+            return Some(SymbolValueKind::Value);
         }
     }
     kind
@@ -3610,8 +3619,9 @@ mod shared_dts_parse_cache {
         let names = Arc::new(match get(&path, &key) {
             Some(parsed) => {
                 let guard = parsed.lock().unwrap_or_else(PoisonError::into_inner);
-                let dep = guard.borrow_dependent();
-                super::extract_ambient_global_names_in_dts(dep.program, &dep.module_record)
+                guard.with_dependent(|_, dep| {
+                    super::extract_ambient_global_names_in_dts(dep.program, &dep.module_record)
+                })
             }
             None => {
                 thread_local! {

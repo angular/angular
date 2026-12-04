@@ -64,7 +64,7 @@ struct ExtractedPredicate {
 }
 
 fn extract_predicate<'a>(
-    arg: &'a Argument<'a>,
+    arg: &Argument<'a>,
     kind: PredicateKind,
     eval: &EvalInput<'a, '_>,
 ) -> ExtractedPredicate {
@@ -101,7 +101,7 @@ fn extract_predicate<'a>(
 }
 
 pub(crate) fn extract_query_options<'a>(
-    args: &'a oxc_allocator::Vec<Argument<'a>>,
+    args: &oxc_allocator::Vec<Argument<'a>>,
     default_descendants: bool,
     semantic: &Semantic<'a>,
 ) -> (bool, bool, Option<oxc_span::Span>, bool) {
@@ -185,9 +185,9 @@ fn query_decorator_kind(canonical_name: &str) -> Option<(bool, bool)> {
     }
 }
 
-fn evaluate_boolean_option(
-    expr: &Expression<'_>,
-    eval: &EvalInput<'_, '_>,
+fn evaluate_boolean_option<'a>(
+    expr: &Expression<'a>,
+    eval: &EvalInput<'a, '_>,
 ) -> Result<Option<bool>, Box<crate::evaluator::ResolvedValue>> {
     let value =
         crate::evaluator::value::demote_ambient_global_holes(evaluate_expression(expr, eval));
@@ -199,7 +199,7 @@ fn evaluate_boolean_option(
 }
 
 fn decorator_query_options<'a>(
-    options_arg: &'a Argument<'a>,
+    options_arg: &Argument<'a>,
     name: &str,
     predicate_span: oxc_span::Span,
     default_descendants: bool,
@@ -401,7 +401,7 @@ fn member_query_decorator<'a, 'b>(
 /// `top_level_reads` (their predicate and `read` are re-emitted in `ɵcmp`); decorator queries are
 /// covered by `get_member_decorators`.
 pub fn extract_queries<'a>(
-    class: &'a oxc_ast::ast::Class<'a>,
+    class: &oxc_ast::ast::Class<'a>,
     angular_imports: &crate::analyzer::imports::AngularImports,
     semantic: &Semantic<'a>,
     eval: &crate::evaluator::EvalInput<'a, '_>,
@@ -665,7 +665,7 @@ pub(crate) fn validate_decorator_query_predicate(query: &QueryData) -> Option<Va
 }
 
 pub(crate) fn parse_queries_metadata<'a>(
-    queries: &'a Expression<'a>,
+    queries: &Expression<'a>,
     angular_imports: &crate::analyzer::imports::AngularImports,
     semantic: &Semantic<'a>,
     eval: &EvalInput<'a, '_>,

@@ -763,7 +763,7 @@ pub fn get_constructor_params<'a>(
 /// https://github.com/angular/angular/blob/83622ee/packages/compiler-cli/src/ngtsc/annotations/common/src/metadata.ts#L91-L131
 #[allow(clippy::too_many_arguments)]
 pub fn get_member_decorators<'a>(
-    class: &'a oxc_ast::ast::Class<'a>,
+    class: &oxc_ast::ast::Class<'a>,
     converter: &Utf8ToUtf16,
     semantic: &oxc_semantic::Semantic<'a>,
     angular_imports: &crate::analyzer::imports::AngularImports,
@@ -1164,10 +1164,10 @@ fn angular_core_member<'n>(
 // Mirrors ngtsc's `typeToValue()` using oxc `SymbolFlags` to determine whether a type reference
 // can be emitted as a runtime DI token.
 // https://github.com/angular/angular/blob/50e599e/packages/compiler-cli/src/ngtsc/reflection/src/type_to_value.ts#L25-L179
-fn get_type_reference_info<'a>(
-    ref_ident: &oxc_ast::ast::IdentifierReference<'a>,
+fn get_type_reference_info(
+    ref_ident: &oxc_ast::ast::IdentifierReference<'_>,
     full_type_name: &str,
-    semantic: &oxc_semantic::Semantic<'a>,
+    semantic: &oxc_semantic::Semantic<'_>,
     import_map: &std::collections::HashMap<String, ImportedSymbol>,
     is_qualified: bool,
 ) -> TypeRefInfo {

@@ -39,12 +39,12 @@ pub struct DtsAnalysisResult {
 }
 
 /// Analyze a .d.ts file - extract classes and re-exports
-pub fn analyze_dts(
-    program: &Program<'_>,
+pub fn analyze_dts<'a>(
+    program: &Program<'a>,
     source_text: &str,
     file_id: FileId,
-    module_record: &oxc_syntax::module_record::ModuleRecord<'_>,
-    semantic: &Semantic<'_>,
+    module_record: &oxc_syntax::module_record::ModuleRecord<'a>,
+    semantic: &Semantic<'a>,
     converter: &Utf8ToUtf16,
 ) -> DtsAnalysisResult {
     let mut classes = Vec::new();
@@ -292,19 +292,19 @@ fn class_name_span(class: &Class, converter: &Utf8ToUtf16) -> SpanMetadata {
     SpanMetadata::new(id.span, converter)
 }
 
-fn evaluate_super_class(
-    class: &Class,
-    eval: &EvalInput<'_, '_>,
+fn evaluate_super_class<'a>(
+    class: &Class<'a>,
+    eval: &EvalInput<'a, '_>,
 ) -> Option<crate::DeclarationTuple> {
     let heritage = class.heritage.as_ref()?;
     let evaluated = crate::evaluator::evaluate_expression(&heritage.expression, eval);
     crate::analyzer::imports::resolved_value_to_super_class(&evaluated)
 }
 
-fn class_di_facts(
-    class: &Class,
+fn class_di_facts<'a>(
+    class: &Class<'a>,
     reference_id: ReferenceId,
-    eval: &EvalInput<'_, '_>,
+    eval: &EvalInput<'a, '_>,
 ) -> Option<crate::analyzer::di_facts::ClassDiFacts> {
     crate::analyzer::di_facts::dts_class_di_facts(
         class,
@@ -314,11 +314,11 @@ fn class_di_facts(
 }
 
 #[allow(clippy::too_many_arguments)]
-fn process_dts_class(
-    class: &Class<'_>,
+fn process_dts_class<'a>(
+    class: &Class<'a>,
     source_text: &str,
     reference_id: ReferenceId,
-    eval: &EvalInput<'_, '_>,
+    eval: &EvalInput<'a, '_>,
     local_exported_names: &std::collections::HashSet<&str>,
     converter: &Utf8ToUtf16,
     classes: &mut Vec<ClassData>,
@@ -367,11 +367,11 @@ fn process_dts_class(
     }
 }
 
-fn extract_class_metadata(
-    class: &Class,
+fn extract_class_metadata<'a>(
+    class: &Class<'a>,
     source_text: &str,
     reference_id: ReferenceId,
-    eval: &EvalInput<'_, '_>,
+    eval: &EvalInput<'a, '_>,
     local_exported_names: &std::collections::HashSet<&str>,
     converter: &Utf8ToUtf16,
 ) -> Option<DtsClassAnalysis> {
@@ -854,10 +854,10 @@ fn extract_class_metadata(
     None
 }
 
-fn get_type_argument<'a>(
-    type_ann: &'a Option<oxc_allocator::Box<TSTypeAnnotation<'a>>>,
+fn get_type_argument<'r, 'a>(
+    type_ann: &'r Option<oxc_allocator::Box<'_, TSTypeAnnotation<'a>>>,
     index: usize,
-) -> Option<&'a TSType<'a>> {
+) -> Option<&'r TSType<'a>> {
     let type_ann = type_ann.as_ref()?;
     let TSType::TSTypeReference(type_ref) = &type_ann.type_annotation else {
         return None;
