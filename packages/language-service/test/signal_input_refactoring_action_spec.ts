@@ -463,4 +463,81 @@ describe('Signal input refactoring action', () => {
       expect(result?.edits).toEqual([]);
     });
   });
+
+  describe('fast-path AST guards', () => {
+    it('should not trigger compiler analysis for a plain non-decorated class', () => {
+      const files = {
+        'app.ts': `
+          export class PlainService {
+            value = 1;
+          }
+        `,
+      };
+
+      const project = createModuleAndProjectWithDeclarations(env, 'test', files);
+      const appFile = project.openFile('app.ts');
+      appFile.moveCursorToText('val¦ue');
+
+      const refactorings = project.getRefactoringsAtPosition('app.ts', appFile.cursor);
+      expect(refactorings).toEqual([]);
+      expect(
+        project.ngLS.compilerFactory['compiler']?.perfRecorder.finalize().memory['Analysis'],
+      ).toBeUndefined();
+    });
+
+    it('should not trigger compiler analysis for a non-decorated member or method body in a directive', () => {
+      const files = {
+        'app.ts': `
+          import {Directive, Input} from '@angular/core';
+
+          @Directive({})
+          export class AppDirective {
+            @Input() bla = true;
+            plainField = 1;
+
+            doWork() {
+              return this.plainField;
+            }
+          }
+        `,
+      };
+
+      const project = createModuleAndProjectWithDeclarations(env, 'test', files);
+      const appFile = project.openFile('app.ts');
+
+      appFile.moveCursorToText('plain¦Field = 1');
+      expect(project.getRefactoringsAtPosition('app.ts', appFile.cursor)).toEqual([]);
+      expect(
+        project.ngLS.compilerFactory['compiler']?.perfRecorder.finalize().memory['Analysis'],
+      ).toBeUndefined();
+
+      appFile.moveCursorToText('return this.plain¦Field');
+      expect(project.getRefactoringsAtPosition('app.ts', appFile.cursor)).toEqual([]);
+      expect(
+        project.ngLS.compilerFactory['compiler']?.perfRecorder.finalize().memory['Analysis'],
+      ).toBeUndefined();
+    });
+
+    it('should not trigger compiler analysis on a directive class with no decorated members', () => {
+      const files = {
+        'app.ts': `
+          import {Directive, input} from '@angular/core';
+
+          @Directive({})
+          export class AppDirective {
+            bla = input(true);
+          }
+        `,
+      };
+
+      const project = createModuleAndProjectWithDeclarations(env, 'test', files);
+      const appFile = project.openFile('app.ts');
+      appFile.moveCursorToText('App¦Directive');
+
+      expect(project.getRefactoringsAtPosition('app.ts', appFile.cursor)).toEqual([]);
+      expect(
+        project.ngLS.compilerFactory['compiler']?.perfRecorder.finalize().memory['Analysis'],
+      ).toBeUndefined();
+    });
+  });
 });

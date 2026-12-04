@@ -15,7 +15,7 @@ import {findTightestNode, getParentClassDeclaration} from '../../utils/ts_utils'
 import type {ActiveRefactoring} from '../refactoring';
 import {applySignalQueriesRefactoring} from './apply_query_refactoring';
 import {isDecoratorQueryClassField} from './decorators';
-import {isDirectiveOrComponent} from '../../utils/decorators';
+import {hasDecorators, isDirectiveOrComponent} from '../../utils/decorators';
 import {MigrationConfig} from '../../../../core/schematics/migrations/signal-queries-migration';
 
 /**
@@ -52,18 +52,22 @@ abstract class BaseConvertFieldToSignalQueryRefactoring implements ActiveRefacto
     }
 
     const classDecl = getParentClassDeclaration(node);
-    if (classDecl === undefined) {
-      return false;
-    }
-
-    const {reflector} = compiler['ensureAnalyzed']();
-    if (!isDirectiveOrComponent(classDecl, reflector)) {
+    if (classDecl === undefined || !hasDecorators(classDecl)) {
       return false;
     }
 
     const parentClassElement = ts.findAncestor(node, (n) => ts.isClassElement(n) || ts.isBlock(n));
     // If we are inside a body of e.g. an accessor, this action should not show up.
-    if (parentClassElement === undefined || ts.isBlock(parentClassElement)) {
+    if (
+      parentClassElement === undefined ||
+      ts.isBlock(parentClassElement) ||
+      !hasDecorators(parentClassElement)
+    ) {
+      return false;
+    }
+
+    const {reflector} = compiler['ensureAnalyzed']();
+    if (!isDirectiveOrComponent(classDecl, reflector)) {
       return false;
     }
 

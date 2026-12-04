@@ -2748,6 +2748,46 @@ describe('code fixes', () => {
     expect(codeActions).toContain(jasmine.objectContaining(expectedCodeActionInTemplate));
   });
 
+  it('should respect `context.only` when computing code actions', async () => {
+    openTextDocument(
+      client,
+      FOO_COMPONENT,
+      `
+      import {Component, Input} from '@angular/core';
+      @Component({
+        template: '{{titl}}',
+      })
+      export class AppComponent {
+        @Input() title = '';
+      }
+    `,
+    );
+    const diags = await getDiagnosticsForFile(client, FOO_COMPONENT);
+    const inputPos = lsp.Position.create(6, 20);
+
+    const quickFixOnly = (await client.sendRequest(lsp.CodeActionRequest.type, {
+      textDocument: {uri: FOO_COMPONENT_URI},
+      range: lsp.Range.create(inputPos, inputPos),
+      context: lsp.CodeActionContext.create(diags, [lsp.CodeActionKind.QuickFix]),
+    })) as lsp.CodeAction[];
+    expect(quickFixOnly.some((a) => a.kind === lsp.CodeActionKind.Refactor)).toBeFalse();
+
+    const refactorOnly = (await client.sendRequest(lsp.CodeActionRequest.type, {
+      textDocument: {uri: FOO_COMPONENT_URI},
+      range: lsp.Range.create(inputPos, inputPos),
+      context: lsp.CodeActionContext.create(diags, [lsp.CodeActionKind.Refactor]),
+    })) as lsp.CodeAction[];
+    expect(refactorOnly.length).toBeGreaterThan(0);
+    expect(refactorOnly.every((a) => a.kind === lsp.CodeActionKind.Refactor)).toBeTrue();
+
+    const sourceOnly = (await client.sendRequest(lsp.CodeActionRequest.type, {
+      textDocument: {uri: FOO_COMPONENT_URI},
+      range: lsp.Range.create(inputPos, inputPos),
+      context: lsp.CodeActionContext.create(diags, [lsp.CodeActionKind.Source]),
+    })) as lsp.CodeAction[];
+    expect(sourceOnly).toEqual([]);
+  });
+
   describe('should work', () => {
     beforeEach(async () => {
       openTextDocument(

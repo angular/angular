@@ -6,8 +6,12 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import type ts from 'typescript';
+import ts from 'typescript';
 import {ReflectionHost, getAngularDecorators} from '@angular/compiler-cli';
+
+export function hasDecorators(node: ts.Node): boolean {
+  return ts.canHaveDecorators(node) && (ts.getDecorators(node)?.length ?? 0) > 0;
+}
 
 export function isDirectiveOrComponent(
   node: ts.ClassDeclaration,
