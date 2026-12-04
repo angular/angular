@@ -9,22 +9,12 @@
 import ts from 'typescript';
 
 /**
- * List of binary operators that indicate a write operation.
+ * Whether the given binary operator indicates a write operation,
+ * i.e. is an assignment operator (`=`, `+=`, `??=`, etc.).
  *
  * Useful for figuring out whether an expression assigns to
  * something or not.
  */
-export const writeBinaryOperators: ts.BinaryOperator[] = [
-  ts.SyntaxKind.EqualsToken,
-  ts.SyntaxKind.BarBarEqualsToken,
-  ts.SyntaxKind.BarEqualsToken,
-  ts.SyntaxKind.AmpersandEqualsToken,
-  ts.SyntaxKind.AmpersandAmpersandEqualsToken,
-  ts.SyntaxKind.SlashEqualsToken,
-  ts.SyntaxKind.MinusEqualsToken,
-  ts.SyntaxKind.PlusEqualsToken,
-  ts.SyntaxKind.CaretEqualsToken,
-  ts.SyntaxKind.PercentEqualsToken,
-  ts.SyntaxKind.AsteriskEqualsToken,
-  ts.SyntaxKind.ExclamationEqualsToken,
-];
+export function isWriteBinaryOperator(kind: ts.BinaryOperator): boolean {
+  return kind >= ts.SyntaxKind.FirstAssignment && kind <= ts.SyntaxKind.LastAssignment;
+}
