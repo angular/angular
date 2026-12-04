@@ -368,6 +368,18 @@ class LspClient {
       previousResultIds: [],
     });
   }
+
+  async getTcb(filePath: string, position: Position) {
+    const uri = await toUri(filePath);
+    return this.connection.sendRequest<{
+      uri: string;
+      content: string;
+      selections: Array<{start: Position; end: Position; isDirective?: boolean}>;
+    } | null>('angular/getTcb', {
+      textDocument: {uri},
+      position,
+    });
+  }
 }
 
 function matchesKind(
@@ -556,6 +568,11 @@ export class TestEnv {
   ): Promise<SignatureHelp | null> {
     const {normPath, position} = await this.getCursorContext(filePath);
     return await this.lspClient.signatureHelp(normPath, position, context);
+  }
+
+  async getTcbAtCursor(filePath: string) {
+    const {normPath, position} = await this.getCursorContext(filePath);
+    return await this.lspClient.getTcb(normPath, position);
   }
 
   async cleanup() {
