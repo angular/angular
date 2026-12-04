@@ -110,6 +110,7 @@ export {
   ɵɵControlFeature,
   ɵɵdeclareLet,
   ɵɵdefer,
+  ɵɵdeferEnableReset,
   ɵɵdeferEnableTimerScheduling,
   ɵɵdeferHydrateNever,
   ɵɵdeferHydrateOnHover,
