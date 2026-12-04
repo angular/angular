@@ -277,12 +277,204 @@ describe('outputs', () => {
               }
             `,
           after: `
-              import {Directive, Subject, output} from '@angular/core';
+              import {Directive, Output, Subject, output} from '@angular/core';
 
               @Directive()
               export class TestDir {
                 readonly someChange1 = output();
                 @Output() someChange2 = new Subject();
+              }
+            `,
+        });
+      });
+
+      it('should keep the EventEmitter import when it is still used outside of outputs', async () => {
+        await verify({
+          before: `
+              import {Directive, Output, EventEmitter} from '@angular/core';
+
+              @Directive()
+              export class TestDir {
+                @Output() someChange = new EventEmitter<string>();
+                internalChange = new EventEmitter<string>();
+              }
+            `,
+          after: `
+              import {Directive, EventEmitter, output} from '@angular/core';
+
+              @Directive()
+              export class TestDir {
+                readonly someChange = output<string>();
+                internalChange = new EventEmitter<string>();
+              }
+            `,
+        });
+      });
+
+      it('should remove aliased imports that are no longer used', async () => {
+        await verify({
+          before: `
+              import {Directive, Output as NgOutput, EventEmitter} from '@angular/core';
+
+              @Directive()
+              export class TestDir {
+                @NgOutput() someChange = new EventEmitter<string>();
+              }
+            `,
+          after: `
+              import {Directive, output} from '@angular/core';
+
+              @Directive()
+              export class TestDir {
+                readonly someChange = output<string>();
+              }
+            `,
+        });
+      });
+
+      it('should keep aliased imports that are still used', async () => {
+        await verify({
+          before: `
+              import {Directive, Output as NgOutput, EventEmitter} from '@angular/core';
+              import {Subject} from 'rxjs';
+
+              @Directive()
+              export class TestDir {
+                @NgOutput() someChange = new EventEmitter<string>();
+                @NgOutput() otherChange = new Subject<string>();
+              }
+            `,
+          after: `
+              import {Directive, Output as NgOutput, output} from '@angular/core';
+              import {Subject} from 'rxjs';
+
+              @Directive()
+              export class TestDir {
+                readonly someChange = output<string>();
+                @NgOutput() otherChange = new Subject<string>();
+              }
+            `,
+        });
+      });
+
+      it('should keep the EventEmitter import when only used as a type', async () => {
+        await verify({
+          before: `
+              import {Directive, Output, EventEmitter} from '@angular/core';
+
+              @Directive()
+              export class TestDir {
+                @Output() someChange = new EventEmitter<string>();
+                internalChange?: EventEmitter<string>;
+              }
+            `,
+          after: `
+              import {Directive, EventEmitter, output} from '@angular/core';
+
+              @Directive()
+              export class TestDir {
+                readonly someChange = output<string>();
+                internalChange?: EventEmitter<string>;
+              }
+            `,
+        });
+      });
+
+      it('should keep the EventEmitter import when used in the payload type of a migrated output', async () => {
+        await verify({
+          before: `
+              import {Directive, Output, EventEmitter} from '@angular/core';
+
+              @Directive()
+              export class TestDir {
+                @Output() someChange = new EventEmitter<EventEmitter<string>>();
+              }
+            `,
+          after: `
+              import {Directive, EventEmitter, output} from '@angular/core';
+
+              @Directive()
+              export class TestDir {
+                readonly someChange = output<EventEmitter<string>>();
+              }
+            `,
+        });
+      });
+
+      it('should keep the EventEmitter import when used in a shorthand property', async () => {
+        await verify({
+          before: `
+              import {Directive, Output, EventEmitter} from '@angular/core';
+
+              @Directive()
+              export class TestDir {
+                @Output() someChange = new EventEmitter<string>();
+                ctors = {EventEmitter};
+              }
+            `,
+          after: `
+              import {Directive, EventEmitter, output} from '@angular/core';
+
+              @Directive()
+              export class TestDir {
+                readonly someChange = output<string>();
+                ctors = {EventEmitter};
+              }
+            `,
+        });
+      });
+
+      it('should keep the EventEmitter import when re-exported', async () => {
+        await verify({
+          before: `
+              import {Directive, Output, EventEmitter} from '@angular/core';
+
+              export {EventEmitter};
+
+              @Directive()
+              export class TestDir {
+                @Output() someChange = new EventEmitter<string>();
+              }
+            `,
+          after: `
+              import {Directive, EventEmitter, output} from '@angular/core';
+
+              export {EventEmitter};
+
+              @Directive()
+              export class TestDir {
+                readonly someChange = output<string>();
+              }
+            `,
+        });
+      });
+
+      it('should remove the EventEmitter import when only shadowed by a local name', async () => {
+        await verify({
+          before: `
+              import {Directive, Output, EventEmitter} from '@angular/core';
+
+              @Directive()
+              export class TestDir {
+                @Output() someChange = new EventEmitter<string>();
+
+                someMethod(): void {
+                  const EventEmitter = 1;
+                  console.log(EventEmitter);
+                }
+              }
+            `,
+          after: `
+              import {Directive, output} from '@angular/core';
+
+              @Directive()
+              export class TestDir {
+                readonly someChange = output<string>();
+
+                someMethod(): void {
+                  const EventEmitter = 1;
+                  console.log(EventEmitter);
+                }
               }
             `,
         });
