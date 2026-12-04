@@ -6,24 +6,23 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {
-  ParseLocation,
-  ParseSourceSpan,
-  TmplAstBlockNode,
-  TmplAstDeferredBlock,
-  TmplAstForLoopBlock,
-  TmplAstIfBlock,
-  TmplAstNode,
-  TmplAstRecursiveVisitor,
-  TmplAstSwitchBlockCase,
-  TmplAstBoundaryBlock,
-  tmplAstVisitAll,
-} from '@angular/compiler';
+import {TmplAstNode} from '@angular/compiler';
 import {isExternalResource, isNamedClassDeclaration, NgCompiler} from '@angular/compiler-cli';
 
 import ts from 'typescript';
 
-import {getFirstComponentForTemplateFile, isTypeScriptFile, toTextSpan} from './utils';
+import {getOutliningSpansForTemplate, TemplateOutliningSpan} from './shared/outlining_spans';
+import {getFirstComponentForTemplateFile, isTypeScriptFile} from './utils';
+
+function toTsOutliningSpan(span: TemplateOutliningSpan): ts.OutliningSpan {
+  return {
+    textSpan: span.textSpan,
+    hintSpan: span.hintSpan,
+    bannerText: span.bannerText,
+    autoCollapse: span.autoCollapse,
+    kind: ts.OutliningSpanKind.Region,
+  };
+}
 
 export function getOutliningSpans(compiler: NgCompiler, fileName: string): ts.OutliningSpan[] {
   if (isTypeScriptFile(fileName)) {
@@ -50,56 +49,13 @@ export function getOutliningSpans(compiler: NgCompiler, fileName: string): ts.Ou
         templatesInFile.push(template);
       }
     }
-    return templatesInFile.map((template) => BlockVisitor.getBlockSpans(template)).flat();
+    return templatesInFile
+      .map((template) => getOutliningSpansForTemplate(template).map(toTsOutliningSpan))
+      .flat();
   } else {
     const typeCheckInfo = getFirstComponentForTemplateFile(fileName, compiler);
-    return typeCheckInfo === undefined ? [] : BlockVisitor.getBlockSpans(typeCheckInfo.nodes);
-  }
-}
-
-class BlockVisitor extends TmplAstRecursiveVisitor {
-  readonly blocks = [] as Array<TmplAstBlockNode>;
-
-  static getBlockSpans(templateNodes: TmplAstNode[]): ts.OutliningSpan[] {
-    const visitor = new BlockVisitor();
-    tmplAstVisitAll(visitor, templateNodes);
-    const {blocks} = visitor;
-    return blocks.map((block) => {
-      let mainBlockSpan = block.sourceSpan;
-      // The source span of for loops and deferred blocks contain all parts (ForLoopBlockEmpty,
-      // DeferredBlockLoading, etc.). The folding range should only include the main block span for
-      // these.
-      if (
-        block instanceof TmplAstForLoopBlock ||
-        block instanceof TmplAstDeferredBlock ||
-        block instanceof TmplAstBoundaryBlock
-      ) {
-        mainBlockSpan = block.mainBlockSpan;
-      }
-      return {
-        // We move the end back 1 character so we do not consume the close brace of the block in the
-        // range.
-        textSpan: toTextSpan(
-          new ParseSourceSpan(block.startSourceSpan.end, mainBlockSpan.end.moveBy(-1)),
-        ),
-        hintSpan: toTextSpan(block.startSourceSpan),
-        bannerText: '...',
-        autoCollapse: false,
-        kind: ts.OutliningSpanKind.Region,
-      };
-    });
-  }
-
-  visit(node: TmplAstNode) {
-    if (
-      node instanceof TmplAstBlockNode &&
-      // Omit `IfBlock` because we include the branches individually
-      !(node instanceof TmplAstIfBlock) &&
-      // Omit `SwitchBlockCase` because we include the groups
-      !(node instanceof TmplAstSwitchBlockCase)
-    ) {
-      this.blocks.push(node);
-    }
-    node.visit(this);
+    return typeCheckInfo === undefined
+      ? []
+      : getOutliningSpansForTemplate(typeCheckInfo.nodes).map(toTsOutliningSpan);
   }
 }

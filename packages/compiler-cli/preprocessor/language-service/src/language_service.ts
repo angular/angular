@@ -16,13 +16,25 @@ import {
   Diagnostic,
   CompletionList,
   CompletionItem,
+  DocumentSymbol,
+  FoldingRange,
+  LinkedEditingRanges,
   Location,
+  Position,
+  SelectionRange,
   SignatureHelp,
   SignatureHelpContext,
 } from 'vscode-languageserver';
+import type {SharedDocumentSymbolsOptions} from '@angular/language-service/private';
 import {handleDiagnostics} from './diagnostics.js';
 import {ReferencesBuilder, RenameBuilder, RenameInfo} from './references_and_rename.js';
 import {getSignatureHelp} from './signature_help.js';
+import {
+  getDocumentSymbols,
+  getFoldingRanges,
+  getLinkedEditingRange,
+  getSelectionRanges,
+} from './template_ast_features.js';
 
 export class LanguageService {
   private templateTypeChecker: TemplateTypeChecker;
@@ -167,5 +179,37 @@ export class LanguageService {
       this.facade,
       context,
     );
+  }
+
+  async getFoldingRanges(filePath: string, fileContent?: string): Promise<FoldingRange[]> {
+    await this.hybridCompiler.ensureReady();
+    return getFoldingRanges(filePath, this.hybridCompiler, fileContent);
+  }
+
+  async getLinkedEditingRange(
+    filePath: string,
+    offset: number,
+    fileContent?: string,
+  ): Promise<LinkedEditingRanges | null> {
+    await this.hybridCompiler.ensureReady();
+    return getLinkedEditingRange(filePath, offset, this.hybridCompiler, fileContent);
+  }
+
+  async getSelectionRanges(
+    filePath: string,
+    positions: Position[],
+    fileContent?: string,
+  ): Promise<SelectionRange[] | null> {
+    await this.hybridCompiler.ensureReady();
+    return getSelectionRanges(filePath, positions, this.hybridCompiler, fileContent);
+  }
+
+  async getDocumentSymbols(
+    filePath: string,
+    fileContent?: string,
+    options?: SharedDocumentSymbolsOptions,
+  ): Promise<DocumentSymbol[]> {
+    await this.hybridCompiler.ensureReady();
+    return getDocumentSymbols(filePath, this.hybridCompiler, fileContent, options);
   }
 }

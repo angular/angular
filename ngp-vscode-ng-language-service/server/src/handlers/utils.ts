@@ -17,10 +17,40 @@ export interface HandlerContext {
   documents: TextDocuments<TextDocument>;
 }
 
-export interface DocumentContext {
+export interface DocumentInfo {
   filePath: string;
   fileContent: string;
+}
+
+export interface DocumentContext extends DocumentInfo {
   offset: number;
+}
+
+export async function getDocumentInfo(
+  context: HandlerContext,
+  uri: string,
+): Promise<DocumentInfo | null> {
+  if (!uri.startsWith('file:')) {
+    return null;
+  }
+
+  const filePath = fileURLToPath(uri);
+  const doc = context.documents.get(uri);
+  if (doc) {
+    return {
+      filePath,
+      fileContent: doc.getText(),
+    };
+  }
+
+  let fileContent: string;
+  try {
+    fileContent = await context.languageService.hybridCompiler.getFileContent(filePath);
+  } catch {
+    return null;
+  }
+
+  return {filePath, fileContent};
 }
 
 export async function getDocumentContext(
@@ -42,13 +72,11 @@ export async function getDocumentContext(
     };
   }
 
-  let fileContent: string;
-  try {
-    fileContent = await context.languageService.hybridCompiler.getFileContent(filePath);
-  } catch {
+  const docInfo = await getDocumentInfo(context, uri);
+  if (!docInfo) {
     return null;
   }
 
-  const offset = positionToOffset(fileContent, position);
-  return {filePath, fileContent, offset};
+  const offset = positionToOffset(docInfo.fileContent, position);
+  return {...docInfo, offset};
 }
