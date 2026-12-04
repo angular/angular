@@ -26,6 +26,45 @@ export interface SetupResult {
   hostElement?: any;
 }
 
+interface CachedTcbSourceFile {
+  tcbCode: string;
+  tcbSf: ts.SourceFile;
+}
+
+const tcbSourceFileCache = new WeakMap<HybridCompiler, Map<string, CachedTcbSourceFile>>();
+
+/**
+ * Returns a cached `ts.SourceFile` for `(tsFilePath, tcbCode)` scoped to `hybridCompiler`,
+ * reparsing and overwriting the entry only when the file's TCB text changes.
+ */
+export function getOrCreateTcbSourceFile(
+  hybridCompiler: HybridCompiler,
+  tsFilePath: string,
+  tcbCode: string,
+): ts.SourceFile {
+  let compilerCache = tcbSourceFileCache.get(hybridCompiler);
+  if (compilerCache === undefined) {
+    compilerCache = new Map();
+    tcbSourceFileCache.set(hybridCompiler, compilerCache);
+  }
+
+  const cached = compilerCache.get(tsFilePath);
+  if (cached !== undefined && cached.tcbCode === tcbCode) {
+    return cached.tcbSf;
+  }
+
+  const dummyTcbPath = path.join(path.dirname(tsFilePath), '__tcb__.ts');
+  const tcbSf = ts.createSourceFile(
+    dummyTcbPath,
+    tcbCode,
+    ts.ScriptTarget.Latest,
+    true,
+    ts.ScriptKind.TS,
+  );
+  compilerCache.set(tsFilePath, {tcbCode, tcbSf});
+  return tcbSf;
+}
+
 /**
  * Resolves the TCB (Type Check Block), parsed template, and mapped offsets for a file and position.
  *
@@ -137,14 +176,7 @@ export async function getSetup(
       }
     }
 
-    const dummyTcbPath = path.join(path.dirname(tsFilePath), '__tcb__.ts');
-    const tcbSf = ts.createSourceFile(
-      dummyTcbPath,
-      tcbCode,
-      ts.ScriptTarget.Latest,
-      true,
-      ts.ScriptKind.TS,
-    );
+    const tcbSf = getOrCreateTcbSourceFile(hybridCompiler, tsFilePath, tcbCode);
 
     const hostElement = isHostBinding
       ? await hybridCompiler.getHostElement(tsFilePath, meta.classKey)

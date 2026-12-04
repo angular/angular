@@ -12,6 +12,7 @@ import {TestFileManager} from './test_file_manager';
 import {TestEnv, getTestWorkspacePath, startTestServer} from './test_helpers';
 
 import {TsGoFacade} from '../src/facade';
+import {getSetup} from '../src/type_checker_setup';
 
 const testWorkspacePath = getTestWorkspacePath();
 
@@ -85,6 +86,47 @@ describe('Incremental Analysis', () => {
       await env.openFile(newFilePath, newFileContent);
 
       await env.expectHoverAtCursor(ls, filePath, ['"hello"']);
+    });
+  });
+
+  it('should reuse parsed TCB SourceFile while TCB is unchanged and invalidate on edit', async () => {
+    const appTsContent = `
+      import {Component} from '@angular/core';
+      @Component({
+        selector: 'app-cache-test',
+        template: '<div>{{ ¦title }}</div>',
+      })
+      export class AppCacheTestComponent {
+        title = 'hello';
+      }
+    `;
+
+    await env.run('app_tcb_sf_cache_test.ts', appTsContent, async (ls, filePath) => {
+      const {position} = await env.getCursorContext(filePath);
+      const setup1 = await getSetup(ls.hybridCompiler, filePath, position);
+      const setup2 = await getSetup(ls.hybridCompiler, filePath, position);
+
+      expect(setup1).not.toBeNull();
+      expect(setup2).not.toBeNull();
+      expect(setup2!.tcbSf).toBe(setup1!.tcbSf);
+
+      const updatedContent = `
+        import {Component} from '@angular/core';
+        @Component({
+          selector: 'app-cache-test',
+          template: '<span>{{ ¦otherTitle }}</span>',
+        })
+        export class AppCacheTestComponent {
+          otherTitle = 'world';
+        }
+      `;
+      await env.editFile(filePath, updatedContent, 'virtual');
+
+      const {position: updatedPosition} = await env.getCursorContext(filePath);
+      const setup3 = await getSetup(ls.hybridCompiler, filePath, updatedPosition);
+      expect(setup3).not.toBeNull();
+      expect(setup3!.tcbSf).not.toBe(setup1!.tcbSf);
+      expect(setup3!.tcbSf.text).toBe(setup3!.tcbCode);
     });
   });
 });
