@@ -8,31 +8,37 @@
 
 import {
   AST,
-  Binary,
-  BindingPipe,
   LiteralPrimitive,
-  PropertyRead,
-  SafePropertyRead,
   TmplAstBoundAttribute,
-  TmplAstBoundEvent,
   TmplAstElement,
   TmplAstLetDeclaration,
   TmplAstNode,
-  TmplAstReference,
   TmplAstTemplate,
   TmplAstTextAttribute,
   TmplAstVariable,
-  CssSelector,
-  ExpressionIdentifier,
 } from '@angular/compiler';
-import {hasExpressionIdentifier} from '@angular/compiler-cli/private/hybrid_analysis';
+import {
+  findSourceLocation,
+  isInHostBindingTcb,
+  SymbolKind,
+} from '@angular/compiler-cli/private/hybrid_analysis';
 import ts from 'typescript';
 import {Location, Range} from 'vscode-languageserver';
 import {URI} from 'vscode-uri';
 import {fileURLToPath} from 'node:url';
 
-import {getTargetAtPosition, TargetNodeKind} from '@angular/language-service/private';
-import {SymbolKind} from './symbols.js';
+import {
+  findTightestNode,
+  getDirectiveMatchesForAttribute,
+  getDirectiveMatchesForElementTag,
+  getParentClassDeclaration,
+  getRenameTextAndSpanAtPosition,
+  getTargetAtPosition,
+  isWithin,
+  RenameTextAndSpan,
+  TargetNodeKind,
+  unwrapTcbSpanTarget,
+} from '@angular/language-service/private';
 import {TemplateTypeChecker} from './type_checker.js';
 import {SetupResult} from './type_checker_setup.js';
 import {HybridCompiler} from '../../src/hybrid_compiler.js';
@@ -40,13 +46,18 @@ import {
   getTemplateLocationFromTcbLocation,
   offsetToPosition,
   positionToOffset,
-  isTcbFunction,
   getTcbPath,
 } from './tcb_ls_util.js';
-import {readSpanComment} from './comments.js';
-import {isWithin, getDirectiveMatchesForAttribute, canonicalizePath} from './utils.js';
+import {canonicalizePath} from './utils.js';
 import {makeClassKey} from '../../src/compiler-utils.js';
 import {ClassMetadata} from '../../src/types.js';
+
+export {
+  findTightestNode,
+  getParentClassDeclaration,
+  getRenameTextAndSpanAtPosition,
+  type RenameTextAndSpan,
+};
 
 export interface FilePosition {
   fileName: string;
@@ -57,29 +68,6 @@ export interface TemplateLocationDetails {
   templateTarget: TmplAstNode | AST;
   typescriptLocations: FilePosition[];
   symbol: any;
-}
-
-export interface RenameTextAndSpan {
-  text: string;
-  span: {start: number; length: number};
-}
-
-export function findTightestNode(node: ts.Node, position: number): ts.Node | undefined {
-  if (node.getStart() <= position && position < node.getEnd()) {
-    return node.forEachChild((c) => findTightestNode(c, position)) ?? node;
-  }
-  return undefined;
-}
-
-export function getParentClassDeclaration(startNode: ts.Node): ts.ClassDeclaration | undefined {
-  let curr: ts.Node | undefined = startNode;
-  while (curr) {
-    if (ts.isClassDeclaration(curr)) {
-      return curr;
-    }
-    curr = curr.parent;
-  }
-  return undefined;
 }
 
 export function collectMemberMethods(clazz: ts.ClassDeclaration): ts.MethodDeclaration[] {
@@ -365,24 +353,6 @@ export async function getTargetDetailsAtTemplatePosition(
   return details.length > 0 ? details : null;
 }
 
-function getDirectiveMatchesForElementTag(templateNode: TmplAstElement, directives: any[]): any[] {
-  const matching: any[] = [];
-  const tagName = templateNode.name.toLowerCase();
-  for (const dir of directives) {
-    if (!dir.selector) continue;
-    try {
-      const selectors = CssSelector.parse(dir.selector);
-      for (const sel of selectors) {
-        if (sel.element && sel.element.toLowerCase() === tagName) {
-          matching.push(dir);
-          break;
-        }
-      }
-    } catch {}
-  }
-  return matching.length > 0 ? matching : directives;
-}
-
 export async function getPositionsForDirectives(
   directives: any[] | Set<any>,
   allDeclarations: ClassMetadata[] = [],
@@ -473,44 +443,25 @@ export async function convertToTemplateDocumentSpan(
 
   const tcbSf = ts.createSourceFile(filePath, tcbCode, ts.ScriptTarget.Latest, true);
   const startOffset = positionToOffset(tcbCode, shimLocation.range.start);
-  const tcbNode = findTightestNode(tcbSf, startOffset);
-
-  if (
-    tcbNode !== undefined &&
-    hasExpressionIdentifier(tcbSf, tcbNode, ExpressionIdentifier.EVENT_PARAMETER)
-  ) {
+  const unwrapped = unwrapTcbSpanTarget(tcbSf, startOffset);
+  if (unwrapped === null) {
     return null;
   }
 
-  let effectiveNode = tcbNode;
-  if (
-    effectiveNode !== undefined &&
-    hasExpressionIdentifier(tcbSf, effectiveNode, ExpressionIdentifier.VARIABLE_AS_EXPRESSION)
-  ) {
-    let curr: ts.Node | undefined = effectiveNode;
-    while (curr && !ts.isVariableDeclaration(curr)) {
-      curr = curr.parent;
-    }
-    if (curr && ts.isVariableDeclaration(curr) && ts.isIdentifier(curr.name)) {
-      effectiveNode = curr.name;
-    }
-  }
-
-  let currentNode: ts.Node | undefined = effectiveNode ?? tcbNode;
-  let typeCheckId: string | undefined;
-  while (currentNode !== undefined) {
-    if (isTcbFunction(currentNode)) {
-      typeCheckId = currentNode.name.text.substring(1);
-      break;
-    }
-    currentNode = currentNode.parent;
-  }
+  const lookupNode = unwrapped.node;
+  const sourceLocation = findSourceLocation(lookupNode, tcbSf, /*isDiagnosticsRequest*/ false);
+  const typeCheckId = sourceLocation?.id;
 
   const metadata = await hybridCompiler.getClassMetadata(tsFilePath);
   const typeCheckIdMap = await hybridCompiler.getTypeCheckIdMap(tsFilePath);
   let templatePath = tsFilePath;
 
-  if (metadata && typeCheckIdMap && typeCheckId) {
+  if (
+    metadata &&
+    typeCheckIdMap &&
+    typeCheckId &&
+    (!lookupNode || !isInHostBindingTcb(lookupNode))
+  ) {
     for (const cls of metadata.classes ?? []) {
       if (cls.className && cls.component?.templateUrl) {
         const classKey = makeClassKey(cls.className, cls.span.start);
@@ -523,19 +474,9 @@ export async function convertToTemplateDocumentSpan(
     }
   }
 
-  let mapped: {start: number; end: number} | null = null;
-  let currNode: ts.Node | undefined = effectiveNode ?? tcbNode;
-  while (currNode && !isTcbFunction(currNode)) {
-    const span = readSpanComment(currNode, tcbSf);
-    if (span) {
-      mapped = {start: span.start, end: span.end};
-      break;
-    }
-    currNode = currNode.parent;
-  }
-  if (!mapped) {
-    mapped = getTemplateLocationFromTcbLocation(tcbCode, startOffset);
-  }
+  const mapped: {start: number; end: number} | null = sourceLocation
+    ? {start: sourceLocation.span.start, end: sourceLocation.span.end}
+    : getTemplateLocationFromTcbLocation(tcbCode, startOffset);
   if (!mapped) {
     return null;
   }
@@ -625,103 +566,4 @@ export async function convertToTemplateDocumentSpan(
       end: endPos,
     },
   };
-}
-
-export function getRenameTextAndSpanAtPosition(
-  node: TmplAstNode | AST,
-  position: number,
-): RenameTextAndSpan | null {
-  if (
-    node instanceof TmplAstBoundAttribute ||
-    node instanceof TmplAstTextAttribute ||
-    node instanceof TmplAstBoundEvent
-  ) {
-    if (!node.keySpan) return null;
-    return {
-      text: node.name,
-      span: {
-        start: node.keySpan.start.offset,
-        length: node.keySpan.end.offset - node.keySpan.start.offset,
-      },
-    };
-  } else if (node instanceof TmplAstLetDeclaration && isWithin(position, node.nameSpan)) {
-    return {
-      text: node.nameSpan.toString(),
-      span: {
-        start: node.nameSpan.start.offset,
-        length: node.nameSpan.end.offset - node.nameSpan.start.offset,
-      },
-    };
-  } else if (node instanceof TmplAstVariable || node instanceof TmplAstReference) {
-    if (isWithin(position, node.keySpan)) {
-      return {
-        text: node.keySpan.toString(),
-        span: {
-          start: node.keySpan.start.offset,
-          length: node.keySpan.end.offset - node.keySpan.start.offset,
-        },
-      };
-    } else if (node.valueSpan && isWithin(position, node.valueSpan)) {
-      return {
-        text: node.valueSpan.toString(),
-        span: {
-          start: node.valueSpan.start.offset,
-          length: node.valueSpan.end.offset - node.valueSpan.start.offset,
-        },
-      };
-    }
-  } else if (
-    node instanceof PropertyRead ||
-    node instanceof SafePropertyRead ||
-    node instanceof BindingPipe
-  ) {
-    const span = (node as any).nameSpan || (node as any).sourceSpan;
-    if (!span) return null;
-    const start = typeof span.start === 'number' ? span.start : span.start.offset;
-    const end = typeof span.end === 'number' ? span.end : span.end.offset;
-    return {
-      text: node.name,
-      span: {start, length: end - start},
-    };
-  } else if (
-    node instanceof Binary &&
-    node.operation === '=' &&
-    node.left instanceof PropertyRead
-  ) {
-    return getRenameTextAndSpanAtPosition(node.left, position);
-  } else if (node instanceof LiteralPrimitive) {
-    let start =
-      typeof node.sourceSpan.start === 'number'
-        ? node.sourceSpan.start
-        : (node.sourceSpan.start as any).offset;
-    let end =
-      typeof node.sourceSpan.end === 'number'
-        ? node.sourceSpan.end
-        : (node.sourceSpan.end as any).offset;
-    let length = end - start;
-    if (typeof node.value === 'string') {
-      start += 1;
-      length -= 2;
-    }
-    return {
-      text: `${node.value}`,
-      span: {start, length},
-    };
-  } else if (node instanceof TmplAstElement) {
-    if (
-      !isWithin(position, node.startSourceSpan) &&
-      (!node.endSourceSpan || !isWithin(position, node.endSourceSpan))
-    ) {
-      return null;
-    }
-    return {
-      text: node.name,
-      span: {
-        start: node.startSourceSpan.start.offset,
-        length: node.startSourceSpan.end.offset - node.startSourceSpan.start.offset,
-      },
-    };
-  }
-
-  return null;
 }

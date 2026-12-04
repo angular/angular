@@ -13,6 +13,7 @@ import {
 import {HybridCompiler} from '../../src/hybrid_compiler.js';
 import {getSetup} from './type_checker_setup.js';
 import {
+  findTypeCheckBlock,
   hasExpressionIdentifier,
   SymbolBuilder,
   SymbolBoundTarget,
@@ -22,7 +23,7 @@ import {
   ClassDeclaration,
 } from '@angular/compiler-cli/private/hybrid_analysis';
 import ts from 'typescript';
-import {getTcbPath, isTcbFunction, offsetToPosition} from './tcb_ls_util.js';
+import {getTcbPath, offsetToPosition} from './tcb_ls_util.js';
 import * as compiler from '@angular/compiler';
 
 class HybridSymbolDirectiveMeta implements SymbolDirectiveMeta {
@@ -118,6 +119,10 @@ class HybridSymbolBoundTarget implements SymbolBoundTarget {
 
   getExpressionTarget(expr: compiler.AST): compiler.TemplateEntity | null {
     return this.boundTarget.getExpressionTarget(expr);
+  }
+
+  getEntitiesInScope(node: compiler.ScopedNode | null): ReadonlySet<compiler.TemplateEntity> {
+    return this.boundTarget.getEntitiesInScope(node);
   }
 }
 
@@ -257,16 +262,11 @@ export class TemplateTypeChecker {
     const typeCheckId = typeCheckIdMap?.get(classKey);
     if (!typeCheckId) return null;
 
-    let tcbBlock: ts.Node | null = null;
-    function visit(n: ts.Node) {
-      if (isTcbFunction(n, typeCheckId)) {
-        tcbBlock = n;
-      } else {
-        ts.forEachChild(n, visit);
-      }
-    }
-    visit(tcbSf);
-
+    const tcbBlock = findTypeCheckBlock(
+      tcbSf,
+      typeCheckId as compiler.TypeCheckId,
+      /*isDiagnosticRequest*/ false,
+    );
     if (!tcbBlock) return null;
 
     const tcbPath = getTcbPath(tsFilePath);

@@ -13,13 +13,12 @@ import * as path from 'node:path';
 import {URI} from 'vscode-uri';
 
 import {
-  positionToOffset,
-  offsetToPosition,
-  getTemplateLocationFromTcbLocation,
-  getTcbPath,
-  isTcbFunction,
-} from './tcb_ls_util.js';
-import {hasIgnoreForDiagnosticsMarker} from './comments.js';
+  findSourceLocation,
+  hasIgnoreForDiagnosticsMarker,
+  isInHostBindingTcb,
+} from '@angular/compiler-cli/private/hybrid_analysis';
+
+import {positionToOffset, offsetToPosition, getTcbPath} from './tcb_ls_util.js';
 import {makeClassKey} from '../../src/compiler-utils.js';
 
 /**
@@ -92,8 +91,6 @@ function findNodeAt(sourceFile: ts.SourceFile, position: number): ts.Node | unde
  *
  * If the position could not be translated, `null` is returned to indicate that it
  * should not be reported at all.
- *
- * @see https://github.com/angular/angular/blob/2896c93/packages/compiler-cli/src/ngtsc/typecheck/src/diagnostics.ts#L42-L75
  */
 export function translatePosition(
   position: Position,
@@ -105,39 +102,31 @@ export function translatePosition(
   const startOffset = positionToOffset(tcbCode, position);
 
   const node = findNodeAt(tcbSf, startOffset);
-
-  if (node) {
-    const precedingNode = findClosestPrecedingNode(node, startOffset, tcbSf);
-    if (precedingNode && hasIgnoreForDiagnosticsMarker(precedingNode, tcbSf)) {
-      return null;
-    }
-  }
-
-  let currentNode: ts.Node | undefined = node;
-  let typeCheckId: string | undefined;
-
-  while (currentNode !== undefined) {
-    if (hasIgnoreForDiagnosticsMarker(currentNode, tcbSf)) {
-      return null;
-    }
-    if (isTcbFunction(currentNode)) {
-      typeCheckId = currentNode.name.text.substring(1);
-      break;
-    }
-    currentNode = currentNode.parent;
-  }
-
-  const templatePath = (typeCheckId && typeCheckIdToTemplateMap.get(typeCheckId)) || tsFilePath;
-
-  const span = getTemplateLocationFromTcbLocation(tcbCode, startOffset);
-
-  if (!span) {
+  if (!node) {
     return null;
   }
 
+  // Fallback for broken syntax (e.g. `this.;`) where tsgo places the error offset after
+  // `/*D:ignore*/` on an outer node that carries a span comment without an ignore marker.
+  const precedingNode = findClosestPrecedingNode(node, startOffset, tcbSf);
+  if (precedingNode && hasIgnoreForDiagnosticsMarker(precedingNode, tcbSf)) {
+    return null;
+  }
+
+  const sourceLocation = findSourceLocation(node, tcbSf, /*isDiagnosticsRequest*/ true);
+  if (sourceLocation === null) {
+    return null;
+  }
+
+  // Host binding spans always index into the component's TypeScript file, even when the
+  // component uses an external `templateUrl`.
+  const templatePath = isInHostBindingTcb(node)
+    ? tsFilePath
+    : typeCheckIdToTemplateMap.get(sourceLocation.id) || tsFilePath;
+
   return {
     templateUrl: path.normalize(templatePath),
-    span,
+    span: {start: sourceLocation.span.start, end: sourceLocation.span.end},
   };
 }
 

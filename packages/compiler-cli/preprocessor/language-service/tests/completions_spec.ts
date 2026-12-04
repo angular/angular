@@ -268,6 +268,67 @@ describe('Completions with TS 7 binary', () => {
       });
     });
 
+    it('should shadow component properties with template locals (@let, #ref, @for)', async () => {
+      const letShadowTs = `
+        import {Component} from '@angular/core';
+
+        @Component({
+          selector: 'app-cmp',
+          template: "@let title = 'local'; {{ti¦}}",
+        })
+        export class AppCmp {
+          title = 'App';
+          other = 123;
+        }
+      `;
+
+      await env.run('shadow_let_prop_test.ts', letShadowTs, async (ls, filePath) => {
+        const completions = await env.getCompletionsAtPosition(ls, filePath);
+        expectContain(completions, CompletionItemKind.Variable, ['title']);
+        expectDoesNotContain(completions, CompletionItemKind.Property, ['title']);
+        expectContain(completions, CompletionItemKind.Property, ['other']);
+        expect(completions!.items.filter((i) => i.label === 'title').length).toBe(1);
+      });
+
+      const refShadowTs = `
+        import {Component} from '@angular/core';
+
+        @Component({
+          selector: 'app-cmp',
+          template: '<div #title></div>{{ti¦}}',
+        })
+        export class AppCmp {
+          title = 'App';
+        }
+      `;
+
+      await env.run('shadow_ref_prop_test.ts', refShadowTs, async (ls, filePath) => {
+        const completions = await env.getCompletionsAtPosition(ls, filePath);
+        expectContain(completions, CompletionItemKind.Variable, ['title']);
+        expectDoesNotContain(completions, CompletionItemKind.Property, ['title']);
+      });
+
+      const forShadowTs = `
+        import {Component} from '@angular/core';
+
+        @Component({
+          selector: 'app-cmp',
+          template: '@for (item of items; track item) { {{it¦}} }',
+        })
+        export class AppCmp {
+          item = 'component-prop';
+          items = ['a', 'b'];
+        }
+      `;
+
+      await env.run('shadow_for_prop_test.ts', forShadowTs, async (ls, filePath) => {
+        const completions = await env.getCompletionsAtPosition(ls, filePath);
+        expectContain(completions, CompletionItemKind.Variable, ['item']);
+        expectDoesNotContain(completions, CompletionItemKind.Property, ['item']);
+        expectContain(completions, CompletionItemKind.Property, ['items']);
+      });
+    });
+
     it('should return completions inside an event binding', async () => {
       const appTs = `
         import {Component} from '@angular/core';
@@ -1018,6 +1079,46 @@ foo\`,
           );
         });
       }
+    });
+
+    it('should include all 13 control-flow block keywords', async () => {
+      const appTs = `
+        import {Component} from '@angular/core';
+
+        @Component({
+          selector: 'app-cmp',
+          template: '@¦',
+        })
+        export class AppCmp {}
+      `;
+
+      await env.run('block_all_keywords_test.ts', appTs, async (ls, filePath) => {
+        const completions = await env.getCompletionsAtPosition(ls, filePath);
+        expectContain(completions, CompletionItemKind.Keyword, [
+          'if',
+          'else if',
+          'for',
+          'switch',
+          'case',
+          'defer',
+          'else',
+          'empty',
+          'placeholder',
+          'error',
+          'loading',
+          'default',
+          'boundary',
+        ]);
+        expectContainInsertTextWithSnippet(completions, CompletionItemKind.Keyword, [
+          'else {$1}',
+          'empty {$1}',
+          'placeholder {$1}',
+          'loading {$1}',
+          'error {$1}',
+          'boundary {$1}',
+          'defer ($1) {$2}',
+        ]);
+      });
     });
 
     it('inside if', async () => {

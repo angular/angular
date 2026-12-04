@@ -18,6 +18,7 @@ import {
   ParsedEventType,
   PropertyRead,
   SafePropertyRead,
+  ScopedNode,
   ThisReceiver,
   TmplAstBoundAttribute,
   TmplAstBoundEvent,
@@ -27,7 +28,6 @@ import {
   TmplAstNode,
   TmplAstReference,
   TmplAstSwitchBlock,
-  TmplAstSwitchBlock as SwitchBlock,
   TmplAstTemplate,
   TmplAstText,
   TmplAstTextAttribute,
@@ -55,6 +55,14 @@ import {
   getAttributeCompletionSymbol,
 } from './attribute_completions';
 import {
+  buildBlockSnippet,
+  CompletionNodeContext,
+  getBlockCompletionsForParent,
+  nodeContextFromTarget,
+  shouldIncludeAttributeCompletion,
+  stripBindingSugar,
+} from './shared/completion_utils';
+import {
   DisplayInfo,
   DisplayInfoKind,
   getDirectiveDisplayInfo,
@@ -62,7 +70,7 @@ import {
   getTsSymbolDisplayInfo,
   unsafeCastDisplayInfoKindToScriptElementKind,
 } from './utils/display_parts';
-import {TargetContext, TargetNodeKind, TemplateTarget} from './template_target';
+import {TemplateTarget} from './template_target';
 import {
   findTightestNode,
   getCodeActionToImportTheDirectiveDeclaration,
@@ -70,6 +78,8 @@ import {
   getClassDeclarationFromSymbolReference,
 } from './utils/ts_utils';
 import {filterAliasImports, isBoundEventWithSyntheticHandler, isWithin} from './utils';
+
+export {CompletionNodeContext};
 
 type PropertyExpressionCompletionBuilder = CompletionBuilder<
   PropertyRead | EmptyExpr | SafePropertyRead | TmplAstBoundEvent
@@ -89,29 +99,7 @@ type ElementAnimationCompletionBuilder = CompletionBuilder<
 
 type LetCompletionBuilder = CompletionBuilder<TmplAstLetDeclaration>;
 
-export enum CompletionNodeContext {
-  None,
-  ElementTag,
-  ElementAttributeKey,
-  ElementAttributeValue,
-  EventValue,
-  TwoWayBinding,
-}
-
 const ANIMATION_PHASES = ['start', 'done'];
-
-function buildBlockSnippet(insertSnippet: boolean, blockName: string, withParens: boolean): string {
-  if (!insertSnippet) {
-    return blockName;
-  }
-  if (blockName === 'for') {
-    return `${blockName} (\${1:item} of \${2:items}; track \${3:\\$index}) {$4}`;
-  }
-  if (withParens) {
-    return `${blockName} ($1) {$2}`;
-  }
-  return `${blockName} {$1}`;
-}
 
 /**
  * The symbol position in the file.
@@ -169,7 +157,7 @@ export class CompletionBuilder<N extends TmplAstNode | AST> {
   private readonly templateTypeChecker: TemplateTypeChecker;
   private readonly nodeParent: TmplAstNode | AST | null;
   private readonly nodeContext: CompletionNodeContext;
-  private readonly template: TmplAstTemplate | null;
+  private readonly scopedNode: ScopedNode | null;
   private readonly position: number;
 
   constructor(
@@ -183,7 +171,7 @@ export class CompletionBuilder<N extends TmplAstNode | AST> {
     this.templateTypeChecker = this.compiler.getTemplateTypeChecker();
     this.nodeParent = this.targetDetails.parent;
     this.nodeContext = nodeContextFromTarget(this.targetDetails.context);
-    this.template = this.targetDetails.template;
+    this.scopedNode = this.targetDetails.scopedNode;
     this.position = this.targetDetails.position;
   }
 
@@ -232,33 +220,21 @@ export class CompletionBuilder<N extends TmplAstNode | AST> {
     this: CompletionBuilder<TmplAstText>,
     options: ts.GetCompletionsAtPositionOptions | undefined,
   ): ts.WithMetadata<ts.CompletionInfo> | undefined {
-    const blocksWithParens = ['if', 'else if', 'for', 'switch', 'case', 'defer'];
-    const blocksWithoutParens = [
-      'else',
-      'empty',
-      'placeholder',
-      'error',
-      'loading',
-      'default',
-      'boundary',
-    ];
-
     // Determine whether to provide a snippet, which includes parens and curly braces.
     // If the block has any expressions or a body, don't provide a snippet as the completion.
     // TODO: We can be smarter about this, e.g. include `default` in `switch` if it is missing.
     const useSnippet = options?.includeCompletionsWithSnippetText ?? false;
 
-    let completionKeywords: string[] = [...blocksWithParens, ...blocksWithoutParens];
-    if (this.nodeParent instanceof SwitchBlock) {
-      completionKeywords = ['case', 'default'];
-    }
-    const completionEntries: ts.CompletionEntry[] = completionKeywords.map((name) => ({
-      name,
-      sortText: `${AsciiSortPriority.First}${name}`,
-      insertText: buildBlockSnippet(useSnippet, name, blocksWithParens.includes(name)),
-      isSnippet: useSnippet || undefined,
-      kind: unsafeCastDisplayInfoKindToScriptElementKind(DisplayInfoKind.BLOCK),
-    }));
+    const completionKeywords = getBlockCompletionsForParent(this.nodeParent);
+    const completionEntries: ts.CompletionEntry[] = completionKeywords.map(
+      ({name, withParens}) => ({
+        name,
+        sortText: `${AsciiSortPriority.First}${name}`,
+        insertText: buildBlockSnippet(useSnippet, name, withParens),
+        isSnippet: useSnippet || undefined,
+        kind: unsafeCastDisplayInfoKindToScriptElementKind(DisplayInfoKind.BLOCK),
+      }),
+    );
 
     // Return the completions.
     const completionInfo: ts.CompletionInfo = {
@@ -548,7 +524,7 @@ export class CompletionBuilder<N extends TmplAstNode | AST> {
     options: ts.GetCompletionsAtPositionOptions | undefined,
   ): ts.WithMetadata<ts.CompletionInfo> | undefined {
     const completions = this.templateTypeChecker.getGlobalCompletions(
-      this.template,
+      this.scopedNode,
       this.component,
       this.node,
     );
@@ -646,7 +622,7 @@ export class CompletionBuilder<N extends TmplAstNode | AST> {
     data: ts.CompletionEntryData | undefined,
   ): ts.CompletionEntryDetails | undefined {
     const completions = this.templateTypeChecker.getGlobalCompletions(
-      this.template,
+      this.scopedNode,
       this.component,
       this.node,
     );
@@ -703,7 +679,7 @@ export class CompletionBuilder<N extends TmplAstNode | AST> {
     entryName: string,
   ): ts.Symbol | undefined {
     const completions = this.templateTypeChecker.getGlobalCompletions(
-      this.template,
+      this.scopedNode,
       this.component,
       this.node,
     );
@@ -1089,42 +1065,8 @@ export class CompletionBuilder<N extends TmplAstNode | AST> {
       // First, filter out completions that don't make sense for the current node. For example, if
       // the user is completing on a property binding `[foo|]`, don't offer output event
       // completions.
-      switch (completion.kind) {
-        case AttributeCompletionKind.DomEvent:
-          if (this.node instanceof TmplAstBoundAttribute) {
-            continue;
-          }
-          break;
-        case AttributeCompletionKind.DomAttribute:
-        case AttributeCompletionKind.DomProperty:
-          if (this.node instanceof TmplAstBoundEvent) {
-            continue;
-          }
-          break;
-        case AttributeCompletionKind.DirectiveInput:
-          if (this.node instanceof TmplAstBoundEvent) {
-            continue;
-          }
-          if (
-            !completion.twoWayBindingSupported &&
-            this.nodeContext === CompletionNodeContext.TwoWayBinding
-          ) {
-            continue;
-          }
-          break;
-        case AttributeCompletionKind.DirectiveOutput:
-          if (this.node instanceof TmplAstBoundAttribute) {
-            continue;
-          }
-          break;
-        case AttributeCompletionKind.DirectiveAttribute:
-          if (
-            this.node instanceof TmplAstBoundAttribute ||
-            this.node instanceof TmplAstBoundEvent
-          ) {
-            continue;
-          }
-          break;
+      if (!shouldIncludeAttributeCompletion(completion, this.node, this.nodeContext)) {
+        continue;
       }
 
       // Save tsCompletionEntryInfos if present and completion has a directive property
@@ -1346,7 +1288,7 @@ export class CompletionBuilder<N extends TmplAstNode | AST> {
 
     return {
       name: entryName,
-      kind: unsafeCastDisplayInfoKindToScriptElementKind(kind),
+      kind: unsafeCastDisplayInfoKindToScriptElementKind(kind as DisplayInfoKind),
       kindModifiers: ts.ScriptElementKindModifier.none,
       displayParts,
       documentation,
@@ -1498,44 +1440,6 @@ function tagCompletionKind(directive: PotentialDirective | null): ts.ScriptEleme
     kind = DisplayInfoKind.DIRECTIVE;
   }
   return unsafeCastDisplayInfoKindToScriptElementKind(kind);
-}
-
-const BINDING_SUGAR = /[\[\(\)\]]/g;
-
-function stripBindingSugar(binding: string): {name: string; kind: DisplayInfoKind} {
-  const name = binding.replace(BINDING_SUGAR, '');
-  if (binding.startsWith('[')) {
-    return {name, kind: DisplayInfoKind.PROPERTY};
-  } else if (binding.startsWith('(')) {
-    return {name, kind: DisplayInfoKind.EVENT};
-  } else {
-    return {name, kind: DisplayInfoKind.ATTRIBUTE};
-  }
-}
-
-function nodeContextFromTarget(target: TargetContext): CompletionNodeContext {
-  switch (target.kind) {
-    case TargetNodeKind.ElementInTagContext:
-      return CompletionNodeContext.ElementTag;
-    case TargetNodeKind.ElementInBodyContext:
-      // Completions in element bodies are for new attributes.
-      return CompletionNodeContext.ElementAttributeKey;
-    case TargetNodeKind.TwoWayBindingContext:
-      return CompletionNodeContext.TwoWayBinding;
-    case TargetNodeKind.AttributeInKeyContext:
-      return CompletionNodeContext.ElementAttributeKey;
-    case TargetNodeKind.AttributeInValueContext:
-      if (target.node instanceof TmplAstBoundEvent) {
-        return CompletionNodeContext.EventValue;
-      } else if (target.node instanceof TextAttribute) {
-        return CompletionNodeContext.ElementAttributeValue;
-      } else {
-        return CompletionNodeContext.None;
-      }
-    default:
-      // No special context is available.
-      return CompletionNodeContext.None;
-  }
 }
 
 function buildAnimationNameSpan(node: TmplAstBoundEvent): ParseSourceSpan {

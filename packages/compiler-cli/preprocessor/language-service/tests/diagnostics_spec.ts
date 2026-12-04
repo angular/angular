@@ -374,4 +374,57 @@ describe('Diagnostics Mapping', () => {
       expect(tcb.code).toContain('hostOutput');
     });
   });
+
+  it('should map host-binding diagnostics to the component TS file even when templateUrl is used', async () => {
+    const env = new TestEnv(facade, new TestFileManager(testWorkspacePath));
+    const appHtmlContent = '<div>Hello</div>';
+    const appTsContent = `
+      import {Component} from '@angular/core';
+      @Component({
+        selector: 'app-cmp',
+        templateUrl: './host_binding_app.html',
+        host: {
+          '[title]': 'missingHostProp',
+        },
+      })
+      export class AppCmp {}
+    `;
+
+    await env.createFile('host_binding_app.html', appHtmlContent);
+
+    await env.run('app_host_binding_diag_test.ts', appTsContent, async (ls, filePath) => {
+      const doc = TextDocument.create(`file://${filePath}`, 'typescript', 0, appTsContent);
+      const hostPropOffset = appTsContent.indexOf('missingHostProp');
+      const position = doc.positionAt(hostPropOffset);
+      const tcb = await ls.getTcb(filePath, position);
+      expect(tcb).toBeTruthy();
+      if (!tcb) return;
+
+      const tcbPropOffset = tcb.code.indexOf('missingHostProp');
+      expect(tcbPropOffset).toBeGreaterThan(-1);
+
+      const tcbDoc = TextDocument.create(tcb.filePath, 'typescript', 0, tcb.code);
+      const tcbPosition = tcbDoc.positionAt(tcbPropOffset);
+
+      const result = await ls.handleDiagnostics({
+        filePath: tcb.filePath,
+        diagnostics: [
+          {
+            range: {start: tcbPosition, end: tcbPosition},
+            message: "Property 'missingHostProp' does not exist on type 'AppCmp'.",
+            severity: DiagnosticSeverity.Error,
+            code: 2339,
+          },
+        ],
+      });
+
+      expect(result).toBeTruthy();
+      expect(Object.keys(result!)).toEqual([path.normalize(filePath)]);
+      expect(result![path.normalize(filePath)].length).toBe(1);
+
+      const mappedDiag = result![path.normalize(filePath)][0];
+      const expectedStart = doc.positionAt(hostPropOffset);
+      expect(mappedDiag.range.start).toEqual(expectedStart);
+    });
+  });
 });

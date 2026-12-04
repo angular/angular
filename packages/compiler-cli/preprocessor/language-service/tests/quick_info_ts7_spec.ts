@@ -1108,7 +1108,54 @@ describe('QuickInfo with TS 7 binary', () => {
       `;
 
       await env.run('app_expr_any.ts', appTsContent, async (ls, filePath) => {
-        await env.expectHoverAtCursor(ls, filePath, ['$any']);
+        const {offset, position, fileContent} = await env.getCursorContext(filePath);
+        const result = await ls.getHover(filePath, offset, position, fileContent);
+        expect(result).toBeTruthy();
+        expect(result!.text).toContain('(method) $any');
+        expect(result!.span).toBeDefined();
+        expect(
+          fileContent.slice(result!.span!.start, result!.span!.start + result!.span!.length),
+        ).toBe('$any');
+      });
+
+      await env.run(
+        'app_expr_any_call.ts',
+        appTsContent.replace('{{¦$any(title)}}', '{{$any(title)¦}}'),
+        async (ls, filePath) => {
+          const {offset, position, fileContent} = await env.getCursorContext(filePath);
+          const result = await ls.getHover(filePath, offset, position, fileContent);
+          expect(result).toBeTruthy();
+          expect(result!.text).toContain('(method) $any');
+          expect(result!.span).toBeDefined();
+          expect(
+            fileContent.slice(result!.span!.start, result!.span!.start + result!.span!.length),
+          ).toBe('$any');
+        },
+      );
+    });
+
+    it('should work for the $safeNavigationMigration() function with exact identifier span', async () => {
+      const appTsContent = `
+        import {Component} from '@angular/core';
+
+        @Component({
+          selector: 'app-cmp',
+          template: '{{¦$safeNavigationMigration(title)}}',
+        })
+        export class AppCmp {
+          title: string = 'hello';
+        }
+      `;
+
+      await env.run('app_expr_safe_nav_migration.ts', appTsContent, async (ls, filePath) => {
+        const {offset, position, fileContent} = await env.getCursorContext(filePath);
+        const result = await ls.getHover(filePath, offset, position, fileContent);
+        expect(result).toBeTruthy();
+        expect(result!.text).toContain('(method) $safeNavigationMigration');
+        expect(result!.span).toBeDefined();
+        expect(
+          fileContent.slice(result!.span!.start, result!.span!.start + result!.span!.length),
+        ).toBe('$safeNavigationMigration');
       });
     });
 
@@ -1161,7 +1208,14 @@ describe('QuickInfo with TS 7 binary', () => {
       `;
 
       await env.run('app_blocks_defer.ts', appTsContent, async (ls, filePath) => {
-        await env.expectHoverAtCursor(ls, filePath, ['(block) @defer']);
+        const {offset, position, fileContent} = await env.getCursorContext(filePath);
+        const result = await ls.getHover(filePath, offset, position, fileContent);
+        expect(result).toBeTruthy();
+        expect(result!.text).toContain('(block) @defer');
+        expect(result!.span).toBeDefined();
+        expect(
+          fileContent.slice(result!.span!.start, result!.span!.start + result!.span!.length).trim(),
+        ).toBe('@defer');
       });
     });
 
@@ -1179,7 +1233,14 @@ describe('QuickInfo with TS 7 binary', () => {
       `;
 
       await env.run('app_blocks_defer_cond.ts', appTsContent, async (ls, filePath) => {
-        await env.expectHoverAtCursor(ls, filePath, ['(keyword) when']);
+        const {offset, position, fileContent} = await env.getCursorContext(filePath);
+        const result = await ls.getHover(filePath, offset, position, fileContent);
+        expect(result).toBeTruthy();
+        expect(result!.text).toContain('(keyword) when');
+        expect(result!.span).toBeDefined();
+        expect(
+          fileContent.slice(result!.span!.start, result!.span!.start + result!.span!.length),
+        ).toBe('when');
       });
     });
 

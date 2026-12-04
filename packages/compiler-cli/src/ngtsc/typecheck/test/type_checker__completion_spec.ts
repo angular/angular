@@ -6,13 +6,19 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {ParseTemplateOptions, TmplAstTemplate} from '@angular/compiler';
+import {
+  ParseTemplateOptions,
+  TmplAstForLoopBlock,
+  TmplAstIfBlock,
+  TmplAstTemplate,
+} from '@angular/compiler';
 import ts from 'typescript';
 
 import {absoluteFrom, getSourceFileOrError} from '../../file_system';
 import {runInEachFileSystem} from '../../file_system/testing';
 import {getTokenAtPosition} from '../../util/src/typescript';
 import {CompletionKind, GlobalCompletion, TemplateTypeChecker} from '../api';
+import {CompletionEngine} from '../src/completion';
 import {getClass, setup} from '../testing';
 
 runInEachFileSystem(() => {
@@ -97,6 +103,97 @@ runInEachFileSystem(() => {
       expect(innerContext.get('one')?.kind).toBe(CompletionKind.LetDeclaration);
       expect(innerContext.get('three')?.kind).toBe(CompletionKind.LetDeclaration);
       expect(innerContext.get('two')?.kind).toBe(CompletionKind.LetDeclaration);
+    });
+
+    it('should return scoped completions for @for, @empty, and @if alias blocks', () => {
+      const template = `
+        @let outer = 1;
+        @for (item of items; track $index) {
+          {{item}}
+        } @empty {
+          @let emptyLocal = 2;
+          {{emptyLocal}}
+        }
+        @if (user; as alias) {
+          @let ifLocal = 3;
+          {{alias}}
+        }
+      `;
+      const {templateTypeChecker, component} = setupCompletions(
+        template,
+        `items: string[] = []; user?: {name: string};`,
+      );
+      const nodes = templateTypeChecker.getTemplate(component)!;
+      const forBlock = nodes.find(
+        (n): n is TmplAstForLoopBlock => n instanceof TmplAstForLoopBlock,
+      )!;
+      const ifBlock = nodes.find((n): n is TmplAstIfBlock => n instanceof TmplAstIfBlock)!;
+
+      const forCompletions = templateTypeChecker.getGlobalCompletions(forBlock, component, null!)!;
+      expect(forCompletions.templateContext.get('item')?.kind).toBe(CompletionKind.Variable);
+      expect(forCompletions.templateContext.get('$index')?.kind).toBe(CompletionKind.Variable);
+      expect(forCompletions.templateContext.get('outer')?.kind).toBe(CompletionKind.LetDeclaration);
+      expect(forCompletions.templateContext.has('emptyLocal')).toBeFalse();
+
+      const emptyCompletions = templateTypeChecker.getGlobalCompletions(
+        forBlock.empty!,
+        component,
+        null!,
+      )!;
+      expect(emptyCompletions.templateContext.has('item')).toBeFalse();
+      expect(emptyCompletions.templateContext.has('$index')).toBeFalse();
+      expect(emptyCompletions.templateContext.get('emptyLocal')?.kind).toBe(
+        CompletionKind.LetDeclaration,
+      );
+      expect(emptyCompletions.templateContext.get('outer')?.kind).toBe(
+        CompletionKind.LetDeclaration,
+      );
+
+      const ifCompletions = templateTypeChecker.getGlobalCompletions(
+        ifBlock.branches[0],
+        component,
+        null!,
+      )!;
+      expect(ifCompletions.templateContext.get('alias')?.kind).toBe(CompletionKind.Variable);
+      expect(ifCompletions.templateContext.get('ifLocal')?.kind).toBe(
+        CompletionKind.LetDeclaration,
+      );
+      expect(ifCompletions.templateContext.get('outer')?.kind).toBe(CompletionKind.LetDeclaration);
+    });
+
+    it('should construct CompletionEngine directly with a minimal getEntitiesInScope boundTarget', () => {
+      const {templateTypeChecker, component, program} = setupCompletions(
+        `@for (item of items; track item) { {{item}} }`,
+        `items: string[] = [];`,
+      );
+      const tcb = templateTypeChecker.getTypeCheckBlock(component)!;
+      const tcbPath = absoluteFrom(tcb.getSourceFile().fileName);
+      const forBlock = templateTypeChecker
+        .getTemplate(component)!
+        .find((n): n is TmplAstForLoopBlock => n instanceof TmplAstForLoopBlock)!;
+
+      const engine = new CompletionEngine(
+        tcb,
+        {
+          getEntitiesInScope: (scope) =>
+            scope === forBlock ? new Set([forBlock.item]) : new Set(),
+        },
+        tcbPath,
+        true,
+      );
+
+      const inFor = engine.getGlobalCompletions(forBlock, null!)!;
+      expect(inFor.templateContext.get('item')?.kind).toBe(CompletionKind.Variable);
+      const tcbSf = getSourceFileOrError(program, inFor.componentContext.tcbPath);
+      expect(
+        tcbSf.text.slice(
+          inFor.componentContext.positionInFile - 1,
+          inFor.componentContext.positionInFile + 1,
+        ),
+      ).toEqual('. ');
+
+      const atRoot = engine.getGlobalCompletions(null, null!)!;
+      expect(atRoot.templateContext.size).toBe(0);
     });
   });
 });

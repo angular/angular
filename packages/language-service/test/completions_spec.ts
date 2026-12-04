@@ -688,6 +688,33 @@ describe('completions', () => {
         ['case'],
       );
     });
+
+    it('should provide loop item and context variables inside @for but not in @empty', () => {
+      const {templateFile} = setup(
+        `@for (route of routes; track $index) { {{rou}} } @empty { {{rou}} }`,
+        `routes!: string[];`,
+      );
+      templateFile.moveCursorToText('@for (route of routes; track $index) { {{rou¦}} }');
+      const inFor = templateFile.getCompletionsAtPosition();
+      expectContain(inFor, DisplayInfoKind.VARIABLE, ['route', '$index']);
+      expectContain(inFor, ts.ScriptElementKind.memberVariableElement, ['routes']);
+
+      templateFile.moveCursorToText('@empty { {{rou¦}} }');
+      const inEmpty = templateFile.getCompletionsAtPosition();
+      expectDoesNotContain(inEmpty, DisplayInfoKind.VARIABLE, ['route', '$index']);
+      expectContain(inEmpty, ts.ScriptElementKind.memberVariableElement, ['routes']);
+    });
+
+    it('should provide alias variable inside @if block', () => {
+      const {templateFile} = setup(
+        `@if (userProfile; as user) { {{us}} }`,
+        `userProfile!: {name: string};`,
+      );
+      templateFile.moveCursorToText('{{us¦}}');
+      const completions = templateFile.getCompletionsAtPosition();
+      expectContain(completions, DisplayInfoKind.VARIABLE, ['user']);
+      expectContain(completions, ts.ScriptElementKind.memberVariableElement, ['userProfile']);
+    });
   });
 
   describe('in an expression scope', () => {
