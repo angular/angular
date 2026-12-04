@@ -23,17 +23,7 @@ import {
 
 import ts from 'typescript';
 
-/**
- * Return the node that most tightly encompasses the specified `position`.
- * @param node The starting node to start the top-down search.
- * @param position The target position within the `node`.
- */
-export function findTightestNode(node: ts.Node, position: number): ts.Node | undefined {
-  if (node.getStart() <= position && position < node.getEnd()) {
-    return node.forEachChild((c) => findTightestNode(c, position)) ?? node;
-  }
-  return undefined;
-}
+export {findTightestNode, getParentClassDeclaration} from '../shared/tcb_utils';
 
 export interface FindOptions<T extends ts.Node> {
   filter: (node: ts.Node) => node is T;
@@ -102,16 +92,6 @@ export function getClassDeclarationFromSymbolReference(
     filter: (node): node is ts.ClassDeclaration =>
       ts.isClassDeclaration(node) && node.name?.getStart() === ref.position,
   });
-}
-
-export function getParentClassDeclaration(startNode: ts.Node): ts.ClassDeclaration | undefined {
-  while (startNode) {
-    if (ts.isClassDeclaration(startNode)) {
-      return startNode;
-    }
-    startNode = startNode.parent;
-  }
-  return undefined;
 }
 
 /**

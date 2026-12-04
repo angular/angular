@@ -29,6 +29,8 @@ ts_project(
         "//packages/core/schematics/migrations/signal-migration/src",
         "//packages/language-service:api",
         "//packages/language-service/src/refactorings",
+        "//packages/language-service/src/shared:ast",
+        "//packages/language-service/src/shared:tcb",
         "//packages/language-service/src/utils",
     ],
 )
