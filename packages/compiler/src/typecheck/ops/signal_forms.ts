@@ -153,8 +153,8 @@ export class TcbNativeFieldOp extends TcbOp {
    * itself (`f().value`), which allows either:
    * - non-distributive covariant checks (e.g. `(() => string) | (() => number | null)` for
    *   `<select>`, which accepts subtypes of either branch while rejecting mixed unions), or
-   * - invariant checks (e.g. `{ (): string; set: (v: string) => void } | ...` for
-   *   `<input type="text">`).
+   * - invariant checks (e.g. `{ (): string; set: (v: string) => void; } | ...` for
+   *   `<input>` elements that support multiple model types including nullable ones).
    */
   private getExpectedTypeFromDomNode(node: Element): {type: string; checkSignal: boolean} {
     if (node.name === 'textarea') {
@@ -184,6 +184,8 @@ export class TcbNativeFieldOp extends TcbOp {
       case 'radio':
         return {type: 'string', checkSignal: false};
 
+      // TODO(v23): Enable invariant nullable type checks in 3p as well.
+      // 3p-only-start
       case 'number':
       case 'range':
       case 'datetime-local':
@@ -194,6 +196,30 @@ export class TcbNativeFieldOp extends TcbOp {
       case 'time':
       case 'week':
         return {type: 'string | number | Date | null', checkSignal: false};
+      // 3p-only-end
+      // g3-only-start
+      // case 'number':
+      // case 'datetime-local':
+      //   return {
+      //     type: this.getInvariantUnionType(['string', 'number | null']),
+      //     checkSignal: true,
+      //   };
+      //
+      // case 'range':
+      //   return {
+      //     type: this.getInvariantUnionType(['string', 'number', 'number | null']),
+      //     checkSignal: true,
+      //   };
+      //
+      // case 'date':
+      // case 'month':
+      // case 'time':
+      // case 'week':
+      //   return {
+      //     type: this.getInvariantUnionType(['string', 'number', 'Date | null']),
+      //     checkSignal: true,
+      //   };
+      // g3-only-end
     }
 
     // If the type is dynamic, check it as if it can be any of the types above.
@@ -202,16 +228,23 @@ export class TcbNativeFieldOp extends TcbOp {
     }
 
     if (this.inputType === 'text' || this.inputType === null) {
-      // For text-like <input> elements, use an invariant check on the value signal.
-      // WritableSignal<T> is invariant in T, so assigning it to a union of structural types
-      // gives us exact type matching: only Field<string> or Field<number|null> are accepted.
       return {
-        type: '{ (): string; set: (v: string) => void; } | { (): number | null; set: (v: number | null) => void; }',
+        type: this.getInvariantUnionType(['string', 'number | null']),
         checkSignal: true,
       };
     }
 
     return {type: 'string', checkSignal: false};
+  }
+
+  /**
+   * Builds a union of invariant structural signal types for `<input>` elements that support
+   * multiple model types (including nullable ones). `WritableSignal<T>` is invariant in `T`, so
+   * assigning it to a union of structural types gives exact type matching (e.g. rejecting
+   * `Field<number>` or `Field<Date>` when clearing the input writes `null`).
+   */
+  private getInvariantUnionType(types: string[]): string {
+    return types.map((type) => `{ (): ${type}; set: (v: ${type}) => void; }`).join(' | ');
   }
 
   private getUnsupportedType(): string {
