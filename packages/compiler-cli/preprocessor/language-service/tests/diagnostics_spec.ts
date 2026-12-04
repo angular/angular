@@ -374,4 +374,63 @@ describe('Diagnostics Mapping', () => {
       expect(tcb.code).toContain('hostOutput');
     });
   });
+
+  it('should suppress TS2341 for private member access on this but report it on other receivers', async () => {
+    const env = new TestEnv(facade, new TestFileManager(testWorkspacePath));
+    const appTsContent = `
+      import {Component} from '@angular/core';
+      export class Other {
+        private hidden = 'secret';
+      }
+      @Component({
+        selector: 'app-cmp',
+        template: '<div>{{ ownSecret }} {{ other.hidden }}</div>',
+      })
+      export class AppCmp {
+        private ownSecret = 'ok';
+        other = new Other();
+      }
+    `;
+
+    await env.run('app_diagnostics_ts2341_test.ts', appTsContent, async (ls, filePath) => {
+      const doc = TextDocument.create(`file://${filePath}`, 'typescript', 0, appTsContent);
+      const position = doc.positionAt(appTsContent.indexOf('ownSecret'));
+      const tcb = await ls.getTcb(filePath, position);
+      expect(tcb).toBeTruthy();
+      if (!tcb) return;
+
+      const tcbDoc = TextDocument.create(tcb.filePath, 'typescript', 0, tcb.code);
+      const ownSecretOffset = tcb.code.indexOf('ownSecret');
+      const otherHiddenOffset = tcb.code.indexOf('hidden');
+      expect(ownSecretOffset).toBeGreaterThan(-1);
+      expect(otherHiddenOffset).toBeGreaterThan(-1);
+
+      const ownSecretPos = tcbDoc.positionAt(ownSecretOffset);
+      const otherHiddenPos = tcbDoc.positionAt(otherHiddenOffset);
+
+      const result = await ls.handleDiagnostics({
+        filePath: tcb.filePath,
+        diagnostics: [
+          {
+            range: {start: ownSecretPos, end: ownSecretPos},
+            message: "Property 'ownSecret' is private and only accessible within class 'AppCmp'.",
+            severity: DiagnosticSeverity.Error,
+            code: 2341,
+          },
+          {
+            range: {start: otherHiddenPos, end: otherHiddenPos},
+            message: "Property 'hidden' is private and only accessible within class 'Other'.",
+            severity: DiagnosticSeverity.Error,
+            code: 2341,
+          },
+        ],
+      });
+
+      expect(result).toBeTruthy();
+      const diags = result![path.normalize(filePath)];
+      expect(diags).toBeTruthy();
+      expect(diags.length).toBe(1);
+      expect(diags[0].message).toContain("'hidden'");
+    });
+  });
 });

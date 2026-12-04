@@ -19,6 +19,7 @@ export {type ReferenceEmitter} from '../src/ngtsc/imports';
 export * from './hybrid_preprocessor';
 export type {ReflectionHost, ClassDeclaration} from '../src/ngtsc/reflection';
 export type {TypeCheckSourceResolver} from '../src/ngtsc/typecheck/src/tcb_util';
+export {shouldReportTemplateDiagnostic} from '../src/ngtsc/typecheck/src/diagnostics';
 export {
   findFirstMatchingNode,
   ExpressionIdentifier,
