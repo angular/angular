@@ -17,7 +17,8 @@
  */
 
 import type {AnalyzerBackend, LoadAnalyzerOptions, LoadedAnalyzer} from './src/analyzer_loader.js';
-import type {IAnalyzer} from './src/hybrid_compiler.js';
+import type {HybridCompiler, IAnalyzer} from './src/hybrid_compiler.js';
+import {run as runInternal, type RunOptions as InternalRunOptions} from './ngp.js';
 
 export {ErrorCode} from './src/error_code.js';
 export {createHybridCompiler, HybridCompiler} from './src/hybrid_compiler.js';
@@ -30,8 +31,11 @@ export type {
 // The sidecar transport: usable with no N-API addon and no wasm engine present.
 export {SidecarAnalyzer} from './src/analyzer_sidecar.js';
 
-export {run} from './ngp.js';
-export type {RunOptions} from './ngp.js';
+export type RunOptions = Omit<InternalRunOptions, '_overlayDir'>;
+
+export function run(compiler: HybridCompiler, options: RunOptions): Promise<void> {
+  return runInternal(compiler, options);
+}
 
 export {
   WasmAnalyzer,
