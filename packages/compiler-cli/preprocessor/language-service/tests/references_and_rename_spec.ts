@@ -821,5 +821,24 @@ describe('References and Rename with TS 7 binary', () => {
         expect(info!.canRename).toBe(false);
       });
     });
+
+    it('returns rename info when cursor is at the end of a @let declaration name', async () => {
+      const appTsContent = `
+        import {Component} from '@angular/core';
+
+        @Component({
+          selector: 'app-cmp',
+          template: '@let myVar¦ = 10; {{myVar}}',
+        })
+        export class AppCmp {}
+      `;
+
+      await env.run('app_let_end.ts', appTsContent, async (ls, filePath) => {
+        const info = await env.getRenameInfo(ls, filePath);
+        expect(info).not.toBeNull();
+        expect(info!.canRename).toBe(true);
+        expect(info!.displayName).toBe('myVar');
+      });
+    });
   });
 });

@@ -1485,6 +1485,24 @@ describe('QuickInfo with TS 7 binary', () => {
       });
     });
 
+    it('should work when cursor is at the end of a built-in keyword', async () => {
+      const appTsContent = `
+        import {Component} from '@angular/core';
+
+        @Component({
+          selector: 'app-cmp',
+          template: '@for (item of items; track¦ item) {}',
+        })
+        export class AppCmp {
+          items = [];
+        }
+      `;
+
+      await env.run('app_blocks_track_end.ts', appTsContent, async (ls, filePath) => {
+        await env.expectHoverAtCursor(ls, filePath, ['(keyword) track']);
+      });
+    });
+
     it('should get quick info for implicit variable assignment ($index)', async () => {
       const appTsContent = `
         import {Component} from '@angular/core';
