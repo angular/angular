@@ -39,7 +39,7 @@ import {
   TNode,
   TNodeType,
 } from '../render3/interfaces/node';
-import {RComment, RNode} from '../render3/interfaces/renderer_dom';
+import {RComment, RElement, RNode} from '../render3/interfaces/renderer_dom';
 import {isLContainer} from '../render3/interfaces/type_checks';
 import {
   HEADER_OFFSET,
@@ -49,8 +49,8 @@ import {
   RENDERER,
   T_HOST,
   TVIEW,
-  TViewType,
 } from '../render3/interfaces/view';
+import {NAMESPACE_URIS} from '../render3/namespaces';
 import {assertTNodeType} from '../render3/node_assert';
 import {destroyLView} from '../render3/node_manipulation';
 import {getCurrentTNode, getLView} from '../render3/state';
@@ -59,12 +59,7 @@ import {
   getParentInjectorView,
   hasParentInjector,
 } from '../render3/util/injector_utils';
-import {
-  getLViewParent,
-  getNativeByTNode,
-  unwrapRNode,
-  viewAttachedToContainer,
-} from '../render3/util/view_utils';
+import {getNativeByTNode, unwrapRNode, viewAttachedToContainer} from '../render3/util/view_utils';
 import {shouldAddViewToDom} from '../render3/view_manipulation';
 import {ViewRef as R3ViewRef} from '../render3/view_ref';
 import {addToArray, removeFromArray} from '../util/array_utils';
@@ -526,6 +521,16 @@ class R3ViewContainerRef extends ViewContainerRef {
 
   /** Returns the namespace used by nodes inserted at this container's render location. */
   private _getHostElementNamespace(): string | null {
+    const parentRNode = this._hostLView[RENDERER].parentNode(
+      this._lContainer[NATIVE] as RElement | RComment,
+    ) as (RElement & {namespaceURI?: string | null; tagName?: string}) | null;
+
+    if (parentRNode?.namespaceURI != null) {
+      return parentRNode.tagName?.toLowerCase() === 'foreignobject'
+        ? null
+        : (NAMESPACE_URIS[parentRNode.namespaceURI] ?? null);
+    }
+
     let lView: LView | null = this._hostLView;
     let tNode: TNode | null = this._hostTNode.parent;
 
@@ -544,14 +549,15 @@ class R3ViewContainerRef extends ViewContainerRef {
           : tNode.namespace;
       }
 
-      // A component's template always starts out in the HTML namespace, so the namespace of its
-      // host element must not leak into it.
-      if (lView[TVIEW].type === TViewType.Component) {
-        return null;
+      const parent: LView | LContainer | null = lView[PARENT];
+      if (isLContainer(parent)) {
+        // Views in a container are inserted as siblings of the container's anchor, not inside it.
+        tNode = parent[T_HOST].parent;
+        lView = parent[PARENT];
+      } else {
+        tNode = lView[T_HOST];
+        lView = parent;
       }
-
-      tNode = lView[T_HOST]?.parent ?? null;
-      lView = getLViewParent(lView);
     }
 
     return null;

@@ -404,12 +404,12 @@ describe('ViewContainerRef', () => {
         );
       });
 
-      it('should use the HTML namespace inside a component rendered in an SVG element', () => {
+      it('should inherit the SVG namespace inside a component rendered in an SVG element', () => {
         @Component({
-          selector: 'div[dynamic-html]',
-          template: 'HTML content',
+          selector: 'g[dynamic-group]',
+          template: '<svg:text>SVG content</svg:text>',
         })
-        class HtmlComp {}
+        class SvgGroupComp {}
 
         @Component({
           selector: 'g[inner]',
@@ -434,12 +434,145 @@ describe('ViewContainerRef', () => {
         const fixture = TestBed.createComponent(TestComp);
         fixture.detectChanges();
 
+        const componentRef =
+          fixture.componentInstance.inner.container.createComponent(SvgGroupComp);
+        fixture.detectChanges();
+
+        expect(componentRef.location.nativeElement.namespaceURI).toBe('http://www.w3.org/2000/svg');
+      });
+
+      it('should use the HTML namespace inside a foreignObject component host', () => {
+        @Component({
+          selector: 'div[dynamic-html]',
+          template: 'HTML content',
+        })
+        class HtmlComp {}
+
+        @Component({
+          selector: 'foreignObject[inner]',
+          template: `
+            @if (true) {
+              <ng-container #container></ng-container>
+            }
+          `,
+        })
+        class InnerComp {
+          @ViewChild('container', {read: ViewContainerRef}) container!: ViewContainerRef;
+        }
+
+        @Component({
+          template: '<svg><foreignObject inner></foreignObject></svg>',
+          imports: [InnerComp],
+        })
+        class TestComp {
+          @ViewChild(InnerComp) inner!: InnerComp;
+        }
+
+        const fixture = TestBed.createComponent(TestComp);
+        fixture.detectChanges();
+
         const componentRef = fixture.componentInstance.inner.container.createComponent(HtmlComp);
         fixture.detectChanges();
 
         expect(componentRef.location.nativeElement.namespaceURI).toBe(
           'http://www.w3.org/1999/xhtml',
         );
+      });
+
+      it('should use the SVG namespace for a view projected into an SVG element', () => {
+        @Component({
+          selector: 'g[dynamic-group]',
+          template: '<svg:text>SVG content</svg:text>',
+        })
+        class SvgGroupComp {}
+
+        @Component({
+          selector: 'svg-wrapper',
+          template: '<svg><ng-content></ng-content></svg>',
+        })
+        class SvgWrapper {}
+
+        @Component({
+          template: '<svg-wrapper><ng-container #container></ng-container></svg-wrapper>',
+          imports: [SvgWrapper],
+        })
+        class TestComp {
+          @ViewChild('container', {read: ViewContainerRef}) container!: ViewContainerRef;
+        }
+
+        const fixture = TestBed.createComponent(TestComp);
+        fixture.detectChanges();
+
+        const componentRef = fixture.componentInstance.container.createComponent(SvgGroupComp);
+        fixture.detectChanges();
+
+        expect(componentRef.location.nativeElement.namespaceURI).toBe('http://www.w3.org/2000/svg');
+      });
+
+      it('should use the HTML namespace for a view projected into a foreignObject', () => {
+        @Component({
+          selector: 'div[dynamic-html]',
+          template: 'HTML content',
+        })
+        class HtmlComp {}
+
+        @Component({
+          selector: 'svg-wrapper',
+          template: '<svg><foreignObject><ng-content></ng-content></foreignObject></svg>',
+        })
+        class SvgWrapper {}
+
+        @Component({
+          template: '<svg-wrapper><ng-container #container></ng-container></svg-wrapper>',
+          imports: [SvgWrapper],
+        })
+        class TestComp {
+          @ViewChild('container', {read: ViewContainerRef}) container!: ViewContainerRef;
+        }
+
+        const fixture = TestBed.createComponent(TestComp);
+        fixture.detectChanges();
+
+        const componentRef = fixture.componentInstance.container.createComponent(HtmlComp);
+        fixture.detectChanges();
+
+        expect(componentRef.location.nativeElement.namespaceURI).toBe(
+          'http://www.w3.org/1999/xhtml',
+        );
+      });
+
+      it('should use the SVG namespace for nested dynamic SVG components', () => {
+        @Component({
+          selector: 'circle[dynamic-circle]',
+          template: '',
+        })
+        class SvgCircleComp {}
+
+        @Component({
+          selector: 'g[dynamic-group]',
+          template: '<ng-container #inner></ng-container>',
+        })
+        class SvgGroupComp {
+          @ViewChild('inner', {read: ViewContainerRef}) inner!: ViewContainerRef;
+        }
+
+        @Component({
+          template: '<svg><ng-container #outer></ng-container></svg>',
+        })
+        class TestComp {
+          @ViewChild('outer', {read: ViewContainerRef}) outer!: ViewContainerRef;
+        }
+
+        const fixture = TestBed.createComponent(TestComp);
+        fixture.detectChanges();
+
+        const groupRef = fixture.componentInstance.outer.createComponent(SvgGroupComp);
+        groupRef.changeDetectorRef.detectChanges();
+        const circleRef = groupRef.instance.inner.createComponent(SvgCircleComp);
+        fixture.detectChanges();
+
+        expect(groupRef.location.nativeElement.namespaceURI).toBe('http://www.w3.org/2000/svg');
+        expect(circleRef.location.nativeElement.namespaceURI).toBe('http://www.w3.org/2000/svg');
       });
 
       it('should inherit the namespace of an element anchor across a view boundary', () => {
