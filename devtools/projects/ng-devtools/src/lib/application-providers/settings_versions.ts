@@ -7,6 +7,7 @@
  */
 
 import {ThemePreference} from '../application-services/theme_types';
+import {RouterTreeView} from '../devtools-tabs/router-tree/router-tree-view-modes';
 
 export const DATA_VERSION_KEY = '__v';
 
@@ -42,6 +43,7 @@ export interface SettingsDataV2 extends SettingsDataBase {
   'theme@general': ThemePreference;
   'active_tab@general': string;
   'show_hydration_overlays@components': boolean;
+  'router_tree_view@router_tree': RouterTreeView;
 }
 
 export interface SettingsDataV1 extends SettingsDataBase {
