@@ -100,9 +100,11 @@ import { ModA, ModC, ModD, ModE, provideB } from './local';
 // @ts-ignore
 import * as i0 from '@angular/core';
 // @ts-ignore
-import * as i1 from './lib';
+import type * as i1 from './app.component';
 // @ts-ignore
-import * as i2 from './local';
+import * as i2 from './lib';
+// @ts-ignore
+import * as i3 from './local';
 
 export class AppModule {
   // @ts-ignore
@@ -114,9 +116,9 @@ export class AppModule {
   // @ts-ignore
   static ɵmod: i0.ɵɵNgModuleDeclaration<
     AppModule,
-    [typeof AppComponent],
-    [typeof i1.ForeignModule, typeof ModA, typeof i2.ModB, typeof ModC, typeof ModD],
-    [typeof ModE]
+    [typeof i1.AppComponent],
+    [typeof i2.ForeignModule, typeof i3.ModA, typeof i3.ModB, typeof i3.ModC, typeof i3.ModD],
+    [typeof i3.ModE]
   > =
     // @ts-ignore
     /*@__PURE__*/ i0.ɵɵdefineNgModule({ type: AppModule });
@@ -151,7 +153,7 @@ export class AppModule {
   (typeof ngJitMode === 'undefined' || ngJitMode) &&
     i0.ɵɵsetNgModuleScope(AppModule, {
       declarations: [AppComponent],
-      imports: [i1.ForeignModule, ModA, i2.ModB, ModC, ModD],
+      imports: [i2.ForeignModule, ModA, i3.ModB, ModC, ModD],
       exports: [ModE],
     });
 })();

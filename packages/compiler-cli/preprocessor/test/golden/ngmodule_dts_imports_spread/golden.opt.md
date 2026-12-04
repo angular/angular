@@ -99,7 +99,9 @@ import { EXTRA_MODULES } from './extra';
 // @ts-ignore
 import * as i0 from '@angular/core';
 // @ts-ignore
-import * as i1 from './modules';
+import type * as i1 from './app.component';
+// @ts-ignore
+import * as i2 from './modules';
 
 export class AppModule {
   // @ts-ignore
@@ -111,8 +113,8 @@ export class AppModule {
   // @ts-ignore
   static ɵmod: i0.ɵɵNgModuleDeclaration<
     AppModule,
-    [typeof AppComponent],
-    [typeof i1.ModuleC, typeof i1.ModuleD],
+    [typeof i1.AppComponent],
+    [typeof i2.ModuleC, typeof i2.ModuleD],
     never
   > =
     // @ts-ignore
@@ -145,7 +147,7 @@ export class AppModule {
   (typeof ngJitMode === 'undefined' || ngJitMode) &&
     i0.ɵɵsetNgModuleScope(AppModule, {
       declarations: [AppComponent],
-      imports: [i1.ModuleC, i1.ModuleD],
+      imports: [i2.ModuleC, i2.ModuleD],
     });
 })();
 

@@ -102,7 +102,11 @@ import { EXTRA_DECLARATIONS } from './extra';
 // @ts-ignore
 import * as i0 from '@angular/core';
 // @ts-ignore
-import * as i1 from './bar.directive';
+import type * as i1 from './app.component';
+// @ts-ignore
+import type * as i2 from './foo.component';
+// @ts-ignore
+import * as i3 from './bar.directive';
 
 export class AppModule {
   // @ts-ignore
@@ -114,7 +118,7 @@ export class AppModule {
   // @ts-ignore
   static ɵmod: i0.ɵɵNgModuleDeclaration<
     AppModule,
-    [typeof AppComponent, typeof FooComponent, typeof i1.BarDirective],
+    [typeof i1.AppComponent, typeof i2.FooComponent, typeof i3.BarDirective],
     never,
     never
   > =
@@ -146,7 +150,7 @@ export class AppModule {
 (function (): any {
   (typeof ngJitMode === 'undefined' || ngJitMode) &&
     i0.ɵɵsetNgModuleScope(AppModule, {
-      declarations: [AppComponent, FooComponent, i1.BarDirective],
+      declarations: [AppComponent, FooComponent, i3.BarDirective],
     });
 })();
 

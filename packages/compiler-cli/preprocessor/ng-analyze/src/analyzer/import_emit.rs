@@ -15,10 +15,30 @@ pub fn strip_extension_str(s: &str) -> &str {
     s
 }
 
-/// The name each `(declaring file, declared name)` is published under by its own declaring
-/// file, for the references a wire projection emits. A key mapped to `None` was resolved
-/// and is not published at all; an absent key was never resolved by the pre-pass.
-pub type DeclaringExportNames = std::collections::HashMap<(FileId, String), Option<String>>;
+/// How a declaring file publishes a `(declaring file, declared name)` binding.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum DeclaringExport {
+    /// Published as a named module export by the declaring file.
+    Exported(String),
+    /// Top-level ambient declaration in a script `.d.ts` file (globally in scope in every
+    /// consumer file without an import).
+    AmbientGlobal,
+    /// Not exported (and not an ambient global).
+    Unexported,
+}
+
+impl DeclaringExport {
+    pub fn as_deref(&self) -> Option<&str> {
+        match self {
+            Self::Exported(name) => Some(name.as_str()),
+            Self::AmbientGlobal | Self::Unexported => None,
+        }
+    }
+}
+
+/// How each `(declaring file, declared name)` is published by its own declaring file, for the
+/// references a wire projection emits. An absent key was never resolved by the pre-pass.
+pub type DeclaringExportNames = std::collections::HashMap<(FileId, String), DeclaringExport>;
 
 /// Strategy for emitting symbol references and module specifiers (after ngtsc's
 /// `ReferenceEmitter` / `ReferenceEmitStrategy`).
@@ -58,6 +78,43 @@ pub trait ReferenceEmitStrategy: Send + Sync {
             consumer_path,
             target_path,
             declaring_export_name,
+        )
+    }
+
+    /// [`Self::emit_with_kinds`] handling [`DeclaringExport::AmbientGlobal`] targets as globally
+    /// in-scope bindings without synthesizing illegal imports from script `.d.ts` files.
+    fn emit_for_export(
+        &self,
+        reference: &Reference,
+        consumer: FileId,
+        consumer_path: &Path,
+        consumer_kind: crate::host::IdKind,
+        target_path: &Path,
+        target_kind: crate::host::IdKind,
+        declaring_export: &DeclaringExport,
+    ) -> ReferenceMetadata {
+        if matches!(declaring_export, DeclaringExport::AmbientGlobal) {
+            return ReferenceMetadata {
+                consumer_import: None,
+                typecheck_import: None,
+                local_alias: reference
+                    .aliases
+                    .get(&consumer)
+                    .cloned()
+                    .or_else(|| Some(reference.name.clone())),
+                invalid_reason: None,
+                declared_in_consumer: reference.file == consumer
+                    && reference.owning_reference.is_none(),
+            };
+        }
+        self.emit_with_kinds(
+            reference,
+            consumer,
+            consumer_path,
+            consumer_kind,
+            target_path,
+            target_kind,
+            declaring_export.as_deref(),
         )
     }
 
@@ -240,6 +297,7 @@ impl ReferenceEmitStrategy for ApfImportStrategy {
                     .cloned()
                     .or_else(|| Some(reference.name.clone())),
                 invalid_reason: None,
+                declared_in_consumer: true,
             }
         } else {
             let local_alias = reference.aliases.get(&consumer).cloned();
@@ -253,6 +311,7 @@ impl ReferenceEmitStrategy for ApfImportStrategy {
                 typecheck_import,
                 local_alias,
                 invalid_reason: None,
+                declared_in_consumer: false,
             }
         }
     }
@@ -386,6 +445,7 @@ impl ReferenceEmitStrategy for PrefixImportStrategy {
                     .cloned()
                     .or_else(|| Some(reference.name.clone())),
                 invalid_reason: None,
+                declared_in_consumer: true,
             }
         } else {
             let local_alias = reference.aliases.get(&consumer).cloned();
@@ -399,6 +459,7 @@ impl ReferenceEmitStrategy for PrefixImportStrategy {
                 typecheck_import,
                 local_alias,
                 invalid_reason: None,
+                declared_in_consumer: false,
             }
         }
     }
@@ -1174,6 +1235,134 @@ mod tests {
         assert_eq!(
             meta.consumer_import.as_ref().map(|i| i.specifier.as_str()),
             Some("/workspace/virt.ts?inline")
+        );
+    }
+
+    #[test]
+    fn test_declared_in_consumer_for_apf_and_prefix_strategies() {
+        let apf = ApfImportStrategy::new();
+        let prefix = PrefixImportStrategy::new("google3", vec![PathBuf::from("/workspace")]);
+        let consumer_path = Path::new("/workspace/src/app/consumer.ts");
+        let other_path = Path::new("/workspace/src/app/other.ts");
+
+        // 1. Same-file declaration without owning_reference -> true (even without explicit alias entry).
+        let local_ref = make_reference(1, "LocalComp", None, vec![]);
+        for strategy in [&apf as &dyn ReferenceEmitStrategy, &prefix] {
+            let meta = strategy.emit(
+                &local_ref,
+                1,
+                consumer_path,
+                consumer_path,
+                Some("LocalComp"),
+            );
+            assert!(meta.declared_in_consumer);
+            assert_eq!(meta.local_alias.as_deref(), Some("LocalComp"));
+            assert!(meta.consumer_import.is_none());
+        }
+
+        // 2. Same `file == consumer` WITH `owning_reference` (e.g., unresolved import hole) -> false.
+        let hole_ref = make_reference(
+            1,
+            "MatButtonModule",
+            Some(("@angular/material/button", "MatButtonModule")),
+            vec![(1, "MatButtonModule")],
+        );
+        for strategy in [&apf as &dyn ReferenceEmitStrategy, &prefix] {
+            let meta = strategy.emit(
+                &hole_ref,
+                1,
+                consumer_path,
+                consumer_path,
+                Some("MatButtonModule"),
+            );
+            assert!(!meta.declared_in_consumer);
+            assert_eq!(meta.local_alias.as_deref(), Some("MatButtonModule"));
+            assert!(meta.consumer_import.is_none());
+        }
+
+        // 3. Cross-file imported symbol WITH same-name local_alias -> false.
+        let same_name_import = make_reference(2, "OtherDir", None, vec![(1, "OtherDir")]);
+        for strategy in [&apf as &dyn ReferenceEmitStrategy, &prefix] {
+            let meta = strategy.emit(
+                &same_name_import,
+                1,
+                consumer_path,
+                other_path,
+                Some("OtherDir"),
+            );
+            assert!(!meta.declared_in_consumer);
+            assert_eq!(meta.local_alias.as_deref(), Some("OtherDir"));
+            assert!(meta.consumer_import.is_none());
+            assert!(meta.typecheck_import.is_some());
+        }
+
+        // 4. Cross-file imported symbol WITH renamed local_alias -> false.
+        let renamed_import = make_reference(2, "OtherDir", None, vec![(1, "AliasedOther")]);
+        for strategy in [&apf as &dyn ReferenceEmitStrategy, &prefix] {
+            let meta = strategy.emit(
+                &renamed_import,
+                1,
+                consumer_path,
+                other_path,
+                Some("OtherDir"),
+            );
+            assert!(!meta.declared_in_consumer);
+            assert_eq!(meta.local_alias.as_deref(), Some("AliasedOther"));
+            assert!(meta.consumer_import.is_none());
+            assert!(meta.typecheck_import.is_some());
+        }
+
+        // 5. Cross-file imported symbol WITHOUT local_alias -> false.
+        let unbound_import = make_reference(2, "OtherDir", None, vec![]);
+        for strategy in [&apf as &dyn ReferenceEmitStrategy, &prefix] {
+            let meta = strategy.emit(
+                &unbound_import,
+                1,
+                consumer_path,
+                other_path,
+                Some("OtherDir"),
+            );
+            assert!(!meta.declared_in_consumer);
+            assert_eq!(meta.local_alias, None);
+            assert!(meta.consumer_import.is_some());
+            assert!(meta.typecheck_import.is_some());
+        }
+
+        // 6. Cross-file barrel package import WITH local_alias -> false.
+        let barrel_import = make_reference(
+            99,
+            "MatButtonModule",
+            Some(("@angular/material/button", "MatButtonModule")),
+            vec![(1, "MatButtonModule")],
+        );
+        for strategy in [&apf as &dyn ReferenceEmitStrategy, &prefix] {
+            let meta = strategy.emit(
+                &barrel_import,
+                1,
+                consumer_path,
+                Path::new("/workspace/third_party/material/button/button_module.d.ts"),
+                Some("MatButtonModule"),
+            );
+            assert!(!meta.declared_in_consumer);
+            assert_eq!(meta.local_alias.as_deref(), Some("MatButtonModule"));
+            assert!(meta.consumer_import.is_none());
+            assert!(meta.typecheck_import.is_some());
+        }
+
+        // 7. ReferenceMetadata constructors preserve the same semantics.
+        assert!(ReferenceMetadata::for_local_declaration("Local".to_string()).declared_in_consumer);
+        assert!(ReferenceMetadata::for_consumer(&local_ref, 1, None).declared_in_consumer);
+        assert!(
+            !ReferenceMetadata::for_consumer(
+                &hole_ref,
+                1,
+                Some("@angular/material/button".to_string())
+            )
+            .declared_in_consumer
+        );
+        assert!(
+            !ReferenceMetadata::for_consumer(&same_name_import, 1, Some("./other".to_string()))
+                .declared_in_consumer
         );
     }
 }

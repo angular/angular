@@ -940,6 +940,11 @@ export interface ReferenceMetadata {
   localAlias?: string;
   /** Reason the target could not be imported from its owning package. */
   invalidReason?: string;
+  /**
+   * True when the symbol is declared in the consuming file itself (not imported from another
+   * file or external package), so `.d.ts` type references can use the local identifier directly.
+   */
+  declaredInConsumer: boolean;
 }
 
 /** Wire form of `ResolvedHostDirective`. */

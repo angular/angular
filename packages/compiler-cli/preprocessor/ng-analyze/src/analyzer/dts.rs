@@ -36,6 +36,9 @@ pub struct DtsAnalysisResult {
     /// nothing here is ever removed, the table exists so consumers can read the declarations
     /// (namespace aliases in particular) without re-parsing.
     pub import_declarations: Vec<crate::analyzer::ImportDeclarationInfo>,
+    /// True when the `.d.ts` file has no top-level `import`/`export` syntax (a script `.d.ts`
+    /// whose top-level `declare` bindings are ambient globals visible in every file).
+    pub is_ambient_script_dts: bool,
 }
 
 /// Analyze a .d.ts file - extract classes and re-exports
@@ -247,9 +250,11 @@ pub fn analyze_dts(
         }
     }
 
+    let is_external_module = crate::query::engine::is_external_module_dts(program, module_record);
     // In TypeScript's binder, a `.d.ts` module with no explicit value `export` statements implicitly
-    // exports all of its top-level declarations.
-    if !has_explicit_export {
+    // exports all of its top-level declarations. A script `.d.ts` (no `import`/`export` syntax)
+    // declares ambient globals rather than module exports, so never record module exports for it.
+    if !has_explicit_export && is_external_module {
         for stmt in &program.body {
             if let Statement::ClassDeclaration(class) = stmt {
                 if let Some(id) = &class.id {
@@ -280,6 +285,7 @@ pub fn analyze_dts(
             source_text,
             &std::collections::HashSet::new(),
         ),
+        is_ambient_script_dts: !is_external_module,
     }
 }
 

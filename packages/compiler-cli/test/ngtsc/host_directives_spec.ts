@@ -346,8 +346,8 @@ runInEachFileSystem(() => {
         /features: \[i0\.ɵɵHostDirectivesFeature\(function \(\) {\s*return \[DirectiveA, {\s*directive: DirectiveB,\s*inputs: \[['"]input['"], ['"]inputAlias['"]],\s*outputs: \[['"]output['"], ['"]outputAlias['"]]\s*}];\s*}\)]/,
       );
 
-      expect(dtsContents).toContain('import * as i1 from "./dir-a";');
-      expect(dtsContents).toContain('import * as i2 from "./dir-b";');
+      expect(dtsContents).toMatch(/import (type )?\* as i1 from "\.\/dir-a";/);
+      expect(dtsContents).toMatch(/import (type )?\* as i2 from "\.\/dir-b";/);
       expect(dtsContents).toMatch(
         /ɵɵComponentDeclaration<MyComp, "my-comp", never, {}, {}, never, never, false, \[{\s*directive: typeof (i1\.)?DirectiveA;\s*inputs: {};\s*outputs: {};\s*}, {\s*directive: typeof (i2\.)?DirectiveB;\s*inputs: {\s*"input": "inputAlias";\s*};\s*outputs: {\s*"output": "outputAlias";\s*};\s*}]>;/,
       );
@@ -391,7 +391,7 @@ runInEachFileSystem(() => {
         /features: \[i0\.ɵɵHostDirectivesFeature\(\[{ directive: ExternalDir, inputs: \["input", "inputAlias"], outputs: \["output", "outputAlias"] }]\)]/,
       );
 
-      expect(dtsContents).toContain('import * as i1 from "external";');
+      expect(dtsContents).toMatch(/import (type )?\* as i1 from "external";/);
       expect(dtsContents).toMatch(
         /ɵɵComponentDeclaration<MyComp, "ng-component", never, {}, {}, never, never, false, \[{\s*directive: typeof i1\.ExternalDir;\s*inputs: {\s*"input": "inputAlias";\s*};\s*outputs: {\s*"output": "outputAlias";\s*};\s*}]>;/,
       );
@@ -438,7 +438,7 @@ runInEachFileSystem(() => {
       expect(jsContents).not.toMatch(/import \* as i1 from ['"]external['"];/);
       expect(jsContents).toMatch(/features: \[i0\.ɵɵHostDirectivesFeature\(\[ExternalDir]\)]/);
 
-      expect(dtsContents).toContain('import * as i1 from "external";');
+      expect(dtsContents).toMatch(/import (type )?\* as i1 from "external";/);
       expect(dtsContents).toMatch(
         /ɵɵComponentDeclaration<MyComp, "ng-component", never, {}, {}, never, never, false, \[{\s*directive: typeof i1\.ExternalDir;\s*inputs: {};\s*outputs: {};\s*}]>;/,
       );

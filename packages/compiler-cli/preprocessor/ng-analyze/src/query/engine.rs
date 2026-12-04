@@ -1903,6 +1903,7 @@ impl QueryEngine {
                 source_file_validator_diagnostics: Vec::new(),
                 signal_debug_names: Vec::new(),
                 is_core: false,
+                is_ambient_script_dts: result.is_ambient_script_dts,
                 top_level_value_bindings: None,
                 namespace_alias_conflicts: Vec::new(),
             });
@@ -2022,6 +2023,7 @@ impl QueryEngine {
             source_file_validator_diagnostics: analysis.source_file_validator_diagnostics,
             signal_debug_names: analysis.signal_debug_names,
             is_core: analysis.is_core,
+            is_ambient_script_dts: false,
             top_level_value_bindings: analysis.top_level_value_bindings,
             namespace_alias_conflicts: analysis.namespace_alias_conflicts,
         })
