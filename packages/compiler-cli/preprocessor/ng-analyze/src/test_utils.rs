@@ -102,7 +102,7 @@ pub fn find_class<'a>(
 /// Run a closure with the parsed expression and its Semantic model
 pub fn with_expression_semantic<F>(source: &str, f: F)
 where
-    F: FnOnce(&Expression, &Semantic),
+    F: for<'a> FnOnce(&Expression<'a>, &Semantic<'a>),
 {
     let allocator = Allocator::default();
     let source_type = SourceType::default().with_typescript(true);

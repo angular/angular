@@ -281,7 +281,7 @@ fn test_extract_public_methods_dts() {
 /// declare the imports that `forwardRef` provenance checks depend on.
 fn with_trailing_expression<F>(source: &str, f: F)
 where
-    F: FnOnce(&Expression, &Semantic),
+    F: for<'a> FnOnce(&Expression<'a>, &Semantic<'a>),
 {
     let allocator = Allocator::default();
     let source_type = SourceType::default().with_typescript(true);

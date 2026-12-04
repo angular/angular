@@ -15,7 +15,7 @@ use super::utils::{extract_bool, extract_literal_string, extract_property_key, e
 
 /// Parse a @Directive decorator
 pub fn parse_decorator<'a>(
-    decorator: &'a Decorator<'a>,
+    decorator: &Decorator<'a>,
     semantic: &Semantic<'a>,
     angular_imports: &crate::analyzer::imports::AngularImports,
     eval: &EvalInput<'a, '_>,
@@ -46,7 +46,7 @@ pub fn parse_decorator<'a>(
 /// `AngularDirective`, or a namespaced `core.Directive`), which `ɵsetClassMetadata` re-emits
 /// verbatim the way ngtsc re-emits `decorator.identifier`.
 pub fn parse_directive_args<'a>(
-    call_expr: &'a oxc_ast::ast::CallExpression<'a>,
+    call_expr: &oxc_ast::ast::CallExpression<'a>,
     decorator_name: Option<String>,
     semantic: &Semantic<'a>,
     angular_imports: &crate::analyzer::imports::AngularImports,
@@ -69,7 +69,7 @@ pub fn parse_directive_args<'a>(
 // downstream emission leaves the decorator intact for runtime JIT compilation:
 // https://github.com/angular/angular/blob/83622ee/packages/compiler-cli/src/ngtsc/annotations/directive/src/shared.ts#L176-L179
 pub fn extract_directive_metadata<'a>(
-    obj: &'a oxc_ast::ast::ObjectExpression<'a>,
+    obj: &oxc_ast::ast::ObjectExpression<'a>,
     args_span: Option<oxc_span::Span>,
     semantic: &Semantic<'a>,
     angular_imports: &crate::analyzer::imports::AngularImports,
@@ -347,7 +347,7 @@ fn unsupported_host_directive_entry(
 /// is also recorded on `data` for validation, and reported when ngtsc's `parseInputsArray`
 /// rejects it in every compilation mode.
 fn inline_input_transforms<'a>(
-    inputs: &'a Expression<'a>,
+    inputs: &Expression<'a>,
     semantic: &Semantic<'a>,
     eval: &EvalInput<'a, '_>,
     data: &mut DirectiveData,

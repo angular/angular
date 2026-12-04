@@ -323,7 +323,7 @@ fn has_generated_namespace_alias_shape(name: &str) -> bool {
 /// Resolve an `imports`-shaped value (`imports`, `deferredImports` or one of its blocks) to the
 /// identifiers its entries are rooted at, in source order.
 pub fn resolve_imports_expression<'a>(
-    expr: &'a Expression<'a>,
+    expr: &Expression<'a>,
     in_decorator: bool,
     semantic: &Semantic<'a>,
     import_map: &HashMap<String, ImportedSymbol>,
@@ -364,7 +364,7 @@ struct ImportsCollector<'s, 'a> {
 }
 
 impl<'a> ImportsCollector<'_, 'a> {
-    fn collect_expression(&mut self, expr: &'a Expression<'a>, origin: EntryOrigin) {
+    fn collect_expression(&mut self, expr: &Expression<'a>, origin: EntryOrigin) {
         let unwrapped = unwrap_forward_ref_evaluated(expr, self.semantic);
         let origin = EntryOrigin {
             is_forward_ref: origin.is_forward_ref || unwrapped.is_some(),
@@ -421,7 +421,7 @@ impl<'a> ImportsCollector<'_, 'a> {
         });
     }
 
-    fn collect_array(&mut self, array: &'a ArrayExpression<'a>, origin: EntryOrigin) {
+    fn collect_array(&mut self, array: &ArrayExpression<'a>, origin: EntryOrigin) {
         for element in &array.elements {
             match element {
                 ArrayExpressionElement::SpreadElement(spread) => {

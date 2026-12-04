@@ -12,7 +12,7 @@ use oxc_span::GetSpan;
 
 /// Parse @HostBinding() decorator on a property or accessor
 pub fn parse_host_binding_decorator<'a>(
-    decorator: &'a Decorator<'a>,
+    decorator: &Decorator<'a>,
     member_name: ExpressionValueData,
     member_span: oxc_span::Span,
     eval: &EvalInput<'a, '_>,
@@ -93,12 +93,12 @@ fn parse_host_argument_expression(
     create_source_node(span, kind, text)
 }
 
-fn parse_host_binding_args(
-    call: &CallExpression,
+fn parse_host_binding_args<'a>(
+    call: &CallExpression<'a>,
     name_node: ExpressionValueData,
     decorator_span: oxc_span::Span,
     member_span: oxc_span::Span,
-    eval: &EvalInput<'_, '_>,
+    eval: &EvalInput<'a, '_>,
 ) -> Option<HostBindingData> {
     // For TCB metadata: reference ngtsc maps decorator arguments via `sourceNodeFromTs`.
     let arguments = call
@@ -128,7 +128,7 @@ fn parse_host_binding_args(
 
 /// Parse @HostListener() decorator on a method
 pub fn parse_host_listener_decorator<'a>(
-    decorator: &'a Decorator<'a>,
+    decorator: &Decorator<'a>,
     method_name: ExpressionValueData,
     member_span: oxc_span::Span,
     eval: &EvalInput<'a, '_>,
@@ -172,12 +172,12 @@ fn member_named_listener(
     }
 }
 
-fn parse_host_listener_args(
-    call: &CallExpression,
+fn parse_host_listener_args<'a>(
+    call: &CallExpression<'a>,
     method_name: ExpressionValueData,
     decorator_span: oxc_span::Span,
     member_span: oxc_span::Span,
-    eval: &EvalInput<'_, '_>,
+    eval: &EvalInput<'a, '_>,
 ) -> Option<HostListenerData> {
     let Some(arg) = call.arguments.first() else {
         return Some(member_named_listener(
@@ -236,9 +236,9 @@ fn parse_host_listener_args(
     })
 }
 
-fn evaluate_host_listener_runtime_args(
-    arg: &Argument<'_>,
-    eval: &EvalInput<'_, '_>,
+fn evaluate_host_listener_runtime_args<'a>(
+    arg: &Argument<'a>,
+    eval: &EvalInput<'a, '_>,
 ) -> (Option<Vec<String>>, Vec<HostListenerArgsError>) {
     let Some(expr) = arg.as_expression() else {
         return (
@@ -317,7 +317,7 @@ fn classify_property_key_node(
 }
 
 fn extract_property_host_bindings_listeners<'a>(
-    decorators: &'a [oxc_ast::ast::Decorator<'a>],
+    decorators: &[oxc_ast::ast::Decorator<'a>],
     key: &oxc_ast::ast::PropertyKey,
     span: oxc_span::Span,
     eval: &EvalInput<'a, '_>,
@@ -356,7 +356,7 @@ fn extract_property_host_bindings_listeners<'a>(
 }
 
 fn extract_method_host_bindings_listeners<'a>(
-    method: &'a oxc_ast::ast::MethodDefinition<'a>,
+    method: &oxc_ast::ast::MethodDefinition<'a>,
     eval: &EvalInput<'a, '_>,
     angular_imports: &AngularImports,
 ) -> (Vec<HostBindingData>, Vec<HostListenerData>) {
@@ -404,7 +404,7 @@ fn extract_method_host_bindings_listeners<'a>(
 }
 
 pub fn extract_host_bindings_listeners<'a>(
-    class: &'a oxc_ast::ast::Class<'a>,
+    class: &oxc_ast::ast::Class<'a>,
     eval: &EvalInput<'a, '_>,
     angular_imports: &AngularImports,
 ) -> (Vec<HostBindingData>, Vec<HostListenerData>) {

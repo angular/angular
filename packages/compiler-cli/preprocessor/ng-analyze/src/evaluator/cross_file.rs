@@ -405,11 +405,9 @@ async fn chase_symbol_in_file(
 
     let parsed_file_arc = ctx.parse_file(file_id).await;
     let guard = parsed_file_arc.lock().unwrap();
-    let inner_target = chase_symbol_in_file_inner(
-        guard.borrow_dependent(),
-        name,
-        require_exported && !is_exported_in_local_aliases,
-    );
+    let inner_target = guard.with_dependent(|_, dep| {
+        chase_symbol_in_file_inner(dep, name, require_exported && !is_exported_in_local_aliases)
+    });
     if !matches!(inner_target, ChaseTarget::NotFound) {
         return inner_target;
     }
@@ -850,12 +848,12 @@ mod tests {
             let parsed =
                 futures::executor::block_on(ctx.parse_file(engine.intern_path("/shared.ts")));
             let guard = parsed.lock().unwrap();
-            let name = guard
-                .borrow_dependent()
-                .semantic
-                .scoping()
-                .symbol_name(resolved.symbol_id)
-                .to_string();
+            let name = guard.with_dependent(|_, dep| {
+                dep.semantic
+                    .scoping()
+                    .symbol_name(resolved.symbol_id)
+                    .to_string()
+            });
             assert_eq!(name, declared, "export `{export_name}`");
         }
     }

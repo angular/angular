@@ -72,7 +72,7 @@ pub fn parse_decorator<'a>(
 
 // TODO(#60): Evaluate animation trigger expressions across files instead of only resolving local identifiers.
 fn collect_animation_triggers<'a>(
-    expr: &'a Expression<'a>,
+    expr: &Expression<'a>,
     static_trigger_names: &mut Vec<String>,
     includes_dynamic_animations: &mut bool,
     semantic: &Semantic<'a>,
@@ -138,7 +138,7 @@ fn direct_template_content_span(expr: &Expression<'_>) -> Option<oxc_span::Span>
 }
 
 fn parse_component_metadata<'a>(
-    obj: &'a oxc_ast::ast::ObjectExpression<'a>,
+    obj: &oxc_ast::ast::ObjectExpression<'a>,
     decorator_span: oxc_span::Span,
     semantic: &Semantic<'a>,
     import_map: &HashMap<String, ImportedSymbol>,
@@ -335,10 +335,7 @@ fn parse_component_metadata<'a>(
 
 /// `templateUrl`: evaluated like `template` (ngtsc's `parseTemplateDeclaration` runs the
 /// partial evaluator on it) and required to be a string.
-fn template_url_source<'a>(
-    expr: &'a Expression<'a>,
-    eval: &EvalInput<'a, '_>,
-) -> TemplateUrlSource {
+fn template_url_source<'a>(expr: &Expression<'a>, eval: &EvalInput<'a, '_>) -> TemplateUrlSource {
     TemplateUrlSource {
         url: Resolved::from_syntax(evaluate_expression(expr, eval), eval.file),
         string_literal_span: string_literal_span(expr),
@@ -355,10 +352,7 @@ fn string_literal_span(expr: &Expression<'_>) -> Option<oxc_span::Span> {
 
 /// `styleUrl`, or one element of a `styleUrls` array literal: evaluated on its own and
 /// required to be a string.
-fn single_style_url_source<'a>(
-    expr: &'a Expression<'a>,
-    eval: &EvalInput<'a, '_>,
-) -> StyleUrlSource {
+fn single_style_url_source<'a>(expr: &Expression<'a>, eval: &EvalInput<'a, '_>) -> StyleUrlSource {
     StyleUrlSource::Single {
         url: Resolved::from_syntax(evaluate_expression(expr, eval), eval.file),
         span: expr.span(),
@@ -370,7 +364,7 @@ fn single_style_url_source<'a>(
 /// element (a spread recursing into its argument), while any other expression is evaluated as
 /// a whole and must yield an array of strings.
 fn collect_style_urls_sources<'a>(
-    expr: &'a Expression<'a>,
+    expr: &Expression<'a>,
     eval: &EvalInput<'a, '_>,
     out: &mut Vec<StyleUrlSource>,
 ) {

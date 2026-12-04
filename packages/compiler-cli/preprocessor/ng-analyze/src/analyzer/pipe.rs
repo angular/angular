@@ -9,7 +9,7 @@ use super::utils::{extract_bool, extract_property_key};
 
 /// Parse a @Pipe decorator
 pub fn parse_decorator<'a>(
-    decorator: &'a Decorator<'a>,
+    decorator: &Decorator<'a>,
     semantic: &Semantic<'a>,
     angular_imports: &crate::analyzer::imports::AngularImports,
     eval: &EvalInput<'a, '_>,
@@ -39,7 +39,7 @@ pub fn parse_decorator<'a>(
 /// through the partial evaluator, so either may be reached through a constant, including one
 /// imported from another file (Stage 2 completes those).
 fn parse_pipe_args<'a>(
-    call_expr: &'a oxc_ast::ast::CallExpression<'a>,
+    call_expr: &oxc_ast::ast::CallExpression<'a>,
     decorator_name: Option<String>,
     semantic: &Semantic<'a>,
     eval: &EvalInput<'a, '_>,

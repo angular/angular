@@ -13,10 +13,10 @@ use oxc_syntax::scope::ScopeId;
 
 /// Recursively resolves a local identifier reference to its assigned expression.
 /// Returns the original expression if it cannot be resolved or is imported from another file.
-pub fn resolve_local_expression<'a>(
-    expr: &'a Expression<'a>,
+pub fn resolve_local_expression<'r, 'a>(
+    expr: &'r Expression<'a>,
     semantic: &Semantic<'a>,
-) -> &'a Expression<'a> {
+) -> &'r Expression<'a> {
     let Expression::Identifier(ident_ref) = expr else {
         return expr;
     };
@@ -153,7 +153,7 @@ pub fn extract_literal_string(expr: &Expression<'_>) -> Option<String> {
 
 /// Extract a string value from an already resolved expression.
 pub fn extract_string_resolved<'a>(
-    expr: &'a Expression<'a>,
+    expr: &Expression<'a>,
     semantic: &Semantic<'a>,
 ) -> Option<String> {
     match expr {
@@ -189,13 +189,13 @@ pub fn extract_string_resolved<'a>(
 }
 
 /// Extract a string value from an expression.
-pub fn extract_string<'a>(expr: &'a Expression<'a>, semantic: &Semantic<'a>) -> Option<String> {
+pub fn extract_string<'a>(expr: &Expression<'a>, semantic: &Semantic<'a>) -> Option<String> {
     let resolved = resolve_local_expression(expr, semantic);
     extract_string_resolved(resolved.get_inner_expression(), semantic)
 }
 
 /// Extract a boolean value from a BooleanLiteral expression.
-pub fn extract_bool<'a>(expr: &'a Expression<'a>, semantic: &Semantic<'a>) -> Option<bool> {
+pub fn extract_bool<'a>(expr: &Expression<'a>, semantic: &Semantic<'a>) -> Option<bool> {
     let resolved = resolve_local_expression(expr, semantic);
     let expr = resolved.get_inner_expression();
     if let Expression::BooleanLiteral(b) = expr {
@@ -206,10 +206,7 @@ pub fn extract_bool<'a>(expr: &'a Expression<'a>, semantic: &Semantic<'a>) -> Op
 }
 
 /// Extract an array of identifiers or member expressions as strings for schemas
-pub fn extract_schemas<'a>(
-    expr: &'a Expression<'a>,
-    semantic: &Semantic<'a>,
-) -> Option<Vec<String>> {
+pub fn extract_schemas<'a>(expr: &Expression<'a>, semantic: &Semantic<'a>) -> Option<Vec<String>> {
     let resolved = resolve_local_expression(expr, semantic);
     let expr = resolved.get_inner_expression();
     if let Expression::ArrayExpression(arr) = expr {
@@ -245,7 +242,7 @@ use crate::utils::ANGULAR_CORE;
 ///
 /// https://github.com/angular/angular/blob/5b525f9/packages/compiler-cli/src/ngtsc/reflection/src/typescript.ts#L131-L143
 pub(crate) fn import_of_identifier<'a>(
-    ident: &oxc_ast::ast::IdentifierReference<'a>,
+    ident: &oxc_ast::ast::IdentifierReference<'_>,
     semantic: &Semantic<'a>,
 ) -> Option<(&'a str, Option<&'a str>)> {
     let ref_id = ident.reference_id.get()?;
@@ -342,10 +339,10 @@ fn unwrap_evaluated_expression<'r, 'a>(expr: &'r Expression<'a>) -> &'r Expressi
 /// Unwrap `forwardRef(() => Target)` or `forwardRef(function() { return Target; })` to `Target`,
 /// mirroring ngtsc's syntactic `tryUnwrapForwardRef`.
 /// https://github.com/angular/angular/blob/96b8042/packages/compiler-cli/src/ngtsc/annotations/common/src/util.ts#L216-L243
-pub fn unwrap_forward_ref<'a>(
-    expr: &'a Expression<'a>,
+pub fn unwrap_forward_ref<'r, 'a>(
+    expr: &'r Expression<'a>,
     semantic: &Semantic<'a>,
-) -> Option<&'a Expression<'a>> {
+) -> Option<&'r Expression<'a>> {
     unwrap_forward_ref_call(unwrap_expression(expr), semantic)
 }
 
@@ -357,17 +354,17 @@ pub fn unwrap_forward_ref<'a>(
 /// `(forwardRef)(...)`, `(forwardRef as any)(...)` and `const fref = forwardRef;` resolve in ngc
 /// but not here (verified). `ForwardRefFn` in `evaluator/foreign.rs` already handles aliasing.
 /// https://github.com/angular/angular/blob/96b8042/packages/compiler-cli/src/ngtsc/annotations/common/src/util.ts#L128-L137
-pub fn unwrap_forward_ref_evaluated<'a>(
-    expr: &'a Expression<'a>,
+pub fn unwrap_forward_ref_evaluated<'r, 'a>(
+    expr: &'r Expression<'a>,
     semantic: &Semantic<'a>,
-) -> Option<&'a Expression<'a>> {
+) -> Option<&'r Expression<'a>> {
     unwrap_forward_ref_call(unwrap_evaluated_expression(expr), semantic)
 }
 
-fn unwrap_forward_ref_call<'a>(
-    expr: &'a Expression<'a>,
+fn unwrap_forward_ref_call<'r, 'a>(
+    expr: &'r Expression<'a>,
     semantic: &Semantic<'a>,
-) -> Option<&'a Expression<'a>> {
+) -> Option<&'r Expression<'a>> {
     let Expression::CallExpression(call) = expr else {
         return None;
     };
@@ -412,7 +409,7 @@ fn single_return_argument<'r, 'a>(
 }
 
 /// Helper to extract the actual schema name from an expression (Identifier or MemberExpression)
-fn extract_schema_name<'a>(expr: &'a Expression<'a>, semantic: &Semantic<'a>) -> Option<String> {
+fn extract_schema_name<'a>(expr: &Expression<'a>, semantic: &Semantic<'a>) -> Option<String> {
     let resolved = resolve_local_expression(expr, semantic);
     let expr = resolved.get_inner_expression();
     match expr {
@@ -457,16 +454,16 @@ use crate::analyzer::imports::{ImportKind, ImportedSymbol};
 use oxc_ast_visit::Visit;
 use std::collections::{HashMap, HashSet};
 
-struct TypeRefCollector<'a, 'b> {
+struct TypeRefCollector<'a, 'b, 's> {
     semantic: &'b Semantic<'a>,
     import_map: &'b HashMap<String, ImportedSymbol>,
-    local_exported_names: &'b HashSet<&'a str>,
+    local_exported_names: &'b HashSet<&'s str>,
     type_param_names: &'b HashSet<&'a str>,
     type_refs: Vec<TypeRefData>,
     pub has_non_exported: bool,
 }
 
-impl<'a, 'b> TypeRefCollector<'a, 'b> {
+impl<'a, 'b, 's> TypeRefCollector<'a, 'b, 's> {
     fn record_reference(
         &mut self,
         leftmost: &oxc_ast::ast::IdentifierReference<'_>,
@@ -548,7 +545,7 @@ impl<'a, 'b> TypeRefCollector<'a, 'b> {
     }
 }
 
-impl<'a, 'b> Visit<'a> for TypeRefCollector<'a, 'b> {
+impl<'a, 'b, 's> Visit<'a> for TypeRefCollector<'a, 'b, 's> {
     fn visit_ts_type_reference(&mut self, type_ref: &oxc_ast::ast::TSTypeReference<'a>) {
         let mut path = Vec::new();
         if let Some(leftmost) = collect_type_name_parts(&type_ref.type_name, &mut path) {
@@ -649,7 +646,7 @@ pub fn extract_type_parameters<'a>(
 
 /// Extract a provider span, detecting and unwrapping forwardRef if present.
 pub fn extract_provider_span_with_forward_ref<'a>(
-    expr: &'a oxc_ast::ast::Expression<'a>,
+    expr: &oxc_ast::ast::Expression<'a>,
     semantic: &Semantic<'a>,
 ) -> crate::analyzer::class_data::ProviderFieldData {
     let mut is_forward_ref = false;
@@ -1011,7 +1008,7 @@ pub fn resolve_angular_call(
 }
 
 pub fn resolve_expression_symbol<'a>(
-    expr: &'a Expression<'a>,
+    expr: &Expression<'a>,
     semantic: &Semantic<'a>,
     angular_imports: &crate::analyzer::imports::AngularImports,
 ) -> Option<crate::analyzer::imports::AngularImportSymbol> {
@@ -1055,7 +1052,7 @@ pub fn resolve_decorator<'a>(
 /// is true), or `None` if it is not a known Angular decorator.
 /// https://github.com/angular/angular/blob/5b525f9/packages/compiler-cli/src/ngtsc/annotations/common/src/util.ts#L147-L154
 pub fn get_canonical_decorator_name<'a>(
-    decorator: &'a Decorator<'a>,
+    decorator: &Decorator<'a>,
     semantic: &Semantic<'a>,
     angular_imports: &crate::analyzer::imports::AngularImports,
 ) -> Option<&'static str> {
@@ -1075,7 +1072,7 @@ pub fn get_canonical_decorator_name<'a>(
 /// The decorator's local name as written (`Cmp` for `@Cmp()`, `Component` for `@core.Component()`),
 /// mirroring ngtsc's `Decorator.name`.
 /// https://github.com/angular/angular/blob/5b525f9/packages/compiler-cli/src/ngtsc/reflection/src/typescript.ts#L446-L450
-pub(crate) fn decorator_local_name<'a>(decorator: &'a Decorator<'a>) -> Option<&'a str> {
+pub(crate) fn decorator_local_name<'r>(decorator: &'r Decorator<'_>) -> Option<&'r str> {
     let callee = match decorator.expression.get_inner_expression() {
         Expression::CallExpression(call) => call.callee.get_inner_expression(),
         Expression::NewExpression(new_expr) => new_expr.callee.get_inner_expression(),
@@ -1132,7 +1129,7 @@ pub fn reported_decorator_name<'a>(
 /// `ɵsetClassMetadata` with its arguments.
 /// https://github.com/angular/angular/blob/5b525f9/packages/compiler-cli/src/ngtsc/annotations/common/src/metadata.ts#L229-L231
 pub fn is_angular_decorator<'a>(
-    decorator: &'a Decorator<'a>,
+    decorator: &Decorator<'a>,
     semantic: &Semantic<'a>,
     angular_imports: &crate::analyzer::imports::AngularImports,
 ) -> bool {
@@ -1160,7 +1157,7 @@ pub fn is_angular_decorator<'a>(
 /// Whether `decorator` is the Angular decorator exported from `@angular/core` as `name`.
 /// https://github.com/angular/angular/blob/5b525f9/packages/compiler-cli/src/ngtsc/annotations/common/src/util.ts#L147-L154
 pub fn is_angular_decorator_named<'a>(
-    decorator: &'a Decorator<'a>,
+    decorator: &Decorator<'a>,
     name: &str,
     semantic: &Semantic<'a>,
     angular_imports: &crate::analyzer::imports::AngularImports,
@@ -1339,9 +1336,9 @@ fn parse_initializer_callee<'a>(callee: &'a Expression<'a>) -> Option<Initialize
 }
 
 /// Extract the base identifier and optional property name for decorator expressions.
-fn get_callee_identifier_and_property<'a>(
-    callee: &'a oxc_ast::ast::Expression<'a>,
-) -> Option<(&'a oxc_ast::ast::IdentifierReference<'a>, Option<&'a str>)> {
+fn get_callee_identifier_and_property<'r, 'a>(
+    callee: &'r oxc_ast::ast::Expression<'a>,
+) -> Option<(&'r oxc_ast::ast::IdentifierReference<'a>, Option<&'r str>)> {
     match callee.get_inner_expression() {
         Expression::Identifier(ident) => Some((ident, None)),
         Expression::StaticMemberExpression(member) => {
@@ -1365,9 +1362,9 @@ pub fn qualified_name_to_string(qualified: &TSQualifiedName) -> String {
 }
 
 /// Retrieve the leftmost (root) identifier of a TypeScript qualified name (`a` in `a.b.c`).
-pub fn get_leftmost_identifier_in_qualified<'a>(
-    mut qualified: &'a TSQualifiedName<'a>,
-) -> Option<&'a IdentifierReference<'a>> {
+pub fn get_leftmost_identifier_in_qualified<'r, 'a>(
+    mut qualified: &'r TSQualifiedName<'a>,
+) -> Option<&'r IdentifierReference<'a>> {
     loop {
         match &qualified.left {
             TSTypeName::IdentifierReference(ident) => return Some(&**ident),

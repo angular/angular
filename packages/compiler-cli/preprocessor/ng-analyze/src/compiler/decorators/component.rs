@@ -180,12 +180,12 @@ async fn resolve_host_directive_class(
     let parsed = ctx.parse_file(decl_file_id).await;
     let symbol_name = {
         let guard = parsed.lock().unwrap();
-        guard
-            .borrow_dependent()
-            .semantic
-            .scoping()
-            .symbol_name(decl.symbol_id)
-            .to_string()
+        guard.with_dependent(|_, dep| {
+            dep.semantic
+                .scoping()
+                .symbol_name(decl.symbol_id)
+                .to_string()
+        })
     };
     let class_info = evaluated.class_index.get(&symbol_name).cloned();
 
@@ -643,23 +643,25 @@ async fn resolve_import_usage(
     let parsed = ctx.parse_file(component_file).await;
     let in_non_exported_var = {
         let guard = parsed.lock().unwrap();
-        let nodes = guard.borrow_dependent().semantic.nodes();
-        let enclosing_var_decl = nodes
-            .iter()
-            .filter(|node| {
-                matches!(
-                    node.kind(),
-                    oxc_ast::AstKind::VariableDeclaration(decl)
-                        if decl.span.start <= id_span.start && id_span.end <= decl.span.end
+        guard.with_dependent(|_, dep| {
+            let nodes = dep.semantic.nodes();
+            let enclosing_var_decl = nodes
+                .iter()
+                .filter(|node| {
+                    matches!(
+                        node.kind(),
+                        oxc_ast::AstKind::VariableDeclaration(decl)
+                            if decl.span.start <= id_span.start && id_span.end <= decl.span.end
+                    )
+                })
+                .last();
+            enclosing_var_decl.is_some_and(|var_decl| {
+                !matches!(
+                    nodes.parent_kind(var_decl.id()),
+                    oxc_ast::AstKind::ExportDeclaration(_)
+                        | oxc_ast::AstKind::ExportNamedDeclaration(_)
                 )
             })
-            .last();
-        enclosing_var_decl.is_some_and(|var_decl| {
-            !matches!(
-                nodes.parent_kind(var_decl.id()),
-                oxc_ast::AstKind::ExportDeclaration(_)
-                    | oxc_ast::AstKind::ExportNamedDeclaration(_)
-            )
         })
     };
 

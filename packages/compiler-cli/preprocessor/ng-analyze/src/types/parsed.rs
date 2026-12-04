@@ -23,7 +23,7 @@ pub struct ParsedFileDependent<'a> {
 self_cell::self_cell! {
     pub struct ParsedFile {
         owner: ParsedFileOwner,
-        #[covariant]
+        #[not_covariant]
         dependent: ParsedFileDependent,
     }
 }

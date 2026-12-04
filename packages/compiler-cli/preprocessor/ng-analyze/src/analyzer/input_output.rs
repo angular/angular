@@ -12,9 +12,9 @@ use crate::evaluator::{evaluate_expression, EvalInput, Resolved};
 use oxc_semantic::Semantic;
 
 pub struct ExtractContext<'a, 'e> {
-    pub angular_imports: &'a crate::analyzer::imports::AngularImports,
-    pub semantic: &'a Semantic<'a>,
-    pub eval: &'a EvalInput<'a, 'e>,
+    pub angular_imports: &'e crate::analyzer::imports::AngularImports,
+    pub semantic: &'e Semantic<'a>,
+    pub eval: &'e EvalInput<'a, 'e>,
 }
 
 use super::utils::{
@@ -63,13 +63,13 @@ struct InputOptions {
 
 /// Evaluate the argument of `@Input(...)`/`@Output(...)`. Returns the value when it can be read
 /// now; otherwise records it as pending (a constant from another file) or as an issue.
-fn evaluate_member_argument<T>(
+fn evaluate_member_argument<'a, T>(
     kind: IoKind,
-    arg: &Expression<'_>,
+    arg: &Expression<'a>,
     member: &str,
     decorator_span: oxc_span::Span,
     read: fn(&crate::evaluator::ResolvedValue) -> Read<T>,
-    ctx: &ExtractContext<'_, '_>,
+    ctx: &ExtractContext<'a, '_>,
     out: &mut MemberIo,
 ) -> Option<T> {
     let value = evaluate_expression(arg, ctx.eval);
@@ -94,11 +94,11 @@ fn evaluate_member_argument<T>(
 
 /// `@Input('alias')` or `@Input({alias, required, transform})`. ngtsc evaluates the argument;
 /// a transform is emitted from its source text, so it is read from an object literal only.
-fn decorator_input_options(
-    args: &[Argument<'_>],
+fn decorator_input_options<'a>(
+    args: &[Argument<'a>],
     member: &str,
     decorator_span: oxc_span::Span,
-    ctx: &ExtractContext<'_, '_>,
+    ctx: &ExtractContext<'a, '_>,
     out: &mut MemberIo,
 ) -> InputOptions {
     let Some(arg) = args.first().and_then(Argument::as_expression) else {
@@ -133,11 +133,11 @@ fn decorator_input_options(
     }
 }
 
-pub fn parse_input_decorator(
-    decorator: &oxc_ast::ast::Decorator,
+pub fn parse_input_decorator<'a>(
+    decorator: &oxc_ast::ast::Decorator<'a>,
     prop_name: &str,
     property_span: Option<oxc_span::Span>,
-    ctx: &ExtractContext<'_, '_>,
+    ctx: &ExtractContext<'a, '_>,
     out: &mut MemberIo,
 ) -> Option<(InputData, bool)> {
     if !is_angular_decorator_named(decorator, "Input", ctx.semantic, ctx.angular_imports) {
@@ -166,10 +166,10 @@ pub fn parse_input_decorator(
 }
 
 pub fn parse_output_decorator<'a>(
-    decorator: &'a oxc_ast::ast::Decorator<'a>,
+    decorator: &oxc_ast::ast::Decorator<'a>,
     prop_name: &str,
     property_span: Option<oxc_span::Span>,
-    ctx: &ExtractContext<'_, '_>,
+    ctx: &ExtractContext<'a, '_>,
     out: &mut MemberIo,
 ) -> Option<OutputData> {
     if !is_angular_decorator_named(decorator, "Output", ctx.semantic, ctx.angular_imports) {
@@ -216,9 +216,9 @@ const IO_ALLOWED_ACCESS_LEVELS: [MemberAccessLevel; 3] = [
 
 /// Check if property is initialized with input(), output() or model(), recording the field.
 /// Returns which API it was, or `None` when the initializer is not one (or was rejected).
-fn parse_signal_input_output(
-    prop: &oxc_ast::ast::PropertyDefinition,
-    ctx: &ExtractContext<'_, '_>,
+fn parse_signal_input_output<'a>(
+    prop: &oxc_ast::ast::PropertyDefinition<'a>,
+    ctx: &ExtractContext<'a, '_>,
     out: &mut MemberIo,
 ) -> Option<SignalMember> {
     let init = prop.value.as_ref()?;
@@ -408,11 +408,11 @@ fn signal_object_literal_transform(
     })
 }
 
-fn record_transform_site(
-    obj: &oxc_ast::ast::ObjectExpression<'_>,
+fn record_transform_site<'a>(
+    obj: &oxc_ast::ast::ObjectExpression<'a>,
     member: &str,
     options_span: oxc_span::Span,
-    ctx: &ExtractContext<'_, '_>,
+    ctx: &ExtractContext<'a, '_>,
     out: &mut MemberIo,
 ) {
     let Some(value) = transform_property(obj) else {
@@ -442,16 +442,16 @@ fn disallowed_decorator_message(decorator: &str, signal: SignalMember) -> Option
 
 #[allow(clippy::too_many_arguments)]
 fn process_decorators<'a>(
-    decorators: &'a [oxc_ast::ast::Decorator<'a>],
+    decorators: &[oxc_ast::ast::Decorator<'a>],
     prop_name: &str,
-    key: &'a oxc_ast::ast::PropertyKey<'a>,
+    key: &oxc_ast::ast::PropertyKey<'a>,
     accessibility: Option<oxc_ast::ast::TSAccessibility>,
     readonly: bool,
     is_static: bool,
     signal: Option<SignalMember>,
     property_span: Option<oxc_span::Span>,
     fields_start: usize,
-    ctx: &ExtractContext<'_, '_>,
+    ctx: &ExtractContext<'a, '_>,
     out: &mut MemberIo,
 ) {
     let mut is_input = matches!(signal, Some(SignalMember::Input | SignalMember::Model));
@@ -512,10 +512,10 @@ fn process_decorators<'a>(
 
 /// Extract the inputs and outputs a class declares through its members.
 pub fn extract_inputs_outputs<'a>(
-    class: &'a oxc_ast::ast::Class<'a>,
+    class: &oxc_ast::ast::Class<'a>,
     angular_imports: &crate::analyzer::imports::AngularImports,
-    semantic: &'a Semantic<'a>,
-    eval: &'a EvalInput<'a, '_>,
+    semantic: &Semantic<'a>,
+    eval: &EvalInput<'a, '_>,
 ) -> MemberIo {
     let ctx = ExtractContext {
         angular_imports,

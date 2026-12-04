@@ -7,7 +7,7 @@ use crate::analyzer::class_data::{DependencyData, InjectableData};
 use super::utils::{extract_provider_span_with_forward_ref, reflect_object_literal};
 
 pub fn parse_decorator<'a>(
-    decorator: &'a Decorator<'a>,
+    decorator: &Decorator<'a>,
     semantic: &Semantic<'a>,
     angular_imports: &crate::analyzer::imports::AngularImports,
 ) -> Option<InjectableData> {
@@ -41,7 +41,7 @@ pub fn parse_decorator<'a>(
 }
 
 fn parse_injectable_args<'a>(
-    call_expr: &'a oxc_ast::ast::CallExpression<'a>,
+    call_expr: &oxc_ast::ast::CallExpression<'a>,
     semantic: &Semantic<'a>,
     angular_imports: &crate::analyzer::imports::AngularImports,
 ) -> InjectableData {
@@ -54,7 +54,7 @@ fn parse_injectable_args<'a>(
     let mut deps = None;
 
     let extract_field =
-        |expr: &'a Expression<'a>| Some(extract_provider_span_with_forward_ref(expr, semantic));
+        |expr: &Expression<'a>| Some(extract_provider_span_with_forward_ref(expr, semantic));
 
     if let Some(oxc_ast::ast::Argument::ObjectExpression(obj)) = call_expr.arguments.first() {
         args_span = Some(obj.span());
@@ -86,7 +86,7 @@ fn parse_injectable_args<'a>(
 }
 
 fn parse_deps<'a>(
-    expr: &'a Expression<'a>,
+    expr: &Expression<'a>,
     semantic: &Semantic<'a>,
     angular_imports: &crate::analyzer::imports::AngularImports,
 ) -> Option<Vec<DependencyData>> {
@@ -105,7 +105,7 @@ fn parse_deps<'a>(
 }
 
 fn parse_dep_entry<'a>(
-    expr: &'a Expression<'a>,
+    expr: &Expression<'a>,
     semantic: &Semantic<'a>,
     angular_imports: &crate::analyzer::imports::AngularImports,
 ) -> DependencyData {
@@ -118,7 +118,7 @@ fn parse_dep_entry<'a>(
 }
 
 fn parse_dep_array<'a>(
-    arr: &'a oxc_ast::ast::ArrayExpression<'a>,
+    arr: &oxc_ast::ast::ArrayExpression<'a>,
     semantic: &Semantic<'a>,
     angular_imports: &crate::analyzer::imports::AngularImports,
 ) -> DependencyData {
@@ -179,7 +179,7 @@ fn parse_dep_single(expr: &Expression) -> DependencyData {
 /// in `deps`.
 /// https://github.com/angular/angular/blob/5b525f9/packages/compiler-cli/src/ngtsc/annotations/src/injectable.ts#L427-L482
 fn extract_decorator_info<'a>(
-    expr: &'a Expression<'a>,
+    expr: &Expression<'a>,
     semantic: &Semantic<'a>,
     angular_imports: &crate::analyzer::imports::AngularImports,
 ) -> Option<(&'static str, Option<oxc_span::Span>)> {

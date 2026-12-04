@@ -7,7 +7,7 @@ use crate::analyzer::class_data::ServiceData;
 use super::utils::{extract_bool, extract_property_key, extract_provider_span_with_forward_ref};
 
 pub fn parse_decorator<'a>(
-    decorator: &'a Decorator<'a>,
+    decorator: &Decorator<'a>,
     semantic: &Semantic<'a>,
     angular_imports: &crate::analyzer::imports::AngularImports,
 ) -> Option<ServiceData> {
@@ -36,7 +36,7 @@ pub fn parse_decorator<'a>(
 }
 
 fn parse_service_args<'a>(
-    call_expr: &'a oxc_ast::ast::CallExpression<'a>,
+    call_expr: &oxc_ast::ast::CallExpression<'a>,
     decorator_name: Option<String>,
     semantic: &Semantic<'a>,
 ) -> ServiceData {
@@ -45,7 +45,7 @@ fn parse_service_args<'a>(
     let mut args_span = None;
 
     let extract_field =
-        |expr: &Expression| Some(extract_provider_span_with_forward_ref(expr, semantic));
+        |expr: &Expression<'a>| Some(extract_provider_span_with_forward_ref(expr, semantic));
 
     let Some(oxc_ast::ast::Argument::ObjectExpression(obj)) = call_expr.arguments.first() else {
         return ServiceData {
