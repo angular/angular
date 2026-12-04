@@ -120,7 +120,22 @@ When you read `conditionalCount`, if `showCount` is `false` the "Nothing to see 
 
 If you set `showCount` to `true` and then read `conditionalCount` again, the derivation will re-execute and take the branch where `showCount` is `true`, returning the message which shows the value of `count`. Changing `count` will then invalidate `conditionalCount`'s cached value.
 
-Note that dependencies can be removed during a derivation as well as added. If you later set `showCount` back to `false`, then `count` will no longer be considered a dependency of `conditionalCount`.
+Dependencies are updated when the derivation runs. On the first read of `conditionalCount`, it tracks only `showCount`. After you set `showCount` to `true` and read `conditionalCount` again, it tracks both `showCount` and `count`. After you set `showCount` back to `false` and read `conditionalCount` again, it tracks only `showCount`.
+
+```mermaid
+---
+config:
+  flowchart:
+    wrappingWidth: 230
+---
+flowchart TB
+    accTitle: Tracked dependencies after each evaluation of conditionalCount
+    False["Read with showCount = false<br/>Tracks showCount"]
+    True["Read with showCount = true<br/>Tracks showCount and count"]
+    FalseAgain["Read with showCount = false<br/>Tracks showCount"]
+
+    False --> True --> FalseAgain
+```
 
 ## Reactive contexts
 
