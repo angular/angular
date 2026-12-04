@@ -489,7 +489,12 @@ export async function submit<TModel>(
     );
   }
 
+  node.structure.fieldManager.ensureInitialLogicMaterialized(node.structure.root.structure);
   node.markAsTouched();
+  if (node.structure.fieldManager.flushLinks) {
+    node.structure.fieldManager.flushLinks();
+    node.markAsTouched();
+  }
 
   const onInvalid = options?.onInvalid as FormSubmitOptions<unknown, unknown>['onInvalid'];
   const shouldRun = shouldRunAction(node, options?.ignoreValidators);
