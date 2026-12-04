@@ -49,8 +49,8 @@ export abstract class EffectScheduler {
 }
 
 /**
- * A wrapper around `ZoneAwareQueueingScheduler` that schedules flushing via the microtask queue
- * when.
+ * Queues effects per zone. Root effects run when `flush()` is called from `ApplicationRef`'s
+ * synchronization, before views are refreshed.
  */
 export class ZoneAwareEffectScheduler implements EffectScheduler {
   private dirtyEffectCount = 0;
