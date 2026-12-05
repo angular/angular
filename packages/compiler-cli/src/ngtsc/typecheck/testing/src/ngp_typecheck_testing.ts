@@ -248,6 +248,7 @@ export function compileTargetsWithNgp(
       : {
           ...fullConfig,
           unusedStandaloneImports: 'suppress',
+          unusedAnimations: 'suppress',
           extendedDiagnostics: {defaultCategory: 'suppress'},
         },
     templateDiagnosticsOnly: true,

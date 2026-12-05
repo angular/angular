@@ -189,6 +189,7 @@ export function tcb(
     alwaysCheckSchemaInTemplateBodies: true,
     controlFlowPreventingContentProjection: 'warning',
     unusedStandaloneImports: 'warning',
+    unusedAnimations: 'warning',
     strictSafeNavigationTypes: true,
     useContextGenericType: true,
     strictLiteralTypes: true,

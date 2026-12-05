@@ -1129,6 +1129,8 @@ export class NgCompiler {
           this.options.extendedDiagnostics?.defaultCategory || DiagnosticCategoryLabel.Warning,
         unusedStandaloneImports:
           this.options.extendedDiagnostics?.defaultCategory || DiagnosticCategoryLabel.Warning,
+        unusedAnimations:
+          this.options.extendedDiagnostics?.defaultCategory || DiagnosticCategoryLabel.Warning,
         allowSignalsInTwoWayBindings,
         allowDomEventAssertion,
         checkTypeOfNgTemplateBindings: false, // 3p-only
@@ -1162,6 +1164,8 @@ export class NgCompiler {
         controlFlowPreventingContentProjection:
           this.options.extendedDiagnostics?.defaultCategory || DiagnosticCategoryLabel.Warning,
         unusedStandaloneImports:
+          this.options.extendedDiagnostics?.defaultCategory || DiagnosticCategoryLabel.Warning,
+        unusedAnimations:
           this.options.extendedDiagnostics?.defaultCategory || DiagnosticCategoryLabel.Warning,
         allowSignalsInTwoWayBindings,
         allowDomEventAssertion,
@@ -1221,6 +1225,10 @@ export class NgCompiler {
     if (this.options.extendedDiagnostics?.checks?.unusedStandaloneImports !== undefined) {
       typeCheckingConfig.unusedStandaloneImports =
         this.options.extendedDiagnostics.checks.unusedStandaloneImports;
+    }
+    if (this.options.extendedDiagnostics?.checks?.unusedAnimations !== undefined) {
+      typeCheckingConfig.unusedAnimations =
+        this.options.extendedDiagnostics.checks.unusedAnimations;
     }
     if (this.options.strictUnknownElements !== undefined) {
       typeCheckingConfig.checkUnknownElements = this.options.strictUnknownElements;
