@@ -1,0 +1,28 @@
+load("//devtools/tools:defaults.bzl", "ng_project", "sass_binary")
+
+package(default_visibility = ["//devtools:__subpackages__"])
+
+sass_binary(
+    name = "router-table-viz_styles",
+    src = "router-table-viz.component.scss",
+    deps = [
+        "//devtools/projects/ng-devtools/src/styles:material_sass_deps",
+        "//devtools/projects/ng-devtools/src/styles:typography",
+    ],
+)
+
+ng_project(
+    name = "router-table-viz",
+    srcs = [
+        "router-table-viz.component.ts",
+    ],
+    angular_assets = [
+        ":router-table-viz.component.html",
+        ":router-table-viz_styles",
+    ],
+    deps = [
+        "//:node_modules/@angular/core",
+        "//:node_modules/@angular/material",
+        "//devtools/projects/protocol",
+    ],
+)

@@ -8,12 +8,14 @@
 
 import {
   Component,
+  computed,
   DestroyRef,
   effect,
   ElementRef,
   inject,
   input,
   output,
+  signal,
   viewChild,
 } from '@angular/core';
 import {MatIcon} from '@angular/material/icon';
@@ -101,7 +103,10 @@ export class FilterComponent {
    */
   readonly filterFnGenerator = input<FilterFnGenerator<any>>(genericSearchGenerator);
 
+  readonly hasFilterText = computed<boolean>(() => !!this.filterText().length);
+
   private searchDebouncer = new Debouncer();
+  private readonly filterText = signal<string>('');
 
   emitFilter: (s: string) => void = NOOP;
 
@@ -110,8 +115,9 @@ export class FilterComponent {
 
     effect(() => {
       this.searchDebouncer = new Debouncer();
-      this.emitFilter = this.searchDebouncer.debounce((filterStr: string) => {
-        const filterFn = this.filterFnGenerator()(filterStr);
+      this.emitFilter = this.searchDebouncer.debounce((filterText: string) => {
+        const filterFn = this.filterFnGenerator()(filterText);
+        this.filterText.set(filterText);
         this.filter.emit(filterFn);
       }, this.debounce());
     });

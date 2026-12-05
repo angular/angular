@@ -1,0 +1,116 @@
+/**
+ * @license
+ * Copyright Google LLC All Rights Reserved.
+ *
+ * Use of this source code is governed by an MIT-style license that can be
+ * found in the LICENSE file at https://angular.dev/license
+ */
+
+import {afterRenderEffect, Component, input, linkedSignal, output, viewChild} from '@angular/core';
+import {Route} from '../../../../../../protocol';
+
+import {SvgD3Node, TreeVisualizerConfig} from '../../../shared/tree-visualizer/tree-visualizer';
+import {TreeVisualizerComponent} from '../../../shared/tree-visualizer/tree-visualizer.component';
+import {
+  findRouteNode,
+  RouterTreeD3Node,
+  RouterTreeNode,
+  RouterTreeVisualizer,
+  transformRoutesIntoVisTree,
+} from './router-tree-fns';
+
+const NODE_SNAP_SCALE = 0.6;
+
+@Component({
+  selector: 'ng-router-tree-viz',
+  templateUrl: './router-tree-viz.component.html',
+  styleUrl: './router-tree-viz.component.scss',
+  imports: [TreeVisualizerComponent],
+})
+export class RouterTreeVizComponent {
+  private readonly routerTree = viewChild.required<RouterTreeVisualizer>('routerTree');
+
+  protected readonly routes = input.required<Route[]>();
+  protected readonly currentMatchedRoute = input.required<Route | null>();
+  protected readonly showFullPath = input<boolean>(false);
+  protected readonly routeSelect = output<Route>();
+
+  protected readonly routerTreeConfig: Partial<TreeVisualizerConfig<RouterTreeNode>> = {
+    nodeSeparation: () => 1,
+    d3NodeModifier: (n) => this.d3NodeModifier(n),
+  };
+
+  protected readonly d3RootNode = linkedSignal<RouterTreeNode | null>(() => {
+    const routes = this.routes();
+    if (routes.length) {
+      return transformRoutesIntoVisTree(routes[0], this.showFullPath());
+    }
+    return null;
+  });
+
+  constructor() {
+    afterRenderEffect({
+      write: () => this.highlightNode(this.currentMatchedRoute()),
+      read: (routeNode) => {
+        const node = routeNode();
+        if (node) {
+          this.routerTree().snapToNode(node, NODE_SNAP_SCALE);
+        }
+      },
+    });
+  }
+
+  onRouterTreeRender({initial}: {initial: boolean}) {
+    if (initial) {
+      this.routerTree().snapToRoot(NODE_SNAP_SCALE);
+    }
+  }
+
+  nodeClick(node: RouterTreeD3Node) {
+    this.routeSelect.emit(node.data.original);
+    this.routerTree().snapToNode(node.data, 0.7);
+  }
+
+  private highlightNode(route: Route | null) {
+    const root = this.d3RootNode();
+    if (!root || !route) {
+      this.routerTree().highlightNode(null);
+      return;
+    }
+
+    const routeNode = findRouteNode(route, root);
+    if (!routeNode) {
+      throw new Error(
+        'The route was not found in the mapped router tree visualization data structure.',
+      );
+    }
+
+    this.routerTree().highlightNode(routeNode);
+
+    return routeNode;
+  }
+
+  private d3NodeModifier(d3Node: SvgD3Node<RouterTreeNode>) {
+    d3Node.attr('class', (node: RouterTreeD3Node) => {
+      // Drop all class labels and recompute them.
+      const classesToRemove = new Set([
+        'node-faded',
+        'node-element',
+        'node-lazy',
+        'node-search',
+        'node-environment',
+      ]);
+
+      const nodeClasses = d3Node
+        .attr('class')
+        .split(' ')
+        .filter((cls) => !classesToRemove.has(cls));
+
+      if (node.data.isActive) {
+        nodeClasses.push('node-element');
+      }
+
+      return nodeClasses.join(' ');
+    });
+  }
+}
