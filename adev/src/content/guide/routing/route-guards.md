@@ -229,3 +229,61 @@ const routes: Routes = [
   },
 ];
 ```
+
+## How guards run across parent and child routes
+
+When a navigation leaves one route and activates several nested routes, the router runs their guards in a fixed order. For example, consider an app with the following routes, where the user is editing their profile and clicks a link to `/admin/users`:
+
+```ts
+const routes: Routes = [
+  {
+    path: 'profile/edit',
+    component: EditProfile,
+    canDeactivate: [unsavedChangesGuard],
+  },
+  {
+    path: 'admin',
+    component: Admin,
+    canMatch: [isAdminGuard],
+    canActivate: [authGuard],
+    canActivateChild: [adminChildGuard],
+    children: [{path: 'users', component: UserList, canActivate: [usersGuard]}],
+  },
+  {path: '**', component: NotFound},
+];
+```
+
+The following diagram shows the order in which the router runs these guards:
+
+```mermaid
+---
+config:
+  flowchart:
+    wrappingWidth: 320
+---
+flowchart TD
+  request([Click a link to /admin/users]):::entryNode
+  request --> match["<b>canMatch</b><br>isAdminGuard<br><small>(admin)</small>"]
+  match -. "false" .-> next([Try the next route, here **]):::mutedNode
+  match -- "true" --> guards
+
+  subgraph guards [Guard checks]
+    deact["<b>canDeactivate</b><br>unsavedChangesGuard<br><small>(profile/edit)</small>"] --> adminAct["<b>canActivate</b><br>authGuard<br><small>(admin)</small>"]
+    adminAct --> child["<b>canActivateChild</b><br>adminChildGuard<br><small>(admin, for users)</small>"]
+    child --> usersAct["<b>canActivate</b><br>usersGuard<br><small>(users)</small>"]
+  end
+
+  guards -- "false" --> cancel([NavigationCancel]):::warningNode
+  usersAct -- "All true" --> done([Resolvers run, then NavigationEnd]):::successNode
+
+  class guards groupBox
+  class match,deact,adminAct,child,usersAct stepNode
+  classDef sameWidth width:192px,x:-96px
+  class match,deact,adminAct,child,usersAct sameWidth
+```
+
+- The router runs `canMatch` guards while it matches the URL to a route. If `isAdminGuard` returns `false`, the router doesn't cancel the navigation. It skips the `admin` route and tries the next one, so the user sees `NotFound`. Because `canMatch` runs before lazy loading, the router doesn't download a route's `loadChildren` code when its `canMatch` guard returns `false`.
+- After matching, the router runs the `canDeactivate` guards of the routes the user is leaving. Then it runs the guards of the new routes from parent to child. For each route, it first runs the `canActivateChild` guards of its parent routes, then the route's own `canActivate` guards.
+- The router stops at the first guard that doesn't return `true`. When a guard returns `false`, the router emits `NavigationCancel`. When it returns a `UrlTree` or a `RedirectCommand`, the router redirects to that URL. When it throws an error, the router emits `NavigationError`.
+
+If the user then navigates from `/admin/users` to `/admin/settings`, the `admin` route stays active, so the router doesn't run `authGuard` again. It still runs `adminChildGuard` for the new child route. You can change when guards run again with the [`runGuardsAndResolvers`](api/router/RunGuardsAndResolvers) route option.
