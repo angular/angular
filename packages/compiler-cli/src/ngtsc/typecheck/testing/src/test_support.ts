@@ -220,6 +220,7 @@ export const ALL_ENABLED_CONFIG: Readonly<TypeCheckingConfig> = {
   useInlineTypeConstructors: true,
   controlFlowPreventingContentProjection: 'warning',
   unusedStandaloneImports: 'warning',
+  unusedAnimations: 'warning',
   allowSignalsInTwoWayBindings: true,
   allowDomEventAssertion: true,
   checkUnknownElements: true,

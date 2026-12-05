@@ -1212,7 +1212,9 @@ pub struct ComponentData {
     pub change_detection: Option<Resolved<crate::evaluator::ChangeDetectionStrategyValue>>,
     pub preserve_whitespaces: Option<bool>,
     pub animations_span: Option<oxc_span::Span>,
+    pub animations_key_span: Option<oxc_span::Span>,
     pub animation_trigger_names: Option<LegacyAnimationTriggerNames>,
+    pub animation_trigger_entries: Vec<DeclaredAnimationTriggerData>,
     pub parsed_imports: Vec<ImportInfo>,
     pub imports: Option<Resolved<Vec<Reference>>>,
     pub deferred_imports_span: Option<oxc_span::Span>,
@@ -1230,6 +1232,13 @@ pub struct ComponentData {
     pub foreign_imports_span: Option<oxc_span::Span>,
     /// Malformed `foreignImports` shapes recorded during extraction, reported by `validate()`.
     pub foreign_import_issues: Vec<ForeignImportIssue>,
+}
+
+#[derive(Clone, Debug)]
+pub struct DeclaredAnimationTriggerData {
+    pub name: String,
+    pub usage_span: Option<oxc_span::Span>,
+    pub is_potential_shared: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -5304,7 +5313,26 @@ impl ClassData {
             animations_span: c
                 .animations_span
                 .map(|s| crate::types::metadata::SpanMetadata::new(s, cx.converter)),
+            animations_key_span: c
+                .animations_key_span
+                .map(|s| crate::types::metadata::SpanMetadata::new(s, cx.converter)),
             animation_trigger_names: c.animation_trigger_names.clone(),
+            animation_trigger_entries: if c.animation_trigger_entries.is_empty() {
+                None
+            } else {
+                Some(
+                    c.animation_trigger_entries
+                        .iter()
+                        .map(|e| crate::types::metadata::AnimationTriggerEntryMetadata {
+                            name: e.name.clone(),
+                            usage_span: e
+                                .usage_span
+                                .map(|s| crate::types::metadata::SpanMetadata::new(s, cx.converter)),
+                            is_potential_shared: e.is_potential_shared,
+                        })
+                        .collect(),
+                )
+            },
             args_span: c
                 .directive
                 .args_span

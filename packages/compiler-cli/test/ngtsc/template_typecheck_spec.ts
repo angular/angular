@@ -36,6 +36,7 @@ runInEachFileSystem(() => {
         export declare class AnimationEvent {
           element: any;
         }
+        export declare function trigger(name: string, definitions: any[]): any;
       `,
       );
     });
@@ -10651,6 +10652,278 @@ suppress
         );
 
         const diags = env.driveDiagnostics();
+        expect(diags.length).toBe(0);
+      });
+    });
+
+    describe('unused animations', () => {
+      it('should report when all declared animations are unused', () => {
+        env.write(
+          'test.ts',
+          `
+          import {Component} from '@angular/core';
+          import {trigger} from '@angular/animations';
+
+          @Component({
+            selector: 'my-comp',
+            animations: [trigger('fadeIn', []), trigger('slideOut', [])],
+            template: '<div>hello</div>',
+          })
+          export class MyComp {}
+        `,
+        );
+
+        const diags = env.driveDiagnostics();
+        expect(diags.length).toBe(1);
+        expect(diags[0].code).toBe(ngErrorCode(ErrorCode.UNUSED_ANIMATIONS));
+        expect(diags[0].category).toBe(ts.DiagnosticCategory.Warning);
+        expect(diags[0].messageText).toBe('All animations are unused');
+        expect(getSourceCodeForDiagnostic(diags[0])).toBe('animations');
+      });
+
+      it('should report individual unused animations when some are used in the template', () => {
+        env.write(
+          'test.ts',
+          `
+          import {Component} from '@angular/core';
+          import {trigger} from '@angular/animations';
+
+          @Component({
+            selector: 'my-comp',
+            animations: [
+              trigger('usedStatic', []),
+              trigger('usedBound', []),
+              trigger('usedListener', []),
+              trigger('unusedAnim', []),
+            ],
+            template: \`
+              <div @usedStatic></div>
+              <div [@usedBound]="state"></div>
+              <div (@usedListener.start)="onStart()"></div>
+            \`,
+          })
+          export class MyComp {
+            state = 'open';
+            onStart() {}
+          }
+        `,
+        );
+
+        const diags = env.driveDiagnostics();
+        expect(diags.length).toBe(1);
+        expect(diags[0].code).toBe(ngErrorCode(ErrorCode.UNUSED_ANIMATIONS));
+        expect(diags[0].category).toBe(ts.DiagnosticCategory.Warning);
+        expect(diags[0].messageText).toBe(
+          `Animation trigger 'unusedAnim' is not used within the template of MyComp`,
+        );
+        expect(getSourceCodeForDiagnostic(diags[0])).toBe(`trigger('unusedAnim', [])`);
+      });
+
+      it('should not report animations used in host bindings or host listeners', () => {
+        env.write(
+          'test.ts',
+          `
+          import {Component, HostBinding, HostListener} from '@angular/core';
+          import {trigger} from '@angular/animations';
+
+          @Component({
+            selector: 'my-comp',
+            animations: [
+              trigger('hostBound', []),
+              trigger('hostEvent', []),
+              trigger('decoratorBound', []),
+              trigger('decoratorEvent', []),
+            ],
+            host: {
+              '[@hostBound]': 'state',
+              '(@hostEvent.start)': 'onStart()',
+            },
+            template: '<div></div>',
+          })
+          export class MyComp {
+            state = 'open';
+            @HostBinding('@decoratorBound') boundState = 'open';
+            @HostListener('@decoratorEvent.done') onDone() {}
+            onStart() {}
+          }
+        `,
+        );
+
+        const diags = env.driveDiagnostics();
+        expect(diags.length).toBe(0);
+      });
+
+      it('should not report animations used inside control flow or ng-template', () => {
+        env.write(
+          'test.ts',
+          `
+          import {Component} from '@angular/core';
+          import {trigger} from '@angular/animations';
+
+          @Component({
+            selector: 'my-comp',
+            animations: [trigger('inIf', []), trigger('inTemplate', [])],
+            template: \`
+              @if (show) {
+                <div @inIf></div>
+              }
+              <ng-template>
+                <div [@inTemplate]="state"></div>
+              </ng-template>
+            \`,
+          })
+          export class MyComp {
+            show = true;
+            state = 'open';
+          }
+        `,
+        );
+
+        const diags = env.driveDiagnostics();
+        expect(diags.length).toBe(0);
+      });
+
+      it('should report unused local constant trigger and anchor on its reference in animations', () => {
+        env.write(
+          'test.ts',
+          `
+          import {Component} from '@angular/core';
+          import {trigger} from '@angular/animations';
+
+          const USED = trigger('used', []);
+          const UNUSED = trigger('unused', []);
+
+          @Component({
+            selector: 'my-comp',
+            animations: [USED, UNUSED],
+            template: '<div @used></div>',
+          })
+          export class MyComp {}
+        `,
+        );
+
+        const diags = env.driveDiagnostics();
+        expect(diags.length).toBe(1);
+        expect(diags[0].code).toBe(ngErrorCode(ErrorCode.UNUSED_ANIMATIONS));
+        expect(diags[0].messageText).toBe(
+          `Animation trigger 'unused' is not used within the template of MyComp`,
+        );
+        expect(getSourceCodeForDiagnostic(diags[0])).toBe('UNUSED');
+      });
+
+      it('should not report unused triggers coming from a shared exported array', () => {
+        env.write(
+          'shared.ts',
+          `
+          import {trigger} from '@angular/animations';
+
+          export const SHARED_ANIMATIONS = [trigger('a', []), trigger('b', [])];
+        `,
+        );
+
+        env.write(
+          'test.ts',
+          `
+          import {Component} from '@angular/core';
+          import {SHARED_ANIMATIONS} from './shared';
+
+          export const LOCAL_EXPORTED_SHARED = [SHARED_ANIMATIONS];
+
+          @Component({
+            selector: 'my-comp',
+            animations: [SHARED_ANIMATIONS],
+            template: '<div @a></div>',
+          })
+          export class MyComp {}
+        `,
+        );
+
+        const diags = env.driveDiagnostics();
+        expect(diags.length).toBe(0);
+      });
+
+      it('should not report "All animations are unused" when dynamic animations are present', () => {
+        env.write(
+          'test.ts',
+          `
+          import {Component} from '@angular/core';
+          import {trigger} from '@angular/animations';
+
+          declare function getDynamicAnimations(): any;
+
+          @Component({
+            selector: 'my-comp',
+            animations: [trigger('unusedStatic', []), getDynamicAnimations()],
+            template: '<div></div>',
+          })
+          export class MyComp {}
+        `,
+        );
+
+        const diags = env.driveDiagnostics();
+        expect(diags.length).toBe(1);
+        expect(diags[0].code).toBe(ngErrorCode(ErrorCode.UNUSED_ANIMATIONS));
+        expect(diags[0].messageText).toBe(
+          `Animation trigger 'unusedStatic' is not used within the template of MyComp`,
+        );
+        expect(getSourceCodeForDiagnostic(diags[0])).toBe(`trigger('unusedStatic', [])`);
+      });
+
+      it('should not report when animations array is empty', () => {
+        env.write(
+          'test.ts',
+          `
+          import {Component} from '@angular/core';
+
+          @Component({
+            selector: 'my-comp',
+            animations: [],
+            template: '<div></div>',
+          })
+          export class MyComp {}
+        `,
+        );
+
+        const diags = env.driveDiagnostics();
+        expect(diags.length).toBe(0);
+      });
+
+      it('should respect configured diagnostic category (error and suppress)', () => {
+        env.tsconfig({
+          extendedDiagnostics: {
+            checks: {
+              unusedAnimations: DiagnosticCategoryLabel.Error,
+            },
+          },
+        });
+        env.write(
+          'test.ts',
+          `
+          import {Component} from '@angular/core';
+          import {trigger} from '@angular/animations';
+
+          @Component({
+            selector: 'my-comp',
+            animations: [trigger('unused', [])],
+            template: '<div></div>',
+          })
+          export class MyComp {}
+        `,
+        );
+
+        let diags = env.driveDiagnostics();
+        expect(diags.length).toBe(1);
+        expect(diags[0].code).toBe(ngErrorCode(ErrorCode.UNUSED_ANIMATIONS));
+        expect(diags[0].category).toBe(ts.DiagnosticCategory.Error);
+
+        env.tsconfig({
+          extendedDiagnostics: {
+            checks: {
+              unusedAnimations: DiagnosticCategoryLabel.Suppress,
+            },
+          },
+        });
+        diags = env.driveDiagnostics();
         expect(diags.length).toBe(0);
       });
     });

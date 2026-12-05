@@ -714,6 +714,12 @@ export enum ErrorCode {
   NUMERIC_CSS_PROPERTY_REQUIRES_UNIT = 8119,
 
   /**
+   * An animation trigger declared in `@Component.animations` isn't referenced in the component's
+   * template or host bindings.
+   */
+  UNUSED_ANIMATIONS = 8120,
+
+  /**
    * The template type-checking engine would need to generate an inline type check block for a
    * component, but the current type-checking environment doesn't support it.
    */

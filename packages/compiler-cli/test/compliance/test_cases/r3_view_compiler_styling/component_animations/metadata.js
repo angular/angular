@@ -8,9 +8,16 @@ export class MyComponent {
     type: MyComponent,
     selectors: [["my-component"]],
     standalone: false,
-    decls: 0,
-    vars: 0,
-    template: function MyComponent_Template(rf, ctx) {},
+    decls: 1,
+    vars: 2,
+    template: function MyComponent_Template(rf, ctx) {
+      if (rf & 1) {
+        i0.ɵɵelement(0, "div");
+      }
+      if (rf & 2) {
+        i0.ɵɵproperty("@trigger123", undefined)("@foo123", undefined);
+      }
+    },
     encapsulation: 2,
     data: { animation: [{ name: "foo123" }, { name: "trigger123" }] }
   });
@@ -26,7 +33,7 @@ export class MyComponent {
             {
               selector: "my-component",
               animations: [{ name: "foo123" }, { name: "trigger123" }],
-              template: "",
+              template: "<div [@trigger123] [@foo123]></div>",
               standalone: false
             }
           ]
@@ -41,7 +48,7 @@ export class MyComponent {
     i0.ɵsetClassDebugInfo(MyComponent, {
       className: "MyComponent",
       filePath: "metadata.ts",
-      lineNumber: 8
+      lineNumber: 10
     });
 })();
 export class MyModule {
