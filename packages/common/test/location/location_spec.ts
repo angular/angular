@@ -240,6 +240,20 @@ describe('Location Class', () => {
       expect((location as any)._urlChangeSubscription.closed).toEqual(true);
     });
 
+    it('should not unregister other listeners when the same cleanup function is called twice', () => {
+      const firstListener = jasmine.createSpy('firstListener');
+      const secondListener = jasmine.createSpy('secondListener');
+
+      const removeFirstListener = location.onUrlChange(firstListener);
+      location.onUrlChange(secondListener);
+      removeFirstListener();
+      removeFirstListener();
+      locationStrategy.simulatePopState('/test');
+
+      expect(firstListener).not.toHaveBeenCalled();
+      expect(secondListener).toHaveBeenCalledTimes(1);
+    });
+
     it('should only notify listeners once when multiple listeners are registered', () => {
       let notificationCount = 0;
 
