@@ -30,6 +30,7 @@ const DIAGNOSTIC_CATEGORY_LABELS: readonly string[] = ['warning', 'error', 'supp
 export type ExtendedTemplateDiagnosticName =
   | 'controlFlowPreventingContentProjection'
   | 'unusedStandaloneImports'
+  | 'unusedAnimations'
   | 'invalidBananaInBox'
   | 'nullishCoalescingNotNullable'
   | 'numericCssPropertyRequiresUnit'
@@ -56,6 +57,7 @@ export type ExtendedTemplateDiagnosticName =
 export const SUPPORTED_DIAGNOSTIC_NAMES: ReadonlySet<ExtendedTemplateDiagnosticName> = new Set([
   'controlFlowPreventingContentProjection',
   'unusedStandaloneImports',
+  'unusedAnimations',
   'invalidBananaInBox',
   'nullishCoalescingNotNullable',
   'numericCssPropertyRequiresUnit',

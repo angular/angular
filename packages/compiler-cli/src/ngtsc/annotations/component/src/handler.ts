@@ -197,6 +197,7 @@ import {
 } from './resources';
 import {ComponentSymbol} from './symbol';
 import {
+  collectDeclaredAnimationTriggers,
   collectLegacyAnimationNames,
   extractForeignImportsFromAst,
   legacyAnimationTriggerResolver,
@@ -549,8 +550,12 @@ export class ComponentDecoratorHandler implements DecoratorHandler<
 
     let animations: o.Expression | null = null;
     let legacyAnimationTriggerNames: LegacyAnimationTriggerNames | null = null;
+    let rawAnimations: ts.Expression | null = null;
+    let declaredAnimationTriggers: ReturnType<typeof collectDeclaredAnimationTriggers> | null =
+      null;
     if (component.has('animations')) {
       const animationExpression = component.get('animations')!;
+      rawAnimations = animationExpression;
       animations = new o.WrappedNodeExpr(animationExpression);
       const animationsValue = this.evaluator.evaluate(
         animationExpression,
@@ -558,7 +563,13 @@ export class ComponentDecoratorHandler implements DecoratorHandler<
       );
       legacyAnimationTriggerNames = {includesDynamicAnimations: false, staticTriggerNames: []};
       collectLegacyAnimationNames(animationsValue, legacyAnimationTriggerNames);
+      declaredAnimationTriggers = collectDeclaredAnimationTriggers(
+        animationExpression,
+        this.evaluator,
+        this.reflector,
+      );
     }
+    const hostAnimationTriggerNames = directiveResult.hostAnimationTriggerNames;
 
     // Go through the root directories for this project, and select the one with the smallest
     // relative path representation.
@@ -1033,6 +1044,9 @@ export class ComponentDecoratorHandler implements DecoratorHandler<
         },
         isPoisoned,
         legacyAnimationTriggerNames: legacyAnimationTriggerNames,
+        rawAnimations,
+        declaredAnimationTriggers,
+        hostAnimationTriggerNames,
         rawImports,
         resolvedImports,
         foreignImports,
@@ -1093,6 +1107,9 @@ export class ComponentDecoratorHandler implements DecoratorHandler<
       deferredImports: analysis.resolvedDeferredImports,
       deferredImportsByBlock: analysis.resolvedDeferredImportsByBlock,
       animationTriggerNames: analysis.legacyAnimationTriggerNames,
+      rawAnimations: analysis.rawAnimations,
+      declaredAnimationTriggers: analysis.declaredAnimationTriggers,
+      hostAnimationTriggerNames: analysis.hostAnimationTriggerNames,
       schemas: analysis.schemas,
       decorator: analysis.decorator,
       assumedToExportProviders: false,

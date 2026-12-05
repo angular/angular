@@ -2846,6 +2846,7 @@ fn class_index_from_registrations(
             ng_template_guards: reg.ng_template_guards.clone(),
             schemas: reg.schemas.clone(),
             animation_trigger_names: reg.animation_trigger_names.clone(),
+            host_animation_trigger_names: reg.host_animation_trigger_names.clone(),
             has_ng_field_directive: reg.has_ng_field_directive,
             public_methods: reg.public_methods.clone(),
             raw_imports: reg.raw_imports.clone(),

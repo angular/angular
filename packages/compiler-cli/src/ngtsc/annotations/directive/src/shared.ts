@@ -160,6 +160,7 @@ export function extractDirectiveMetadata(
       rawHostDirectives: ts.Expression | null;
       inputFieldNamesFromMetadataArray: Set<string>;
       hostBindingNodes: HostBindingNodes;
+      hostAnimationTriggerNames: Set<string> | null;
       diagnostics: ts.Diagnostic[] | undefined;
     }
   | {jitForced: true} {
@@ -469,12 +470,39 @@ export function extractDirectiveMetadata(
     hostDirectives,
     rawHostDirectives,
     hostBindingNodes,
+    hostAnimationTriggerNames: extractHostAnimationTriggerNames(metadata.host),
     diagnostics,
     // Track inputs from class metadata. This is useful for migration efforts.
     inputFieldNamesFromMetadataArray: new Set(
       Object.values(inputsFromMeta).map((i) => i.classPropertyName),
     ),
   };
+}
+
+/**
+ * Extracts legacy animation trigger names referenced in a directive or component's host properties
+ * or listeners.
+ */
+function extractHostAnimationTriggerNames(host: {
+  properties: Record<string, string>;
+  listeners: Record<string, string>;
+}): Set<string> | null {
+  let used: Set<string> | null = null;
+  for (const key of Object.keys(host.properties)) {
+    if (key.startsWith('@')) {
+      used ??= new Set();
+      used.add(key.slice(1));
+    }
+  }
+  for (const key of Object.keys(host.listeners)) {
+    if (key.startsWith('@')) {
+      const dotIndex = key.indexOf('.');
+      const name = dotIndex === -1 ? key.slice(1) : key.slice(1, dotIndex);
+      used ??= new Set();
+      used.add(name);
+    }
+  }
+  return used;
 }
 
 export function extractDecoratorQueryMetadata(

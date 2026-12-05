@@ -82,6 +82,17 @@ fn merge_class_info(info: &mut ClassInfo, super_info: &ClassInfo) {
             }
         }
     }
+
+    if let Some(super_triggers) = &super_info.host_animation_trigger_names {
+        let local_triggers = info
+            .host_animation_trigger_names
+            .get_or_insert_with(Vec::new);
+        for name in super_triggers {
+            if !local_triggers.contains(name) {
+                local_triggers.push(name.clone());
+            }
+        }
+    }
 }
 
 pub fn flatten_class_info<'a>(
