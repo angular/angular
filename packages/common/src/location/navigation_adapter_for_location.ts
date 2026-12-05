@@ -81,7 +81,9 @@ export class NavigationAdapterForLocation extends Location {
 
     return () => {
       const fnIndex = this._urlChangeListeners.indexOf(fn);
-      this._urlChangeListeners.splice(fnIndex, 1);
+      if (fnIndex > -1) {
+        this._urlChangeListeners.splice(fnIndex, 1);
+      }
     };
   }
 }
