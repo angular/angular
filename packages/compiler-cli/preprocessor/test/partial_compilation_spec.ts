@@ -559,4 +559,71 @@ describe('partial compilation', () => {
     const consumerOut = outputs.find((f) => f.path === '/out/src/consumer.ts');
     expect(consumerOut?.content).toContain('ɵɵngDeclareComponent');
   });
+
+  it('retains statically resolved dependencies when a standalone component also has an unresolved import in partial mode', async () => {
+    const {outputs} = await runPartialProject([
+      {
+        path: '/src/dir.ts',
+        content: `
+          import {Directive, Pipe, PipeTransform} from '@angular/core';
+
+          @Directive({selector: '[knownDir]'})
+          export class KnownDir {}
+
+          @Pipe({name: 'knownPipe'})
+          export class KnownPipe implements PipeTransform {
+            transform(v: unknown) { return v; }
+          }
+        `,
+      },
+      {
+        path: '/src/cmp.ts',
+        content: `
+          import {Component} from '@angular/core';
+          import {KnownDir, KnownPipe} from './dir';
+          import {MissingDep} from './does-not-exist';
+
+          @Component({
+            selector: 'mixed-cmp',
+            imports: [KnownDir, KnownPipe, MissingDep],
+            template: '<div knownDir>{{ 1 | knownPipe }}</div>',
+          })
+          export class MixedCmp {}
+        `,
+      },
+    ]);
+
+    const cmpOut = outputs.find((f) => f.path === '/out/src/cmp.ts')?.content ?? '';
+    expect(cmpOut).toContain('ɵɵngDeclareComponent');
+    expect(cmpOut).toContain('dependencies:');
+    expect(cmpOut).toContain('type: KnownDir');
+    expect(cmpOut).toContain('type: KnownPipe');
+  });
+
+  it('wraps forward-referenced dependencies in forwardRef when a standalone component also has an unresolved import in partial mode', async () => {
+    const {outputs} = await runPartialProject([
+      {
+        path: '/src/cmp.ts',
+        content: `
+          import {Component, Directive, forwardRef} from '@angular/core';
+          import {MissingDep} from './does-not-exist';
+
+          @Component({
+            selector: 'forward-mixed-cmp',
+            imports: [forwardRef(() => LaterDir), MissingDep],
+            template: '<div laterDir></div>',
+          })
+          export class ForwardMixedCmp {}
+
+          @Directive({selector: '[laterDir]'})
+          export class LaterDir {}
+        `,
+      },
+    ]);
+
+    const cmpOut = outputs.find((f) => f.path === '/out/src/cmp.ts')?.content ?? '';
+    expect(cmpOut).toContain('ɵɵngDeclareComponent');
+    expect(cmpOut).toContain('dependencies:');
+    expect(cmpOut).toMatch(/type:\s*i0\.forwardRef\(\(\)(?::\s*any)?\s*=>\s*LaterDir\)/);
+  });
 });
