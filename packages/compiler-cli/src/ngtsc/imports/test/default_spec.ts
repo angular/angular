@@ -126,6 +126,170 @@ runInEachFileSystem(() => {
       const ctrlOutput = printer.printFile(result.transformed[1]);
       expect(ctrlOutput).toContain(`import Foo from './dep';`);
     });
+
+    it('should elide imports only referenced from removed decorators and their metadata while keeping reused aliases', () => {
+      const {program, host} = makeProgram(
+        [
+          {
+            name: _('/deps.ts'),
+            contents: `
+              export function Removed(): any { return () => {}; }
+              export function Kept(): any { return () => {}; }
+              export class ElidedProp {}
+              export class ElidedSetter {}
+              export class ElidedGetter {}
+              export class KeptByDecorator {}
+              export class ReusedByGenerated {}
+              export class TypeReExported {}
+              export class ValueReExported {}
+            `,
+          },
+          {
+            name: _('/test.ts'),
+            contents: `
+              import {
+                ElidedGetter,
+                ElidedProp,
+                ElidedSetter,
+                Kept,
+                KeptByDecorator,
+                Removed,
+                ReusedByGenerated,
+                TypeReExported,
+                ValueReExported
+              } from './deps';
+
+              export class Example {
+                @Removed() prop!: ElidedProp;
+                @Removed() set accessor(v: ElidedSetter) {}
+                get accessor(): ElidedGetter { return null!; }
+                @Removed() @Kept() kept!: KeptByDecorator;
+                @Removed() reused!: ReusedByGenerated;
+                @Removed() typeExported!: TypeReExported;
+                @Removed() valueExported!: ValueReExported;
+              }
+
+              export type {TypeReExported};
+              export {ValueReExported};
+            `,
+          },
+        ],
+        {
+          module: ts.ModuleKind.ES2015,
+          experimentalDecorators: true,
+          emitDecoratorMetadata: true,
+        },
+      );
+
+      const tracker = new DefaultImportTracker();
+      const reusedSpec = getDeclaration(
+        program,
+        _('/test.ts'),
+        'ReusedByGenerated',
+        ts.isImportSpecifier,
+      );
+      tracker.recordUsedAlias(reusedSpec);
+
+      const stripRemovedDecorators: ts.TransformerFactory<ts.SourceFile> = (context) => {
+        const visit: ts.Visitor = (node) => {
+          if (ts.canHaveDecorators(node)) {
+            const decorators = ts.getDecorators(node);
+            if (decorators !== undefined) {
+              const remaining: ts.Decorator[] = [];
+              for (const dec of decorators) {
+                if (
+                  ts.isCallExpression(dec.expression) &&
+                  ts.isIdentifier(dec.expression.expression) &&
+                  dec.expression.expression.text === 'Removed'
+                ) {
+                  tracker.recordRemovedDecorator(dec);
+                } else {
+                  remaining.push(dec);
+                }
+              }
+              if (remaining.length !== decorators.length) {
+                const modifiers = ts.getModifiers(node) ?? [];
+                node = ts.factory.replaceDecoratorsAndModifiers(node, [...remaining, ...modifiers]);
+              }
+            }
+          }
+          return ts.visitEachChild(node, visit, context);
+        };
+        return (sf) => ts.visitEachChild(sf, visit, context);
+      };
+
+      program.emit(undefined, undefined, undefined, undefined, {
+        before: [
+          stripRemovedDecorators,
+          tracker.importPreservingTransformer(program.getTypeChecker()),
+        ],
+      });
+
+      const testContents = host.readFile('/test.js')!;
+      expect(testContents).toContain(
+        `import { Kept, KeptByDecorator, ReusedByGenerated, ValueReExported } from './deps';`,
+      );
+      expect(testContents).not.toContain('Removed');
+      expect(testContents).not.toContain('ElidedProp');
+      expect(testContents).not.toContain('ElidedSetter');
+      expect(testContents).not.toContain('ElidedGetter');
+      expect(testContents).not.toContain('TypeReExported');
+    });
+
+    it('should not elide decorator-only imports in JSX files', () => {
+      const {program, host} = makeProgram(
+        [
+          {
+            name: _('/deps.ts'),
+            contents: `
+              export function Removed(): any { return () => {}; }
+              export class Model {}
+            `,
+          },
+          {
+            name: _('/test.tsx'),
+            contents: `
+              import {Model, Removed} from './deps';
+
+              export class Example {
+                @Removed() model!: Model;
+              }
+            `,
+          },
+        ],
+        {
+          module: ts.ModuleKind.ES2015,
+          jsx: ts.JsxEmit.Preserve,
+          experimentalDecorators: true,
+          emitDecoratorMetadata: true,
+        },
+      );
+
+      const tracker = new DefaultImportTracker();
+      const stripRemovedDecorators: ts.TransformerFactory<ts.SourceFile> = (context) => {
+        const visit: ts.Visitor = (node) => {
+          if (ts.canHaveDecorators(node)) {
+            const decorators = ts.getDecorators(node);
+            if (decorators !== undefined && decorators.length > 0) {
+              decorators.forEach((dec) => tracker.recordRemovedDecorator(dec));
+              node = ts.factory.replaceDecoratorsAndModifiers(node, ts.getModifiers(node) ?? []);
+            }
+          }
+          return ts.visitEachChild(node, visit, context);
+        };
+        return (sf) => ts.visitEachChild(sf, visit, context);
+      };
+
+      program.emit(undefined, undefined, undefined, undefined, {
+        before: [
+          stripRemovedDecorators,
+          tracker.importPreservingTransformer(program.getTypeChecker()),
+        ],
+      });
+
+      const testContents = host.readFile('/test.jsx')!;
+      expect(testContents).toContain(`import { Model, Removed } from './deps';`);
+    });
   });
 
   function addReferenceTransformer(id: ts.Identifier): ts.TransformerFactory<ts.SourceFile> {
