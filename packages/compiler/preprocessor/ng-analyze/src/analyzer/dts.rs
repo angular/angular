@@ -615,6 +615,7 @@ fn extract_class_metadata<'a>(
             decorator,
             super_class: super_class.clone(),
             flattened_fields: None,
+            host_animation_trigger_names: None,
         };
 
         let exports_strings = exports_type.map(|t| extract_typeof_array(t));
@@ -636,6 +637,7 @@ fn extract_class_metadata<'a>(
             has_ng_template_context_guard: false,
             ng_template_guards: Vec::new(),
             animation_trigger_names: None,
+            host_animation_trigger_names: None,
             has_ng_field_directive: false,
             public_methods: Vec::new(),
             is_structural: false,
@@ -817,6 +819,7 @@ fn extract_class_metadata<'a>(
             decorator,
             super_class: super_class.clone(),
             flattened_fields: None,
+            host_animation_trigger_names: None,
         };
 
         let registration = RegistrationInfo {
@@ -840,6 +843,7 @@ fn extract_class_metadata<'a>(
             has_ng_template_context_guard,
             ng_template_guards,
             animation_trigger_names: None,
+            host_animation_trigger_names: None,
             has_ng_field_directive,
             public_methods,
             is_structural: false,

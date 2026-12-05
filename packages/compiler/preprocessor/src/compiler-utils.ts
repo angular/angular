@@ -797,6 +797,7 @@ export function metadataToDeclaration(
     ngTemplateGuards: classMeta.ngTemplateGuards || [],
     hasNgFieldDirective: classMeta.hasNgFieldDirective || false,
     publicMethods: classMeta.publicMethods ?? [],
+    hostAnimationTriggerNames: classMeta.hostAnimationTriggerNames ?? undefined,
     isForwardRef:
       'isForwardRef' in meta ? ((meta as {isForwardRef?: boolean}).isForwardRef ?? false) : false,
     isStructural:

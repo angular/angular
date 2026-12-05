@@ -9,12 +9,14 @@
 import {TypeCheckingConfig} from '@angular/compiler';
 import ts from 'typescript';
 
+import {DiagnosticOptions} from '../../core/api';
 import {ImportedSymbolsTracker} from '../../imports';
 import {ReflectionHost} from '../../reflection';
 
 import {SourceFileValidatorRule} from './rules/api';
 import {InitializerApiUsageRule} from './rules/initializer_api_usage_rule';
 import {UnusedStandaloneImportsRule} from './rules/unused_standalone_imports_rule';
+import {UnusedAnimationsRule} from './rules/unused_animations_rule';
 import {TemplateTypeChecker} from '../../typecheck/api';
 import {ForbiddenRequiredInitializersInvocationRule} from './rules/forbidden_required_initializer_invocation_rule';
 
@@ -29,6 +31,7 @@ export class SourceFileValidator {
     importedSymbolsTracker: ImportedSymbolsTracker,
     templateTypeChecker: TemplateTypeChecker,
     typeCheckingConfig: TypeCheckingConfig,
+    extendedDiagnostics?: DiagnosticOptions['extendedDiagnostics'],
   ) {
     this.rules = [new InitializerApiUsageRule(reflector, importedSymbolsTracker)];
 
@@ -38,6 +41,10 @@ export class SourceFileValidator {
         typeCheckingConfig,
         importedSymbolsTracker,
       ),
+    );
+
+    this.rules.push(
+      new UnusedAnimationsRule(templateTypeChecker, importedSymbolsTracker, extendedDiagnostics),
     );
 
     this.rules.push(

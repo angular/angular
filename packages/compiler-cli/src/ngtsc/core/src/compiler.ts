@@ -1720,7 +1720,13 @@ export class NgCompiler {
 
     const sourceFileValidator =
       this.constructionDiagnostics.length === 0
-        ? new SourceFileValidator(reflector, importTracker, templateTypeChecker, typeCheckingConfig)
+        ? new SourceFileValidator(
+            reflector,
+            importTracker,
+            templateTypeChecker,
+            typeCheckingConfig,
+            this.options.extendedDiagnostics,
+          )
         : null;
 
     return {

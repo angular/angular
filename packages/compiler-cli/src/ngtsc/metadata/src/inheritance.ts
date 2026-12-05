@@ -38,6 +38,7 @@ export function flattenInheritedDirectiveMetadata(
   const stringLiteralInputFields = new Set<ClassPropertyName>();
   const publicMethods = new Set<string>();
   let hostDirectives: HostDirectiveMeta[] | null = null;
+  let hostAnimationTriggerNames: Set<string> | null = null;
   let isDynamic = false;
   let inputs = ClassPropertyMapping.empty<InputMapping>();
   let outputs = ClassPropertyMapping.empty();
@@ -80,6 +81,12 @@ export function flattenInheritedDirectiveMetadata(
       hostDirectives ??= [];
       hostDirectives.push(...meta.hostDirectives);
     }
+    if (meta.hostAnimationTriggerNames) {
+      hostAnimationTriggerNames ??= new Set<string>();
+      for (const name of meta.hostAnimationTriggerNames) {
+        hostAnimationTriggerNames.add(name);
+      }
+    }
   };
 
   addMetadata(topMeta);
@@ -96,5 +103,6 @@ export function flattenInheritedDirectiveMetadata(
     baseClass: isDynamic ? 'dynamic' : null,
     isStructural,
     hostDirectives,
+    hostAnimationTriggerNames,
   };
 }

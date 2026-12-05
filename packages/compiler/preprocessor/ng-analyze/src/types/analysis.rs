@@ -356,6 +356,7 @@ pub struct DeclarationData {
     pub has_ng_template_context_guard: bool,
     pub ng_template_guards: Vec<crate::types::metadata::TemplateGuardMetadata>,
     pub animation_trigger_names: Option<crate::types::metadata::LegacyAnimationTriggerNames>,
+    pub host_animation_trigger_names: Option<Vec<String>>,
     pub has_ng_field_directive: bool,
     pub public_methods: Vec<String>,
     pub is_forward_ref: bool,
@@ -433,6 +434,7 @@ impl DeclarationData {
             has_ng_template_context_guard: local_info.has_ng_template_context_guard,
             ng_template_guards: local_info.ng_template_guards.clone(),
             animation_trigger_names: local_info.animation_trigger_names.clone(),
+            host_animation_trigger_names: flattened_info.host_animation_trigger_names.clone(),
             has_ng_field_directive: local_info.has_ng_field_directive,
             public_methods: flattened_info.public_methods.clone(),
             is_forward_ref,
@@ -502,6 +504,9 @@ impl DeclarationData {
             DecoratorData::Directive(d) => Some(d),
             _ => None,
         };
+        let host_animation_trigger_names = members.and_then(
+            crate::analyzer::class_data::extract_host_animation_trigger_names,
+        );
         let is_structural = match &class.decorator {
             DecoratorData::Directive(d) => d.is_structural,
             _ => false,
@@ -552,6 +557,7 @@ impl DeclarationData {
             has_ng_template_context_guard: class.has_ng_template_context_guard,
             ng_template_guards: class.ng_template_guards.clone(),
             animation_trigger_names,
+            host_animation_trigger_names,
             has_ng_field_directive: class.has_ng_field_directive,
             public_methods: class.public_methods.clone(),
             is_forward_ref,
@@ -605,6 +611,7 @@ pub struct ClassInfo {
     pub ng_template_guards: Vec<TemplateGuardMetadata>,
     pub schemas: Option<Vec<String>>,
     pub animation_trigger_names: Option<LegacyAnimationTriggerNames>,
+    pub host_animation_trigger_names: Option<Vec<String>>,
     pub has_ng_field_directive: bool,
     pub public_methods: Vec<String>,
     pub raw_imports: Option<Vec<DeclarationTarget>>,

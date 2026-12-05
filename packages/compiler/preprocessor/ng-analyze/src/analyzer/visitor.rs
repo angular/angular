@@ -445,6 +445,7 @@ fn classify(
         decorator,
         super_class: common.super_class,
         flattened_fields: None,
+        host_animation_trigger_names: None,
     }
 }
 
@@ -468,6 +469,7 @@ pub struct RegistrationInfo {
     pub has_ng_template_context_guard: bool,
     pub ng_template_guards: Vec<crate::TemplateGuardMetadata>,
     pub animation_trigger_names: Option<crate::LegacyAnimationTriggerNames>,
+    pub host_animation_trigger_names: Option<Vec<String>>,
     pub has_ng_field_directive: bool,
     pub public_methods: Vec<String>,
     pub is_structural: bool,
