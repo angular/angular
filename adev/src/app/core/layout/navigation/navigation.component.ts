@@ -23,7 +23,6 @@ import {NavigationEnd, Router, RouterLink} from '@angular/router';
 import {filter, map, startWith} from 'rxjs';
 import {DOCS_ROUTES, REFERENCE_ROUTES, TUTORIALS_ROUTES} from '../../../routing/routes';
 import {PRIMARY_NAV_ID, SEARCH_DIALOG_ID, SECONDARY_NAV_ID} from '../../constants/element-ids';
-import {COMMAND, CONTROL, SEARCH_TRIGGER_KEY} from '../../constants/keys';
 import {ANGULAR_LINKS} from '../../constants/links';
 import {PAGE_PREFIX} from '../../constants/pages';
 import {Theme, ThemeManager} from '../../services/theme-manager.service';
@@ -84,16 +83,11 @@ export class Navigation {
   protected readonly currentDocsVersion = this.versionManager.currentDocsVersion;
   protected readonly currentDocsVersionMode = this.versionManager.currentDocsVersionMode;
 
-  // Set the values of the search label and title only on the client, because the label is user-agent specific.
+  // Set the value of the search label only on the client, because the label is user-agent specific.
   protected searchLabel = this.isBrowser
     ? isApple
       ? this.APPLE_SEARCH_LABEL
       : this.DEFAULT_SEARCH_LABEL
-    : '';
-  protected searchTitle = this.isBrowser
-    ? isApple
-      ? `${COMMAND} ${SEARCH_TRIGGER_KEY.toUpperCase()}`
-      : `${CONTROL} ${SEARCH_TRIGGER_KEY.toUpperCase()}`
     : '';
   protected versions = this.versionManager.versions;
 
