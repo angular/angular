@@ -1473,42 +1473,43 @@ function compileClasses(file: FileCompilation): string | null | undefined {
       const pipeDecls = Array.from(pipeNameToDecl.values()).filter((d) => eagerPipeSet.has(d));
       const orderedDeclarations = [...directivesAndModules, ...pipeDecls];
 
-      const declarations: R3TemplateDependencyMetadata[] = !hasUnresolvedImports
-        ? orderedDeclarations.map((decl): R3TemplateDependencyMetadata => {
-            if (decl.declarationType === 'ngmodule') {
-              return {
-                kind: R3TemplateDependencyKind.NgModule,
-                type: refToExpression(decl.ref),
-              };
-            }
-            if (decl.declarationType === 'pipe') {
-              return {
-                kind: R3TemplateDependencyKind.Pipe,
-                type: refToExpression(decl.ref),
-                name: decl.pipeName ?? '',
-              };
-            }
-            const declFields = decl.fields ?? [];
-            const declInputs = new Set<string>();
-            const declOutputs = new Set<string>();
-            for (const f of declFields) {
-              if (f.kind === 'input' && f.input) {
-                declInputs.add(f.input.alias || f.input.name);
-              } else if (f.kind === 'output' && f.output) {
-                declOutputs.add(f.output.alias || f.output.name);
+      const declarations: R3TemplateDependencyMetadata[] =
+        !hasUnresolvedImports || compilationMode === 'partial'
+          ? orderedDeclarations.map((decl): R3TemplateDependencyMetadata => {
+              if (decl.declarationType === 'ngmodule') {
+                return {
+                  kind: R3TemplateDependencyKind.NgModule,
+                  type: refToExpression(decl.ref),
+                };
               }
-            }
-            return {
-              kind: R3TemplateDependencyKind.Directive,
-              type: refToExpression(decl.ref),
-              selector: decl.selector || '',
-              inputs: Array.from(declInputs),
-              outputs: Array.from(declOutputs),
-              exportAs: decl.exportAs || null,
-              isComponent: decl.declarationType === 'component',
-            };
-          })
-        : [];
+              if (decl.declarationType === 'pipe') {
+                return {
+                  kind: R3TemplateDependencyKind.Pipe,
+                  type: refToExpression(decl.ref),
+                  name: decl.pipeName ?? '',
+                };
+              }
+              const declFields = decl.fields ?? [];
+              const declInputs = new Set<string>();
+              const declOutputs = new Set<string>();
+              for (const f of declFields) {
+                if (f.kind === 'input' && f.input) {
+                  declInputs.add(f.input.alias || f.input.name);
+                } else if (f.kind === 'output' && f.output) {
+                  declOutputs.add(f.output.alias || f.output.name);
+                }
+              }
+              return {
+                kind: R3TemplateDependencyKind.Directive,
+                type: refToExpression(decl.ref),
+                selector: decl.selector || '',
+                inputs: Array.from(declInputs),
+                outputs: Array.from(declOutputs),
+                exportAs: decl.exportAs || null,
+                isComponent: decl.declarationType === 'component',
+              };
+            })
+          : [];
 
       // Decide whether the `dependencies` list is emitted directly or wrapped in a closure,
       // mirroring the reference compiler's naming and conditions.
@@ -3812,7 +3813,7 @@ function computeComponentDependencyMetadata(
     };
   }
 
-  if (!hasUnresolvedImports) {
+  if (!hasUnresolvedImports || compilationMode === 'partial') {
     return {
       declarations,
       declarationListEmitMode: hasForwardRef
@@ -3825,7 +3826,7 @@ function computeComponentDependencyMetadata(
   return {
     declarations,
     declarationListEmitMode:
-      compilationMode !== 'partial' && (rawImports !== undefined || !standalone)
+      rawImports !== undefined || !standalone
         ? DeclarationListEmitMode.RuntimeResolved
         : DeclarationListEmitMode.Direct,
     rawImports,
