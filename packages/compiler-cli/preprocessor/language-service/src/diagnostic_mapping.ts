@@ -19,6 +19,7 @@ import {
 } from '@angular/compiler-cli/private/hybrid_analysis';
 
 import {positionToOffset, offsetToPosition, getTcbPath} from './tcb_ls_util.js';
+import {getOrCreateTcbSourceFile} from './type_checker_setup.js';
 import {makeClassKey} from '../../src/compiler-utils.js';
 
 /**
@@ -141,7 +142,7 @@ export async function mapDiagnostics(
   }
   const results: {[filePath: string]: Diagnostic[]} = {};
   const tcbPath = getTcbPath(tsFilePath);
-  const tcbSf = ts.createSourceFile(tcbPath, tcbCode, ts.ScriptTarget.Latest, true);
+  const tcbSf = getOrCreateTcbSourceFile(hybridCompiler, tsFilePath, tcbCode);
   const currentTcbFsPath = URI.file(tcbPath).fsPath;
 
   const metadata = await hybridCompiler.getClassMetadata(tsFilePath);
