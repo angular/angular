@@ -20,7 +20,8 @@ import {
   Injector,
   ɵisViewDirty as isViewDirty,
   ɵmarkForRefresh as markForRefresh,
-  NgZone,
+  type NgZone,
+  ɵINTERNAL_NG_ZONE,
   ɵNotificationSource as NotificationSource,
   OutputRef,
   reflectComponentType,
@@ -83,7 +84,7 @@ export class ComponentNgElementStrategy implements NgElementStrategy {
   private readonly initialInputValues = new Map<string, any>();
 
   /** Service for setting zone context. */
-  private readonly ngZone: NgZone;
+  private readonly ngZone: NgZone | null;
 
   /** The zone the element was created in or `null` if Zone.js is not loaded. */
   private readonly elementZone: Zone | null;
@@ -103,10 +104,13 @@ export class ComponentNgElementStrategy implements NgElementStrategy {
     private injector: Injector,
     private inputMap: Map<string, string>,
   ) {
-    this.ngZone = this.injector.get(NgZone);
+    this.ngZone = this.injector.get(ɵINTERNAL_NG_ZONE);
     this.appRef = this.injector.get(ApplicationRef);
     this.cdScheduler = injector.get(ChangeDetectionScheduler);
-    this.elementZone = typeof Zone === 'undefined' ? null : this.ngZone.run(() => Zone.current);
+    this.elementZone =
+      typeof Zone === 'undefined' || this.ngZone === null
+        ? null
+        : this.ngZone.run(() => Zone.current);
   }
 
   /**
@@ -243,6 +247,8 @@ export class ComponentNgElementStrategy implements NgElementStrategy {
 
   /** Runs in the angular zone, if present. */
   private runInZone(fn: () => unknown) {
-    return this.elementZone && Zone.current !== this.elementZone ? this.ngZone.run(fn) : fn();
+    return this.ngZone !== null && this.elementZone && Zone.current !== this.elementZone
+      ? this.ngZone.run(fn)
+      : fn();
   }
 }

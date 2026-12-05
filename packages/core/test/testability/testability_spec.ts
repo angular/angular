@@ -20,6 +20,7 @@ import {
   setTestabilityGetter,
 } from '../../src/testability/testability';
 import {NgZone} from '../../src/zone/ng_zone';
+import {ZoneJsNgZone} from '../../src/zone/zone_js_ng_zone';
 import {TestBed} from '../../testing';
 
 // Schedules a microtasks (using queueMicrotask)
@@ -43,7 +44,7 @@ class NoopGetTestability implements GetTestability {
 }
 
 @Injectable()
-class MockNgZone extends NgZone {
+class MockNgZone extends ZoneJsNgZone {
   /** @internal */
   override onUnstable: EventEmitter<any>;
 

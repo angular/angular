@@ -8,7 +8,7 @@
 
 import type {OnDestroy} from '../core';
 import {Injector, inject, ɵɵdefineInjectable} from '../di';
-import {NgZone} from '../zone';
+import {INTERNAL_NG_ZONE, runInAngular} from '../zone/ng_zone_token';
 import {IDLE_SERVICE} from './idle_service';
 import {ApplicationRef} from '../application/application_ref';
 
@@ -60,7 +60,7 @@ export class IdleScheduler implements OnDestroy {
   private readonly callbackBucket = new Map<VoidFunction, string>();
   private readonly applicationRef = inject(ApplicationRef);
 
-  private readonly ngZone = inject(NgZone);
+  private readonly ngZone = inject(INTERNAL_NG_ZONE);
   private readonly idleService = inject(IDLE_SERVICE);
 
   add(callback: VoidFunction, options?: IdleRequestOptions) {
@@ -132,7 +132,7 @@ export class IdleScheduler implements OnDestroy {
     // Ensure that the callback runs in the NgZone since
     // the `requestIdleCallback` is not currently patched by Zone.js.
     bucket.idleId = this.idleService.requestOnIdle(
-      (deadline) => this.ngZone.run(() => callback(deadline)),
+      (deadline) => runInAngular(this.ngZone, () => callback(deadline)),
       options,
     );
   }

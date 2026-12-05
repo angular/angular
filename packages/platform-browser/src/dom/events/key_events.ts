@@ -7,7 +7,7 @@
  */
 
 import {DOCUMENT, ɵgetDOM as getDOM} from '@angular/common';
-import {Inject, Injectable, type ListenerOptions, NgZone} from '@angular/core';
+import {Inject, Injectable, type ListenerOptions, type NgZone} from '@angular/core';
 
 import {EventManagerPlugin} from './event_manager_plugin';
 
@@ -82,15 +82,12 @@ export class KeyEventsPlugin extends EventManagerPlugin {
   ): Function {
     const parsedEvent = KeyEventsPlugin.parseEventName(eventName)!;
 
-    const outsideHandler = KeyEventsPlugin.eventCallback(
-      parsedEvent['fullKey'],
-      handler,
-      this.manager.getZone(),
-    );
+    const zone = this.manager.getZone();
+    const outsideHandler = KeyEventsPlugin.eventCallback(parsedEvent['fullKey'], handler, zone);
 
-    return this.manager.getZone().runOutsideAngular(() => {
-      return getDOM().onAndCancel(element, parsedEvent['domEventName'], outsideHandler, options);
-    });
+    const register = () =>
+      getDOM().onAndCancel(element, parsedEvent['domEventName'], outsideHandler, options);
+    return zone !== null ? zone.runOutsideAngular(register) : register();
   }
 
   /**
@@ -185,10 +182,14 @@ export class KeyEventsPlugin extends EventManagerPlugin {
    * @param zone The zone in which the event occurred.
    * @returns A callback function.
    */
-  static eventCallback(fullKey: string, handler: Function, zone: NgZone): Function {
+  static eventCallback(fullKey: string, handler: Function, zone: NgZone | null): Function {
     return (event: KeyboardEvent) => {
       if (KeyEventsPlugin.matchEventFullKeyCode(event, fullKey)) {
-        zone.runGuarded(() => handler(event));
+        if (zone !== null) {
+          zone.runGuarded(() => handler(event));
+        } else {
+          handler(event);
+        }
       }
     };
   }

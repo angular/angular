@@ -20,7 +20,8 @@ import {
   inject,
   Injector,
   Input,
-  NgZone,
+  ɵINTERNAL_NG_ZONE,
+  ɵrunOutsideAngular as runOutsideAngular,
   numberAttribute,
   OnChanges,
   OnInit,
@@ -425,7 +426,7 @@ export class NgOptimizedImage implements OnInit, OnChanges {
     performanceMarkFeature('NgOptimizedImage');
 
     if (ngDevMode) {
-      const ngZone = this.injector.get(NgZone);
+      const ngZone = this.injector.get(ɵINTERNAL_NG_ZONE);
       assertNonEmptyInput(this, 'ngSrc', this.ngSrc);
       assertValidNgSrcset(this, this.ngSrcset);
       assertNoConflictingSrc(this);
@@ -438,7 +439,7 @@ export class NgOptimizedImage implements OnInit, OnChanges {
         assertEmptyWidthAndHeight(this);
         // This leaves the Angular zone to avoid triggering unnecessary change detection cycles when
         // `load` tasks are invoked on images.
-        ngZone.runOutsideAngular(() =>
+        runOutsideAngular(ngZone, () =>
           assertNonZeroRenderedHeight(this, this.imgElement, this.renderer, this.destroyRef),
         );
       } else {
@@ -451,7 +452,7 @@ export class NgOptimizedImage implements OnInit, OnChanges {
         }
         // Only check for distorted images when not in fill mode, where
         // images may be intentionally stretched, cropped or letterboxed.
-        ngZone.runOutsideAngular(() =>
+        runOutsideAngular(ngZone, () =>
           assertNoImageDistortion(this, this.imgElement, this.renderer, this.destroyRef),
         );
       }
@@ -465,7 +466,7 @@ export class NgOptimizedImage implements OnInit, OnChanges {
       assertNoNgSrcsetWithoutLoader(this, this.imageLoader);
       assertNoLoaderParamsWithoutLoader(this, this.imageLoader);
 
-      ngZone.runOutsideAngular(() => {
+      runOutsideAngular(ngZone, () => {
         this.lcpObserver!.registerImage(this.getRewrittenSrc(), this.priority);
       });
 
@@ -557,8 +558,8 @@ export class NgOptimizedImage implements OnInit, OnChanges {
       if (ngDevMode) {
         const newSrc = this._renderedSrc;
         if (oldSrc && newSrc && oldSrc !== newSrc) {
-          const ngZone = this.injector.get(NgZone);
-          ngZone.runOutsideAngular(() => {
+          const ngZone = this.injector.get(ɵINTERNAL_NG_ZONE);
+          runOutsideAngular(ngZone, () => {
             this.lcpObserver!.updateImage(oldSrc, newSrc);
           });
         }
