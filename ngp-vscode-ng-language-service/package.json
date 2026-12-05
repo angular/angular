@@ -161,7 +161,7 @@
     "test": "pnpm run compile && node e2e/build-tests.js && node e2e/runTests.js"
   },
   "dependencies": {
-    "@typescript/native-preview": "npm:typescript@7.1.0-dev.20261118.1",
+    "@typescript/native-preview": "npm:typescript@7.1.0-dev.20261202.1",
     "vscode-jsonrpc": "8.2.0",
     "vscode-languageclient": "9.0.1",
     "vscode-languageserver": "9.0.1",
