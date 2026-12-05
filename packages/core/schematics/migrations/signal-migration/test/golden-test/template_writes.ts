@@ -8,9 +8,11 @@ import {Component, Input} from '@angular/core';
     <input [(ngModel)]="inputB.prop.prop" />
     <input (ngModelChange)="inputC = $event" />
     <input (ngModelChange)="inputD.prop = $event + inputF" />
+    <input (ngModelChange)="inputG ??= $event" />
   `,
   host: {
     '(click)': 'inputE = true',
+    '(focus)': 'inputH += 1',
   },
 })
 class TwoWayBinding {
@@ -20,4 +22,6 @@ class TwoWayBinding {
   @Input() inputD = {prop: ''};
   @Input() inputE = false;
   @Input() inputF = '';
+  @Input() inputG: string | null = null;
+  @Input() inputH = 0;
 }
