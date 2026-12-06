@@ -16,6 +16,7 @@ import {findTightestNode, getParentClassDeclaration} from '../../utils/ts_utils'
 import type {ActiveRefactoring} from '../refactoring';
 import {isDecoratorQueryClassField, isDirectiveOrComponentWithQueries} from './decorators';
 import {applySignalQueriesRefactoring} from './apply_query_refactoring';
+import {hasDecorators} from '../../utils/decorators';
 
 /**
  * Base language service refactoring action that can convert decorator
@@ -50,21 +51,27 @@ abstract class BaseConvertFullClassToSignalQueriesRefactoring implements ActiveR
     }
 
     const classDecl = getParentClassDeclaration(node);
-    if (classDecl === undefined) {
+    if (classDecl === undefined || !hasDecorators(classDecl)) {
       return false;
     }
+
+    const parentClassElement = ts.findAncestor(node, (n) => ts.isClassElement(n) || ts.isBlock(n));
+    if (parentClassElement !== undefined) {
+      // If we are inside a body of e.g. an accessor, this action should not show up.
+      if (ts.isBlock(parentClassElement) || !hasDecorators(parentClassElement)) {
+        return false;
+      }
+    } else if (!classDecl.members.some(hasDecorators)) {
+      return false;
+    }
+
     const {reflector} = compiler['ensureAnalyzed']();
     if (!isDirectiveOrComponentWithQueries(classDecl, reflector)) {
       return false;
     }
 
-    const parentClassElement = ts.findAncestor(node, (n) => ts.isClassElement(n) || ts.isBlock(n));
     if (parentClassElement === undefined) {
       return true;
-    }
-    // If we are inside a body of e.g. an accessor, this action should not show up.
-    if (ts.isBlock(parentClassElement)) {
-      return false;
     }
     return isDecoratorQueryClassField(parentClassElement, reflector);
   }

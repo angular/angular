@@ -33,10 +33,31 @@ export type CodeActionResolveData =
       range: ts.TextRange;
     };
 
+export function isCodeActionKindRequested(
+  only: readonly lsp.CodeActionKind[] | undefined,
+  kind: lsp.CodeActionKind,
+): boolean {
+  if (only === undefined || only.length === 0) {
+    return true;
+  }
+  return only.some(
+    (requested) =>
+      requested === lsp.CodeActionKind.Empty ||
+      kind === requested ||
+      kind.startsWith(`${requested}.`),
+  );
+}
+
 export function onCodeAction(
   session: Session,
   params: lsp.CodeActionParams,
 ): lsp.CodeAction[] | null {
+  const wantsRefactor = isCodeActionKindRequested(params.context.only, lsp.CodeActionKind.Refactor);
+  const wantsQuickFix = isCodeActionKindRequested(params.context.only, lsp.CodeActionKind.QuickFix);
+  if (!wantsRefactor && !wantsQuickFix) {
+    return [];
+  }
+
   const filePath = uriToFilePath(params.textDocument.uri);
   const lsInfo = session.getLSAndScriptInfo(params.textDocument);
   if (!lsInfo) {
@@ -47,29 +68,36 @@ export function onCodeAction(
     pos: lspPositionToTsPosition(lsInfo.scriptInfo, params.range.start),
     end: lspPositionToTsPosition(lsInfo.scriptInfo, params.range.end),
   };
-  const applicableRefactors = lsInfo.languageService.getApplicableRefactors(
-    filePath,
-    refactorRange,
-    session.defaultPreferences,
-  );
+  const applicableRefactors = wantsRefactor
+    ? lsInfo.languageService.getApplicableRefactors(
+        filePath,
+        refactorRange,
+        session.defaultPreferences,
+      )
+    : [];
 
   const codeActions: ts.CodeFixAction[] = [];
-  for (const diagnostic of params.context.diagnostics) {
-    const errorCode = diagnostic.code;
-    if (typeof errorCode !== 'number') {
-      continue;
+  if (wantsQuickFix) {
+    for (const diagnostic of params.context.diagnostics) {
+      const errorCode = diagnostic.code;
+      if (
+        typeof errorCode !== 'number' ||
+        !lsInfo.languageService.hasCodeFixesForErrorCode(errorCode)
+      ) {
+        continue;
+      }
+      const start = lspPositionToTsPosition(lsInfo.scriptInfo, diagnostic.range.start);
+      const end = lspPositionToTsPosition(lsInfo.scriptInfo, diagnostic.range.end);
+      const codeActionsForDiagnostic = lsInfo.languageService.getCodeFixesAtPosition(
+        filePath,
+        start,
+        end,
+        [errorCode],
+        defaultFormatOptions,
+        session.defaultPreferences,
+      );
+      codeActions.push(...codeActionsForDiagnostic);
     }
-    const start = lspPositionToTsPosition(lsInfo.scriptInfo, diagnostic.range.start);
-    const end = lspPositionToTsPosition(lsInfo.scriptInfo, diagnostic.range.end);
-    const codeActionsForDiagnostic = lsInfo.languageService.getCodeFixesAtPosition(
-      filePath,
-      start,
-      end,
-      [errorCode],
-      defaultFormatOptions,
-      session.defaultPreferences,
-    );
-    codeActions.push(...codeActionsForDiagnostic);
   }
 
   const individualCodeFixes = codeActions.map<lsp.CodeAction>((codeAction) => {
