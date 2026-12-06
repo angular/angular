@@ -19,4 +19,20 @@ describe('provideLocationMocks() function', () => {
     expect(location).toBeInstanceOf(SpyLocation);
     expect(locationStrategy).toBeInstanceOf(MockLocationStrategy);
   });
+
+  it('should not unregister other URL change listeners when a cleanup function is called twice', () => {
+    TestBed.configureTestingModule({providers: [provideLocationMocks()]});
+    const location = TestBed.inject(Location) as SpyLocation;
+    const firstListener = jasmine.createSpy('firstListener');
+    const secondListener = jasmine.createSpy('secondListener');
+
+    const removeFirstListener = location.onUrlChange(firstListener);
+    location.onUrlChange(secondListener);
+    removeFirstListener();
+    removeFirstListener();
+    location.simulateUrlPop('/test');
+
+    expect(firstListener).not.toHaveBeenCalled();
+    expect(secondListener).toHaveBeenCalledTimes(1);
+  });
 });

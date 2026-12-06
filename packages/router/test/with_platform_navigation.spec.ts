@@ -90,6 +90,20 @@ describe('withPlatformNavigation feature', () => {
       expect(changed).toBeTrue();
     });
 
+    it('onurlchange cleanup called twice does not unregister other listeners', () => {
+      const firstListener = jasmine.createSpy('firstListener');
+      const secondListener = jasmine.createSpy('secondListener');
+
+      const removeFirstListener = location.onUrlChange(firstListener);
+      location.onUrlChange(secondListener);
+      removeFirstListener();
+      removeFirstListener();
+      navigation.navigate('/c');
+
+      expect(firstListener).not.toHaveBeenCalled();
+      expect(secondListener).toHaveBeenCalledTimes(1);
+    });
+
     it('onurlchange is not synchronous if navigation commit is delayed', async () => {
       let changed = false;
       location.onUrlChange(() => {
