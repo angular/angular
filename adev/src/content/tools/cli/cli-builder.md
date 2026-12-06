@@ -35,7 +35,7 @@ Also, extend and customize Angular by creating your own builders, which you can 
 ### Builder project structure
 
 A builder resides in a "project" folder that is similar in structure to an Angular workspace, with global configuration files at the top level, and more specific configuration in a source folder with the code files that define the behavior.
-For example, your `myBuilder` folder could contain the following files.
+For example, your `my-builder` folder could contain the following files.
 
 | Files                    | Purpose                                                                                                   |
 | :----------------------- | :-------------------------------------------------------------------------------------------------------- |
@@ -225,6 +225,47 @@ project:target[:configuration]
 If your builder calls another builder, it might need to read a passed target string.
 Parse this string into an object by using the `targetFromTargetString()` utility function from `@angular-devkit/architect`.
 
+## Building the builder
+
+The `implementation` in `builders.json` points to `./dist/my-builder.js`, so the TypeScript source has to be compiled to JavaScript before the builder can run.
+Install `typescript` and `@types/node` as development dependencies of the builder.
+
+```shell
+
+npm install --save-dev typescript @types/node
+
+```
+
+Then add a `tsconfig.json` that writes the output to `dist`, and that leaves out the test files.
+
+```json {header: "tsconfig.json"}
+{
+  "compilerOptions": {
+    "target": "es2022",
+    "module": "commonjs",
+    "strict": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "outDir": "dist",
+    "rootDir": "src",
+    "types": ["node"]
+  },
+  "include": ["src/**/*.ts"],
+  "exclude": ["src/**/*.spec.ts"]
+}
+```
+
+Then compile the builder from its folder.
+
+```shell
+
+npx tsc
+
+```
+
+Compile the builder again after every change.
+If `dist/my-builder.js` doesn't exist, `ng run` fails with a `Cannot find module` error.
+
 ## Schedule and run
 
 Architect runs builders asynchronously.
@@ -257,6 +298,8 @@ You can publish the builder to npm (see [Publishing your Library](tools/librarie
 npm install @example/copy-file
 
 ```
+
+To try the builder without publishing it, see [Using an unpublished builder](#using-an-unpublished-builder).
 
 If you create a new project with `ng new builder-test`, the generated `angular.json` file looks something like this, with only default builder configurations.
 
@@ -292,7 +335,7 @@ Add a new target that will run our builder to copy a file.
 This target tells the builder to copy the `package.json` file.
 
 - We will add a new target section to the `architect` object for our project
-- The target named `copy-package` uses our builder, which you published to `@example/copy-file`.
+- The target named `copy-package` uses our builder, `@example/copy-file:copy`. If the builder isn't published to npm, see [Using an unpublished builder](#using-an-unpublished-builder).
 - The options object provides default values for the two inputs that you defined.
   - `source` - The existing file you are copying.
   - `destination` - The path you want to copy to.
@@ -339,6 +382,48 @@ ng run builder-test:copy-package --destination=package-other.json
 
 This copies the file to `package-other.json` instead of `package-copy.json`.
 Because you did not override the _source_ option, it will still copy from the default `package.json` file.
+
+### Using an unpublished builder
+
+You don't have to publish a builder to try it.
+After [compiling it](#building-the-builder), you can use it from a local folder in one of the following ways.
+
+#### Reference the folder of the builder
+
+Use a relative path (starting with `./` or `../`) from the workspace root to the folder that contains the builder's `package.json`, in place of the package name.
+For a builder in the `my-builder` folder, the target looks like this.
+
+```json {header: "angular.json"}
+{
+  "projects": {
+    "builder-test": {
+      "architect": {
+        "copy-package": {
+          "builder": "./my-builder:copy",
+          "options": {
+            "source": "package.json",
+            "destination": "package-copy.json"
+          }
+        }
+      }
+    }
+  }
+}
+```
+
+#### Install the builder from its folder
+
+Install it with `npm`, and refer to it by its package name as if it were published.
+
+```shell
+
+npm install --save-dev ./my-builder
+
+```
+
+The target then uses `"builder": "@example/copy-file:copy"`, as shown in [Adding a target](#adding-a-target).
+
+In both cases, run the builder with `ng run builder-test:copy-package`.
 
 ## Testing a builder
 
