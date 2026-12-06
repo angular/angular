@@ -297,18 +297,6 @@ export class ProjectManager {
       );
     });
   }
-
-  onDidClose(filePath: string): Promise<void> {
-    return this.trackMutation(async () => {
-      const project = await this.lookupProjectForFile(filePath);
-      const compilers = project
-        ? [project.hybridCompiler]
-        : Array.from(this.projects.values()).map((p) => p.hybridCompiler);
-      await Promise.all(
-        compilers.map((p) => p.invalidateFiles([{filePath, updateType: FileUpdateType.Changed}])),
-      );
-    });
-  }
 }
 
 async function findCompanionTsFile(htmlFilePath: string): Promise<string | null> {
