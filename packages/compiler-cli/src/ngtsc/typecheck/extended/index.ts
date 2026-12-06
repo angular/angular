@@ -58,6 +58,7 @@ const DEPRECATED_DIAGNOSTICS: string[] = [
 export const SUPPORTED_DIAGNOSTIC_NAMES = new Set<string>([
   ExtendedTemplateDiagnosticName.CONTROL_FLOW_PREVENTING_CONTENT_PROJECTION,
   ExtendedTemplateDiagnosticName.UNUSED_STANDALONE_IMPORTS,
+  ExtendedTemplateDiagnosticName.UNUSED_ANIMATIONS,
   ...ALL_DIAGNOSTIC_FACTORIES.map((factory) => factory.name),
   ...DEPRECATED_DIAGNOSTICS,
 ]);

@@ -220,6 +220,11 @@ export function buildTypeCheckingConfig(
         options.extendedDiagnostics?.checks?.unusedStandaloneImports ??
         options.extendedDiagnostics?.defaultCategory ??
         'warning',
+      unusedAnimations:
+        options.unusedAnimations ??
+        options.extendedDiagnostics?.checks?.unusedAnimations ??
+        options.extendedDiagnostics?.defaultCategory ??
+        'warning',
       // These are actually set via version check in ngtsc (ngtsc/core/src/compiler.ts).
       // Since we don't have any of that here we just default to true.
       allowSignalsInTwoWayBindings: true,
@@ -257,6 +262,11 @@ export function buildTypeCheckingConfig(
       unusedStandaloneImports:
         options.unusedStandaloneImports ??
         options.extendedDiagnostics?.checks?.unusedStandaloneImports ??
+        options.extendedDiagnostics?.defaultCategory ??
+        'warning',
+      unusedAnimations:
+        options.unusedAnimations ??
+        options.extendedDiagnostics?.checks?.unusedAnimations ??
         options.extendedDiagnostics?.defaultCategory ??
         'warning',
       // These are actually set via version check in ngtsc (ngtsc/core/src/compiler.ts).
@@ -719,6 +729,7 @@ export function generateTcbCode(
       semanticsDiagnostics.push(
         ...getTemplateSemanticsDiagnostics(typeCheckId, comp.templateNodes, tcbMeta.boundTarget),
       );
+      const classKey = makeClassKey(comp.className, comp.classMeta.span.start);
       extendedDiagnostics.push(
         ...runExtendedDiagnostics(
           typeCheckId,
@@ -729,6 +740,8 @@ export function generateTcbCode(
           undefined,
           config.checkTemplateBodies,
           config.unusedStandaloneImports,
+          config.unusedAnimations,
+          preparedData.hostElementsMap.get(classKey) ?? null,
         ),
       );
     }

@@ -1153,6 +1153,7 @@ describe('type check blocks', () => {
       useInlineTypeConstructors: true,
       controlFlowPreventingContentProjection: 'warning',
       unusedStandaloneImports: 'warning',
+      unusedAnimations: 'warning',
       allowSignalsInTwoWayBindings: true,
       allowDomEventAssertion: true,
       checkUnknownElements: true,

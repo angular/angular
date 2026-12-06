@@ -373,7 +373,9 @@ export interface ComponentMetadata {
   changeDetectionSpan?: SpanMetadata;
   preserveWhitespaces?: boolean;
   animationsSpan?: SpanMetadata;
+  animationsKeySpan?: SpanMetadata;
   animationTriggerNames?: LegacyAnimationTriggerNames;
+  animationTriggerEntries?: Array<AnimationTriggerEntryMetadata>;
   argsSpan?: SpanMetadata;
   preservedDecoratorProperties?: Array<SpanMetadata>;
   declaringNgModule?: DeclaringNgModule;
@@ -799,6 +801,12 @@ export interface IsolatedTypeTupleMetadata {
 export interface LegacyAnimationTriggerNames {
   staticTriggerNames: Array<string>;
   includesDynamicAnimations: boolean;
+}
+
+export interface AnimationTriggerEntryMetadata {
+  name: string;
+  usageSpan?: SpanMetadata;
+  isPotentialShared: boolean;
 }
 
 export interface NgRelatedInformation {

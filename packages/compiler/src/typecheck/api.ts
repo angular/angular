@@ -263,6 +263,11 @@ export interface TypeCheckingConfig {
   unusedStandaloneImports: 'error' | 'warning' | 'suppress';
 
   /**
+   * Whether to check if `@Component.animations` contains unused triggers.
+   */
+  unusedAnimations: 'error' | 'warning' | 'suppress';
+
+  /**
    * Whether to use any generic types of the context component.
    */
   useContextGenericType: boolean;
