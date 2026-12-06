@@ -311,7 +311,7 @@ export class TemplateExpressionReferenceVisitor<
   }
 
   override visitBinary(ast: Binary, context: AST[]) {
-    if (ast.operation === '=') {
+    if (Binary.isAssignmentOperation(ast.operation)) {
       this.isInsideAssignment = true;
       this.visit(ast.left, [...context, ast]);
       this.isInsideAssignment = false;
