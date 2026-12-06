@@ -110,6 +110,9 @@ export class ActivationStart {
 export type AutoCleanupInjectorsFeature = RouterFeature<RouterFeatureKind.AutoCleanupInjectorsFeature>;
 
 // @public
+export type AuxiliaryOutletsAndMatrixParamsFeature = RouterFeature<RouterFeatureKind.AuxiliaryOutletsAndMatrixParamsFeature>;
+
+// @public
 export abstract class BaseRouteReuseStrategy implements RouteReuseStrategy {
     retrieve(route: ActivatedRouteSnapshot): DetachedRouteHandle | null;
     shouldAttach(route: ActivatedRouteSnapshot): boolean;
@@ -249,6 +252,7 @@ export function defaultUrlMatcher(segments: UrlSegment[], segmentGroup: UrlSegme
 
 // @public
 export class DefaultUrlSerializer implements UrlSerializer {
+    constructor();
     parse(url: string): UrlTree;
     serialize(tree: UrlTree): string;
 }
@@ -832,7 +836,7 @@ export interface RouterFeature<FeatureKind extends RouterFeatureKind> {
 }
 
 // @public
-export type RouterFeatures = PreloadingFeature | DebugTracingFeature | InitialNavigationFeature | InMemoryScrollingFeature | RouterConfigurationFeature | NavigationErrorHandlerFeature | ComponentInputBindingFeature | ViewTransitionsFeature | AutoCleanupInjectorsFeature | RouterHashLocationFeature | ExperimentalPlatformNavigationFeature | RouterResourcesFeature | ErrorBoundariesFeature;
+export type RouterFeatures = PreloadingFeature | DebugTracingFeature | InitialNavigationFeature | InMemoryScrollingFeature | RouterConfigurationFeature | NavigationErrorHandlerFeature | ComponentInputBindingFeature | ViewTransitionsFeature | AutoCleanupInjectorsFeature | RouterHashLocationFeature | ExperimentalPlatformNavigationFeature | RouterResourcesFeature | ErrorBoundariesFeature | AuxiliaryOutletsAndMatrixParamsFeature;
 
 // @public
 export type RouterHashLocationFeature = RouterFeature<RouterFeatureKind.RouterHashLocationFeature>;
@@ -1184,6 +1188,9 @@ export interface ViewTransitionsFeatureOptions {
 
 // @public
 export function withAutoCleanupInjectors(): AutoCleanupInjectorsFeature;
+
+// @public
+export function withAuxiliaryOutletsAndMatrixParams(): AuxiliaryOutletsAndMatrixParamsFeature;
 
 // @public
 export function withComponentInputBinding(options?: ComponentInputBindingOptions): ComponentInputBindingFeature;

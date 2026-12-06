@@ -27,6 +27,7 @@ import {
   RouterPreloader,
   RouteReuseStrategy,
   withAutoCleanupInjectors,
+  withAuxiliaryOutletsAndMatrixParams,
   withPreloading,
 } from '../index';
 import {RouterTestingHarness} from '../testing';
@@ -332,23 +333,26 @@ describe('Route loadConfig', () => {
 
       TestBed.configureTestingModule({
         providers: [
-          provideRouter([
-            {
-              path: 'host',
-              component: AuxHostCmp,
-              children: [
-                {
-                  path: 'aux-parent',
-                  outlet: 'aux',
-                  loadConfig: () =>
-                    Promise.resolve({
-                      providers: [{provide: LAZY_TOKEN, useValue: 'aux-val'}],
-                    }),
-                  children: [{path: 'child', component: SimpleCmp}],
-                },
-              ],
-            },
-          ]),
+          provideRouter(
+            [
+              {
+                path: 'host',
+                component: AuxHostCmp,
+                children: [
+                  {
+                    path: 'aux-parent',
+                    outlet: 'aux',
+                    loadConfig: () =>
+                      Promise.resolve({
+                        providers: [{provide: LAZY_TOKEN, useValue: 'aux-val'}],
+                      }),
+                    children: [{path: 'child', component: SimpleCmp}],
+                  },
+                ],
+              },
+            ],
+            withAuxiliaryOutletsAndMatrixParams(),
+          ),
         ],
       });
 
