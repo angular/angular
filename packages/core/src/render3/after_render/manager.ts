@@ -13,7 +13,7 @@ import {
 } from '../../change_detection/scheduling/zoneless_scheduling';
 import {inject} from '../../di/injector_compatibility';
 import {ɵɵdefineInjectable} from '../../di/interface/defs';
-import {ErrorHandler} from '../../error_handler';
+import {INTERNAL_APPLICATION_ERROR_HANDLER} from '../../error_handler';
 import {type DestroyRef} from '../../linker/destroy_ref';
 import {NgZone} from '../../zone';
 import {AFTER_RENDER_SEQUENCES_TO_ADD, FLAGS, LView, LViewFlags} from '../interfaces/view';
@@ -48,7 +48,7 @@ export const AFTER_RENDER_PHASES: AfterRenderPhase[] = /* @__PURE__ **/ (() =>
 export class AfterRenderImpl {
   private readonly ngZone = inject(NgZone);
   private readonly scheduler = inject(ChangeDetectionScheduler);
-  private readonly errorHandler = inject(ErrorHandler, {optional: true});
+  private readonly errorHandler = inject(INTERNAL_APPLICATION_ERROR_HANDLER);
 
   /** Current set of active sequences. */
   private readonly sequences = new Set<AfterRenderSequence>();
@@ -92,7 +92,7 @@ export class AfterRenderImpl {
           );
         } catch (err) {
           sequence.erroredOrDestroyed = true;
-          this.errorHandler?.handleError(err);
+          this.errorHandler(err);
         }
       }
     }
