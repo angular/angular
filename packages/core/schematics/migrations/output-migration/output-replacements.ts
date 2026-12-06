@@ -22,19 +22,33 @@ import {AbsoluteSourceSpan} from '@angular/compiler';
 
 const printer = ts.createPrinter();
 
+/**
+ * Gets the payload type arguments of an `EventEmitter` output declaration,
+ * either from its initializer or from its type annotation.
+ */
+export function getPayloadTypes(
+  node: ts.PropertyDeclaration,
+): ts.NodeArray<ts.TypeNode> | undefined {
+  if (node.initializer && ts.isNewExpression(node.initializer) && node.initializer.typeArguments) {
+    return node.initializer.typeArguments;
+  }
+  if (node.type && ts.isTypeReferenceNode(node.type) && node.type.typeArguments) {
+    return ts.factory.createNodeArray(node.type.typeArguments);
+  }
+  return undefined;
+}
+
 export function calculateDeclarationReplacement(
   info: ProgramInfo,
   node: ts.PropertyDeclaration,
   aliasParam?: string,
+  fallbackPayloadType?: ts.TypeNode,
 ): Replacement {
   const sf = node.getSourceFile();
 
-  let payloadTypes: ts.NodeArray<ts.TypeNode> | undefined;
-
-  if (node.initializer && ts.isNewExpression(node.initializer) && node.initializer.typeArguments) {
-    payloadTypes = node.initializer.typeArguments;
-  } else if (node.type && ts.isTypeReferenceNode(node.type) && node.type.typeArguments) {
-    payloadTypes = ts.factory.createNodeArray(node.type.typeArguments);
+  let payloadTypes = getPayloadTypes(node);
+  if (payloadTypes === undefined && fallbackPayloadType !== undefined) {
+    payloadTypes = ts.factory.createNodeArray([fallbackPayloadType]);
   }
 
   const outputCall = ts.factory.createCallExpression(

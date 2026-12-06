@@ -33,8 +33,10 @@ import {
   isTestRunnerImport,
   getTargetPropertyDeclaration,
   checkNonTsReferenceCallsField,
+  checkNonTsReferenceEmitsWithValue,
   getOutputDecorator,
   isOutputDeclarationEligibleForMigration,
+  isPotentialEmitWithValue,
 } from './output_helpers';
 import {
   calculateImportReplacements,
@@ -44,6 +46,7 @@ import {
   calculatePipeCallReplacement,
   calculateNextFnReplacementInTemplate,
   calculateNextFnReplacementInHostBinding,
+  getPayloadTypes,
 } from './output-replacements';
 
 import {createFindAllSourceFileReferencesVisitor} from '../signal-migration/src/passes/reference_resolution';
@@ -73,12 +76,27 @@ export interface MigrationConfig {
 export interface OutputMigrationData {
   file: ProjectFile;
   replacements: Replacement[];
+  /**
+   * Declaration replacements for an output initialized with an untyped `new EventEmitter()`.
+   * The output is migrated to `output()` unless it is emitted with a value, in which case
+   * `output<any>()` keeps the original `EventEmitter<any>` type.
+   */
+  untypedDeclaration?: {withAnyType: Replacement; withoutType: Replacement};
 }
 
 export interface CompilationUnitData {
   problematicDeclarationCount: number;
   outputFields: Record<ClassFieldUniqueKey, OutputMigrationData>;
   problematicUsages: Record<ClassFieldUniqueKey, true>;
+  /** Untyped outputs emitted with a value somewhere (in TypeScript, templates or host bindings). */
+  outputsEmittedWithValue: Record<ClassFieldUniqueKey, true>;
+  /**
+   * TODO comments for `emit()` calls without a value on untyped outputs. Only applied
+   * if the output is also emitted with a value, i.e. if it is migrated to `output<any>()`.
+   * Keyed by file and position, so that files shared by multiple compilation units only
+   * get a single comment.
+   */
+  untypedOutputEmptyEmitTodos: Record<ClassFieldUniqueKey, Record<string, Replacement>>;
   importReplacements: Record<ProjectFileID, {add: Replacement[]; addAndRemove: Replacement[]}>;
 }
 
@@ -94,6 +112,11 @@ export class OutputMigration extends TsurgeFunnelMigration<
     const {sourceFiles, program} = info;
     const outputFieldReplacements: Record<ClassFieldUniqueKey, OutputMigrationData> = {};
     const problematicUsages: Record<ClassFieldUniqueKey, true> = {};
+    const outputsEmittedWithValue: Record<ClassFieldUniqueKey, true> = {};
+    const untypedOutputEmptyEmitTodos: Record<
+      ClassFieldUniqueKey,
+      Record<string, Replacement>
+    > = {};
     let problematicDeclarationCount = 0;
 
     const filesWithOutputDeclarations = new Set<ts.SourceFile>();
@@ -157,12 +180,29 @@ export class OutputMigration extends TsurgeFunnelMigration<
 
               if (aliasOptionValue == undefined || typeof aliasOptionValue === 'string') {
                 filesWithOutputDeclarations.add(node.getSourceFile());
-                addOutputReplacement(
-                  outputFieldReplacements,
-                  outputDef.id,
-                  outputFile,
-                  calculateDeclarationReplacement(info, node, aliasOptionValue?.toString()),
-                );
+                const alias = aliasOptionValue?.toString();
+                if (getPayloadTypes(node) === undefined) {
+                  getOrCreateOutputData(
+                    outputFieldReplacements,
+                    outputDef.id,
+                    outputFile,
+                  ).untypedDeclaration = {
+                    withAnyType: calculateDeclarationReplacement(
+                      info,
+                      node,
+                      alias,
+                      ts.factory.createKeywordTypeNode(ts.SyntaxKind.AnyKeyword),
+                    ),
+                    withoutType: calculateDeclarationReplacement(info, node, alias),
+                  };
+                } else {
+                  addOutputReplacement(
+                    outputFieldReplacements,
+                    outputDef.id,
+                    outputFile,
+                    calculateDeclarationReplacement(info, node, alias),
+                  );
+                }
               } else {
                 problematicUsages[outputDef.id] = true;
                 problematicDeclarationCount++;
@@ -218,7 +258,28 @@ export class OutputMigration extends TsurgeFunnelMigration<
         }
       }
 
-      addCommentForEmptyEmit(node, info, checker, reflector, dtsReader, outputFieldReplacements);
+      addCommentForEmptyEmit(
+        node,
+        info,
+        checker,
+        reflector,
+        dtsReader,
+        outputFieldReplacements,
+        untypedOutputEmptyEmitTodos,
+      );
+
+      // detect `emit(value)` / `next(value)` calls
+      if (isPotentialEmitWithValue(node)) {
+        const propertyDeclaration = isTargetOutputDeclaration(
+          node.expression.expression,
+          checker,
+          reflector,
+          dtsReader,
+        );
+        if (propertyDeclaration !== null) {
+          outputsEmittedWithValue[getUniqueIdForProperty(info, propertyDeclaration)] = true;
+        }
+      }
 
       // detect imports of test runners
       if (isTestRunnerImport(node)) {
@@ -278,6 +339,13 @@ export class OutputMigration extends TsurgeFunnelMigration<
     }
 
     for (const ref of referenceResult.references) {
+      if (
+        (ref.kind === ReferenceKind.InTemplate || ref.kind === ReferenceKind.InHostBinding) &&
+        checkNonTsReferenceEmitsWithValue(ref)
+      ) {
+        outputsEmittedWithValue[ref.target.key] = true;
+      }
+
       // detect .next usages that should be migrated to .emit in template and host binding expressions
       if (ref.kind === ReferenceKind.InTemplate) {
         const callExpr = checkNonTsReferenceCallsField(ref, 'next');
@@ -318,6 +386,8 @@ export class OutputMigration extends TsurgeFunnelMigration<
       outputFields: outputFieldReplacements,
       importReplacements,
       problematicUsages,
+      outputsEmittedWithValue,
+      untypedOutputEmptyEmitTodos,
     });
   }
 
@@ -331,6 +401,11 @@ export class OutputMigration extends TsurgeFunnelMigration<
       {add: Replacement[]; addAndRemove: Replacement[]}
     > = {};
     const problematicUsages: Record<ClassFieldUniqueKey, true> = {};
+    const outputsEmittedWithValue: Record<ClassFieldUniqueKey, true> = {};
+    const untypedOutputEmptyEmitTodos: Record<
+      ClassFieldUniqueKey,
+      Record<string, Replacement>
+    > = {};
     let problematicDeclarationCount = 0;
 
     for (const unit of [unitA, unitB]) {
@@ -353,6 +428,16 @@ export class OutputMigration extends TsurgeFunnelMigration<
         const declId = declIdStr as ClassFieldUniqueKey;
         problematicUsages[declId] = unit.problematicUsages[declId];
       }
+      for (const declIdStr of Object.keys(unit.outputsEmittedWithValue)) {
+        outputsEmittedWithValue[declIdStr as ClassFieldUniqueKey] = true;
+      }
+      for (const declIdStr of Object.keys(unit.untypedOutputEmptyEmitTodos)) {
+        const declId = declIdStr as ClassFieldUniqueKey;
+        untypedOutputEmptyEmitTodos[declId] = {
+          ...untypedOutputEmptyEmitTodos[declId],
+          ...unit.untypedOutputEmptyEmitTodos[declId],
+        };
+      }
     }
 
     return confirmAsSerializable({
@@ -360,6 +445,8 @@ export class OutputMigration extends TsurgeFunnelMigration<
       outputFields,
       importReplacements,
       problematicUsages,
+      outputsEmittedWithValue,
+      untypedOutputEmptyEmitTodos,
     });
   }
 
@@ -371,6 +458,8 @@ export class OutputMigration extends TsurgeFunnelMigration<
       outputFields: combinedData.outputFields,
       problematicDeclarationCount: combinedData.problematicDeclarationCount,
       problematicUsages: {},
+      outputsEmittedWithValue: combinedData.outputsEmittedWithValue,
+      untypedOutputEmptyEmitTodos: combinedData.untypedOutputEmptyEmitTodos,
     };
 
     for (const keyStr of Object.keys(combinedData.problematicUsages)) {
@@ -414,6 +503,16 @@ export class OutputMigration extends TsurgeFunnelMigration<
 
       if (!globalData.problematicUsages[declId]) {
         replacements.push(...outputField.replacements);
+        if (outputField.untypedDeclaration !== undefined) {
+          if (globalData.outputsEmittedWithValue[declId]) {
+            replacements.push(outputField.untypedDeclaration.withAnyType);
+            replacements.push(
+              ...Object.values(globalData.untypedOutputEmptyEmitTodos[declId] ?? {}),
+            );
+          } else {
+            replacements.push(outputField.untypedDeclaration.withoutType);
+          }
+        }
         migratedFiles.add(outputField.file.id);
       } else {
         problematicFiles.add(outputField.file.id);
@@ -442,14 +541,15 @@ function addOutputReplacement(
   file: ProjectFile,
   ...replacements: Replacement[]
 ): void {
-  let existingReplacements = outputFieldReplacements[outputId];
-  if (existingReplacements === undefined) {
-    outputFieldReplacements[outputId] = existingReplacements = {
-      file: file,
-      replacements: [],
-    };
-  }
-  existingReplacements.replacements.push(...replacements);
+  getOrCreateOutputData(outputFieldReplacements, outputId, file).replacements.push(...replacements);
+}
+
+function getOrCreateOutputData(
+  outputFieldReplacements: Record<ClassFieldUniqueKey, OutputMigrationData>,
+  outputId: ClassFieldUniqueKey,
+  file: ProjectFile,
+): OutputMigrationData {
+  return (outputFieldReplacements[outputId] ??= {file, replacements: []});
 }
 
 function addCommentForEmptyEmit(
@@ -459,6 +559,7 @@ function addCommentForEmptyEmit(
   reflector: TypeScriptReflectionHost,
   dtsReader: DtsMetadataReader,
   outputFieldReplacements: Record<ClassFieldUniqueKey, OutputMigrationData>,
+  untypedOutputEmptyEmitTodos: Record<ClassFieldUniqueKey, Record<string, Replacement>>,
 ): void {
   if (!isEmptyEmitCall(node)) return;
 
@@ -476,26 +577,56 @@ function addCommentForEmptyEmit(
   );
   if (!propertyDeclaration) return;
 
+  const id = getUniqueIdForProperty(info, propertyDeclaration);
+  const file = projectFile(node.getSourceFile(), info);
+
+  // An untyped `EventEmitter` is migrated to `output<any>()` only if it is also emitted with
+  // a value, which is only known once all compilation units are analyzed.
+  if (isUntypedEventEmitter(propertyDeclaration)) {
+    const todo = createEmptyEmitTodo(node, file, 'any');
+    (untypedOutputEmptyEmitTodos[id] ??= {})[`${file.id}@${todo.update.data.position}`] = todo;
+    return;
+  }
+
   const eventEmitterType = getEventEmitterArgumentType(propertyDeclaration);
   if (!eventEmitterType || eventEmitterType === 'void') return;
 
-  const id = getUniqueIdForProperty(info, propertyDeclaration);
-  const file = projectFile(node.getSourceFile(), info);
-  const formatter = getFormatterText(node);
-  const todoReplacement: TextUpdate = new TextUpdate({
-    toInsert: `${formatter.indent}// TODO: The 'emit' function requires a mandatory ${eventEmitterType} argument\n`,
-    end: formatter.lineStartPos,
-    position: formatter.lineStartPos,
-  });
+  addOutputReplacement(
+    outputFieldReplacements,
+    id,
+    file,
+    createEmptyEmitTodo(node, file, eventEmitterType),
+  );
+}
 
-  addOutputReplacement(outputFieldReplacements, id, file, new Replacement(file, todoReplacement));
+function createEmptyEmitTodo(node: ts.Node, file: ProjectFile, argumentType: string): Replacement {
+  const formatter = getFormatterText(node);
+  return new Replacement(
+    file,
+    new TextUpdate({
+      toInsert: `${formatter.indent}// TODO: The 'emit' function requires a mandatory ${argumentType} argument\n`,
+      end: formatter.lineStartPos,
+      position: formatter.lineStartPos,
+    }),
+  );
+}
+
+function isUntypedEventEmitter(propertyDeclaration: ts.PropertyDeclaration): boolean {
+  const initializer = propertyDeclaration.initializer;
+  return (
+    initializer !== undefined &&
+    ts.isNewExpression(initializer) &&
+    ts.isIdentifier(initializer.expression) &&
+    initializer.expression.text === 'EventEmitter' &&
+    getPayloadTypes(propertyDeclaration) === undefined
+  );
 }
 
 function isEmptyEmitCall(node: ts.Node): node is ts.CallExpression {
   return (
     ts.isCallExpression(node) &&
     ts.isPropertyAccessExpression(node.expression) &&
-    node.expression.name.text === 'emit' &&
+    (node.expression.name.text === 'emit' || node.expression.name.text === 'next') &&
     node.arguments.length === 0
   );
 }
