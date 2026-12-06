@@ -118,7 +118,13 @@ pub fn evaluate_node_id(
         AstKind::TemplateLiteral(t) => Some(interp.visit_template(t, &scope)),
         AstKind::IdentifierReference(ident) => {
             let ref_id = ident.reference_id.get()?;
-            let res = interp.visit_reference(ref_id, &ident.name, span, &scope);
+            let allow_type_import = input
+                .semantic
+                .scoping()
+                .get_reference(ref_id)
+                .flags()
+                .is_type_only();
+            let res = interp.visit_reference(ref_id, &ident.name, span, &scope, allow_type_import);
             Some(interp.record_identifier(res, span))
         }
         AstKind::ArrayExpression(arr) => {
@@ -583,7 +589,7 @@ impl<'a, 'e, 'i> Interpreter<'a, 'e, 'i> {
         let res = match &type_ref.type_name {
             TSTypeName::IdentifierReference(ident) => {
                 let res = if let Some(ref_id) = ident.reference_id.get() {
-                    self.visit_reference(ref_id, &ident.name, type_ref.span, scope)
+                    self.visit_reference(ref_id, &ident.name, type_ref.span, scope, true)
                 } else if let Some(imported) = self.input.import_map.get(ident.name.as_str()) {
                     let target = UnresolvedReference {
                         importer: self.file(),
@@ -647,7 +653,7 @@ impl<'a, 'e, 'i> Interpreter<'a, 'e, 'i> {
         match &query.expr_name {
             TSTypeQueryExprName::IdentifierReference(ident) => {
                 let res = if let Some(ref_id) = ident.reference_id.get() {
-                    self.visit_reference(ref_id, &ident.name, query.span, scope)
+                    self.visit_reference(ref_id, &ident.name, query.span, scope, true)
                 } else if let Some(imported) = self.input.import_map.get(ident.name.as_str()) {
                     let target = UnresolvedReference {
                         importer: self.file(),
@@ -698,7 +704,7 @@ impl<'a, 'e, 'i> Interpreter<'a, 'e, 'i> {
                         DynamicReason::UnknownIdentifier(ident.name.to_string()),
                     );
                 };
-                let res = self.visit_reference(ref_id, &ident.name, ident.span, scope);
+                let res = self.visit_reference(ref_id, &ident.name, ident.span, scope, true);
                 self.record_identifier(res, ident.span)
             }
             TSTypeName::QualifiedName(inner) => self.visit_qualified_name(inner, inner.span, scope),
@@ -818,7 +824,7 @@ impl<'a, 'e, 'i> Interpreter<'a, 'e, 'i> {
             Expression::TemplateLiteral(t) => self.visit_template(t, scope),
             Expression::Identifier(ident) => {
                 let res = if let Some(ref_id) = ident.reference_id.get() {
-                    self.visit_reference(ref_id, &ident.name, span, scope)
+                    self.visit_reference(ref_id, &ident.name, span, scope, false)
                 } else if let Some(imported) = self.input.import_map.get(ident.name.as_str()) {
                     let target = UnresolvedReference {
                         importer: self.file(),
@@ -1139,6 +1145,7 @@ impl<'a, 'e, 'i> Interpreter<'a, 'e, 'i> {
         name: &str,
         span: Span,
         scope: &Scope,
+        allow_type_import: bool,
     ) -> ResolvedValue {
         let scoping = self.input.semantic.scoping();
         let reference = scoping.get_reference(ref_id);
@@ -1168,7 +1175,18 @@ impl<'a, 'e, 'i> Interpreter<'a, 'e, 'i> {
                 | SymbolFlags::RegularEnum
                 | SymbolFlags::ConstEnum,
         );
-        if flags.contains(SymbolFlags::Import) && !has_local_decl {
+        // `oxc_semantic` gives `import type` bindings `SymbolFlags::TypeImport` instead of
+        // `SymbolFlags::Import`. Accept `TypeImport` in type positions (such as `.d.ts` `ɵmod`
+        // `typeof i1.Dir` tuples and `ModuleWithProviders<T>`) and inside `.d.ts` files, while
+        // keeping runtime value expressions in `.ts` files restricted to `SymbolFlags::Import`.
+        let is_import = if allow_type_import
+            || self.input.semantic.source_type().is_typescript_definition()
+        {
+            flags.is_import()
+        } else {
+            flags.contains(SymbolFlags::Import)
+        };
+        if is_import && !has_local_decl {
             let local_name = scoping.symbol_name(symbol_id);
             let Some(imported) = self.input.import_map.get(local_name) else {
                 return self.dynamic(span, DynamicReason::UnknownIdentifier(name.to_string()));
@@ -1177,7 +1195,10 @@ impl<'a, 'e, 'i> Interpreter<'a, 'e, 'i> {
                 importer: self.file(),
                 specifier: imported.source.clone(),
                 symbol: imported.kind.clone(),
-                local_name: Some(local_name.to_string()),
+                // Type-only imports have no runtime binding in the importing file, so never record
+                // them as a reusable local alias.
+                local_name: (!flags.contains(SymbolFlags::TypeImport))
+                    .then(|| local_name.to_string()),
                 is_namespace_member: false,
             };
             return self.import_hole(span, target);
@@ -1979,7 +2000,7 @@ impl<'a, 'e, 'i> Interpreter<'a, 'e, 'i> {
                         DynamicReason::UnknownIdentifier(ident.name.to_string()),
                     );
                 };
-                self.visit_reference(ref_id, &ident.name, ident.span, scope)
+                self.visit_reference(ref_id, &ident.name, ident.span, scope, true)
             }
             TypeNameRef::Qualified(qualified) => {
                 let left = match &qualified.left {

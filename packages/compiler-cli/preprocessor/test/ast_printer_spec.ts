@@ -346,7 +346,7 @@ describe('ExpressionPrinter @angular/core import rewriting', () => {
     ]);
     expect(printer.printType(type)).toBe('i0.ɵɵInjectableDeclaration<MyService>');
     expect(printer.getImportStatements()).toBe(
-      "// @ts-ignore\nimport * as i0 from '../r3_symbols';",
+      "// @ts-ignore\nimport type * as i0 from '../r3_symbols';",
     );
   });
 

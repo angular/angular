@@ -8990,7 +8990,7 @@ fn test_host_directives_entries_are_never_dropped() {
             [
                 (Some(&["LocalDir", "ImportedDir<./other:ImportedDir>"]), &[]),
                 (Some(&["LocalDir", "ImportedDir<./other:ImportedDir>"]), &[]),
-                (Some(&["LocalDir", "ImportedDir<./other:ImportedDir>"]), &[]),
+                (Some(&["LocalDir", "ImportedDir"]), &[]),
             ],
         ),
         (
@@ -9062,7 +9062,7 @@ fn test_host_directives_entries_are_never_dropped() {
             [
                 (Some(&["ImportedDir<./other:ImportedDir>"]), &[]),
                 (None, &[UNSUPPORTED]),
-                (Some(&["ImportedDir<./other:ImportedDir>"]), &[]),
+                (Some(&["ImportedDir"]), &[]),
             ],
         ),
         (
@@ -12094,6 +12094,7 @@ fn test_wire_reference_decls_includes_host_directives_on_directive_and_component
         .and_then(|d| d.host_directives.as_ref())
         .expect("MyDir host_directives");
     assert_eq!(my_dir.len(), 1);
+    assert!(!my_dir[0].directive.declared_in_consumer);
     assert_eq!(my_dir[0].directive.local_alias.as_deref(), Some("ExportedHostA"));
     assert!(my_dir[0].directive.consumer_import.is_none());
     let dir_tc = my_dir[0]
@@ -12112,6 +12113,7 @@ fn test_wire_reference_decls_includes_host_directives_on_directive_and_component
         .and_then(|c| c.host_directives.as_ref())
         .expect("MyCmp host_directives");
     assert_eq!(my_cmp.len(), 1);
+    assert!(!my_cmp[0].directive.declared_in_consumer);
     assert_eq!(my_cmp[0].directive.local_alias.as_deref(), Some("ExportedHostB"));
     assert!(my_cmp[0].directive.consumer_import.is_none());
     let cmp_tc = my_cmp[0]
@@ -12181,6 +12183,7 @@ fn test_semantic_host_directives_prefix_strategy_and_declared_in_consumer() {
     };
 
     // 1. Semantic (full) compilation with PrefixImportStrategy emits google3/... typecheck_import
+    //    specifiers and accurate declared_in_consumer flags.
     let semantic_tsconfig = r#"{
         "compilerOptions": {
             "rootDirs": ["/workspace"],
@@ -12219,6 +12222,7 @@ fn test_semantic_host_directives_prefix_strategy_and_declared_in_consumer() {
     assert_eq!(cmp_hds.len(), 5);
 
     // Same-file declaration
+    assert!(cmp_hds[0].directive.declared_in_consumer);
     assert_eq!(cmp_hds[0].directive.local_alias.as_deref(), Some("LocalHostDir"));
     assert!(cmp_hds[0].directive.consumer_import.is_none());
     assert!(!cmp_hds[0].is_forward_ref);
@@ -12227,6 +12231,7 @@ fn test_semantic_host_directives_prefix_strategy_and_declared_in_consumer() {
     assert_eq!(tc0.symbol, "LocalHostDir");
 
     // Cross-file barrel import -> canonical declaring file google3/... specifier
+    assert!(!cmp_hds[1].directive.declared_in_consumer);
     assert_eq!(cmp_hds[1].directive.local_alias.as_deref(), Some("BarrelHostDir"));
     assert!(cmp_hds[1].directive.consumer_import.is_none());
     assert!(!cmp_hds[1].is_forward_ref);
@@ -12235,6 +12240,7 @@ fn test_semantic_host_directives_prefix_strategy_and_declared_in_consumer() {
     assert_eq!(tc1.symbol, "BarrelHostDir");
 
     // Cross-file aliased import
+    assert!(!cmp_hds[2].directive.declared_in_consumer);
     assert_eq!(cmp_hds[2].directive.local_alias.as_deref(), Some("LocalAliasedDir"));
     assert!(cmp_hds[2].directive.consumer_import.is_none());
     assert!(!cmp_hds[2].is_forward_ref);
@@ -12243,6 +12249,7 @@ fn test_semantic_host_directives_prefix_strategy_and_declared_in_consumer() {
     assert_eq!(tc2.symbol, "AliasedHostDir");
 
     // Cross-file forwardRef
+    assert!(!cmp_hds[3].directive.declared_in_consumer);
     assert_eq!(cmp_hds[3].directive.local_alias.as_deref(), Some("ForwardHostDir"));
     assert!(cmp_hds[3].directive.consumer_import.is_none());
     assert!(cmp_hds[3].is_forward_ref);
@@ -12251,6 +12258,7 @@ fn test_semantic_host_directives_prefix_strategy_and_declared_in_consumer() {
     assert_eq!(tc3.symbol, "ForwardHostDir");
 
     // Cross-file spread (unbound in consumer -> needs consumer_import too)
+    assert!(!cmp_hds[4].directive.declared_in_consumer);
     assert_eq!(cmp_hds[4].directive.local_alias, None);
     assert!(!cmp_hds[4].is_forward_ref);
     let ci4 = cmp_hds[4].directive.consumer_import.as_ref().unwrap();
@@ -12269,14 +12277,17 @@ fn test_semantic_host_directives_prefix_strategy_and_declared_in_consumer() {
         .and_then(|d| d.host_directives.as_ref())
         .expect("AppDir host_directives");
     assert_eq!(dir_hds.len(), 3);
+    assert!(dir_hds[0].directive.declared_in_consumer);
     assert_eq!(
         dir_hds[0].directive.typecheck_import.as_ref().unwrap().specifier,
         "google3/app/consumer"
     );
+    assert!(!dir_hds[1].directive.declared_in_consumer);
     assert_eq!(
         dir_hds[1].directive.typecheck_import.as_ref().unwrap().specifier,
         "google3/libs/ui/barrel_host"
     );
+    assert!(!dir_hds[2].directive.declared_in_consumer);
     assert_eq!(dir_hds[2].directive.local_alias.as_deref(), Some("LocalAliasedDir"));
     assert_eq!(
         dir_hds[2].directive.typecheck_import.as_ref().unwrap().specifier,
@@ -12342,12 +12353,15 @@ fn test_semantic_host_directives_prefix_strategy_and_declared_in_consumer() {
             .and_then(|d| d.host_directives.as_ref())
             .expect("AppDir host_directives in non-semantic mode");
         assert_eq!(mode_dir_hds.len(), 3);
+        assert!(mode_dir_hds[0].directive.declared_in_consumer);
         assert!(mode_dir_hds[0].directive.consumer_import.is_none());
+        assert!(!mode_dir_hds[1].directive.declared_in_consumer);
         assert_eq!(
             mode_dir_hds[1].directive.consumer_import.as_ref().unwrap().specifier,
             "@org/ui"
         );
         assert!(mode_dir_hds[1].directive.typecheck_import.is_none());
+        assert!(!mode_dir_hds[2].directive.declared_in_consumer);
         assert_eq!(
             mode_dir_hds[2].directive.consumer_import.as_ref().unwrap().specifier,
             "../shared/external"
@@ -12442,6 +12456,7 @@ fn test_local_and_declaration_only_host_directives_clear_typecheck_import_for_lo
         assert_eq!(hds.len(), 3, "mode: {mode_name}");
 
         // Same-file declaration
+        assert!(hds[0].directive.declared_in_consumer, "mode: {mode_name}");
         assert_eq!(
             hds[0].directive.local_alias.as_deref(),
             Some("LocalDir"),
@@ -12453,6 +12468,7 @@ fn test_local_and_declaration_only_host_directives_clear_typecheck_import_for_lo
         );
 
         // Imported identifier with local_alias -> stays local (typecheck_import cleared)
+        assert!(!hds[1].directive.declared_in_consumer, "mode: {mode_name}");
         assert_eq!(
             hds[1].directive.local_alias.as_deref(),
             Some("ImportedDir"),
@@ -12484,6 +12500,10 @@ fn test_local_and_declaration_only_host_directives_clear_typecheck_import_for_lo
                 .and_then(|c| c.host_directives.as_ref())
                 .expect("UnboundCmp host_directives");
             assert_eq!(unbound_hds.len(), 1, "mode: {mode_name}");
+            assert!(
+                !unbound_hds[0].directive.declared_in_consumer,
+                "mode: {mode_name}"
+            );
             assert_eq!(unbound_hds[0].directive.local_alias, None);
             let ci = unbound_hds[0]
                 .directive
@@ -12820,6 +12840,7 @@ fn test_unexported_cross_file_host_directive_reports_ng3004_and_omits_entry() {
                 1,
                 "unemittable HiddenDir must be omitted so TS refName never throws ({label}): {hds:?}"
             );
+            assert!(!hds[0].directive.declared_in_consumer, "mode: {label}");
             assert_eq!(hds[0].directive.local_alias, None, "mode: {label}");
             let ci = hds[0].directive.consumer_import.as_ref().unwrap();
             assert_eq!(ci.specifier, expected_specifier, "mode: {label}");

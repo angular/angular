@@ -216,6 +216,8 @@ export class ExpressionPrinter {
    */
   private sideEffectImports = new Set<string>();
   private usedNamespaces = new Set<string>();
+  /** Modules referenced in value position, which cannot be emitted as `import type`. */
+  private valueNamespaces = new Set<string>();
   private generatedNamespaceCount = 0;
   private readonly r3SymbolsSpecifier: string | null;
   private readonly namespaceAliasConflicts: ReadonlySet<string>;
@@ -281,8 +283,11 @@ export class ExpressionPrinter {
     return text;
   }
 
-  getOrCreateNamespace(moduleName: string): string {
+  getOrCreateNamespace(moduleName: string, typeOnly = false): string {
     this.usedNamespaces.add(moduleName);
+    if (!typeOnly) {
+      this.valueNamespaces.add(moduleName);
+    }
     if (this.moduleToNamespace.has(moduleName)) {
       return this.moduleToNamespace.get(moduleName)!;
     }
@@ -333,7 +338,12 @@ export class ExpressionPrinter {
       }
 
       const specifier = escapeModuleSpecifier(this.rewriteSpecifier(moduleName));
-      statements.push(`// @ts-ignore\nimport * as ${namespace} from '${specifier}';`);
+      const isValueImport =
+        this.valueNamespaces.has(moduleName) ||
+        !this.emitTypes ||
+        this.sideEffectImports.has(moduleName);
+      const importKeyword = isValueImport ? 'import' : 'import type';
+      statements.push(`// @ts-ignore\n${importKeyword} * as ${namespace} from '${specifier}';`);
     }
 
     for (const moduleName of this.sideEffectImports) {
@@ -354,6 +364,7 @@ export class ExpressionPrinter {
     this.moduleToNamespace.clear();
     this.sideEffectImports.clear();
     this.usedNamespaces.clear();
+    this.valueNamespaces.clear();
     this.generatedNamespaceCount = 0;
     this.moduleToNamespace.set(CORE_MODULE, this.generateNamespaceAlias());
   }
@@ -542,12 +553,14 @@ class EmitterVisitor extends AbstractEmitterVisitor {
   suppressLeadingColon = false;
 
   private readonly constVariableNames = new Set<string>();
+  private typeContextDepth: number;
 
   constructor(
     private printer: ExpressionPrinter,
     forcePrintTypes = false,
   ) {
     super(true /* printComments */, printer.emitTypes || forcePrintTypes);
+    this.typeContextDepth = forcePrintTypes ? 1 : 0;
   }
 
   withSuppressedColon(fn: () => void): void {
@@ -679,7 +692,7 @@ class EmitterVisitor extends AbstractEmitterVisitor {
     const symbolName = ast.value.name;
 
     if (moduleName) {
-      const namespace = this.printer.getOrCreateNamespace(moduleName);
+      const namespace = this.printer.getOrCreateNamespace(moduleName, this.typeContextDepth > 0);
       // `name` is `null` when the module itself is referenced (e.g. the namespaces an HMR
       // initializer captures).
       ctx.print(
@@ -828,15 +841,20 @@ class EmitterVisitor extends AbstractEmitterVisitor {
     if (!this.suppressLeadingColon) {
       ctx.print(null, ': ');
     }
-    type.value.visitExpression(this, ctx);
+    this.typeContextDepth++;
+    try {
+      type.value.visitExpression(this, ctx);
 
-    if (type.typeParams && type.typeParams.length > 0) {
-      const typeParams = type.typeParams;
-      ctx.print(null, '<');
-      this.withSuppressedColon(() => {
-        this.visitAllObjects((param) => param.visitType(this, ctx), typeParams, ctx, ', ');
-      });
-      ctx.print(null, '>');
+      if (type.typeParams && type.typeParams.length > 0) {
+        const typeParams = type.typeParams;
+        ctx.print(null, '<');
+        this.withSuppressedColon(() => {
+          this.visitAllObjects((param) => param.visitType(this, ctx), typeParams, ctx, ', ');
+        });
+        ctx.print(null, '>');
+      }
+    } finally {
+      this.typeContextDepth--;
     }
   }
 

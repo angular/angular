@@ -98,7 +98,9 @@ import { WidgetProviders } from './widget.module';
 // @ts-ignore
 import * as i0 from '@angular/core';
 // @ts-ignore
-import * as i1 from './widget.module';
+import type * as i1 from './app.component';
+// @ts-ignore
+import * as i2 from './widget.module';
 
 export class AppModule {
   // @ts-ignore
@@ -110,8 +112,8 @@ export class AppModule {
   // @ts-ignore
   static ɵmod: i0.ɵɵNgModuleDeclaration<
     AppModule,
-    [typeof AppComponent],
-    [typeof i1.WidgetModule],
+    [typeof i1.AppComponent],
+    [typeof i2.WidgetModule],
     never
   > =
     // @ts-ignore
@@ -142,7 +144,7 @@ export class AppModule {
 }
 (function (): any {
   (typeof ngJitMode === 'undefined' || ngJitMode) &&
-    i0.ɵɵsetNgModuleScope(AppModule, { declarations: [AppComponent], imports: [i1.WidgetModule] });
+    i0.ɵɵsetNgModuleScope(AppModule, { declarations: [AppComponent], imports: [i2.WidgetModule] });
 })();
 
 ```
@@ -244,6 +246,8 @@ import { NgModule } from '@angular/core';
 import { WidgetComponent } from './widget.component';
 // @ts-ignore
 import * as i0 from '@angular/core';
+// @ts-ignore
+import type * as i1 from './widget.component';
 
 export class WidgetModule {
   // @ts-ignore
@@ -255,9 +259,9 @@ export class WidgetModule {
   // @ts-ignore
   static ɵmod: i0.ɵɵNgModuleDeclaration<
     WidgetModule,
-    [typeof WidgetComponent],
+    [typeof i1.WidgetComponent],
     never,
-    [typeof WidgetComponent]
+    [typeof i1.WidgetComponent]
   > =
     // @ts-ignore
     /*@__PURE__*/ i0.ɵɵdefineNgModule({ type: WidgetModule });

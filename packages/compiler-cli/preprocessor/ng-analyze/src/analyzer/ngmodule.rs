@@ -493,7 +493,7 @@ fn try_expand_local_const_array<'a>(
             return None;
         };
         let flags = scoping.symbol_flags(symbol_id);
-        if flags.contains(SymbolFlags::Import) || !flags.contains(SymbolFlags::ConstVariable) {
+        if flags.is_import() || !flags.contains(SymbolFlags::ConstVariable) {
             for sym in visited_chain {
                 visited.remove(&sym);
             }
@@ -604,7 +604,7 @@ fn local_variable_constness<'a>(el: &Expression<'a>, semantic: &Semantic<'a>) ->
         return None;
     };
     let flags = scoping.symbol_flags(symbol_id);
-    if flags.contains(SymbolFlags::Import) {
+    if flags.is_import() {
         return None;
     }
     matches!(

@@ -581,13 +581,14 @@ export function refToExpression(ref: nga.ReferenceMetadata): o.Expression {
 
 /**
  * Converts a `ReferenceMetadata` to an expression suitable for `.d.ts` type parameter emission
- * (such as `ɵɵNgModuleDeclaration` type arguments). When a symbol was imported under a local alias
- * (e.g., `import { Foo as LocalFoo } from './foo'`) or resolved to an underlying class declaration
- * behind a re-exported `const` alias, emits an external module reference (`i<N>.Foo`) so the
- * generated `.d.ts` references the exported symbol rather than an unexported local alias.
+ * (such as `ɵɵNgModuleDeclaration` `declarations`/`imports`/`exports` and `ɵcmp`/`ɵdir`
+ * `hostDirectives` type arguments). Non-local symbols (`!ref.declaredInConsumer &&
+ * ref.typecheckImport`) emit canonical external module references (`i<N>.Foo`), matching ngtsc's
+ * `toR3Reference` (`ImportFlags.ForceNewImport | ImportFlags.AllowTypeImports`), while same-file
+ * declarations (`declaredInConsumer === true`) remain local identifiers.
  */
 export function refToTypeExpression(ref: nga.ReferenceMetadata): o.Expression {
-  if (ref.typecheckImport && ref.localAlias && ref.localAlias !== ref.typecheckImport.symbol) {
+  if (!ref.declaredInConsumer && ref.typecheckImport) {
     return o.importExpr({
       moduleName: ref.typecheckImport.specifier,
       name: ref.typecheckImport.symbol,
@@ -608,7 +609,7 @@ export function buildHostDirectives(
   return parsedHostDirectives.map((hd) => ({
     directive: {
       value: refToExpression(hd.directive),
-      type: refToExpression(hd.directive),
+      type: refToTypeExpression(hd.directive),
     },
     isForwardReference: hd.isForwardRef,
     inputs: hd.inputs
@@ -776,6 +777,7 @@ export function metadataToDeclaration(
     fileId,
     ref: classMeta.ref ?? {
       localAlias: classMeta.className!,
+      declaredInConsumer: true,
     },
     hostDirectives: meta.hostDirectives || undefined,
     resolvedHostDirectives:

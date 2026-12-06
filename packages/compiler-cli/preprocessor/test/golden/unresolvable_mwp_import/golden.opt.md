@@ -100,7 +100,9 @@ import { UNRESOLVABLE_CONFIG } from '@not-installed/config';
 // @ts-ignore
 import * as i0 from '@angular/core';
 // @ts-ignore
-import * as i1 from './lib';
+import type * as i1 from './app.component';
+// @ts-ignore
+import * as i2 from './lib';
 
 export class AppModule {
   // @ts-ignore
@@ -112,8 +114,8 @@ export class AppModule {
   // @ts-ignore
   static ɵmod: i0.ɵɵNgModuleDeclaration<
     AppModule,
-    [typeof AppComponent],
-    [typeof i1.ForeignModule],
+    [typeof i1.AppComponent],
+    [typeof i2.ForeignModule],
     never
   > =
     // @ts-ignore
@@ -146,7 +148,7 @@ export class AppModule {
 }
 (function (): any {
   (typeof ngJitMode === 'undefined' || ngJitMode) &&
-    i0.ɵɵsetNgModuleScope(AppModule, { declarations: [AppComponent], imports: [i1.ForeignModule] });
+    i0.ɵɵsetNgModuleScope(AppModule, { declarations: [AppComponent], imports: [i2.ForeignModule] });
 })();
 
 ```

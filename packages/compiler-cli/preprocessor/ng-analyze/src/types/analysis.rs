@@ -722,6 +722,9 @@ pub struct FileData {
     /// Whether this file is compiled as part of `@angular/core` itself (see
     /// [`crate::AnalyzerOptions::angular_core_compilation`]). Always `false` for `.d.ts` files.
     pub(crate) is_core: bool,
+    /// True when this file is an ambient script `.d.ts` (no top-level `import`/`export` syntax),
+    /// whose top-level declarations are global rather than module exports.
+    pub(crate) is_ambient_script_dts: bool,
     /// Root-scope runtime binding names for HMR (`None` unless the engine runs with
     /// `enable_hmr`).
     pub(crate) top_level_value_bindings: Option<Vec<String>>,
@@ -882,8 +885,26 @@ impl FileData {
             for r in class.isolated_tuple_references() {
                 out.insert((r.file, r.name));
             }
+            for r in class.host_directive_references() {
+                out.insert((r.file, r.name));
+            }
         }
         out
+    }
+
+    /// How this file publishes `declared`: as a named module export, as a globally visible ambient
+    /// script `.d.ts` binding, or unexported.
+    pub(crate) fn declaring_export_of(
+        &self,
+        declared: &str,
+    ) -> crate::analyzer::import_emit::DeclaringExport {
+        if self.is_ambient_script_dts {
+            return crate::analyzer::import_emit::DeclaringExport::AmbientGlobal;
+        }
+        match self.exported_name_of(declared) {
+            Some(name) => crate::analyzer::import_emit::DeclaringExport::Exported(name),
+            None => crate::analyzer::import_emit::DeclaringExport::Unexported,
+        }
     }
 
     /// The name this file publishes a symbol it declares under, or `None` when it publishes

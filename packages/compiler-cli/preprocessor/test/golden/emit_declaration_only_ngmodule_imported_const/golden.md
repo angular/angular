@@ -43,7 +43,7 @@ import { LIST } from './list';
 // @ts-ignore
 import * as i0 from '@angular/core';
 // @ts-ignore
-import * as i1 from './greet.pipe';
+import type * as i1 from './greet.pipe';
 
 export class SharedModule {
   // @ts-ignore
