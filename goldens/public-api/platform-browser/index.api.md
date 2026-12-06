@@ -88,9 +88,9 @@ export const EVENT_MANAGER_PLUGINS: InjectionToken<EventManagerPlugin[]>;
 
 // @public
 export class EventManager {
-    constructor(plugins: EventManagerPlugin[], _zone: NgZone);
+    constructor(plugins: EventManagerPlugin[], _zone: NgZone | null);
     addEventListener(element: HTMLElement, eventName: string, handler: Function, options?: ListenerOptions): Function;
-    getZone(): NgZone;
+    getZone(): NgZone | null;
     // (undocumented)
     static ɵfac: i0.ɵɵFactoryDeclaration<EventManager, never>;
     // (undocumented)

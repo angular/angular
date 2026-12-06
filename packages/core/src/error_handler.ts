@@ -15,7 +15,7 @@ import {EnvironmentInjector} from './di/r3_injector';
 import {DOCUMENT} from './document';
 import {RuntimeError, RuntimeErrorCode} from './errors';
 import {DestroyRef} from './linker/destroy_ref';
-import {NgZone} from './zone/ng_zone';
+import {INTERNAL_NG_ZONE} from './zone/ng_zone_token';
 
 import {Type} from './interface/type';
 
@@ -149,12 +149,12 @@ export const INTERNAL_APPLICATION_ERROR_HANDLER = new InjectionToken<(e: any) =>
     factory: () => {
       // The user's error handler may depend on things that create a circular dependency
       // so we inject it lazily.
-      const zone = inject(NgZone);
+      const zone = inject(INTERNAL_NG_ZONE);
       const injector = inject(EnvironmentInjector);
       const isServer = typeof ngServerMode !== 'undefined' && ngServerMode;
       let userErrorHandler: ErrorHandler;
       return (e: unknown) => {
-        zone.runOutsideAngular(() => {
+        const handle = () => {
           if (injector.destroyed && !userErrorHandler) {
             if (isServer) {
               console.error('ERROR', e);
@@ -167,7 +167,12 @@ export const INTERNAL_APPLICATION_ERROR_HANDLER = new InjectionToken<(e: any) =>
             userErrorHandler ??= injector.get(ErrorHandler);
             userErrorHandler.handleError(e);
           }
-        });
+        };
+        if (zone !== null) {
+          zone.runOutsideAngular(handle);
+        } else {
+          handle();
+        }
       };
     },
   },

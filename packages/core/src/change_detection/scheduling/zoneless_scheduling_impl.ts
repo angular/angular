@@ -19,7 +19,8 @@ import {
   scheduleCallbackWithRafRace,
 } from '../../util/callback_scheduler';
 import {performanceMarkFeature} from '../../util/performance';
-import {NgZone, NgZonePrivate, NoopNgZone} from '../../zone/ng_zone';
+import type {NgZonePrivate} from '../../zone/ng_zone';
+import {INTERNAL_NG_ZONE} from '../../zone/ng_zone_token';
 
 import {TracingService} from '../../application/tracing';
 import {Service} from '../../di';
@@ -61,15 +62,16 @@ export class ChangeDetectionSchedulerImpl implements ChangeDetectionScheduler, O
   private readonly applicationErrorHandler = inject(INTERNAL_APPLICATION_ERROR_HANDLER);
   private readonly appRef = inject(ApplicationRef);
   private readonly taskService = inject(PendingTasksInternal);
-  private readonly ngZone = inject(NgZone);
+  private readonly ngZone = inject(INTERNAL_NG_ZONE);
   private readonly zonelessEnabled = inject(ZONELESS_ENABLED);
   private readonly tracing = inject(TracingService, {optional: true});
   private readonly zoneIsDefined = typeof Zone !== 'undefined' && !!Zone.root.run;
   private readonly schedulerTickApplyArgs = [{data: {'__scheduler_tick__': true}}];
   private readonly subscriptions = new Subscription();
-  private readonly innerNgZone = this.zoneIsDefined
-    ? ((this.ngZone as NgZonePrivate)._inner ?? null)
-    : null;
+  private readonly innerNgZone =
+    this.zoneIsDefined && this.ngZone !== null
+      ? ((this.ngZone as NgZonePrivate)._inner ?? null)
+      : null;
   private readonly scheduleInRootZone =
     !this.zonelessEnabled &&
     this.zoneIsDefined &&
@@ -107,16 +109,18 @@ export class ChangeDetectionSchedulerImpl implements ChangeDetectionScheduler, O
         this.taskService.remove(task);
       }),
     );
-    this.subscriptions.add(
-      this.ngZone.onUnstable.subscribe(() => {
-        // If the zone becomes unstable when we're not running tick (this happens from the zone.run),
-        // we should cancel any scheduled change detection here because at this point we
-        // know that the zone will stabilize at some point and run change detection itself.
-        if (!this.runningTick) {
-          this.cleanup();
-        }
-      }),
-    );
+    if (this.ngZone !== null) {
+      this.subscriptions.add(
+        this.ngZone.onUnstable.subscribe(() => {
+          // If the zone becomes unstable when we're not running tick (this happens from the zone.run),
+          // we should cancel any scheduled change detection here because at this point we
+          // know that the zone will stabilize at some point and run change detection itself.
+          if (!this.runningTick) {
+            this.cleanup();
+          }
+        }),
+      );
+    }
   }
 
   // If we're notified of a change within 1 microtask of running change
@@ -125,14 +129,19 @@ export class ChangeDetectionSchedulerImpl implements ChangeDetectionScheduler, O
   // ExpressionChanged...Error to still be reflected in a single browser
   // paint, even if that spans multiple rounds of change detection.
   private switchToMicrotaskScheduler(): void {
-    this.ngZone.runOutsideAngular(() => {
+    const schedule = () => {
       const task = this.taskService.add();
       this.useMicrotaskScheduler = true;
       queueMicrotask(() => {
         this.useMicrotaskScheduler = false;
         this.taskService.remove(task);
       });
-    });
+    };
+    if (this.ngZone !== null) {
+      this.ngZone.runOutsideAngular(schedule);
+    } else {
+      schedule();
+    }
   }
 
   notify(source: NotificationSource): void {
@@ -217,10 +226,12 @@ export class ChangeDetectionSchedulerImpl implements ChangeDetectionScheduler, O
     this.pendingRenderTaskId = this.taskService.add();
     if (this.scheduleInRootZone) {
       this.cancelScheduledCallback = Zone.root.run(() => scheduleCallback(() => this.tick()));
-    } else {
+    } else if (this.ngZone !== null) {
       this.cancelScheduledCallback = this.ngZone.runOutsideAngular(() =>
         scheduleCallback(() => this.tick()),
       );
+    } else {
+      this.cancelScheduledCallback = scheduleCallback(() => this.tick());
     }
   }
 
@@ -295,14 +306,15 @@ export class ChangeDetectionSchedulerImpl implements ChangeDetectionScheduler, O
 
     const task = this.taskService.add();
     try {
-      this.ngZone.run(
-        () => {
-          this.runningTick = true;
-          this.appRef._tick();
-        },
-        undefined,
-        this.schedulerTickApplyArgs,
-      );
+      const runTick = () => {
+        this.runningTick = true;
+        this.appRef._tick();
+      };
+      if (this.ngZone !== null) {
+        this.ngZone.run(runTick, undefined, this.schedulerTickApplyArgs);
+      } else {
+        runTick();
+      }
     } catch (e: unknown) {
       this.applicationErrorHandler(e);
     } finally {
@@ -397,7 +409,6 @@ export function provideZonelessChangeDetection(): EnvironmentProviders {
 export function provideZonelessChangeDetectionInternal(): Provider[] {
   return [
     {provide: ChangeDetectionScheduler, useExisting: ChangeDetectionSchedulerImpl},
-    {provide: NgZone, useClass: NoopNgZone},
     {provide: ZONELESS_ENABLED, useValue: true},
   ];
 }

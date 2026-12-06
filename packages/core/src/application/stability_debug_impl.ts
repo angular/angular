@@ -7,7 +7,7 @@
  */
 
 import {EnvironmentProviders, inject, makeEnvironmentProviders} from '../di';
-import {NgZone} from '../zone';
+import {INTERNAL_NG_ZONE} from '../zone/ng_zone_token';
 import {provideAppInitializer} from './application_init';
 import {ApplicationRef} from './application_ref';
 import {APPLICATION_IS_STABLE_TIMEOUT} from '../hydration/api';
@@ -68,18 +68,18 @@ export function provideStabilityDebugging(): EnvironmentProviders {
             'If this is intentional because you are debugging stability issues in a production environment, you can ignore this warning.',
         );
       }
-      const ngZone = inject(NgZone);
+      const ngZone = inject(INTERNAL_NG_ZONE);
       const applicationRef = inject(ApplicationRef);
 
       // From TaskTrackingZone:
       // https://github.com/angular/angular/blob/ae0c59028a2f393ea5716bf222db2c38e7a3989f/packages/zone.js/lib/zone-spec/task-tracking.ts#L46
       let _taskTrackingZone: {macroTasks: Array<{creationLocation: Error}>} | null = null;
-      if (typeof Zone !== 'undefined') {
+      if (typeof Zone !== 'undefined' && ngZone !== null) {
         ngZone.run(() => {
           _taskTrackingZone = Zone.current.get('TaskTrackingZone');
         });
       }
-      ngZone.runOutsideAngular(() => {
+      const runStabilityCheck = () => {
         const timeoutId = setTimeout(() => {
           console.debug(
             `---- Application did not stabilize within ${STABILITY_WARNING_THRESHOLD / 1000} seconds ----`,
@@ -107,7 +107,12 @@ export function provideStabilityDebugging(): EnvironmentProviders {
         applicationRef.whenStable().then(() => {
           clearTimeout(timeoutId);
         });
-      });
+      };
+      if (ngZone !== null) {
+        ngZone.runOutsideAngular(runStabilityCheck);
+      } else {
+        runStabilityCheck();
+      }
     }),
   ]);
 }

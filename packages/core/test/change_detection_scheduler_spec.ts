@@ -28,6 +28,7 @@ import {
   inject,
   Input,
   NgZone,
+  createNgZone,
   Output,
   PLATFORM_ID,
   provideZoneChangeDetection,
@@ -838,7 +839,7 @@ describe('Angular with scheduler and ZoneJS', () => {
     const fixture = TestBed.createComponent(App);
     await fixture.whenStable();
     expect(fixture.nativeElement.innerText).toContain('initial');
-    const differentAngularZone: NgZone = Zone.root.run(() => new NgZone({}));
+    const differentAngularZone: NgZone = Zone.root.run(() => createNgZone({}));
     differentAngularZone.run(() => {
       fixture.componentInstance.thing.set('new');
     });
@@ -874,7 +875,7 @@ describe('Angular with scheduler and ZoneJS', () => {
     const fixture = TestBed.createComponent(App);
     await fixture.whenStable();
     expect(fixture.nativeElement.innerText).toContain('initial');
-    const childAngularZone = TestBed.inject(NgZone).run(() => new NgZone({}));
+    const childAngularZone = TestBed.inject(NgZone).run(() => createNgZone({}));
 
     childAngularZone.run(() => {
       fixture.componentInstance.thing.set('new');

@@ -18,7 +18,7 @@ import {
   Injectable,
   InjectionToken,
   Injector,
-  NgZone,
+  type NgZone,
   ɵNotificationSource as NotificationSource,
   OnDestroy,
   Renderer2,
@@ -52,7 +52,7 @@ export class AsyncAnimationRendererFactory implements OnDestroy, RendererFactory
   constructor(
     private doc: Document,
     private delegate: RendererFactory2,
-    private zone: NgZone,
+    private zone: NgZone | null,
     private animationType: 'animations' | 'noop',
     private moduleImpl?: Promise<{
       ɵcreateEngine: (type: 'animations' | 'noop', doc: Document) => AnimationEngine;
