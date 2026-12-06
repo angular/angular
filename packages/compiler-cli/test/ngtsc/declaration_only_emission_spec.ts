@@ -962,5 +962,27 @@ runInEachFileSystem(() => {
         'In experimental declaration-only emission mode, Angular does not support custom decorators. Ensure all class decorators are from Angular.',
       );
     });
+
+    it('should not invoke custom beforeTs transformers during declaration-only emission', () => {
+      env.write(
+        'test.ts',
+        `
+        import {Component} from '@angular/core';
+
+        @Component({template: '', selector: 'comp'})
+        export class Comp {}
+        `,
+      );
+
+      let invoked = false;
+      const beforeTs: ts.TransformerFactory<ts.SourceFile> = () => (sf) => {
+        invoked = true;
+        return sf;
+      };
+
+      env.driveMain({beforeTs: [beforeTs]});
+      expect(invoked).toBeFalse();
+      expect(env.getContents('test.d.ts')).toContain('static ɵcmp:');
+    });
   });
 });
