@@ -789,6 +789,7 @@ export const ROUTER_OUTLET_DATA: InjectionToken<Signal<unknown>>;
 // @public
 export interface RouterConfigOptions {
     canceledNavigationResolution?: 'replace' | 'computed';
+    componentLoadStrategy?: 'deferred' | 'onRecognize' | 'onMatch';
     defaultQueryParamsHandling?: QueryParamsHandling;
     onSameUrlNavigation?: OnSameUrlNavigation;
     paramsInheritanceStrategy?: 'emptyOnly' | 'always';

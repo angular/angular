@@ -18,6 +18,7 @@ import {createUrlTreeFromSnapshot} from './create_url_tree';
 import {RuntimeErrorCode} from './errors';
 import {Data, LoadedRouterConfig, ResolveData, Route, Routes} from './models';
 import {runCanLoadGuards} from './operators/check_guards';
+import {ComponentLoadStrategy} from './router_config';
 import {RouterConfigLoader} from './router_config_loader';
 import {
   ActivatedRouteSnapshot,
@@ -68,6 +69,7 @@ export async function recognize(
   urlSerializer: UrlSerializer,
   paramsInheritanceStrategy: ParamsInheritanceStrategy,
   abortSignal: AbortSignal,
+  componentLoadStrategy?: ComponentLoadStrategy,
 ): Promise<{state: RouterStateSnapshot; tree: UrlTree}> {
   return new Recognizer(
     injector,
@@ -78,6 +80,7 @@ export async function recognize(
     paramsInheritanceStrategy,
     urlSerializer,
     abortSignal,
+    componentLoadStrategy,
   ).recognize();
 }
 
@@ -106,6 +109,7 @@ export class Recognizer {
     private paramsInheritanceStrategy: ParamsInheritanceStrategy,
     private readonly urlSerializer: UrlSerializer,
     private readonly abortSignal: AbortSignal,
+    private readonly componentLoadStrategy?: ComponentLoadStrategy,
   ) {
     this.applyRedirects = new ApplyRedirects(this.urlSerializer, this.urlTree);
     this.queryParams = Object.freeze({...this.urlTree.queryParams});
@@ -125,7 +129,7 @@ export class Recognizer {
 
     const {children, rootSnapshot} = await this.match(rootSegmentGroup);
     const rootNode = new TreeNode(rootSnapshot, children);
-    if (this.hadUnloadedConfig) {
+    if (this.hadUnloadedConfig || this.componentLoadStrategy === 'onRecognize') {
       await this.loadConfigsAndHydrateTree(rootNode);
     }
     const routeState = new RouterStateSnapshot('', rootNode);
@@ -530,6 +534,9 @@ export class Recognizer {
     }
 
     if (matchedOnOutlet && childConfig.length === 0 && slicedSegments.length === 0) {
+      // `getChildConfig` skips preloading leaf routes so prefix matches with leftover segments
+      // don't speculatively load; preload here once all segments are consumed.
+      this.preloadComponent(route, 'onMatch');
       return new TreeNode(snapshot, []);
     }
 
@@ -564,45 +571,56 @@ export class Recognizer {
     segments: UrlSegment[],
     deferred?: DeferredInjector,
   ): Promise<LoadedRouterConfig> {
+    if (!route.children?.length && !route.loadChildren) {
+      return {routes: [], injector};
+    }
+
+    // Preload parent routes before `loadChildren` and child matching; leaf routes preload in
+    // `matchSegmentAgainstRoute` once confirmed to have no leftover segments.
+    this.preloadComponent(route, 'onMatch');
+
     if (route.children) {
       // The children belong to the same module
       return {routes: route.children, injector};
     }
 
-    if (route.loadChildren) {
-      // lazy children belong to the loaded module
-      if (route._loadedRoutes !== undefined) {
-        const ngModuleFactory = route._loadedNgModuleFactory;
-        if (!deferred && ngModuleFactory && !route._loadedInjector) {
-          route._loadedInjector = ngModuleFactory.create(injector).injector;
-        }
-        return {routes: route._loadedRoutes, injector: route._loadedInjector};
+    // lazy children belong to the loaded module
+    if (route._loadedRoutes !== undefined) {
+      const ngModuleFactory = route._loadedNgModuleFactory;
+      if (!deferred && ngModuleFactory && !route._loadedInjector) {
+        route._loadedInjector = ngModuleFactory.create(injector).injector;
       }
+      return {routes: route._loadedRoutes, injector: route._loadedInjector};
+    }
 
+    if (this.abortSignal.aborted) {
+      throw new Error(this.abortSignal.reason);
+    }
+    const shouldLoadResult = await firstValueFrom(
+      runCanLoadGuards(injector, route, segments, this.urlSerializer, this.abortSignal),
+    );
+    if (shouldLoadResult) {
+      const cfg = await this.configLoader.loadChildren(
+        injector,
+        route,
+        deferred ? () => this.configLoader.hydrateRoutes(deferred) : undefined,
+      );
       if (this.abortSignal.aborted) {
         throw new Error(this.abortSignal.reason);
       }
-      const shouldLoadResult = await firstValueFrom(
-        runCanLoadGuards(injector, route, segments, this.urlSerializer, this.abortSignal),
-      );
-      if (shouldLoadResult) {
-        const cfg = await this.configLoader.loadChildren(
-          injector,
-          route,
-          deferred ? () => this.configLoader.hydrateRoutes(deferred) : undefined,
-        );
-        if (this.abortSignal.aborted) {
-          throw new Error(this.abortSignal.reason);
-        }
-        route._loadedRoutes = cfg.routes;
-        route._loadedInjector = cfg.injector;
-        route._loadedNgModuleFactory = cfg.factory;
-        return cfg;
-      }
-      throw canLoadFails(route);
+      route._loadedRoutes = cfg.routes;
+      route._loadedInjector = cfg.injector;
+      route._loadedNgModuleFactory = cfg.factory;
+      return cfg;
     }
+    throw canLoadFails(route);
+  }
 
-    return {routes: [], injector};
+  private preloadComponent(route: Route, strategy: ComponentLoadStrategy): void {
+    if (this.componentLoadStrategy === strategy && route.loadComponent && !route._loadedComponent) {
+      // Ignore rejections here; `loadComponents` will await or retry and surface errors if activated.
+      this.configLoader.loadComponent(this.injector, route).catch(() => {});
+    }
   }
 
   private async loadConfigsAndHydrateTree(
@@ -611,12 +629,18 @@ export class Recognizer {
     const loads: Promise<void>[] = [];
     const collect = (node: TreeNode<ActivatedRouteSnapshot>) => {
       const route = node.value.routeConfig;
-      if (route && hasUnloadedConfig(route)) {
-        loads.push(this.configLoader.loadConfig(route));
+      if (route) {
+        this.preloadComponent(route, 'onRecognize');
+        if (hasUnloadedConfig(route)) {
+          loads.push(this.configLoader.loadConfig(route));
+        }
       }
       node.children.forEach(collect);
     };
     collect(rootNode);
+    if (!this.hadUnloadedConfig) {
+      return;
+    }
     if (loads.length > 0) {
       await Promise.all(loads);
       if (this.abortSignal.aborted) {
