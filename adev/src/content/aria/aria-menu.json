@@ -244,6 +244,211 @@
       }
     },
     {
+      "name": "MenuBar",
+      "isAbstract": false,
+      "entryType": "directive",
+      "members": [
+        {
+          "name": "element",
+          "type": "HTMLElement",
+          "memberType": "property",
+          "memberTags": [
+            "readonly"
+          ],
+          "description": "A reference to the host element.",
+          "jsdocTags": []
+        },
+        {
+          "name": "disabled",
+          "type": "InputSignalWithTransform<boolean, unknown>",
+          "memberType": "property",
+          "memberTags": [
+            "readonly",
+            "input"
+          ],
+          "description": "Whether the menubar is disabled.",
+          "jsdocTags": [],
+          "inputAlias": "disabled",
+          "isRequiredInput": false
+        },
+        {
+          "name": "softDisabled",
+          "type": "InputSignalWithTransform<boolean, unknown>",
+          "memberType": "property",
+          "memberTags": [
+            "readonly",
+            "input"
+          ],
+          "description": "Whether the menubar is soft disabled.",
+          "jsdocTags": [],
+          "inputAlias": "softDisabled",
+          "isRequiredInput": false
+        },
+        {
+          "name": "textDirection",
+          "type": "WritableSignal<Direction>",
+          "memberType": "property",
+          "memberTags": [
+            "readonly"
+          ],
+          "description": "The directionality (LTR / RTL) context for the application (or a subtree of it).",
+          "jsdocTags": []
+        },
+        {
+          "name": "value",
+          "type": "ModelSignal<V[]>",
+          "memberType": "property",
+          "memberTags": [
+            "readonly",
+            "input",
+            "output"
+          ],
+          "description": "The values of the currently selected menu items.",
+          "jsdocTags": [],
+          "inputAlias": "value",
+          "isRequiredInput": false,
+          "outputAlias": "valueChange"
+        },
+        {
+          "name": "wrap",
+          "type": "InputSignalWithTransform<boolean, unknown>",
+          "memberType": "property",
+          "memberTags": [
+            "readonly",
+            "input"
+          ],
+          "description": "Whether the menu should wrap its items.",
+          "jsdocTags": [],
+          "inputAlias": "wrap",
+          "isRequiredInput": false
+        },
+        {
+          "name": "typeaheadDelay",
+          "type": "InputSignal<number>",
+          "memberType": "property",
+          "memberTags": [
+            "readonly",
+            "input"
+          ],
+          "description": "The delay in milliseconds before the typeahead buffer is cleared.",
+          "jsdocTags": [],
+          "inputAlias": "typeaheadDelay",
+          "isRequiredInput": false
+        },
+        {
+          "name": "itemSelected",
+          "type": "OutputEmitterRef<V | undefined>",
+          "memberType": "property",
+          "memberTags": [
+            "readonly",
+            "output"
+          ],
+          "description": "A callback function triggered when a menu item is selected.",
+          "jsdocTags": [],
+          "outputAlias": "itemSelected"
+        },
+        {
+          "name": "ngOnDestroy",
+          "signatures": [
+            {
+              "name": "ngOnDestroy",
+              "entryType": "function",
+              "description": "",
+              "generics": [],
+              "isNewType": false,
+              "jsdocTags": [],
+              "params": [],
+              "rawComment": "",
+              "returnType": "void"
+            }
+          ],
+          "implementation": {
+            "params": [],
+            "isNewType": false,
+            "returnType": "void",
+            "generics": [],
+            "name": "ngOnDestroy",
+            "description": "",
+            "entryType": "function",
+            "jsdocTags": [],
+            "rawComment": ""
+          },
+          "entryType": "function",
+          "description": "",
+          "jsdocTags": [],
+          "rawComment": "",
+          "memberType": "method",
+          "memberTags": []
+        },
+        {
+          "name": "close",
+          "signatures": [
+            {
+              "name": "close",
+              "entryType": "function",
+              "description": "Closes the menubar.",
+              "generics": [],
+              "isNewType": false,
+              "jsdocTags": [],
+              "params": [],
+              "rawComment": "/** Closes the menubar. */",
+              "returnType": "void"
+            }
+          ],
+          "implementation": {
+            "params": [],
+            "isNewType": false,
+            "returnType": "void",
+            "generics": [],
+            "name": "close",
+            "description": "Closes the menubar.",
+            "entryType": "function",
+            "jsdocTags": [],
+            "rawComment": "/** Closes the menubar. */"
+          },
+          "entryType": "function",
+          "description": "Closes the menubar.",
+          "jsdocTags": [],
+          "rawComment": "/** Closes the menubar. */",
+          "memberType": "method",
+          "memberTags": []
+        }
+      ],
+      "generics": [
+        {
+          "name": "V"
+        }
+      ],
+      "description": "A menu bar of menu items.\n\nLike the `ngMenu`, a `ngMenuBar` is used to offer a list of menu item choices to users.\nHowever, a menubar is used to display a persistent, top-level, always-visible set of\nmenu item choices, typically found at the top of an application window.\n\n```html\n<div ngMenuBar>\n  <button ngMenuTrigger [menu]=\"fileMenu\">File</button>\n  <button ngMenuTrigger [menu]=\"editMenu\">Edit</button>\n</div>\n\n<div ngMenu #fileMenu=\"ngMenu\">\n  <div ngMenuItem value=\"New\">New</div>\n  <div ngMenuItem value=\"Open\">Open</div>\n</div>\n\n<div ngMenu #editMenu=\"ngMenu\">\n  <div ngMenuItem value=\"Cut\">Cut</div>\n  <div ngMenuItem value=\"Copy\">Copy</div>\n</div>\n```",
+      "jsdocTags": [
+        {
+          "name": "see",
+          "comment": "[Menu](guide/aria/menu)"
+        },
+        {
+          "name": "see",
+          "comment": "[MenuBar](guide/aria/menubar)"
+        }
+      ],
+      "rawComment": "/**\n * A menu bar of menu items.\n *\n * Like the `ngMenu`, a `ngMenuBar` is used to offer a list of menu item choices to users.\n * However, a menubar is used to display a persistent, top-level, always-visible set of\n * menu item choices, typically found at the top of an application window.\n *\n * ```html\n * <div ngMenuBar>\n *   <button ngMenuTrigger [menu]=\"fileMenu\">File</button>\n *   <button ngMenuTrigger [menu]=\"editMenu\">Edit</button>\n * </div>\n *\n * <div ngMenu #fileMenu=\"ngMenu\">\n *   <div ngMenuItem value=\"New\">New</div>\n *   <div ngMenuItem value=\"Open\">Open</div>\n * </div>\n *\n * <div ngMenu #editMenu=\"ngMenu\">\n *   <div ngMenuItem value=\"Cut\">Cut</div>\n *   <div ngMenuItem value=\"Copy\">Copy</div>\n * </div>\n * ```\n *\n * @see [Menu](guide/aria/menu)\n * @see [MenuBar](guide/aria/menubar)\n */",
+      "implements": [
+        "OnDestroy"
+      ],
+      "isStandalone": true,
+      "selector": "[ngMenuBar]",
+      "exportAs": [
+        "ngMenuBar"
+      ],
+      "aliases": [
+        "ngMenuBar"
+      ],
+      "source": {
+        "filePath": "/src/aria/menu/menu-bar.ts",
+        "startLine": 55,
+        "endLine": 139
+      }
+    },
+    {
       "name": "MenuItem",
       "isAbstract": false,
       "entryType": "directive",
@@ -286,7 +491,7 @@
         },
         {
           "name": "disabled",
-          "type": "InputSignal<boolean>",
+          "type": "InputSignalWithTransform<boolean, unknown>",
           "memberType": "property",
           "memberTags": [
             "readonly",
@@ -542,213 +747,8 @@
       ],
       "source": {
         "filePath": "/src/aria/menu/menu-item.ts",
-        "startLine": 43,
-        "endLine": 141
-      }
-    },
-    {
-      "name": "MenuBar",
-      "isAbstract": false,
-      "entryType": "directive",
-      "members": [
-        {
-          "name": "element",
-          "type": "HTMLElement",
-          "memberType": "property",
-          "memberTags": [
-            "readonly"
-          ],
-          "description": "A reference to the host element.",
-          "jsdocTags": []
-        },
-        {
-          "name": "disabled",
-          "type": "InputSignalWithTransform<boolean, unknown>",
-          "memberType": "property",
-          "memberTags": [
-            "readonly",
-            "input"
-          ],
-          "description": "Whether the menubar is disabled.",
-          "jsdocTags": [],
-          "inputAlias": "disabled",
-          "isRequiredInput": false
-        },
-        {
-          "name": "softDisabled",
-          "type": "InputSignalWithTransform<boolean, unknown>",
-          "memberType": "property",
-          "memberTags": [
-            "readonly",
-            "input"
-          ],
-          "description": "Whether the menubar is soft disabled.",
-          "jsdocTags": [],
-          "inputAlias": "softDisabled",
-          "isRequiredInput": false
-        },
-        {
-          "name": "textDirection",
-          "type": "WritableSignal<Direction>",
-          "memberType": "property",
-          "memberTags": [
-            "readonly"
-          ],
-          "description": "The directionality (LTR / RTL) context for the application (or a subtree of it).",
-          "jsdocTags": []
-        },
-        {
-          "name": "value",
-          "type": "ModelSignal<V[]>",
-          "memberType": "property",
-          "memberTags": [
-            "readonly",
-            "input",
-            "output"
-          ],
-          "description": "The values of the currently selected menu items.",
-          "jsdocTags": [],
-          "inputAlias": "value",
-          "isRequiredInput": false,
-          "outputAlias": "valueChange"
-        },
-        {
-          "name": "wrap",
-          "type": "InputSignalWithTransform<boolean, unknown>",
-          "memberType": "property",
-          "memberTags": [
-            "readonly",
-            "input"
-          ],
-          "description": "Whether the menu should wrap its items.",
-          "jsdocTags": [],
-          "inputAlias": "wrap",
-          "isRequiredInput": false
-        },
-        {
-          "name": "typeaheadDelay",
-          "type": "InputSignal<number>",
-          "memberType": "property",
-          "memberTags": [
-            "readonly",
-            "input"
-          ],
-          "description": "The delay in milliseconds before the typeahead buffer is cleared.",
-          "jsdocTags": [],
-          "inputAlias": "typeaheadDelay",
-          "isRequiredInput": false
-        },
-        {
-          "name": "itemSelected",
-          "type": "OutputEmitterRef<V | undefined>",
-          "memberType": "property",
-          "memberTags": [
-            "readonly",
-            "output"
-          ],
-          "description": "A callback function triggered when a menu item is selected.",
-          "jsdocTags": [],
-          "outputAlias": "itemSelected"
-        },
-        {
-          "name": "ngOnDestroy",
-          "signatures": [
-            {
-              "name": "ngOnDestroy",
-              "entryType": "function",
-              "description": "",
-              "generics": [],
-              "isNewType": false,
-              "jsdocTags": [],
-              "params": [],
-              "rawComment": "",
-              "returnType": "void"
-            }
-          ],
-          "implementation": {
-            "params": [],
-            "isNewType": false,
-            "returnType": "void",
-            "generics": [],
-            "name": "ngOnDestroy",
-            "description": "",
-            "entryType": "function",
-            "jsdocTags": [],
-            "rawComment": ""
-          },
-          "entryType": "function",
-          "description": "",
-          "jsdocTags": [],
-          "rawComment": "",
-          "memberType": "method",
-          "memberTags": []
-        },
-        {
-          "name": "close",
-          "signatures": [
-            {
-              "name": "close",
-              "entryType": "function",
-              "description": "Closes the menubar.",
-              "generics": [],
-              "isNewType": false,
-              "jsdocTags": [],
-              "params": [],
-              "rawComment": "/** Closes the menubar. */",
-              "returnType": "void"
-            }
-          ],
-          "implementation": {
-            "params": [],
-            "isNewType": false,
-            "returnType": "void",
-            "generics": [],
-            "name": "close",
-            "description": "Closes the menubar.",
-            "entryType": "function",
-            "jsdocTags": [],
-            "rawComment": "/** Closes the menubar. */"
-          },
-          "entryType": "function",
-          "description": "Closes the menubar.",
-          "jsdocTags": [],
-          "rawComment": "/** Closes the menubar. */",
-          "memberType": "method",
-          "memberTags": []
-        }
-      ],
-      "generics": [
-        {
-          "name": "V"
-        }
-      ],
-      "description": "A menu bar of menu items.\n\nLike the `ngMenu`, a `ngMenuBar` is used to offer a list of menu item choices to users.\nHowever, a menubar is used to display a persistent, top-level, always-visible set of\nmenu item choices, typically found at the top of an application window.\n\n```html\n<div ngMenuBar>\n  <button ngMenuTrigger [menu]=\"fileMenu\">File</button>\n  <button ngMenuTrigger [menu]=\"editMenu\">Edit</button>\n</div>\n\n<div ngMenu #fileMenu=\"ngMenu\">\n  <div ngMenuItem value=\"New\">New</div>\n  <div ngMenuItem value=\"Open\">Open</div>\n</div>\n\n<div ngMenu #editMenu=\"ngMenu\">\n  <div ngMenuItem value=\"Cut\">Cut</div>\n  <div ngMenuItem value=\"Copy\">Copy</div>\n</div>\n```",
-      "jsdocTags": [
-        {
-          "name": "see",
-          "comment": "[Menu](guide/aria/menu)"
-        },
-        {
-          "name": "see",
-          "comment": "[MenuBar](guide/aria/menubar)"
-        }
-      ],
-      "rawComment": "/**\n * A menu bar of menu items.\n *\n * Like the `ngMenu`, a `ngMenuBar` is used to offer a list of menu item choices to users.\n * However, a menubar is used to display a persistent, top-level, always-visible set of\n * menu item choices, typically found at the top of an application window.\n *\n * ```html\n * <div ngMenuBar>\n *   <button ngMenuTrigger [menu]=\"fileMenu\">File</button>\n *   <button ngMenuTrigger [menu]=\"editMenu\">Edit</button>\n * </div>\n *\n * <div ngMenu #fileMenu=\"ngMenu\">\n *   <div ngMenuItem value=\"New\">New</div>\n *   <div ngMenuItem value=\"Open\">Open</div>\n * </div>\n *\n * <div ngMenu #editMenu=\"ngMenu\">\n *   <div ngMenuItem value=\"Cut\">Cut</div>\n *   <div ngMenuItem value=\"Copy\">Copy</div>\n * </div>\n * ```\n *\n * @see [Menu](guide/aria/menu)\n * @see [MenuBar](guide/aria/menubar)\n */",
-      "implements": [
-        "OnDestroy"
-      ],
-      "isStandalone": true,
-      "selector": "[ngMenuBar]",
-      "exportAs": [
-        "ngMenuBar"
-      ],
-      "aliases": [
-        "ngMenuBar"
-      ],
-      "source": {
-        "filePath": "/src/aria/menu/menu-bar.ts",
-        "startLine": 55,
-        "endLine": 139
+        "startLine": 44,
+        "endLine": 146
       }
     },
     {
@@ -1036,15 +1036,7 @@
       "@angular/cdk/bidi"
     ],
     [
-      "model",
-      "@angular/core"
-    ],
-    [
-      "OnDestroy",
-      "@angular/core"
-    ],
-    [
-      "OnInit",
+      "afterNextRender",
       "@angular/core"
     ],
     [
@@ -1052,11 +1044,11 @@
       "@angular/core"
     ],
     [
-      "_IdGenerator",
-      "@angular/cdk/a11y"
+      "model",
+      "@angular/core"
     ],
     [
-      "afterNextRender",
+      "OnDestroy",
       "@angular/core"
     ],
     [
@@ -1066,6 +1058,14 @@
     [
       "signal",
       "@angular/core"
+    ],
+    [
+      "OnInit",
+      "@angular/core"
+    ],
+    [
+      "_IdGenerator",
+      "@angular/cdk/a11y"
     ],
     [
       "Signal",
@@ -1088,11 +1088,11 @@
       "@angular/aria/menu"
     ],
     [
-      "MenuItem",
+      "MenuBar",
       "@angular/aria/menu"
     ],
     [
-      "MenuBar",
+      "MenuItem",
       "@angular/aria/menu"
     ],
     [
@@ -1149,6 +1149,50 @@
     ],
     [
       "MenuTrigger.close",
+      "@angular/aria/menu"
+    ],
+    [
+      "MenuBar",
+      "@angular/aria/menu"
+    ],
+    [
+      "MenuBar.element",
+      "@angular/aria/menu"
+    ],
+    [
+      "MenuBar.disabled",
+      "@angular/aria/menu"
+    ],
+    [
+      "MenuBar.softDisabled",
+      "@angular/aria/menu"
+    ],
+    [
+      "MenuBar.textDirection",
+      "@angular/aria/menu"
+    ],
+    [
+      "MenuBar.value",
+      "@angular/aria/menu"
+    ],
+    [
+      "MenuBar.wrap",
+      "@angular/aria/menu"
+    ],
+    [
+      "MenuBar.typeaheadDelay",
+      "@angular/aria/menu"
+    ],
+    [
+      "MenuBar.itemSelected",
+      "@angular/aria/menu"
+    ],
+    [
+      "MenuBar.ngOnDestroy",
+      "@angular/aria/menu"
+    ],
+    [
+      "MenuBar.close",
       "@angular/aria/menu"
     ],
     [
@@ -1213,50 +1257,6 @@
     ],
     [
       "MenuItem.close",
-      "@angular/aria/menu"
-    ],
-    [
-      "MenuBar",
-      "@angular/aria/menu"
-    ],
-    [
-      "MenuBar.element",
-      "@angular/aria/menu"
-    ],
-    [
-      "MenuBar.disabled",
-      "@angular/aria/menu"
-    ],
-    [
-      "MenuBar.softDisabled",
-      "@angular/aria/menu"
-    ],
-    [
-      "MenuBar.textDirection",
-      "@angular/aria/menu"
-    ],
-    [
-      "MenuBar.value",
-      "@angular/aria/menu"
-    ],
-    [
-      "MenuBar.wrap",
-      "@angular/aria/menu"
-    ],
-    [
-      "MenuBar.typeaheadDelay",
-      "@angular/aria/menu"
-    ],
-    [
-      "MenuBar.itemSelected",
-      "@angular/aria/menu"
-    ],
-    [
-      "MenuBar.ngOnDestroy",
-      "@angular/aria/menu"
-    ],
-    [
-      "MenuBar.close",
       "@angular/aria/menu"
     ],
     [
