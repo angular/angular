@@ -408,6 +408,113 @@ impl OverlayFileSystem {
         None
     }
 
+    /// Check whether `path` exists directly in the virtual overlay or physical filesystem,
+    /// without falling back across `rootDirs`.
+    pub(crate) fn exists_without_root_dirs(&self, path: &Path) -> bool {
+        if self.get_virtual_entry(path).is_some_and(|vf| !vf.is_dir) {
+            return true;
+        }
+        crate::perf::count(Counter::FsStatCalls, 1);
+        self.physical
+            .metadata(path)
+            .is_ok_and(|m| m.is_dir() || self.is_allowed(path))
+    }
+
+    /// Canonicalize a host path without falling back across `rootDirs`.
+    ///
+    /// Falling back to `resolve_across_root_dirs` for host invalidation/update paths would rewrite
+    /// a missing, deleted, or newly shadowed path to a surviving peer file in another `rootDirs`
+    /// entry. Instead:
+    /// - absolutize relative paths against `self.cwd` and resolve non-directory virtual overlay
+    ///   hits directly (preserving the virtual entry's stored spelling),
+    /// - when `preserve_symlinks` is `true`, return the structurally normalized path,
+    /// - when `preserve_symlinks` is `false`, canonicalize the path (or nearest surviving
+    ///   directory ancestor on `NotFound`/`NotADirectory`) without pre-collapsing `..` across
+    ///   symlinks, then apply any remaining components.
+    pub(crate) fn canonicalize_without_root_dirs(&self, path: &Path) -> PathBuf {
+        let is_abs = is_absolute_path(path);
+        let abs_path = if is_abs {
+            std::borrow::Cow::Borrowed(path)
+        } else {
+            std::borrow::Cow::Owned(self.cwd.join(path))
+        };
+
+        let virtual_hit = self
+            .get_virtual_entry(&abs_path)
+            .filter(|vf| !vf.is_dir)
+            .or_else(|| {
+                (!is_abs)
+                    .then(|| self.get_virtual_entry(path).filter(|vf| !vf.is_dir))
+                    .flatten()
+            });
+        if let Some(vf) = virtual_hit {
+            return vf.path;
+        }
+
+        if self.preserve_symlinks.load(Ordering::Relaxed) {
+            return normalize_path_structural(&abs_path).into_owned();
+        }
+
+        enum SuffixComponent<'a> {
+            Normal(&'a std::ffi::OsStr),
+            ParentDir,
+        }
+
+        let mut suffix: Vec<SuffixComponent<'_>> = Vec::new();
+        let mut comps = abs_path.components();
+        loop {
+            let current = comps.as_path();
+            if current.as_os_str().is_empty() {
+                return normalize_path_structural(&abs_path).into_owned();
+            }
+            crate::perf::count(Counter::FsCanonicalizeCalls, 1);
+            match self.physical.canonicalize(current) {
+                Ok(mut canonical) => {
+                    if suffix.is_empty() {
+                        return canonical;
+                    }
+                    // When walking up past missing/non-directory components, only accept an
+                    // ancestor that is a directory so a directory replaced by a file (or a
+                    // symlink to an unrelated file) does not redirect the path to that file.
+                    crate::perf::count(Counter::FsStatCalls, 1);
+                    if !self
+                        .physical
+                        .metadata(&canonical)
+                        .is_ok_and(|m| !m.is_dir())
+                    {
+                        for comp in suffix.into_iter().rev() {
+                            match comp {
+                                SuffixComponent::Normal(seg) => canonical.push(seg),
+                                SuffixComponent::ParentDir => {
+                                    canonical.pop();
+                                }
+                            }
+                        }
+                        return canonical;
+                    }
+                }
+                Err(e)
+                    if matches!(
+                        e.kind(),
+                        std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory
+                    ) => {}
+                Err(_) => return normalize_path_structural(&abs_path).into_owned(),
+            }
+            match comps.next_back() {
+                Some(std::path::Component::Normal(seg)) => {
+                    suffix.push(SuffixComponent::Normal(seg));
+                }
+                Some(std::path::Component::ParentDir) => {
+                    suffix.push(SuffixComponent::ParentDir);
+                }
+                Some(std::path::Component::CurDir) => {}
+                Some(std::path::Component::RootDir | std::path::Component::Prefix(_)) | None => {
+                    return normalize_path_structural(&abs_path).into_owned();
+                }
+            }
+        }
+    }
+
     /// Clear cached `is_allowed` decisions so subsequent lookups re-evaluate against disk.
     pub fn clear_allowed_cache(&self) {
         if self.allowed_sources.is_some() {
@@ -1619,6 +1726,208 @@ mod tests {
         assert!(file_meta.is_symlink());
         assert_eq!(fs.read_link(&link_dir).unwrap(), real_dir);
         assert_eq!(fs.read_link(&link_file).unwrap(), real_file);
+    }
+
+    #[test]
+    fn test_canonicalize_and_exists_without_root_dirs_skips_root_dirs_fallback() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        let src_dir = root.join("src");
+        let bin_dir = root.join("bin");
+        std::fs::create_dir_all(&src_dir).unwrap();
+        std::fs::create_dir_all(&bin_dir).unwrap();
+
+        let src_html = src_dir.join("x.html");
+        let bin_html = bin_dir.join("x.html");
+        std::fs::write(&bin_html, "<p>bin</p>").unwrap();
+
+        let fs = OverlayFileSystem::new_with_overlay();
+        fs.set_root_dirs(vec![src_dir, bin_dir]);
+
+        // `FileSystem::canonicalize` and `metadata` fall back across `rootDirs` to `bin/x.html`.
+        assert_eq!(fs.canonicalize(&src_html).unwrap(), bin_html);
+        assert!(fs.metadata(&src_html).is_ok());
+
+        // Direct helpers must not fall back to `bin/x.html`.
+        assert_eq!(fs.canonicalize_without_root_dirs(&src_html), src_html);
+        assert!(!fs.exists_without_root_dirs(&src_html));
+        assert!(fs.exists_without_root_dirs(&bin_html));
+
+        // Once a virtual file is upserted at `src/x.html`, direct existence sees it.
+        fs.upsert_file(src_html.clone(), "<p>src</p>".to_string());
+        assert!(fs.exists_without_root_dirs(&src_html));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn test_canonicalize_without_root_dirs_preserve_symlinks_and_parent_dir() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        let real_src = root.join("real_src");
+        let real_sub = real_src.join("sub");
+        std::fs::create_dir_all(&real_sub).unwrap();
+        std::fs::write(real_src.join("x.html"), "<p>real</p>").unwrap();
+        std::fs::write(real_sub.join("existing.html"), "<p>sub</p>").unwrap();
+
+        let link_src = root.join("link_src");
+        let link_sub = root.join("link_sub");
+        std::os::unix::fs::symlink(&real_src, &link_src).unwrap();
+        std::os::unix::fs::symlink(&real_sub, &link_sub).unwrap();
+
+        let fs = OverlayFileSystem::new_with_overlay();
+
+        // `preserve_symlinks = false`: resolves existing symlinks, multi-level deleted ancestors,
+        // and `..` after symlink resolution rather than lexically before `canonicalize`.
+        assert_eq!(
+            fs.canonicalize_without_root_dirs(&link_src.join("sub/existing.html")),
+            real_sub.join("existing.html")
+        );
+        assert_eq!(
+            fs.canonicalize_without_root_dirs(&link_src.join("deleted_a/deleted_b/x.html")),
+            real_src.join("deleted_a/deleted_b/x.html")
+        );
+        assert_eq!(
+            fs.canonicalize_without_root_dirs(&link_sub.join("../x.html")),
+            real_src.join("x.html")
+        );
+        assert_eq!(
+            fs.canonicalize_without_root_dirs(&link_sub.join("../missing.html")),
+            real_src.join("missing.html")
+        );
+        assert_eq!(
+            fs.canonicalize_without_root_dirs(&link_sub.join("deleted_dir/../missing.html")),
+            real_sub.join("missing.html")
+        );
+        assert_eq!(
+            fs.canonicalize_without_root_dirs(&link_sub.join("deleted_dir/../../missing.html")),
+            real_src.join("missing.html")
+        );
+
+        // `preserve_symlinks = true`: keeps symlinks and normalizes lexically.
+        fs.set_preserve_symlinks(true);
+        assert_eq!(
+            fs.canonicalize_without_root_dirs(&link_src.join("deleted_a/x.html")),
+            link_src.join("deleted_a/x.html")
+        );
+        assert_eq!(
+            fs.canonicalize_without_root_dirs(&link_sub.join("../x.html")),
+            root.join("x.html")
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn test_canonicalize_without_root_dirs_not_a_directory() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        let real_src = root.join("real_src");
+        let other_dir = root.join("other");
+        std::fs::create_dir_all(&real_src).unwrap();
+        std::fs::create_dir_all(&other_dir).unwrap();
+
+        let link_src = root.join("link_src");
+        std::os::unix::fs::symlink(&real_src, &link_src).unwrap();
+
+        // Regular file replacing a former directory.
+        let regular_file = real_src.join("as_file");
+        std::fs::write(&regular_file, "not a dir").unwrap();
+
+        // Symlink to an unrelated regular file replacing a former directory.
+        let unrelated_file = other_dir.join("unrelated.txt");
+        std::fs::write(&unrelated_file, "other").unwrap();
+        std::os::unix::fs::symlink(&unrelated_file, real_src.join("as_link_file")).unwrap();
+
+        let fs = OverlayFileSystem::new_with_overlay();
+
+        // `ENOTDIR` walks up to the surviving directory ancestor (`real_src`).
+        assert_eq!(
+            fs.canonicalize_without_root_dirs(&link_src.join("as_file/x.html")),
+            real_src.join("as_file/x.html")
+        );
+        // Must not redirect `link_src/as_link_file/x.html` to `other/unrelated.txt/x.html`.
+        assert_eq!(
+            fs.canonicalize_without_root_dirs(&link_src.join("as_link_file/x.html")),
+            real_src.join("as_link_file/x.html")
+        );
+        // Querying the symlink-to-file itself still resolves to its target.
+        assert_eq!(
+            fs.canonicalize_without_root_dirs(&link_src.join("as_link_file")),
+            unrelated_file
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn test_canonicalize_without_root_dirs_symlinked_cwd_and_virtual_dirs() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        let real_cwd = root.join("real_cwd");
+        std::fs::create_dir_all(&real_cwd).unwrap();
+        let link_cwd = root.join("link_cwd");
+        std::os::unix::fs::symlink(&real_cwd, &link_cwd).unwrap();
+
+        let mut fs = OverlayFileSystem::new_with_overlay();
+        fs.cwd = Arc::new(link_cwd.clone());
+
+        let virtual_file = link_cwd.join("Src/X.html");
+        fs.upsert_file(virtual_file.clone(), "<p>virtual</p>".to_string());
+
+        // Relative path absolutizes against `cwd` before virtual lookup so it hits the virtual
+        // file stored under `link_cwd` instead of falling through to `real_cwd`.
+        assert_eq!(
+            fs.canonicalize_without_root_dirs(Path::new("Src/X.html")),
+            virtual_file
+        );
+
+        // Ancestor virtual directory entries created by `upsert_file` must not shadow physical
+        // symlink canonicalization when canonicalizing the directory itself.
+        assert_eq!(fs.canonicalize_without_root_dirs(&link_cwd), real_cwd);
+    }
+
+    #[test]
+    fn test_canonicalize_without_root_dirs_virtual_spelling_and_noop_fs() {
+        let mut fs = OverlayFileSystem::new_with_allowed_sources_and_fs(
+            None,
+            Arc::new(crate::physical_fs::NoopFs),
+        );
+        fs.cwd = Arc::new(PathBuf::from("/project"));
+
+        let spelled = PathBuf::from("/project/Src/App.html");
+        fs.upsert_file(spelled.clone(), "<p>app</p>".to_string());
+        fs.upsert_file(PathBuf::from("rel_only/x.html"), "<p>rel</p>".to_string());
+
+        // Returns `vf.path` spelling for both relative and normalized queries.
+        assert_eq!(
+            fs.canonicalize_without_root_dirs(Path::new("Src/App.html")),
+            spelled
+        );
+        assert_eq!(
+            fs.canonicalize_without_root_dirs(Path::new("/project/Src/./App.html")),
+            spelled
+        );
+        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        {
+            assert_eq!(
+                fs.canonicalize_without_root_dirs(Path::new("/project/src/app.html")),
+                spelled
+            );
+            assert_eq!(
+                fs.canonicalize_without_root_dirs(Path::new("src/app.html")),
+                spelled
+            );
+        }
+
+        // Relative fallback still finds virtual entries inserted under relative keys.
+        assert_eq!(
+            fs.canonicalize_without_root_dirs(Path::new("rel_only/x.html")),
+            PathBuf::from("rel_only/x.html")
+        );
+
+        // On `NoopFs` (`ErrorKind::Unsupported`), falls back to structural normalization.
+        assert_eq!(
+            fs.canonicalize_without_root_dirs(Path::new("src/../missing.html")),
+            PathBuf::from("/project/missing.html")
+        );
     }
 }
 
