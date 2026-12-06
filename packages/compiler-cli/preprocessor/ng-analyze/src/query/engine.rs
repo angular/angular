@@ -1904,6 +1904,7 @@ impl QueryEngine {
                 source_file_validator_diagnostics: Vec::new(),
                 signal_debug_names: Vec::new(),
                 is_core: false,
+                is_ambient_script_dts: result.is_ambient_script_dts,
                 top_level_value_bindings: None,
                 namespace_alias_conflicts: Vec::new(),
             });
@@ -2024,6 +2025,7 @@ impl QueryEngine {
             source_file_validator_diagnostics: analysis.source_file_validator_diagnostics,
             signal_debug_names: analysis.signal_debug_names,
             is_core: analysis.is_core,
+            is_ambient_script_dts: false,
             top_level_value_bindings: analysis.top_level_value_bindings,
             namespace_alias_conflicts: analysis.namespace_alias_conflicts,
         })
@@ -6072,6 +6074,212 @@ mod tests {
             assert!(
                 observed.contains(&expected),
                 "missing expected ResolveRequest {expected:?} in {observed:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn async_host_resolves_dts_import_type_even_when_type_only_requests_return_none() {
+        use crate::host::{
+            AnalysisHost, HostError, HostFuture, IdKind, ImportKind, LoadKind, LoadedModule,
+            ModuleFormat, ModuleId, ResolveRequest, ResolvedModule, ResolvedResourceId,
+            ResourceKind,
+        };
+
+        struct TypeOnlySkippingHost {
+            observed_resolves: Mutex<Vec<(String, String, ImportKind, bool)>>,
+            resolutions: HashMap<(String, String), ResolvedModule>,
+            modules: HashMap<String, LoadedModule>,
+        }
+
+        impl AnalysisHost for TypeOnlySkippingHost {
+            fn resolve(
+                &self,
+                req: ResolveRequest,
+            ) -> HostFuture<Result<Option<ResolvedModule>, HostError>> {
+                self.observed_resolves.lock().unwrap().push((
+                    req.importer.as_str().to_owned(),
+                    req.specifier.clone(),
+                    req.kind,
+                    req.type_only,
+                ));
+                if req.type_only {
+                    return yield_once(Ok(None));
+                }
+                let hit = self
+                    .resolutions
+                    .get(&(req.importer.as_str().to_owned(), req.specifier))
+                    .cloned();
+                yield_once(Ok(hit))
+            }
+
+            fn load(
+                &self,
+                id: &ModuleId,
+                _kind: LoadKind,
+                _external: bool,
+            ) -> HostFuture<Result<Option<LoadedModule>, HostError>> {
+                let hit = self.modules.get(id.as_str()).cloned();
+                yield_once(Ok(hit))
+            }
+
+            fn resolve_resource(
+                &self,
+                _containing: &ModuleId,
+                _url: &str,
+                _kind: ResourceKind,
+            ) -> HostFuture<Result<Option<ResolvedResourceId>, HostError>> {
+                yield_once(Ok(None))
+            }
+        }
+
+        let app_mod = ModuleId::new("/dts_async/app.ts");
+        let target_a_dts = ModuleId::new("/dts_async/target_a.d.ts");
+        let leaf_dir_dts = ModuleId::new("/dts_async/leaf_dir.d.ts");
+        let host_dir_dts = ModuleId::new("/dts_async/host_dir.d.ts");
+
+        let mut resolutions = HashMap::new();
+        resolutions.insert(
+            (app_mod.as_str().to_owned(), "./target_a".to_owned()),
+            ResolvedModule {
+                id: target_a_dts.clone(),
+                id_kind: IdKind::Path,
+                format: Some(ModuleFormat::Dts),
+                external: false,
+            },
+        );
+        resolutions.insert(
+            (target_a_dts.as_str().to_owned(), "./leaf_dir".to_owned()),
+            ResolvedModule {
+                id: leaf_dir_dts.clone(),
+                id_kind: IdKind::Path,
+                format: Some(ModuleFormat::Dts),
+                external: false,
+            },
+        );
+        resolutions.insert(
+            (target_a_dts.as_str().to_owned(), "./host_dir".to_owned()),
+            ResolvedModule {
+                id: host_dir_dts.clone(),
+                id_kind: IdKind::Path,
+                format: Some(ModuleFormat::Dts),
+                external: false,
+            },
+        );
+
+        let mut modules = HashMap::new();
+        modules.insert(
+            app_mod.as_str().to_owned(),
+            LoadedModule {
+                code: Arc::from(
+                    "import { Component } from '@angular/core';\n\
+                     import { TargetAMod, TargetADir } from './target_a';\n\
+                     @Component({\n\
+                       selector: 'app-cmp',\n\
+                       template: '<div leafDir targetA></div>',\n\
+                       imports: [TargetAMod, TargetADir],\n\
+                     })\n\
+                     export class AppCmp {}\n",
+                ),
+                format: Some(ModuleFormat::Ts),
+            },
+        );
+        modules.insert(
+            target_a_dts.as_str().to_owned(),
+            LoadedModule {
+                code: Arc::from(
+                    "import * as i0 from '@angular/core';\n\
+                     import type * as i1 from './leaf_dir';\n\
+                     import type * as i2 from './host_dir';\n\
+                     export declare class TargetAMod {\n\
+                       static ɵmod: i0.ɵɵNgModuleDeclaration<TargetAMod, [typeof i1.LeafDir], never, [typeof i1.LeafDir]>;\n\
+                     }\n\
+                     export declare class TargetADir {\n\
+                       static ɵdir: i0.ɵɵDirectiveDeclaration<TargetADir, '[targetA]', never, {}, {}, never, never, true, [{ directive: typeof i2.HostDir; inputs: {}; outputs: {}; }]>;\n\
+                     }\n",
+                ),
+                format: Some(ModuleFormat::Dts),
+            },
+        );
+        modules.insert(
+            leaf_dir_dts.as_str().to_owned(),
+            LoadedModule {
+                code: Arc::from(
+                    "import * as i0 from '@angular/core';\n\
+                     export declare class LeafDir {\n\
+                       static ɵdir: i0.ɵɵDirectiveDeclaration<LeafDir, '[leafDir]', never, {}, {}, never, never, false, never>;\n\
+                     }\n",
+                ),
+                format: Some(ModuleFormat::Dts),
+            },
+        );
+        modules.insert(
+            host_dir_dts.as_str().to_owned(),
+            LoadedModule {
+                code: Arc::from(
+                    "import * as i0 from '@angular/core';\n\
+                     export declare class HostDir {\n\
+                       static ɵdir: i0.ɵɵDirectiveDeclaration<HostDir, '[hostDir]', never, {}, {}, never, never, true, never>;\n\
+                     }\n",
+                ),
+                format: Some(ModuleFormat::Dts),
+            },
+        );
+
+        let host = Arc::new(TypeOnlySkippingHost {
+            observed_resolves: Mutex::new(Vec::new()),
+            resolutions,
+            modules,
+        });
+        let registry = Arc::new(ResourceRegistry::default());
+        let entrypoints = Arc::new(std::sync::RwLock::new(vec![PathBuf::from(
+            app_mod.as_str(),
+        )]));
+        let engine = QueryEngine::new_default_with_host(host.clone(), registry, entrypoints);
+        let app_id = engine.intern_path(app_mod.as_str());
+        let ctx = QueryContext::new(engine);
+        let semantic =
+            block_on_with_timeout(async move { ctx.analyze_file_semantic(app_id).await });
+
+        assert!(
+            semantic.diagnostics.is_empty(),
+            "unexpected diagnostics: {:?}",
+            semantic.diagnostics
+        );
+        let comp = match &semantic.classes[0].decorator {
+            crate::analyzer::DecoratorData::Component(c) => c,
+            other => panic!("expected Component, got {other:?}"),
+        };
+        let decls = comp
+            .resolved_declarations
+            .as_ref()
+            .expect("resolved_declarations");
+        assert!(
+            decls.iter().any(|d| d.reference.name == "LeafDir"),
+            "LeafDir must resolve through target_a.d.ts even when host skips type_only requests: {:?}",
+            decls.iter().map(|d| &d.reference.name).collect::<Vec<_>>()
+        );
+        let target_a_dir = decls
+            .iter()
+            .find(|d| d.reference.name == "TargetADir")
+            .expect("TargetADir in scope");
+        let hds = target_a_dir
+            .resolved_host_directives
+            .as_ref()
+            .expect("TargetADir resolved_host_directives");
+        assert_eq!(hds.len(), 1);
+        assert_eq!(hds[0].directive.reference.name, "HostDir");
+
+        let observed = host.observed_resolves.lock().unwrap().clone();
+        for spec in ["./leaf_dir", "./host_dir"] {
+            assert!(
+                observed.contains(&(
+                    target_a_dts.as_str().to_owned(),
+                    spec.to_owned(),
+                    ImportKind::Static,
+                    false
+                )),
+                "expected non-type-only resolve request for {spec} from target_a.d.ts, got: {observed:?}"
             );
         }
     }

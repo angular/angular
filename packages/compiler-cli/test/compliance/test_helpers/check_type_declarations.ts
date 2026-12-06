@@ -28,6 +28,9 @@ export function checkTypeDeclarations(fs: FileSystem, emittedFiles: AbsoluteFsPa
         if (normalized.includes('import * as i0 from "@angular/core"')) {
           normalized = normalized.replace(/import\("@angular\/core"\)\./g, 'i0.');
         }
+        // In `.d.ts` files `import type * as` is semantically identical to `import * as`;
+        // ngp emits `import type` in `.ng.ts` so type-only namespaces are elided from JS.
+        normalized = normalized.replace(/\bimport type \* as /g, 'import * as ');
         return normalized.replace(/\s+/g, ' ').trim();
       }
     : (text: string): string => text.trim();

@@ -29,10 +29,7 @@ pub fn resolve_local_expression<'r, 'a>(
         return expr;
     };
 
-    if scoping
-        .symbol_flags(symbol_id)
-        .contains(SymbolFlags::Import)
-    {
+    if scoping.symbol_flags(symbol_id).is_import() {
         return expr;
     }
 
@@ -248,10 +245,7 @@ pub(crate) fn import_of_identifier<'a>(
     let ref_id = ident.reference_id.get()?;
     let scoping = semantic.scoping();
     let symbol_id = scoping.get_reference(ref_id).symbol_id()?;
-    if !scoping
-        .symbol_flags(symbol_id)
-        .contains(SymbolFlags::Import)
-    {
+    if !scoping.symbol_flags(symbol_id).is_import() {
         return None;
     }
 

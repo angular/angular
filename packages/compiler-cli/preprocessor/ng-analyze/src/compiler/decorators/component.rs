@@ -62,15 +62,15 @@ async fn project_reference(
     consumer_path: &Path,
 ) -> crate::types::metadata::ReferenceMetadata {
     let target_path = ctx.engine.lookup_path(reference.file);
-    let declaring_export_name = ctx.declaring_export_name(reference).await;
-    ctx.engine.reference_strategy.emit_with_kinds(
+    let declaring_export = ctx.declaring_export(reference).await;
+    ctx.engine.reference_strategy.emit_for_export(
         reference,
         consumer,
         consumer_path,
         ctx.engine.lookup_kind(consumer),
         &target_path,
         ctx.engine.lookup_kind(reference.file),
-        declaring_export_name.as_deref(),
+        &declaring_export,
     )
 }
 
@@ -428,6 +428,18 @@ async fn validate_own_host_directives(
                 message,
             ));
         };
+
+        let projected = project_reference(ctx, &entry.directive, reference_id.file, file_path).await;
+        if projected.local_alias.is_none()
+            && projected.consumer_import.is_none()
+            && projected.typecheck_import.is_none()
+        {
+            push(
+                crate::ErrorCode::IMPORT_GENERATION_FAILURE,
+                format!("Unable to import class {}.", entry.directive.name),
+            );
+            continue;
+        }
 
         let Some(resolved) =
             resolve_host_directive_class(ctx, entry, reference_id.file, file_path).await

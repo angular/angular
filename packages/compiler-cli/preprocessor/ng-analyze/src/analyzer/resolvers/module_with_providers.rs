@@ -8,7 +8,6 @@ use crate::evaluator::value::{
 use crate::utils::ANGULAR_CORE;
 use oxc_ast::ast::{IdentifierReference, TSSignature, TSType, TSTypeQueryExprName};
 use oxc_span::Span;
-use oxc_syntax::symbol::SymbolFlags;
 
 /// `Module.forRoot(...)`-style calls whose declaration's return type names the resulting
 /// NgModule: `ModuleWithProviders<T>` or an intersection containing `{ngModule: typeof T}`.
@@ -187,10 +186,7 @@ fn import_source_of<'a>(
     let ref_id = ident.reference_id.get()?;
     let scoping = input.semantic.scoping();
     let symbol_id = scoping.get_reference(ref_id).symbol_id()?;
-    if !scoping
-        .symbol_flags(symbol_id)
-        .contains(SymbolFlags::Import)
-    {
+    if !scoping.symbol_flags(symbol_id).is_import() {
         return None;
     }
     let local_name = scoping.symbol_name(symbol_id);

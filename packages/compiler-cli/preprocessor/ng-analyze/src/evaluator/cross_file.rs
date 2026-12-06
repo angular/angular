@@ -33,7 +33,9 @@ pub struct DeclaredSymbol {
 impl DeclaredSymbol {
     pub fn is_type_only(&self) -> bool {
         self.flags.intersects(SymbolFlags::ConstEnum)
-            || (self.flags.intersects(SymbolFlags::Type)
+            || (self
+                .flags
+                .intersects(SymbolFlags::Type | SymbolFlags::TypeImport)
                 && !self.flags.intersects(SymbolFlags::Value))
     }
 }
@@ -265,7 +267,7 @@ fn chase_symbol_in_file_inner(
                 binds_locally: module_record
                     .import_entries
                     .iter()
-                    .any(|import| import.local_name.name.as_str() == name),
+                    .any(|import| !import.is_type && import.local_name.name.as_str() == name),
             };
         }
     }
@@ -321,12 +323,15 @@ fn chase_symbol_in_file_inner(
                     | SymbolFlags::TypeAlias
                     | SymbolFlags::Interface,
             );
-            if has_local_decl || !flags.contains(SymbolFlags::Import) {
+            if has_local_decl || !flags.is_import() {
                 return ChaseTarget::LocalBinding(symbol_id, flags);
             }
         }
 
         for entry in &module_record.import_entries {
+            if entry.is_type {
+                continue;
+            }
             if entry.local_name.name.as_str() == name {
                 let original_name = match &entry.import_name {
                     ImportImportName::Name(ns) => ns.name.to_string(),
