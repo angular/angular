@@ -20,7 +20,17 @@ import {
   ɵWritable as Writable,
 } from '@angular/core';
 import {BehaviorSubject, combineLatest, EMPTY, from, Observable, of, Subject} from 'rxjs';
-import {catchError, filter, finalize, map, switchMap, take, takeUntil, tap} from 'rxjs/operators';
+import {
+  catchError,
+  filter,
+  finalize,
+  map,
+  switchMap,
+  take,
+  takeUntil,
+  tap,
+  throwIfEmpty,
+} from 'rxjs/operators';
 
 import {createRouterState} from './create_router_state';
 
@@ -57,6 +67,7 @@ import {
 import {
   isNavigationCancelingError,
   isRedirectingNavigationCancelingError,
+  navigationCancelingError,
   redirectingNavigationError,
 } from './navigation_canceling_error';
 import {ActivateRoutes} from './operators/activate_routes';
@@ -694,74 +705,49 @@ export class NavigationTransitions {
               return EMPTY;
             }
 
-            if (t.guards.canActivateChecks.length === 0) {
-              // TODO(v23): Run createRouterState before resolveData in 3p as well.
-              // g3-only t = createAndSetRouterState(t);
-              return of(t);
+            if (t.guards.canActivateChecks.length > 0) {
+              const resolveStart = new ResolveStart(
+                t.id,
+                this.urlSerializer.serialize(t.extractedUrl),
+                this.urlSerializer.serialize(t.urlAfterRedirects!),
+                t.targetSnapshot!,
+              );
+              this.events.next(resolveStart);
+              if (!shouldContinueNavigation()) {
+                return EMPTY;
+              }
             }
 
-            const resolveStart = new ResolveStart(
-              t.id,
-              this.urlSerializer.serialize(t.extractedUrl),
-              this.urlSerializer.serialize(t.urlAfterRedirects!),
-              t.targetSnapshot!,
-            );
-            this.events.next(resolveStart);
-            if (!shouldContinueNavigation()) {
-              return EMPTY;
-            }
-
-            // TODO(v23): Run createRouterState before resolveData in 3p as well.
+            // TODO(v23): Run createRouterState and setupAndRunResources in parallel with
+            // resolveData in 3p as well.
             // g3-only t = createAndSetRouterState(t);
 
-            let dataResolved = false;
-            return of(t).pipe(
-              resolveData(this.paramsInheritanceStrategy),
-              tap({
-                next: () => {
-                  dataResolved = true;
-                  const resolveEnd = new ResolveEnd(
-                    t.id,
-                    this.urlSerializer.serialize(t.extractedUrl),
-                    this.urlSerializer.serialize(t.urlAfterRedirects!),
-                    t.targetSnapshot!,
-                  );
-                  this.events.next(resolveEnd);
-                },
-                complete: () => {
-                  if (!dataResolved) {
-                    this.cancelNavigationTransition(
-                      t,
-                      typeof ngDevMode === 'undefined' || ngDevMode
-                        ? `At least one route resolver didn't emit any value.`
-                        : '',
-                      NavigationCancellationCode.NoDataFromResolver,
-                    );
-                  }
-                },
-              }),
+            const resolve$ = this.resolveTransitionData(t);
+            // g3-only-start
+            // return this.runWithResources(
+            //   t,
+            //   resolve$.pipe(loadComponents(this.configLoader)),
+            //   abortController.signal,
+            // );
+            // g3-only-end
+            // 3p-only-start
+            return resolve$.pipe(
+              map((transition) => createAndSetRouterState(transition)),
+              switchMap((transition) =>
+                this.runWithResources(
+                  transition,
+                  of(transition).pipe(loadComponents(this.configLoader)),
+                  abortController.signal,
+                ),
+              ),
             );
+            // 3p-only-end
           }),
-
-          switchMap((t: NavigationTransition) => {
-            t = createAndSetRouterState(t); // 3p-only
+          tap((t: NavigationTransition) => {
             this.currentNavigation.update((nav) => {
               nav!.targetRouterState = t.targetRouterState!;
               return nav;
             });
-            return of(t);
-          }),
-
-          // --- LOAD COMPONENTS AND RESOURCES ---
-          switchMap((t: NavigationTransition) => {
-            const loadComponents$ = of(t).pipe(loadComponents(this.configLoader));
-            if (!this.routerResourcesFeature) {
-              return loadComponents$;
-            }
-            const setupResources$ = of(t).pipe(
-              this.routerResourcesFeature.setupAndRunResources(abortController.signal),
-            );
-            return combineLatest([loadComponents$, setupResources$]).pipe(map(() => t));
           }),
           switchTap(() => this.afterPreactivation()),
 
@@ -989,6 +975,47 @@ export class NavigationTransitions {
         // casting because `pipe` returns observable({}) when called with 8+ arguments
       }),
     ) as Observable<NavigationTransition>;
+  }
+
+  private resolveTransitionData(t: NavigationTransition): Observable<NavigationTransition> {
+    if (t.guards.canActivateChecks.length === 0) {
+      return of(t);
+    }
+
+    return of(t).pipe(
+      resolveData(this.paramsInheritanceStrategy),
+      throwIfEmpty(() =>
+        navigationCancelingError(
+          typeof ngDevMode === 'undefined' || ngDevMode
+            ? `At least one route resolver didn't emit any value.`
+            : '',
+          NavigationCancellationCode.NoDataFromResolver,
+        ),
+      ),
+      tap(() => {
+        const resolveEnd = new ResolveEnd(
+          t.id,
+          this.urlSerializer.serialize(t.extractedUrl),
+          this.urlSerializer.serialize(t.urlAfterRedirects!),
+          t.targetSnapshot!,
+        );
+        this.events.next(resolveEnd);
+      }),
+    );
+  }
+
+  private runWithResources(
+    t: NavigationTransition,
+    work$: Observable<NavigationTransition>,
+    abortSignal: AbortSignal,
+  ): Observable<NavigationTransition> {
+    if (!this.routerResourcesFeature) {
+      return work$;
+    }
+    const setupResources$ = of(t).pipe(
+      this.routerResourcesFeature.setupAndRunResources(abortSignal),
+    );
+    return combineLatest([work$, setupResources$]).pipe(map(() => t));
   }
 
   private cancelNavigationTransition(

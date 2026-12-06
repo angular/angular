@@ -908,33 +908,35 @@ describe('Router resources integration', () => {
 
   describe('rxResource Integration', () => {
     it('should successfully wrap and await an rxResource', async () => {
+      let sourceRes: Resource<string | undefined> | undefined;
       const {harness, router} = await setupRouter([
         {
           path: 'rx/:id',
           component: TargetCmp,
-          resources: (ctx) => ({
-            data: rxResource({
+          resources: (ctx) => {
+            const data = rxResource({
               params: () => ctx.params(),
               stream: ({params}: any) => of(`rx loaded ${params['id']}`).pipe(delay(10)),
-            }),
-          }),
+            });
+            sourceRes = data;
+            return {data};
+          },
         },
       ]);
 
       const nav = harness.navigateByUrl('/rx/123');
       await timeout(5);
 
-      // Pending route has not activated yet, so router.routerState.root.firstChild must remain null.
+      // Pending route has not activated yet, so router.routerState.root.firstChild must remain null
+      // and targetRouterState must not be set on currentNavigation until resources complete.
       expect(router.routerState.root.firstChild).toBeNull();
-      const targetState = (router.currentNavigation() as any)?.targetRouterState;
-      const pendingRoute = targetState?.firstChild(targetState.root);
-      const resourceRef = pendingRoute?.resources?.['data'];
-      expect(resourceRef?.isLoading()).toBe(true);
-      expect(resourceRef?.value()).toBeUndefined();
+      expect((router.currentNavigation() as any)?.targetRouterState).toBeUndefined();
+      expect(sourceRes?.isLoading()).toBe(true);
+      expect(sourceRes?.value()).toBeUndefined();
 
       await nav;
 
-      expect(router.routerState.root.firstChild).toBe(pendingRoute);
+      const resourceRef = router.routerState.root.firstChild?.resources?.['data'];
       expect(resourceRef?.isLoading()).toBe(false);
       expect(resourceRef?.value()).toBe('rx loaded 123');
     });
