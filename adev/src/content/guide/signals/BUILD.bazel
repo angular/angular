@@ -9,6 +9,7 @@ generate_guides(
     data = [
         "//adev/src/assets/images:signals.svg",
     ],
+    mermaid_blocks = True,
     visibility = ["//adev:__subpackages__"],
 )
 
