@@ -176,6 +176,10 @@ function insertEventRecordScript(
       `${JSON.stringify(Array.from(capture))}` +
       `);`;
 
+    if (nonce) {
+      eventDispatchScript.setAttribute('nonce', nonce);
+    }
+
     const replayScript = createScript(doc, replayScriptContents, nonce);
 
     // Insert replay script right after inlined event dispatch script, since it
