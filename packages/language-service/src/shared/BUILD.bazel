@@ -1,0 +1,36 @@
+load("//tools:defaults.bzl", "ts_project")
+
+package(default_visibility = ["//packages/language-service:__subpackages__"])
+
+ts_project(
+    name = "ast",
+    srcs = [
+        "completion_utils.ts",
+        "document_symbols.ts",
+        "linked_editing_range.ts",
+        "outlining_spans.ts",
+        "quick_info_built_ins.ts",
+        "rename_utils.ts",
+        "smart_selection.ts",
+        "template_target.ts",
+        "template_utils.ts",
+    ],
+    deps = [
+        "//packages/compiler",
+    ],
+)
+
+ts_project(
+    name = "tcb",
+    srcs = [
+        "signature_help.ts",
+        "tcb_target.ts",
+        "tcb_utils.ts",
+    ],
+    deps = [
+        ":ast",
+        "//:node_modules/typescript",
+        "//packages/compiler",
+        "//packages/compiler-cli/private",
+    ],
+)
