@@ -106,7 +106,7 @@ You can provide the following schema for type validation of these values.
 
 ```json {header: "schema.json"}
 {
-  "$schema": "https://json-schema.org/schema",
+  "$schema": "http://json-schema.org/schema",
   "type": "object",
   "properties": {
     "source": {
@@ -118,6 +118,8 @@ You can provide the following schema for type validation of these values.
   }
 }
 ```
+
+HELPFUL: The `$schema` value is an identifier, not a link, and the Angular CLI only recognizes it with `http`. Using `https` makes the builder fail with an error when the schema is loaded.
 
 HELPFUL: This is a minimal example, but the use of a schema for validation can be very powerful.
 For more information, see the [JSON schemas website](https://json-schema.org).
