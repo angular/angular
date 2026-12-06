@@ -672,8 +672,7 @@ export interface Component extends Directive {
  */
 export const Component: ComponentDecorator = makeDecorator(
   'Component',
-  // g3-only (c: Component = {}) => ({changeDetection: ChangeDetectionStrategy.OnPush, ...c}),
-  (c: Component = {}) => ({changeDetection: ChangeDetectionStrategy.Eager, ...c}), // 3p-only
+  (c: Component = {}) => ({changeDetection: ChangeDetectionStrategy.OnPush, ...c}),
   Directive,
   undefined,
   (type: Type<any>, meta: Component) => compileComponent(type, meta),
