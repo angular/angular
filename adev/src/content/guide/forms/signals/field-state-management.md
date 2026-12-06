@@ -65,7 +65,7 @@ Beyond `value()`, field state includes signals for validation, interaction track
 | **[Interaction](#interaction-state)**   | `touched()`  | User has focused and blurred the field (if interactive)                           |
 |                                         | `dirty()`    | User has modified the field (if interactive), even if value matches initial state |
 | **[Availability](#availability-state)** | `disabled()` | Field is disabled and doesn't affect parent form state                            |
-|                                         | `hidden()`   | Indicates field should be hidden; visibility in template is controlled with `@if` |
+|                                         | `hidden()`   | Indicates field should be hidden and doesn't affect parent form state; visibility in template is controlled with `@if` |
 |                                         | `readonly()` | Field is readonly and doesn't affect parent form state                            |
 
 These signals enable you to build responsive form user experiences that react to user behavior. The sections below explore each category in detail.
@@ -104,7 +104,7 @@ export class Login {
 | `valid()`   | Field passes all validation rules and has no pending validators |
 | `invalid()` | Field has validation errors                                     |
 
-When checking validity in code, use `invalid()` instead of `!valid()` if you want to distinguish between "has errors" and "validation pending." The reason for this is that both `valid()` and `invalid()` can be `false` simultaneously when async validation is pending because the field isn't valid yet since validation not complete and is also isn't invalid since no errors have been found yet.
+When checking validity in code, use `invalid()` instead of `!valid()` if you want to distinguish between "has errors" and "validation pending." The reason for this is that both `valid()` and `invalid()` can be `false` simultaneously when async validation is pending because the field isn't valid yet since validation has not completed and is also isn't invalid since no errors have been found yet.
 
 ### Reading validation errors
 
@@ -569,7 +569,7 @@ export class Signup {
   signupModel = signal({email: '', password: ''});
 
   signupForm = form(this.signupModel, (schemaPath) => {
-    email(schemaPath.email);
+    email(schemaPath.email, {message: 'Enter a valid email'});
   });
 }
 ```
@@ -821,7 +821,7 @@ Checking both `touched()` and validation state ensures styles only appear after 
 
 ## Focus a form control bound to a form field
 
-Angular Signal Forms provide a `focusBoundControl()` method on field state that lets you programmatically move [focus](https://developer.mozilla.org/en-US/docs/Web/API/HTMLElement/focus) to the form control associated with a given form field.
+Angular Signal Forms provides a `focusBoundControl()` method on field state that lets you programmatically move [focus](https://developer.mozilla.org/en-US/docs/Web/API/HTMLElement/focus) to the form control associated with a given form field.
 
 A common use case is improving accessibility on form submission: when a form is invalid, display error messages and automatically move focus to the first invalid field, guiding the user to correct it.
 
