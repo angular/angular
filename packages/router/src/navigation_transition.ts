@@ -743,14 +743,7 @@ export class NavigationTransitions {
             );
           }),
 
-          switchMap((t: NavigationTransition) => {
-            t = createAndSetRouterState(t); // 3p-only
-            this.currentNavigation.update((nav) => {
-              nav!.targetRouterState = t.targetRouterState!;
-              return nav;
-            });
-            return of(t);
-          }),
+          map((t: NavigationTransition) => createAndSetRouterState(t)), // 3p-only
 
           // --- LOAD COMPONENTS AND RESOURCES ---
           switchMap((t: NavigationTransition) => {
@@ -762,6 +755,12 @@ export class NavigationTransitions {
               this.routerResourcesFeature.setupAndRunResources(abortController.signal),
             );
             return combineLatest([loadComponents$, setupResources$]).pipe(map(() => t));
+          }),
+          tap((t: NavigationTransition) => {
+            this.currentNavigation.update((nav) => {
+              nav!.targetRouterState = t.targetRouterState!;
+              return nav;
+            });
           }),
           switchTap(() => this.afterPreactivation()),
 
