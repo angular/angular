@@ -9,6 +9,7 @@
 import {
   APP_ID,
   Component,
+  CSP_NONCE,
   destroyPlatform,
   Directive,
   ErrorHandler,
@@ -606,7 +607,36 @@ describe('event replay', () => {
     expect((el.firstChild as Element).hasAttribute('jsaction')).toBeFalse();
   });
 
-  it(`should add 'nonce' attribute to event record script when 'ngCspNonce' is provided`, async () => {
+  it('should add nonce attributes to event scripts when CSP_NONCE is provided', async () => {
+    @Component({
+      selector: 'app',
+      template: `
+        <div (click)="onClick()">
+          <div (blur)="onClick()"></div>
+        </div>
+      `,
+    })
+    class SimpleComponent {
+      onClick() {}
+    }
+    const hydrationFeatures = () => [withEventReplay()];
+
+    const doc = `<html><head></head><body>${EVENT_DISPATCH_SCRIPT}` + `<app></app></body></html>`;
+    const html = await ssr(SimpleComponent, {
+      doc,
+      envProviders: [{provide: CSP_NONCE, useValue: 'test-nonce'}],
+      hydrationFeatures,
+    });
+    const contents = getAppContents(html);
+    const eventDispatchScriptPattern = new RegExp(
+      `<script[^>]*id="${EVENT_DISPATCH_SCRIPT_ID}"[^>]*nonce="test-nonce"`,
+    );
+
+    expect(contents).toMatch(eventDispatchScriptPattern);
+    expect(contents).toContain('<script nonce="test-nonce">window.__jsaction_bootstrap');
+  });
+
+  it('should add nonce attributes to event scripts when ngCspNonce is provided', async () => {
     @Component({
       selector: 'app',
       template: `
@@ -624,7 +654,13 @@ describe('event replay', () => {
       `<html><head></head><body>${EVENT_DISPATCH_SCRIPT}` +
       `<app ngCspNonce="{{nonce}}"></app></body></html>`;
     const html = await ssr(SimpleComponent, {doc, hydrationFeatures});
-    expect(getAppContents(html)).toContain('<script nonce="{{nonce}}">window.__jsaction_bootstrap');
+    const contents = getAppContents(html);
+    const eventDispatchScriptPattern = new RegExp(
+      `<script[^>]*id="${EVENT_DISPATCH_SCRIPT_ID}"[^>]*nonce="\\{\\{nonce\\}\\}"`,
+    );
+
+    expect(contents).toMatch(eventDispatchScriptPattern);
+    expect(contents).toContain('<script nonce="{{nonce}}">window.__jsaction_bootstrap');
   });
 
   it('should not throw an error when app is destroyed before becoming stable', async () => {
