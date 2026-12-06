@@ -2563,6 +2563,53 @@ describe('type check blocks', () => {
       expect(block).toContain('_t2.field = (((this).f));');
     });
 
+    // TODO(v23): Enable this breaking change and remove the 3p entries above.
+    [
+      {
+        inputType: 'number',
+        expectedType:
+          '{ (): string; set: (v: string) => void; } | { (): number | null; set: (v: number | null) => void; }',
+      },
+      {
+        inputType: 'datetime-local',
+        expectedType:
+          '{ (): string; set: (v: string) => void; } | { (): number | null; set: (v: number | null) => void; }',
+      },
+      {
+        inputType: 'range',
+        expectedType:
+          '{ (): string; set: (v: string) => void; } | { (): number; set: (v: number) => void; } | { (): number | null; set: (v: number | null) => void; }',
+      },
+      {
+        inputType: 'date',
+        expectedType:
+          '{ (): string; set: (v: string) => void; } | { (): number; set: (v: number) => void; } | { (): Date | null; set: (v: Date | null) => void; }',
+      },
+      {
+        inputType: 'month',
+        expectedType:
+          '{ (): string; set: (v: string) => void; } | { (): number; set: (v: number) => void; } | { (): Date | null; set: (v: Date | null) => void; }',
+      },
+      {
+        inputType: 'time',
+        expectedType:
+          '{ (): string; set: (v: string) => void; } | { (): number; set: (v: number) => void; } | { (): Date | null; set: (v: Date | null) => void; }',
+      },
+      {
+        inputType: 'week',
+        expectedType:
+          '{ (): string; set: (v: string) => void; } | { (): number; set: (v: number) => void; } | { (): Date | null; set: (v: Date | null) => void; }',
+      },
+    ].forEach(({inputType, expectedType}) => {
+      xit(`should generate a structural union for an input with a '${inputType}' type`, () => {
+        const block = tcb(`<input type="${inputType}" [formField]="f"/>`, [FieldMock]);
+        expect(block).toContain(`var _t1 = null! as ${expectedType};`);
+        expect(block).toContain('_t1 = ((this).f)().value;');
+        expect(block).toContain('var _t2 = null! as i0.FormField;');
+        expect(block).toContain('_t2.field = (((this).f));');
+      });
+    });
+
     it('should generate expressions to check the field and value bindings of a radio input', () => {
       const block = tcb('<input type="radio" [formField]="f" [value]="expr"/>', [FieldMock]);
       expect(block).toContain('var _t1 = null! as string;');
