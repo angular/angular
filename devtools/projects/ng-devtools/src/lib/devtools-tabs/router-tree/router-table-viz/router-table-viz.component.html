@@ -1,0 +1,29 @@
+<div class="router-table-cont">
+  <table mat-table [dataSource]="flatRoutes()" class="router-table">
+    <ng-container matColumnDef="path">
+      <th mat-header-cell *matHeaderCellDef>Path</th>
+      <td mat-cell *matCellDef="let route">
+        <button class="path-btn" [class.active]="route.isActive" (click)="routeSelect.emit(route)">
+          {{ route.path }}
+        </button>
+      </td>
+    </ng-container>
+
+    <ng-container matColumnDef="component">
+      <th mat-header-cell *matHeaderCellDef>Component</th>
+      <td mat-cell *matCellDef="let route">{{ !route.redirectTo ? route.component : '-' }}</td>
+    </ng-container>
+
+    <ng-container matColumnDef="redirectTo">
+      <th mat-header-cell *matHeaderCellDef>Redirect to</th>
+      <td mat-cell *matCellDef="let route">{{ route.redirectTo ? route.redirectTo : '-' }}</td>
+    </ng-container>
+
+    <tr mat-header-row *matHeaderRowDef="displayedColumns; sticky: true"></tr>
+    <tr mat-row *matRowDef="let row; columns: displayedColumns"></tr>
+
+    <tr *matNoDataRow>
+      <td [attr.colspan]="displayedColumns.length">No matching routes</td>
+    </tr>
+  </table>
+</div>
