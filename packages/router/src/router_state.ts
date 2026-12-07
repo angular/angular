@@ -9,6 +9,7 @@
 import {
   computed,
   EnvironmentInjector,
+  ResourceParamsStatus,
   signal,
   Signal,
   Type,
@@ -314,6 +315,23 @@ export type Inherited = {
 };
 
 /**
+ * Returns whether `route` inherits params and data from `parent` under the given strategy.
+ */
+export function inheritsParentData(
+  route: ActivatedRouteSnapshot,
+  parent: ActivatedRouteSnapshot,
+  paramsInheritanceStrategy: ParamsInheritanceStrategy,
+): boolean {
+  return (
+    paramsInheritanceStrategy === 'always' ||
+    // inherit parent data if route is empty path
+    route.routeConfig?.path === '' ||
+    // inherit parent data if parent was componentless
+    (!parent.component && !parent.routeConfig?.loadComponent)
+  );
+}
+
+/**
  * Returns the inherited params, data, and resolve for a given route.
  *
  * By default, we do not inherit parent data unless the current route is path-less or the parent
@@ -326,14 +344,7 @@ export function getInherited(
 ): Inherited {
   let inherited: Inherited;
   const {routeConfig} = route;
-  if (
-    parent !== null &&
-    (paramsInheritanceStrategy === 'always' ||
-      // inherit parent data if route is empty path
-      routeConfig?.path === '' ||
-      // inherit parent data if parent was componentless
-      (!parent.component && !parent.routeConfig?.loadComponent))
-  ) {
+  if (parent !== null && inheritsParentData(route, parent, paramsInheritanceStrategy)) {
     inherited = {
       // Reuse the parent's frozen params when the route adds none of its own.
       params:
@@ -403,6 +414,8 @@ export class ActivatedRouteSnapshot {
   _resolve: ResolveData;
   /** @internal */
   _resolvedData?: Data;
+  /** @internal */
+  _resolvingData?: WritableSignal<boolean>;
   /** @internal */
   _routerState!: RouterStateSnapshot;
   /** @internal */
@@ -622,9 +635,13 @@ export function initializeActivatedRoute(route: ActivatedRoute): void {
     pendingSignal() || !route.snapshot ? route._futureSnapshot.fragment : route.snapshot.fragment,
   );
 
-  writableRoute.dataSignal = computed(() =>
-    pendingSignal() || !route.snapshot ? route._futureSnapshot.data : route.snapshot.data,
-  );
+  writableRoute.dataSignal = computed(() => {
+    const snapshot = pendingSignal() || !route.snapshot ? route._futureSnapshot : route.snapshot;
+    if (snapshot._resolvingData?.()) {
+      throw ResourceParamsStatus.LOADING;
+    }
+    return snapshot.data;
+  });
 
   writableRoute._setPending = (snapshot: ActivatedRouteSnapshot) => {
     route._futureSnapshot = snapshot;
