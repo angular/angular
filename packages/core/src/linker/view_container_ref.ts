@@ -40,9 +40,10 @@ import {
   TNode,
   TNodeType,
 } from '../render3/interfaces/node';
-import {RComment, RNode} from '../render3/interfaces/renderer_dom';
+import {RComment, RElement, RNode} from '../render3/interfaces/renderer_dom';
 import {isLContainer} from '../render3/interfaces/type_checks';
 import {
+  DECLARATION_LCONTAINER,
   HEADER_OFFSET,
   HYDRATION,
   LView,
@@ -52,6 +53,7 @@ import {
   T_HOST,
   TVIEW,
 } from '../render3/interfaces/view';
+import {NAMESPACE_URIS} from '../render3/namespaces';
 import {assertTNodeType} from '../render3/node_assert';
 import {destroyLView} from '../render3/node_manipulation';
 import {getCurrentTNode, getLView} from '../render3/state';
@@ -63,6 +65,7 @@ import {
 import {getNativeByTNode, unwrapRNode, viewAttachedToContainer} from '../render3/util/view_utils';
 import {shouldAddViewToDom} from '../render3/view_manipulation';
 import {ViewRef as R3ViewRef} from '../render3/view_ref';
+import {SVG_NAMESPACE} from '../sanitization/dom_security_schema';
 import {addToArray, removeFromArray} from '../util/array_utils';
 import {
   assertDefined,
@@ -543,24 +546,19 @@ class R3ViewContainerRef extends ViewContainerRef {
 
   /** Returns the namespace used by nodes inserted at this container's render location. */
   private _getHostElementNamespace(): string | null {
-    if (this._hostTNode.type & TNodeType.Element) {
-      const parentTNode = this._hostTNode.parent ?? this._hostLView[T_HOST];
+    const parentRNode: (RElement & {namespaceURI?: string | null}) | null =
+      getContainerRenderParent(this._lContainer);
 
-      // SVG foreignObject elements are namespace integration points: the foreignObject itself is
-      // SVG, but its children are HTML.
-      if (
-        parentTNode !== null &&
-        parentTNode.type & TNodeType.Element &&
-        typeof parentTNode.value === 'string' &&
-        parentTNode.value.toLowerCase() === 'foreignobject'
-      ) {
-        return null;
-      }
-
-      return parentTNode?.namespace ?? null;
+    if (!parentRNode || parentRNode.namespaceURI == null) {
+      return null;
     }
 
-    return this._hostTNode.namespace;
+    const namespace = NAMESPACE_URIS[parentRNode.namespaceURI] ?? null;
+
+    // `foreignObject` elements are HTML namespace, even though they are inside SVG.
+    return namespace === SVG_NAMESPACE && parentRNode.tagName?.toLowerCase() === 'foreignobject'
+      ? null
+      : namespace;
   }
 
   override insert(viewRef: ViewRef, index?: number): ViewRef {
@@ -734,6 +732,31 @@ function insertAnchorNode(hostLView: LView, hostTNode: TNode): RComment {
     false,
   );
   return commentNode;
+}
+
+/** Gets the node that the views of a container are rendered into. */
+function getContainerRenderParent(lContainer: LContainer): RElement | null {
+  const lView = lContainer[PARENT];
+  const parentRNode = lView[RENDERER].parentNode(lContainer[NATIVE] as RElement | RComment);
+
+  if (parentRNode) {
+    return parentRNode;
+  }
+
+  let parentTNode: TNode | null = lContainer[T_HOST].parent;
+  while (parentTNode !== null && !(parentTNode.type & TNodeType.Element)) {
+    parentTNode = parentTNode.parent;
+  }
+
+  if (parentTNode !== null) {
+    // The anchor is content that hasn't been inserted yet. Since we don't know where it'll end up
+    // yet, we approximate it from the declared location.
+    return getNativeByTNode(parentTNode, lView) as RElement;
+  }
+
+  // The anchor is a root node of an embedded view that hasn't been inserted yet.
+  const declarationLContainer = lView[DECLARATION_LCONTAINER];
+  return declarationLContainer === null ? null : getContainerRenderParent(declarationLContainer);
 }
 
 let _locateOrCreateAnchorNode = createAnchorNode;
