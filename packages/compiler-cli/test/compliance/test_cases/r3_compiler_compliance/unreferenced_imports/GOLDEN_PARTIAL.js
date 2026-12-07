@@ -58,8 +58,8 @@ var __decorate = (this && this.__decorate) || function (decorators, target, key,
 var __metadata = (this && this.__metadata) || function (k, v) {
     if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
 };
-import { Component, ElementRef, Input, QueryList, ViewChild, ViewChildren } from '@angular/core';
-import { Box, Custom, Dep, Fallback, Model, OtherDep, Registered } from './deps';
+import { Component, Input, ViewChild, ViewChildren } from '@angular/core';
+import { Box, Custom, Dep, Fallback, OtherDep, Registered } from './deps';
 import * as i0 from "@angular/core";
 export class MyCmp {
     // The types below are only referenced by the metadata of decorators that are removed.
@@ -144,7 +144,7 @@ export { OtherDep };
  * PARTIAL FILE: namespaced_dependency.js
  ****************************************************************************************************/
 import { Component, ViewChild } from '@angular/core';
-import { LibDirective, LibModule } from 'library';
+import { LibModule } from 'library';
 import * as i0 from "@angular/core";
 import * as i1 from "library";
 // The compiled component refers to the directive through a generated namespace import of the

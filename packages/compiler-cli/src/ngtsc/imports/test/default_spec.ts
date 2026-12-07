@@ -126,7 +126,279 @@ runInEachFileSystem(() => {
       const ctrlOutput = printer.printFile(result.transformed[1]);
       expect(ctrlOutput).toContain(`import Foo from './dep';`);
     });
+
+    it('should elide imports only referenced from removed decorators and their metadata while keeping reused aliases', () => {
+      const {program, host} = makeProgram(
+        [
+          {
+            name: _('/deps.ts'),
+            contents: `
+              export function Removed(): any { return () => {}; }
+              export function Kept(): any { return () => {}; }
+              export class ElidedProp {}
+              export class ElidedSetter {}
+              export class ElidedGetter {}
+              export class KeptByDecorator {}
+              export class ReusedByGenerated {}
+              export class TypeReExported {}
+              export class ValueReExported {}
+            `,
+          },
+          {
+            name: _('/test.ts'),
+            contents: `
+              import {
+                ElidedGetter,
+                ElidedProp,
+                ElidedSetter,
+                Kept,
+                KeptByDecorator,
+                Removed,
+                ReusedByGenerated,
+                TypeReExported,
+                ValueReExported
+              } from './deps';
+
+              export class Example {
+                @Removed() prop!: ElidedProp;
+                @Removed() set accessor(v: ElidedSetter) {}
+                get accessor(): ElidedGetter { return null!; }
+                @Removed() @Kept() kept!: KeptByDecorator;
+                @Removed() reused!: ReusedByGenerated;
+                @Removed() typeExported!: TypeReExported;
+                @Removed() valueExported!: ValueReExported;
+              }
+
+              export type {TypeReExported};
+              export {ValueReExported};
+            `,
+          },
+        ],
+        {
+          module: ts.ModuleKind.ES2015,
+          experimentalDecorators: true,
+          emitDecoratorMetadata: true,
+        },
+      );
+
+      const tracker = new DefaultImportTracker();
+      const reusedSpec = getDeclaration(
+        program,
+        _('/test.ts'),
+        'ReusedByGenerated',
+        ts.isImportSpecifier,
+      );
+      tracker.recordUsedAlias(reusedSpec);
+
+      const stripRemovedDecorators: ts.TransformerFactory<ts.SourceFile> = (context) => {
+        const visit: ts.Visitor = (node) => {
+          if (ts.canHaveDecorators(node)) {
+            const decorators = ts.getDecorators(node);
+            if (decorators !== undefined) {
+              const remaining: ts.Decorator[] = [];
+              for (const dec of decorators) {
+                if (
+                  ts.isCallExpression(dec.expression) &&
+                  ts.isIdentifier(dec.expression.expression) &&
+                  dec.expression.expression.text === 'Removed'
+                ) {
+                  tracker.recordRemovedDecorator(dec);
+                } else {
+                  remaining.push(dec);
+                }
+              }
+              if (remaining.length !== decorators.length) {
+                const modifiers = ts.getModifiers(node) ?? [];
+                node = ts.factory.replaceDecoratorsAndModifiers(node, [...remaining, ...modifiers]);
+              }
+            }
+          }
+          return ts.visitEachChild(node, visit, context);
+        };
+        return (sf) => ts.visitEachChild(sf, visit, context);
+      };
+
+      program.emit(undefined, undefined, undefined, undefined, {
+        before: [
+          stripRemovedDecorators,
+          tracker.importPreservingTransformer(program.getTypeChecker()),
+        ],
+      });
+
+      const testContents = host.readFile('/test.js')!;
+      expect(testContents).toContain(
+        `import { Kept, KeptByDecorator, ReusedByGenerated, ValueReExported } from './deps';`,
+      );
+      expect(testContents).not.toContain('Removed');
+      expect(testContents).not.toContain('ElidedProp');
+      expect(testContents).not.toContain('ElidedSetter');
+      expect(testContents).not.toContain('ElidedGetter');
+      expect(testContents).not.toContain('TypeReExported');
+    });
+
+    it('should not elide decorator-only imports in JSX files', () => {
+      const {program, host} = makeProgram(
+        [
+          {
+            name: _('/deps.ts'),
+            contents: `
+              export function Removed(): any { return () => {}; }
+              export class Model {}
+            `,
+          },
+          {
+            name: _('/test.tsx'),
+            contents: `
+              import {Model, Removed} from './deps';
+
+              export class Example {
+                @Removed() model!: Model;
+              }
+            `,
+          },
+        ],
+        {
+          module: ts.ModuleKind.ES2015,
+          jsx: ts.JsxEmit.Preserve,
+          experimentalDecorators: true,
+          emitDecoratorMetadata: true,
+        },
+      );
+
+      const tracker = new DefaultImportTracker();
+      program.emit(undefined, undefined, undefined, undefined, {
+        before: [
+          removeAllDecoratorsTransformer(tracker),
+          tracker.importPreservingTransformer(program.getTypeChecker()),
+        ],
+      });
+
+      const testContents = host.readFile('/test.jsx')!;
+      expect(testContents).toContain(`import { Model, Removed } from './deps';`);
+    });
+
+    it('should elide an import that generated code only shares a member name with', () => {
+      const contents = `
+        import {Accessed, Assigned, Declared, Removed} from './deps';
+
+        export class Example {
+          @Removed() accessed!: Accessed;
+          @Removed() assigned!: Assigned;
+          @Removed() declared!: Declared;
+        }
+      `;
+      const {program, host} = makeProgram(
+        [
+          {
+            name: _('/deps.ts'),
+            contents: `
+              export function Removed(): any { return () => {}; }
+              export class Accessed {}
+              export class Assigned {}
+              export class Declared {}
+            `,
+          },
+          {name: _('/test.ts'), contents},
+
+          // This control file is identical to the test file, but the code that is generated for it
+          // refers to the imports themselves rather than to members of those names. It exists to
+          // verify that a generated reference to an import still preserves it.
+          {name: _('/ctrl.ts'), contents},
+        ],
+        {
+          module: ts.ModuleKind.ES2015,
+          experimentalDecorators: true,
+          emitDecoratorMetadata: true,
+        },
+      );
+
+      // Generated code names members after the declarations that it was generated for, and refers
+      // to a dependency through a namespace import of its module instead of through the author's
+      // import of it: `({Assigned: i1.Accessed, Declared() {}})`.
+      const members = ts.factory.createObjectLiteralExpression([
+        ts.factory.createPropertyAssignment(
+          'Assigned',
+          ts.factory.createPropertyAccessExpression(ts.factory.createIdentifier('i1'), 'Accessed'),
+        ),
+        ts.factory.createMethodDeclaration(
+          undefined,
+          undefined,
+          'Declared',
+          undefined,
+          undefined,
+          [],
+          undefined,
+          ts.factory.createBlock([]),
+        ),
+      ]);
+      // `({Accessed, key: Assigned, [Declared]: null})`
+      const references = ts.factory.createObjectLiteralExpression([
+        ts.factory.createShorthandPropertyAssignment('Accessed'),
+        ts.factory.createPropertyAssignment('key', ts.factory.createIdentifier('Assigned')),
+        ts.factory.createPropertyAssignment(
+          ts.factory.createComputedPropertyName(ts.factory.createIdentifier('Declared')),
+          ts.factory.createNull(),
+        ),
+      ]);
+
+      const tracker = new DefaultImportTracker();
+      program.emit(undefined, undefined, undefined, undefined, {
+        before: [
+          removeAllDecoratorsTransformer(tracker),
+          addStatementTransformer('/test.ts', members),
+          addStatementTransformer('/ctrl.ts', references),
+          tracker.importPreservingTransformer(program.getTypeChecker()),
+        ],
+      });
+
+      const testContents = host.readFile('/test.js')!;
+      expect(testContents).toContain('Assigned: i1.Accessed');
+      expect(testContents).toContain('Declared()');
+      expect(testContents).not.toContain('./deps');
+
+      const ctrlContents = host.readFile('/ctrl.js')!;
+      expect(ctrlContents).toContain(`import { Accessed, Assigned, Declared } from './deps';`);
+    });
   });
+
+  /**
+   * Creates a transformer which removes every decorator, and tells the `tracker` about each of
+   * them.
+   */
+  function removeAllDecoratorsTransformer(
+    tracker: DefaultImportTracker,
+  ): ts.TransformerFactory<ts.SourceFile> {
+    return (context) => {
+      const visit: ts.Visitor = (node) => {
+        if (ts.canHaveDecorators(node)) {
+          const decorators = ts.getDecorators(node);
+          if (decorators !== undefined && decorators.length > 0) {
+            decorators.forEach((dec) => tracker.recordRemovedDecorator(dec));
+            node = ts.factory.replaceDecoratorsAndModifiers(node, ts.getModifiers(node) ?? []);
+          }
+        }
+        return ts.visitEachChild(node, visit, context);
+      };
+      return (sf) => ts.visitEachChild(sf, visit, context);
+    };
+  }
+
+  /**
+   * Creates a transformer which appends `expr` as a statement to the file whose name ends with
+   * `fileName`.
+   */
+  function addStatementTransformer(
+    fileName: string,
+    expr: ts.Expression,
+  ): ts.TransformerFactory<ts.SourceFile> {
+    return () => (sf) =>
+      sf.fileName.endsWith(fileName)
+        ? ts.factory.updateSourceFile(sf, [
+            ...sf.statements,
+            ts.factory.createExpressionStatement(expr),
+          ])
+        : sf;
+  }
 
   function addReferenceTransformer(id: ts.Identifier): ts.TransformerFactory<ts.SourceFile> {
     return (context: ts.TransformationContext) => {

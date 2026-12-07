@@ -1,6 +1,6 @@
 …
-import { Component, ElementRef, Input, QueryList, ViewChild, ViewChildren } from "@angular/core";
-import { Box, Custom, Dep, Fallback, Model, OtherDep, Registered } from "./deps";
+import { Component, Input, ViewChild, ViewChildren } from "@angular/core";
+import { Box, Custom, Dep, Fallback, OtherDep, Registered } from "./deps";
 import * as i0 from "@angular/core";
 …
 export class MyCmp {

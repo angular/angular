@@ -816,7 +816,7 @@ export class NgCompiler {
    * Fetch transformers and other information which is necessary for a consumer to `emit` the
    * program with Angular-added definitions.
    */
-  prepareEmit(): {
+  prepareEmit(customBeforeTransformers: ts.TransformerFactory<ts.SourceFile>[] = []): {
     transformers: ts.CustomTransformers;
   } {
     const compilation = this.ensureAnalyzed();
@@ -850,7 +850,6 @@ export class NgCompiler {
         !!this.options['_experimentalEmitIntermediateTs'],
       ),
       aliasTransformFactory(compilation.traitCompiler.exportStatements),
-      defaultImportTracker.importPreservingTransformer(),
     ];
 
     // If there are JIT declarations, wire up the JIT transform and efficiently
@@ -912,6 +911,20 @@ export class NgCompiler {
         ),
       );
     }
+
+    // Run custom `before` transformers ahead of `importPreservingTransformer` so that any runtime
+    // references they synthesize to decorator-only imports are observed before elision. This runs
+    // after copying `before` for `emitDeclarationOnly` so custom JS transformers are not added to
+    // `afterDeclarations`.
+    before.push(
+      ...customBeforeTransformers,
+      defaultImportTracker.importPreservingTransformer(
+        // Local compilation leaves the author's imports as they are.
+        this.options.compilationMode === 'experimental-local'
+          ? undefined
+          : this.inputProgram.getTypeChecker(),
+      ),
+    );
 
     // Only add aliasing re-exports to the .d.ts output if the `AliasingHost` requests it.
     if (compilation.aliasingHost !== null && compilation.aliasingHost.aliasExportsInDts) {

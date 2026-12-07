@@ -6742,8 +6742,8 @@ runInEachFileSystem((os: string) => {
       env.driveMain();
       const jsContents = env.getContents('test.js');
       expect(jsContents).not.toContain('\u0275setClassMetadata(');
-      // TODO: nothing refers to the decorators anymore, but `ngtsc` still emits their import.
-      expect(/import \{[^}]*\} from/.test(jsContents)).toBe(!isNgpTestMode());
+      // Nothing refers to the decorators anymore, so their import is not emitted either.
+      expect(jsContents).not.toMatch(/import \{[^}]*\} from/);
     });
 
     it('should preserve decorator-only imports referenced by a custom beforeTs transformer', () => {
@@ -6800,8 +6800,7 @@ runInEachFileSystem((os: string) => {
       const jsContents = env.getContents('test.js');
       // The name of the input in the generated code is not a reference to the import.
       expect(jsContents).toMatch(/inputs:\s*\{\s*model:\s*['"]model['"]\s*\}/);
-      // TODO: `ngtsc` still emits the import, which was only referenced from the removed decorator.
-      expect(jsContents.includes('./model')).toBe(!isNgpTestMode());
+      expect(jsContents).not.toContain('./model');
     });
 
     it('should use imported types in setClassMetadata if they can be represented as values', () => {

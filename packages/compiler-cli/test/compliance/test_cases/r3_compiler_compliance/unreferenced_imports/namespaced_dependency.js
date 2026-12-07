@@ -1,5 +1,5 @@
 import { Component, ViewChild } from "@angular/core";
-import { LibDirective, LibModule } from "library";
+import { LibModule } from "library";
 import * as i0 from "@angular/core";
 import * as i1 from "library";
 …
