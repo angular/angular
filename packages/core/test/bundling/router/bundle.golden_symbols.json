@@ -780,6 +780,7 @@
       "increaseElementDepthCount",
       "incrementInitPhaseFlags",
       "inferTagNameFromDefinition",
+      "inheritsParentData",
       "initDomAdapter",
       "initFeatures",
       "initTNodeFlags",
