@@ -8,6 +8,8 @@
 
 import {TestBed} from '@angular/core/testing';
 import {
+  NavigationEnd,
+  NavigationSkipped,
   NavigationStart,
   provideRouter,
   Event,
@@ -18,6 +20,7 @@ import {
   UrlTree,
   Params,
 } from '../src';
+import {filter, firstValueFrom} from 'rxjs';
 import {withExperimentalPlatformNavigation, withRouterConfig} from '../src/provide_router';
 import {withBody, useAutoTick, timeout} from '@angular/private/testing';
 import {
@@ -226,13 +229,118 @@ describe('withPlatformNavigation feature', () => {
       ]);
 
       const backRes = navigation.back();
-      backRes.committed.catch(() => {});
-      backRes.finished.catch(() => {});
+      backRes.committed?.catch(() => {});
+      backRes.finished?.catch(() => {});
       await timeout();
       await navigation.transition?.finished;
 
       expect(router.url).toBe('/redirected');
       expect(navigation.currentEntry!.url).toContain('/redirected');
+      expect(navigation.currentEntry!.index).toBe(1);
+    });
+
+    it('handles async guard redirects during traversal navigations by committing and replacing', async () => {
+      router.resetConfig([
+        {path: 'first', children: []},
+        {path: 'second', children: []},
+        {path: 'redirected', children: []},
+        {path: '**', children: []},
+      ]);
+
+      await router.navigateByUrl('/first');
+      await timeout();
+      await router.navigateByUrl('/second');
+      await timeout();
+
+      router.resetConfig([
+        {
+          path: 'first',
+          canActivate: [
+            () => {
+              const r = inject(Router);
+              return timeout(5).then(() => r.parseUrl('/redirected'));
+            },
+          ],
+          children: [],
+        },
+        {path: 'second', children: []},
+        {path: 'redirected', children: []},
+        {path: '**', children: []},
+      ]);
+
+      const redirectedEnd = firstValueFrom(
+        router.events.pipe(filter((e): e is NavigationEnd => e instanceof NavigationEnd)),
+      );
+      const backRes = navigation.back();
+      backRes.committed?.catch(() => {});
+      backRes.finished?.catch(() => {});
+      await redirectedEnd;
+      await navigation.transition?.finished;
+
+      expect(router.url).toBe('/redirected');
+      expect(navigation.currentEntry!.url).toContain('/redirected');
+      expect(navigation.currentEntry!.index).toBe(1);
+    });
+
+    it('rolls back cleanly when a traversal redirect target is rejected by a guard', async () => {
+      let shouldRedirect = false;
+      router.resetConfig([
+        {
+          path: 'first',
+          canActivate: [() => (shouldRedirect ? inject(Router).parseUrl('/forbidden') : true)],
+          children: [],
+        },
+        {path: 'second', children: []},
+        {path: 'forbidden', canActivate: [() => false], children: []},
+        {path: '**', children: []},
+      ]);
+
+      await router.navigateByUrl('/first');
+      await navigation.transition?.finished;
+      await router.navigateByUrl('/second');
+      await navigation.transition?.finished;
+
+      shouldRedirect = true;
+      const backRes = navigation.back();
+      backRes.committed?.catch(() => {});
+      backRes.finished?.catch(() => {});
+      await timeout(20);
+      await navigation.transition?.finished;
+
+      expect(router.url).toBe('/second');
+      expect(navigation.currentEntry!.url).toContain('/second');
+    });
+
+    it('keeps browser URL in sync when a traversal guard redirects back to the pre-traversal URL', async () => {
+      let shouldRedirect = false;
+      router.resetConfig([
+        {
+          path: 'first',
+          canActivate: [() => (shouldRedirect ? inject(Router).parseUrl('/second') : true)],
+          children: [],
+        },
+        {path: 'second', children: []},
+        {path: '**', children: []},
+      ]);
+
+      await router.navigateByUrl('/first');
+      await navigation.transition?.finished;
+      await router.navigateByUrl('/second');
+      await navigation.transition?.finished;
+
+      shouldRedirect = true;
+      const navSkipped = firstValueFrom(
+        router.events.pipe(filter((e): e is NavigationSkipped => e instanceof NavigationSkipped)),
+      );
+      const backRes = navigation.back();
+      backRes.committed?.catch(() => {});
+      backRes.finished?.catch(() => {});
+      await navSkipped;
+      await timeout(20);
+      await navigation.transition?.finished;
+
+      expect(router.url).toBe('/second');
+      expect(navigation.currentEntry!.url).toContain('/second');
       expect(navigation.currentEntry!.index).toBe(1);
     });
   });
@@ -272,6 +380,80 @@ describe('withPlatformNavigation feature', () => {
       await timeout(10);
       expect(navigation.transition).toBeNull();
       await expectAsync(finished).toBeResolved();
+    });
+
+    it('handles canMatch redirects during traversal navigations with eager url updates', async () => {
+      const navigation = TestBed.inject(PlatformNavigation);
+      router.initialNavigation();
+      await timeout();
+      router.resetConfig([
+        {path: 'first', children: []},
+        {path: 'second', children: []},
+        {path: 'redirected', children: []},
+        {path: '**', children: []},
+      ]);
+
+      await router.navigateByUrl('/first');
+      await navigation.transition?.finished;
+      await router.navigateByUrl('/second');
+      await navigation.transition?.finished;
+
+      router.resetConfig([
+        {path: 'first', canMatch: [() => inject(Router).parseUrl('/redirected')], children: []},
+        {path: 'second', children: []},
+        {path: 'redirected', children: []},
+        {path: '**', children: []},
+      ]);
+
+      const redirectedEnd = firstValueFrom(
+        router.events.pipe(filter((e): e is NavigationEnd => e instanceof NavigationEnd)),
+      );
+      const backRes = navigation.back();
+      backRes.committed?.catch(() => {});
+      backRes.finished?.catch(() => {});
+      await redirectedEnd;
+      await navigation.transition?.finished;
+
+      expect(router.url).toBe('/redirected');
+      expect(navigation.currentEntry!.url).toContain('/redirected');
+      expect(navigation.currentEntry!.index).toBe(1);
+    });
+
+    it('handles canActivate redirects during traversal navigations with eager url updates', async () => {
+      const navigation = TestBed.inject(PlatformNavigation);
+      router.initialNavigation();
+      await timeout();
+      router.resetConfig([
+        {path: 'first', children: []},
+        {path: 'second', children: []},
+        {path: 'redirected', children: []},
+        {path: '**', children: []},
+      ]);
+
+      await router.navigateByUrl('/first');
+      await navigation.transition?.finished;
+      await router.navigateByUrl('/second');
+      await navigation.transition?.finished;
+
+      router.resetConfig([
+        {path: 'first', canActivate: [() => inject(Router).parseUrl('/redirected')], children: []},
+        {path: 'second', children: []},
+        {path: 'redirected', children: []},
+        {path: '**', children: []},
+      ]);
+
+      const redirectedEnd = firstValueFrom(
+        router.events.pipe(filter((e): e is NavigationEnd => e instanceof NavigationEnd)),
+      );
+      const backRes = navigation.back();
+      backRes.committed?.catch(() => {});
+      backRes.finished?.catch(() => {});
+      await redirectedEnd;
+      await navigation.transition?.finished;
+
+      expect(router.url).toBe('/redirected');
+      expect(navigation.currentEntry!.url).toContain('/redirected');
+      expect(navigation.currentEntry!.index).toBe(1);
     });
   });
 
@@ -560,6 +742,42 @@ if (typeof window !== 'undefined' && 'navigation' in window && !isFirefox()) {
 
       expect(crossDocumentNavigations).toEqual([]);
       expect(window.location.href).toBe(urlBefore);
+    });
+
+    it('should commit a traversal before replacing when a guard redirects', async () => {
+      router.resetConfig([
+        {path: 'first', children: []},
+        {path: 'second', children: []},
+        {path: 'redirected', children: []},
+        {path: '**', children: []},
+      ]);
+
+      await router.navigateByUrl('/first');
+      await navigation.transition?.finished;
+      const firstIndex = navigation.currentEntry!.index;
+      await router.navigateByUrl('/second');
+      await navigation.transition?.finished;
+      expect(navigation.currentEntry!.index).toBe(firstIndex + 1);
+
+      router.resetConfig([
+        {path: 'first', canActivate: [() => inject(Router).parseUrl('/redirected')], children: []},
+        {path: 'second', children: []},
+        {path: 'redirected', children: []},
+        {path: '**', children: []},
+      ]);
+
+      const redirectedEnd = firstValueFrom(
+        router.events.pipe(filter((e): e is NavigationEnd => e instanceof NavigationEnd)),
+      );
+      const backRes = navigation.back();
+      backRes.committed?.catch(() => {});
+      backRes.finished?.catch(() => {});
+      await redirectedEnd;
+      await navigation.transition?.finished;
+
+      expect(router.url).toBe('/redirected');
+      expect(navigation.currentEntry!.url).toContain('/redirected');
+      expect(navigation.currentEntry!.index).toBe(firstIndex);
     });
   });
 
