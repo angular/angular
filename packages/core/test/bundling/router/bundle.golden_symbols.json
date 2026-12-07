@@ -664,6 +664,7 @@
       "getComponentLViewByIndex",
       "getComponentName",
       "getConstant",
+      "getContainerRenderParent",
       "getCurrentDirectiveIndex",
       "getCurrentInjector",
       "getCurrentParentTNode",
