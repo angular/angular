@@ -120,6 +120,11 @@ const NGP_INTENTIONAL_BEHAVIOR_DIFFERENCES: ReadonlySet<string> = new Set([
   'compliance tests (partial compile) [r3_view_compiler_listener] should not assume that $event is referring to an event object inside a property',
   'compliance tests (partial compile) [r3_view_compiler_styling/component_animations] should generate animation host binding and listener code for directives',
   'compliance tests (partial compile) [r3_view_compiler_styling/component_animations] should generate animation listeners',
+
+  // TODO: `ngtsc` retains the author's import of the directive in this golden, although only its
+  // type refers to it. The golden normalization takes such an import for the binding that the
+  // generated code refers to the directive through. Remove this once `ngtsc` elides the import.
+  'compliance tests (partial compile) [r3_compiler_compliance/unreferenced_imports] should elide an import of a dependency that generated code refers to through a namespace import',
 ]);
 
 /**

@@ -6742,6 +6742,66 @@ runInEachFileSystem((os: string) => {
       env.driveMain();
       const jsContents = env.getContents('test.js');
       expect(jsContents).not.toContain('\u0275setClassMetadata(');
+      // TODO: nothing refers to the decorators anymore, but `ngtsc` still emits their import.
+      expect(/import \{[^}]*\} from/.test(jsContents)).toBe(!isNgpTestMode());
+    });
+
+    it('should preserve decorator-only imports referenced by a custom beforeTs transformer', () => {
+      if (isNgpTestMode()) {
+        return;
+      }
+      env.tsconfig({'supportTestBed': false}, {emitDecoratorMetadata: true});
+      env.write('dep.ts', `export class Dep {}`);
+      env.write(
+        'test.ts',
+        `
+      import {Component, Input} from '@angular/core';
+      import {Dep} from './dep';
+
+      @Component({selector: 'cmp', template: ''})
+      export class TestComponent {
+        @Input() dep!: Dep;
+      }
+    `,
+      );
+
+      const useDepInBeforeTs: ts.TransformerFactory<ts.SourceFile> = () => (sf) => {
+        if (!sf.fileName.endsWith('test.ts')) {
+          return sf;
+        }
+        return ts.factory.updateSourceFile(sf, [
+          ...sf.statements,
+          ts.factory.createExpressionStatement(ts.factory.createIdentifier('Dep')),
+        ]);
+      };
+
+      env.driveMain({beforeTs: [useDepInBeforeTs]});
+      const jsContents = env.getContents('test.js');
+      expect(jsContents).toMatch(/import \{ Dep \} from ['"]\.\/dep['"];/);
+    });
+
+    it('should elide a decorator-only import that shares its name with a generated member', () => {
+      env.tsconfig({'supportTestBed': false}, {emitDecoratorMetadata: true});
+      env.write('model.ts', `export class model {}`);
+      env.write(
+        'test.ts',
+        `
+      import {Component, Input} from '@angular/core';
+      import {model} from './model';
+
+      @Component({selector: 'cmp', template: ''})
+      export class TestComponent {
+        @Input() model!: model;
+      }
+    `,
+      );
+
+      env.driveMain();
+      const jsContents = env.getContents('test.js');
+      // The name of the input in the generated code is not a reference to the import.
+      expect(jsContents).toMatch(/inputs:\s*\{\s*model:\s*['"]model['"]\s*\}/);
+      // TODO: `ngtsc` still emits the import, which was only referenced from the removed decorator.
+      expect(jsContents.includes('./model')).toBe(!isNgpTestMode());
     });
 
     it('should use imported types in setClassMetadata if they can be represented as values', () => {

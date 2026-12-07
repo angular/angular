@@ -1,0 +1,22 @@
+{
+  "$schema": "../../test_case_schema.json",
+  "cases": [
+    {
+      "description": "should elide imports that were only referenced from removed decorators or their metadata",
+      "inputFiles": ["unreferenced_imports.ts", "deps.ts"],
+      "expectations": [{"files": ["unreferenced_imports.js"]}],
+      "compilationModeFilter": ["full compile", "linked compile"]
+    },
+    {
+      "description": "should elide an import of a dependency that generated code refers to through a namespace import",
+      "inputFiles": ["library.d.ts", "namespaced_dependency.ts"],
+      "expectations": [{"files": ["namespaced_dependency.js"]}],
+      "compilerOptions": {
+        "paths": {
+          "library": ["./library"]
+        }
+      },
+      "compilationModeFilter": ["full compile", "linked compile"]
+    }
+  ]
+}
