@@ -9,6 +9,7 @@
 import {
   computed,
   EnvironmentInjector,
+  ResourceParamsStatus,
   signal,
   Signal,
   Type,
@@ -404,6 +405,8 @@ export class ActivatedRouteSnapshot {
   /** @internal */
   _resolvedData?: Data;
   /** @internal */
+  _resolvingData?: WritableSignal<boolean>;
+  /** @internal */
   _routerState!: RouterStateSnapshot;
   /** @internal */
   _paramMap?: ParamMap;
@@ -622,9 +625,13 @@ export function initializeActivatedRoute(route: ActivatedRoute): void {
     pendingSignal() || !route.snapshot ? route._futureSnapshot.fragment : route.snapshot.fragment,
   );
 
-  writableRoute.dataSignal = computed(() =>
-    pendingSignal() || !route.snapshot ? route._futureSnapshot.data : route.snapshot.data,
-  );
+  writableRoute.dataSignal = computed(() => {
+    const snapshot = pendingSignal() || !route.snapshot ? route._futureSnapshot : route.snapshot;
+    if (snapshot._resolvingData?.()) {
+      throw ResourceParamsStatus.LOADING;
+    }
+    return snapshot.data;
+  });
 
   writableRoute._setPending = (snapshot: ActivatedRouteSnapshot) => {
     route._futureSnapshot = snapshot;
