@@ -606,8 +606,12 @@ describe('Integration', () => {
           ],
         });
 
-        await appRef.injector.get(Router).navigateByUrl('/simple');
-        await expectAsync(appRef.whenStable()).toBeResolved();
+        try {
+          await appRef.injector.get(Router).navigateByUrl('/simple');
+          await expectAsync(appRef.whenStable()).toBeResolved();
+        } finally {
+          appRef.destroy();
+        }
       }),
     );
   }
