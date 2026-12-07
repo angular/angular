@@ -8,13 +8,21 @@
 
 import {
   afterEveryRender,
+  ApplicationRef,
   Component,
+  PendingTasks,
   provideZoneChangeDetection,
+  provideZonelessChangeDetection,
   signal,
   ɵTracingAction as TracingAction,
   ɵTracingService as TracingService,
   ɵTracingSnapshot as TracingSnapshot,
 } from '../../src/core';
+import {ApplicationRefDirtyFlags} from '../../src/application/application_ref';
+import {
+  ChangeDetectionScheduler,
+  NotificationSource,
+} from '../../src/change_detection/scheduling/zoneless_scheduling';
 import {TestBed} from '../../testing';
 
 describe('TracingService', () => {
@@ -179,5 +187,98 @@ describe('TracingService', () => {
       'GrandChild',
       'Extra',
     ]);
+  });
+});
+
+type InternalApplicationRef = ApplicationRef & {
+  tracingSnapshot: TracingSnapshot | null;
+  dirtyFlags: ApplicationRefDirtyFlags;
+};
+
+describe('TracingService snapshot lifecycle', () => {
+  let createdSnapshots: jasmine.SpyObj<TracingSnapshot>[];
+  let mockTracingService: TracingService<TracingSnapshot>;
+
+  beforeEach(() => {
+    createdSnapshots = [];
+    mockTracingService = {
+      snapshot: jasmine.createSpy('snapshot').and.callFake((linked: TracingSnapshot | null) => {
+        if (linked !== null) {
+          return linked;
+        }
+        const snap = jasmine.createSpyObj<TracingSnapshot>('TracingSnapshot', ['run', 'dispose']);
+        snap.run.and.callFake(<T>(_action: TracingAction, fn: () => T): T => fn());
+        createdSnapshots.push(snap);
+        return snap;
+      }),
+    };
+
+    TestBed.configureTestingModule({
+      providers: [
+        provideZonelessChangeDetection(),
+        {provide: TracingService, useValue: mockTracingService},
+      ],
+    });
+  });
+
+  it('should not capture a snapshot when a pending task is removed without dirty work', async () => {
+    const appRef = TestBed.inject(ApplicationRef) as InternalApplicationRef;
+    const pendingTasks = TestBed.inject(PendingTasks);
+
+    const removeTask = pendingTasks.add();
+    removeTask();
+
+    expect(mockTracingService.snapshot).not.toHaveBeenCalled();
+    expect(appRef.tracingSnapshot).toBeNull();
+
+    await appRef.whenStable();
+
+    expect(createdSnapshots.length).toBe(0);
+    expect(appRef.tracingSnapshot).toBeNull();
+  });
+
+  it('should not capture a snapshot when notified after ApplicationRef is destroyed', () => {
+    const appRef = TestBed.inject(ApplicationRef) as InternalApplicationRef;
+    const scheduler = TestBed.inject(ChangeDetectionScheduler);
+
+    TestBed.resetTestingModule();
+    expect(appRef.destroyed).toBe(true);
+    scheduler.notify(NotificationSource.MarkForCheck);
+
+    expect(mockTracingService.snapshot).not.toHaveBeenCalled();
+    expect(appRef.tracingSnapshot).toBeNull();
+  });
+
+  it('should dispose pending snapshot when ApplicationRef is destroyed before tick', () => {
+    const appRef = TestBed.inject(ApplicationRef) as InternalApplicationRef;
+    const scheduler = TestBed.inject(ChangeDetectionScheduler);
+
+    scheduler.notify(NotificationSource.MarkForCheck);
+    expect(createdSnapshots.length).toBe(1);
+    expect(appRef.tracingSnapshot).toBe(createdSnapshots[0]);
+    expect(createdSnapshots[0].dispose).not.toHaveBeenCalled();
+
+    TestBed.resetTestingModule();
+    expect(appRef.destroyed).toBe(true);
+
+    expect(createdSnapshots[0].dispose).toHaveBeenCalledTimes(1);
+    expect(appRef.tracingSnapshot).toBeNull();
+  });
+
+  it('should dispose snapshot on no-work early exit in scheduler tick', async () => {
+    const appRef = TestBed.inject(ApplicationRef) as InternalApplicationRef;
+    const scheduler = TestBed.inject(ChangeDetectionScheduler);
+
+    scheduler.notify(NotificationSource.MarkForCheck);
+    expect(createdSnapshots.length).toBe(1);
+    expect(appRef.tracingSnapshot).toBe(createdSnapshots[0]);
+
+    // Simulate dirtyFlags being cleared before the scheduled tick runs.
+    appRef.dirtyFlags = ApplicationRefDirtyFlags.None;
+
+    await appRef.whenStable();
+
+    expect(createdSnapshots[0].dispose).toHaveBeenCalledTimes(1);
+    expect(appRef.tracingSnapshot).toBeNull();
   });
 });
