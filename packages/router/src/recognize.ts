@@ -129,7 +129,10 @@ export class Recognizer {
 
     const {children, rootSnapshot} = await this.match(rootSegmentGroup);
     const rootNode = new TreeNode(rootSnapshot, children);
-    if (this.hadUnloadedConfig || this.componentLoadStrategy === 'onRecognize') {
+    if (this.componentLoadStrategy === 'onRecognize') {
+      this.preloadComponents(rootNode);
+    }
+    if (this.hadUnloadedConfig) {
       await this.loadConfigsAndHydrateTree(rootNode);
     }
     const routeState = new RouterStateSnapshot('', rootNode);
@@ -623,24 +626,28 @@ export class Recognizer {
     }
   }
 
+  private preloadComponents(node: TreeNode<ActivatedRouteSnapshot>): void {
+    const route = node.value.routeConfig;
+    if (route) {
+      this.preloadComponent(route, 'onRecognize');
+    }
+    for (const child of node.children) {
+      this.preloadComponents(child);
+    }
+  }
+
   private async loadConfigsAndHydrateTree(
     rootNode: TreeNode<ActivatedRouteSnapshot>,
   ): Promise<void> {
     const loads: Promise<void>[] = [];
     const collect = (node: TreeNode<ActivatedRouteSnapshot>) => {
       const route = node.value.routeConfig;
-      if (route) {
-        this.preloadComponent(route, 'onRecognize');
-        if (hasUnloadedConfig(route)) {
-          loads.push(this.configLoader.loadConfig(route));
-        }
+      if (route && hasUnloadedConfig(route)) {
+        loads.push(this.configLoader.loadConfig(route));
       }
       node.children.forEach(collect);
     };
     collect(rootNode);
-    if (!this.hadUnloadedConfig) {
-      return;
-    }
     if (loads.length > 0) {
       await Promise.all(loads);
       if (this.abortSignal.aborted) {
