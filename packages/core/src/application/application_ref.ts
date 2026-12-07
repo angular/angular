@@ -785,6 +785,8 @@ export class ApplicationRef {
       // Release all references.
       this._views = [];
       this._destroyListeners = [];
+      this.tracingSnapshot?.dispose();
+      this.tracingSnapshot = null;
     }
   }
 

@@ -193,10 +193,12 @@ export class ChangeDetectionSchedulerImpl implements ChangeDetectionScheduler, O
       }
     }
 
-    // If not already defined, attempt to capture a tracing snapshot of this
-    // notification so that the resulting CD run can be attributed to the
-    // context which produced the notification.
-    this.appRef.tracingSnapshot = this.tracing?.snapshot(this.appRef.tracingSnapshot) ?? null;
+    // If there is pending work and the application is not destroyed, attempt to
+    // capture a tracing snapshot of this notification so that the resulting CD
+    // run can be attributed to the context which produced the notification.
+    if (this.appRef.dirtyFlags !== ApplicationRefDirtyFlags.None && !this.appRef.destroyed) {
+      this.appRef.tracingSnapshot = this.tracing?.snapshot(this.appRef.tracingSnapshot) ?? null;
+    }
 
     if (!this.shouldScheduleTick()) {
       return;
@@ -273,6 +275,8 @@ export class ChangeDetectionSchedulerImpl implements ChangeDetectionScheduler, O
     // skip it altogether and clean up. There may be no work if, for example, the only
     // event that notified the scheduler was the removal of a pending task.
     if (this.appRef.dirtyFlags === ApplicationRefDirtyFlags.None) {
+      this.appRef.tracingSnapshot?.dispose();
+      this.appRef.tracingSnapshot = null;
       this.cleanup();
       return;
     }
