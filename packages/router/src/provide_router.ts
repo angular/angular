@@ -36,11 +36,15 @@ import {
 } from '@angular/core';
 import {of, Subject} from 'rxjs';
 
+import {AUXILIARY_OUTLETS_FEATURE} from './auxiliary_outlets_feature';
+import {standardizeConfig} from './components/empty_outlet';
+import {createSegmentGroupFromRoute, createUrlTreeFromSegmentGroup} from './create_url_tree';
 import {INPUT_BINDER, RoutedComponentInputBinder} from './directives/router_outlet';
 import {Event, NavigationError, stringifyEvent} from './events';
 import {RedirectCommand, Routes} from './models';
 import {NAVIGATION_ERROR_HANDLER, NavigationTransitions} from './navigation_transition';
 import {setupAndRunResources} from './operators/setup_and_run_resources';
+import {recognize} from './recognize';
 import {ROUTE_INJECTOR_CLEANUP, routeInjectorCleanup} from './route_injector_cleanup';
 import {Router} from './router';
 import {
@@ -59,9 +63,17 @@ import {ROUTER_SCROLLER, RouterScroller} from './router_scroller';
 
 import {getLoadedRoutes, getRouterInstance, navigateByUrl} from './router_devtools';
 import {ROUTER_RESOURCES_FEATURE} from './router_resource_feature';
-import {ActivatedRoute} from './router_state';
+import {ActivatedRoute, ActivatedRouteSnapshot} from './router_state';
+import type {Params} from './shared';
 import {NavigationStateManager} from './statemanager/navigation_state_manager';
 import {StateManager} from './statemanager/state_manager';
+import {
+  containsTree,
+  DefaultUrlSerializer,
+  UrlSegmentGroup,
+  UrlSerializer,
+  UrlTree,
+} from './url_tree';
 import {afterNextNavigation} from './utils/navigations';
 import {
   CREATE_VIEW_TRANSITION,
@@ -1022,6 +1034,71 @@ export function withErrorBoundaries(options: ErrorBoundaryOptions = {}): ErrorBo
 }
 
 /**
+ * A type alias for providers returned by `withAuxiliaryOutletsAndMatrixParams` for use with
+ * `provideRouter`.
+ *
+ * @see {@link withAuxiliaryOutletsAndMatrixParams}
+ * @see {@link provideRouter}
+ *
+ * @publicApi
+ */
+export type AuxiliaryOutletsAndMatrixParamsFeature =
+  RouterFeature<RouterFeatureKind.AuxiliaryOutletsAndMatrixParamsFeature>;
+
+function createFullUrlTreeFromRoute(
+  relativeToSnapshot: ActivatedRouteSnapshot,
+  currentUrlTree: UrlTree,
+  commands: readonly any[],
+  queryParams: Params | null,
+  fragment: string | null,
+  urlSerializer: UrlSerializer,
+): UrlTree {
+  let relativeToUrlSegmentGroup: UrlSegmentGroup | undefined;
+  try {
+    relativeToUrlSegmentGroup = createSegmentGroupFromRoute(relativeToSnapshot);
+  } catch {
+    if (typeof commands[0] !== 'string' || commands[0][0] !== '/') {
+      commands = [];
+    }
+    relativeToUrlSegmentGroup = currentUrlTree.root;
+  }
+  return createUrlTreeFromSegmentGroup(
+    relativeToUrlSegmentGroup,
+    commands,
+    queryParams,
+    fragment,
+    urlSerializer,
+  );
+}
+
+/**
+ * Enables support for auxiliary/named router outlets (e.g. `/(a//popup:b)`) and matrix parameters
+ * (e.g. `/team;id=33`).
+ *
+ * By default, `provideRouter` uses a lightweight linear URL parser, serializer, command builder,
+ * and route recognizer so applications that do not use auxiliary outlets or matrix parameters can
+ * tree-shake that machinery out of their bundles.
+ *
+ * @see {@link provideRouter}
+ * @publicApi
+ */
+export function withAuxiliaryOutletsAndMatrixParams(): AuxiliaryOutletsAndMatrixParamsFeature {
+  const providers = [
+    {
+      provide: AUXILIARY_OUTLETS_FEATURE,
+      useFactory: () => ({
+        recognize,
+        createUrlTree: createFullUrlTreeFromRoute,
+        standardizeConfig,
+        containsTree,
+        serializer: new DefaultUrlSerializer(),
+      }),
+    },
+  ];
+  return routerFeature(RouterFeatureKind.AuxiliaryOutletsAndMatrixParamsFeature, providers);
+}
+
+/**
  * A type alias that represents all Router features available for use with `provideRouter`.
  * Features can be enabled by adding special functions to the `provideRouter` call.
  * See documentation for each symbol to find corresponding function name. See also `provideRouter`
@@ -1044,7 +1121,8 @@ export type RouterFeatures =
   | RouterHashLocationFeature
   | ExperimentalPlatformNavigationFeature
   | RouterResourcesFeature
-  | ErrorBoundariesFeature;
+  | ErrorBoundariesFeature
+  | AuxiliaryOutletsAndMatrixParamsFeature;
 
 /**
  * The list of features as an enum to uniquely type each feature.
@@ -1064,4 +1142,5 @@ export const enum RouterFeatureKind {
   ExperimentalPlatformNavigationFeature,
   RouterResourcesFeature,
   ErrorBoundariesFeature,
+  AuxiliaryOutletsAndMatrixParamsFeature,
 }

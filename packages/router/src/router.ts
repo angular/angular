@@ -22,8 +22,7 @@ import {
 } from '@angular/core';
 import {Observable, Subject, Subscription, SubscriptionLike} from 'rxjs';
 
-import {standardizeConfig} from './components/empty_outlet';
-import {createSegmentGroupFromRoute, createUrlTreeFromSegmentGroup} from './create_url_tree';
+import {AUXILIARY_OUTLETS_FEATURE} from './auxiliary_outlets_feature';
 import {INPUT_BINDER} from './directives/router_outlet';
 import {RuntimeErrorCode} from './errors';
 
@@ -55,19 +54,18 @@ import {ROUTER_CONFIGURATION} from './router_config';
 import {ROUTES} from './router_config_loader';
 import {RouterState} from './router_state';
 import {Params} from './shared';
+import {containsSimpleTree, createSimpleUrlTreeFromRoute} from './simple_url_tree';
 import {StateManager} from './statemanager/state_manager';
 import {UrlHandlingStrategy} from './url_handling_strategy';
 import {
-  containsTree,
   exactMatchOptions,
   IsActiveMatchOptions,
   isUrlTree,
   subsetMatchOptions,
-  UrlSegmentGroup,
   UrlSerializer,
   UrlTree,
 } from './url_tree';
-import {validateConfig} from './utils/config';
+import {cloneConfig, validateConfig} from './utils/config';
 import {afterNextNavigation} from './utils/navigations';
 
 /**
@@ -145,6 +143,8 @@ export class Router {
 
   /** @internal */
   readonly injectorCleanup = inject(ROUTE_INJECTOR_CLEANUP, {optional: true});
+  /** @internal */
+  readonly _auxOutlets = inject(AUXILIARY_OUTLETS_FEATURE, {optional: true});
 
   // TODO: Consider exposing releaseUnusedRouteInjectors as a public API
 
@@ -398,7 +398,8 @@ export class Router {
    */
   resetConfig(config: Routes): void {
     (typeof ngDevMode === 'undefined' || ngDevMode) && validateConfig(config);
-    this.config = config.map(standardizeConfig);
+    const standardize = this._auxOutlets?.standardizeConfig ?? cloneConfig;
+    this.config = config.map(standardize);
     this.navigated = false;
   }
 
@@ -486,35 +487,9 @@ export class Router {
         q = queryParams || null;
     }
 
-    let relativeToUrlSegmentGroup: UrlSegmentGroup | undefined;
-    try {
-      const relativeToSnapshot = relativeTo ? relativeTo.snapshot : this.routerState.snapshot.root;
-      relativeToUrlSegmentGroup = createSegmentGroupFromRoute(relativeToSnapshot);
-    } catch (e: unknown) {
-      // This is strictly for backwards compatibility with tests that create
-      // invalid `ActivatedRoute` mocks.
-      // Note: the difference between having this fallback for invalid `ActivatedRoute` setups and
-      // just throwing is ~500 test failures. Fixing all of those tests by hand is not feasible at
-      // the moment.
-      if (typeof commands[0] !== 'string' || commands[0][0] !== '/') {
-        // Navigations that were absolute in the old way of creating UrlTrees
-        // would still work because they wouldn't attempt to match the
-        // segments in the `ActivatedRoute` to the `currentUrlTree` but
-        // instead just replace the root segment with the navigation result.
-        // Non-absolute navigations would fail to apply the commands because
-        // the logic could not find the segment to replace (so they'd act like there were no
-        // commands).
-        commands = [];
-      }
-      relativeToUrlSegmentGroup = this.currentUrlTree.root;
-    }
-    return createUrlTreeFromSegmentGroup(
-      relativeToUrlSegmentGroup,
-      commands,
-      q,
-      f ?? null,
-      this.urlSerializer,
-    );
+    const relativeToSnapshot = relativeTo ? relativeTo.snapshot : this.routerState.snapshot.root;
+    const createFn = this._auxOutlets?.createUrlTree ?? createSimpleUrlTreeFromRoute;
+    return createFn(relativeToSnapshot, this.currentUrlTree, commands, q, f ?? null, this.urlSerializer);
   }
 
   /**
@@ -643,12 +618,13 @@ export class Router {
     } else {
       options = {...subsetMatchOptions, ...matchOptions};
     }
+    const containsTreeFn = this._auxOutlets?.containsTree ?? containsSimpleTree;
     if (isUrlTree(url)) {
-      return containsTree(this.currentUrlTree, url, options);
+      return containsTreeFn(this.currentUrlTree, url, options);
     }
 
     const urlTree = this.parseUrl(url);
-    return containsTree(this.currentUrlTree, urlTree, options);
+    return containsTreeFn(this.currentUrlTree, urlTree, options);
   }
 
   private scheduleNavigation(

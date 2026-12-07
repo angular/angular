@@ -10,6 +10,7 @@ import {EnvironmentInjector, inject, Injectable, Type} from '@angular/core';
 import {TestBed} from '@angular/core/testing';
 
 import {Route, Routes} from '../src/models';
+import {provideRouter, withAuxiliaryOutletsAndMatrixParams} from '../src/provide_router';
 import {recognize} from '../src/recognize';
 import {Router} from '../src/router';
 import {RouterConfigLoader} from '../src/router_config_loader';
@@ -27,6 +28,12 @@ import {useAutoTick} from '@angular/private/testing';
 describe('redirects', () => {
   useAutoTick();
   const serializer = new DefaultUrlSerializer();
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [provideRouter([], withAuxiliaryOutletsAndMatrixParams())],
+    });
+  });
 
   it('should return the same url tree when no redirects', async () => {
     await checkRedirect(

@@ -23,10 +23,12 @@ import {getDataKeys, wrapIntoObservable} from '../utils/collection';
 import {getTokenOrFunctionIdentity} from '../utils/preactivation';
 import {isEmptyError} from '../utils/type_guards';
 import {redirectingNavigationError} from '../navigation_canceling_error';
-import {DefaultUrlSerializer} from '../url_tree';
+import {SimpleUrlSerializer} from '../simple_url_tree';
+import {UrlSerializer} from '../url_tree';
 
 export function resolveData(
   paramsInheritanceStrategy: 'emptyOnly' | 'always',
+  urlSerializer: UrlSerializer = new SimpleUrlSerializer(),
 ): MonoTypeOperatorFunction<NavigationTransition> {
   return mergeMap((t) => {
     const {
@@ -55,7 +57,7 @@ export function resolveData(
     return from(routesNeedingDataUpdates).pipe(
       concatMap((route) => {
         if (routesWithResolversToRun.has(route)) {
-          return runResolve(route, targetSnapshot!, paramsInheritanceStrategy);
+          return runResolve(route, targetSnapshot!, paramsInheritanceStrategy, urlSerializer);
         } else {
           route.data = getInherited(route, route.parent, paramsInheritanceStrategy).resolve;
           return of(void 0);
@@ -80,6 +82,7 @@ function runResolve(
   futureARS: ActivatedRouteSnapshot,
   futureRSS: RouterStateSnapshot,
   paramsInheritanceStrategy: 'emptyOnly' | 'always',
+  urlSerializer: UrlSerializer,
 ) {
   const config = futureARS.routeConfig;
   const resolve =
@@ -88,7 +91,7 @@ function runResolve(
       : futureARS._resolve;
   return defer(() => {
     futureARS.data = getInherited(futureARS, futureARS.parent, paramsInheritanceStrategy).resolve;
-    return resolveNode(resolve, futureARS, futureRSS).pipe(
+    return resolveNode(resolve, futureARS, futureRSS, urlSerializer).pipe(
       map((resolvedData: any) => {
         futureARS._resolvedData = resolvedData;
         futureARS.data = {...futureARS.data, ...resolvedData};
@@ -102,6 +105,7 @@ function resolveNode(
   resolve: ResolveData,
   futureARS: ActivatedRouteSnapshot,
   futureRSS: RouterStateSnapshot,
+  urlSerializer: UrlSerializer,
 ): Observable<any> {
   const keys = getDataKeys(resolve);
   if (keys.length === 0) {
@@ -114,7 +118,7 @@ function resolveNode(
         first(),
         tap((value: any) => {
           if (value instanceof RedirectCommand) {
-            throw redirectingNavigationError(new DefaultUrlSerializer(), value);
+            throw redirectingNavigationError(urlSerializer, value);
           }
           data[key] = value;
         }),

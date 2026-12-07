@@ -33,6 +33,7 @@ import {
   RouterFeatures,
   RouterModule,
   RouterOutlet,
+  withAuxiliaryOutletsAndMatrixParams,
   withComponentInputBinding,
   withErrorBoundaries,
   withRouterResources,
@@ -44,7 +45,7 @@ export function provideRouter(
   routes: Route[],
   ...features: RouterFeatures[]
 ): EnvironmentProviders {
-  return internalProvideRouter(routes, ...features);
+  return internalProvideRouter(routes, withAuxiliaryOutletsAndMatrixParams(), ...features);
 }
 describe('router outlet name', () => {
   useAutoTick();

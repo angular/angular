@@ -47,6 +47,7 @@ import {bootstrapApplication} from '@angular/platform-browser';
 import {isBrowser, timeout, withBody} from '@angular/private/testing';
 import {
   provideRouter,
+  withAuxiliaryOutletsAndMatrixParams,
   withDisabledInitialNavigation,
   withRouterConfig,
   withViewTransitions,
@@ -531,17 +532,20 @@ describe('Integration', () => {
     TestBed.configureTestingModule({
       providers: [
         provideLocationMocks(),
-        provideRouter([
-          {
-            path: 'x',
-            component: ParentCmp,
-            children: [
-              {path: ':id', component: PrimaryCmp},
-              {path: ':p', component: AdminCmp, outlet: 'admin'},
-              {path: ':a', component: AuxCmp, outlet: 'aux'},
-            ],
-          },
-        ]),
+        provideRouter(
+          [
+            {
+              path: 'x',
+              component: ParentCmp,
+              children: [
+                {path: ':id', component: PrimaryCmp},
+                {path: ':p', component: AdminCmp, outlet: 'admin'},
+                {path: ':a', component: AuxCmp, outlet: 'aux'},
+              ],
+            },
+          ],
+          withAuxiliaryOutletsAndMatrixParams(),
+        ),
       ],
     });
 

@@ -20,11 +20,12 @@ import {
   Type,
 } from '@angular/core';
 
-import {standardizeConfig} from './components/empty_outlet';
+import {AUXILIARY_OUTLETS_FEATURE} from './auxiliary_outlets_feature';
 import {LoadedRouterConfig, Route, Routes} from './models';
 import {wrapIntoPromise} from './utils/collection';
 import {
   assertStandalone,
+  cloneConfig,
   DeferredInjector,
   hasUnloadedConfig,
   hydrateRouteInjectors,
@@ -56,6 +57,7 @@ export class RouterConfigLoader {
   private readonly compiler = inject(Compiler);
   // TODO(v23): Run loadComponent and loadChildren in root environment injector in 3p as well.
   private readonly environmentInjector = inject(EnvironmentInjector);
+  private readonly auxOutlets = inject(AUXILIARY_OUTLETS_FEATURE, {optional: true});
 
   loadConfig(route: Route): Promise<void> {
     let loader = this.configLoaders.get(route);
@@ -172,6 +174,7 @@ export class RouterConfigLoader {
           this.onLoadEndListener,
           this.environmentInjector,
           resolveParentInjector,
+          this.auxOutlets?.standardizeConfig,
         );
         route._loadedRoutes = result.routes;
         route._loadedInjector = result.injector;
@@ -202,6 +205,7 @@ export async function loadChildren(
   // TODO(v23): Update `@angular/build` route extractor to pass `environmentInjector` and make it required.
   environmentInjector?: EnvironmentInjector,
   resolveParentInjector?: () => Promise<Injector>,
+  standardizeConfigFn: (r: Route) => Route = cloneConfig,
 ): Promise<LoadedRouterConfig> {
   const loaded = await wrapIntoPromise(
     // g3-only runInInjectionContext(environmentInjector ?? parentInjector, () => route.loadChildren!()),
@@ -240,7 +244,7 @@ export async function loadChildren(
     // for it's parent module instead.
     rawRoutes = injector.get(ROUTES, [], {optional: true, self: true}).flat();
   }
-  const routes = rawRoutes.map(standardizeConfig);
+  const routes = rawRoutes.map(standardizeConfigFn);
   (typeof ngDevMode === 'undefined' || ngDevMode) &&
     validateConfig(routes, route.path, requireStandaloneComponents);
   return {routes, injector, factory};

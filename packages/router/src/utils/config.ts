@@ -25,6 +25,11 @@ export interface DeferredInjector {
   routes: Route[];
 }
 
+export function cloneConfig(r: Route): Route {
+  const children = r.children && r.children.map(cloneConfig);
+  return children ? {...r, children} : {...r};
+}
+
 export function hasUnloadedConfig(route: Route): boolean {
   return Boolean(route.loadConfig && !route._configLoaded);
 }
