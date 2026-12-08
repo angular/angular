@@ -20,9 +20,22 @@ import {
   SignatureHelp,
   SignatureHelpContext,
 } from 'vscode-languageserver';
+import type {
+  SharedDocumentSymbolsOptions,
+  TemplateLinkedEditingRanges,
+  TemplateOutliningSpan,
+  TemplateSelectionRange,
+} from '@angular/language-service/private';
 import {handleDiagnostics} from './diagnostics.js';
 import {ReferencesBuilder, RenameBuilder, RenameInfo} from './references_and_rename.js';
 import {getSignatureHelp} from './signature_help.js';
+import {
+  getLinkedEditingRange,
+  getOutliningSpans,
+  getSelectionRanges,
+  getTemplateDocumentSymbols,
+  TemplateDocumentSymbolsResult,
+} from './template_ast_features.js';
 
 export class LanguageService {
   private templateTypeChecker: TemplateTypeChecker;
@@ -167,5 +180,34 @@ export class LanguageService {
       this.facade,
       context,
     );
+  }
+
+  async getOutliningSpans(filePath: string): Promise<TemplateOutliningSpan[]> {
+    await this.hybridCompiler.ensureReady();
+    return getOutliningSpans(filePath, this.hybridCompiler);
+  }
+
+  async getLinkedEditingRange(
+    filePath: string,
+    offset: number,
+  ): Promise<TemplateLinkedEditingRanges | null> {
+    await this.hybridCompiler.ensureReady();
+    return getLinkedEditingRange(filePath, offset, this.hybridCompiler);
+  }
+
+  async getSelectionRanges(
+    filePath: string,
+    offsets: number[],
+  ): Promise<TemplateSelectionRange[] | null> {
+    await this.hybridCompiler.ensureReady();
+    return getSelectionRanges(filePath, offsets, this.hybridCompiler);
+  }
+
+  async getTemplateDocumentSymbols(
+    filePath: string,
+    options?: SharedDocumentSymbolsOptions,
+  ): Promise<TemplateDocumentSymbolsResult[]> {
+    await this.hybridCompiler.ensureReady();
+    return getTemplateDocumentSymbols(filePath, this.hybridCompiler, options);
   }
 }
