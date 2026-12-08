@@ -25,7 +25,13 @@ import * as other from 'google3/other/button';
 // @ts-ignore
 import * as i0 from '@angular/core';
 // @ts-ignore
-import * as i1 from 'google3/other/button';
+import * as i1 from 'google3/lib/host';
+// @ts-ignore
+import * as i2 from 'google3/lib/default-host';
+// @ts-ignore
+import * as i3 from 'google3/other/button';
+// @ts-ignore
+import * as i4 from 'google3/lib/button-module';
 
 export class LocalDir {
   // @ts-ignore
@@ -82,9 +88,9 @@ export class AppCmp {
     never,
     true,
     [
-      { directive: typeof RenamedHost; inputs: {}; outputs: {} },
-      { directive: typeof DefaultHost; inputs: {}; outputs: {} },
-      { directive: typeof other.Button; inputs: {}; outputs: {} },
+      { directive: typeof i1.Host; inputs: {}; outputs: {} },
+      { directive: typeof i2.default; inputs: {}; outputs: {} },
+      { directive: typeof i3.Button; inputs: {}; outputs: {} },
     ]
   > =
     // @ts-ignore
@@ -136,8 +142,8 @@ export class AppModule {
   static ɵmod: i0.ɵɵNgModuleDeclaration<
     AppModule,
     [typeof LocalDir],
-    [typeof ButtonModule, typeof i1.Button],
-    [typeof LocalDir, typeof ButtonModule, typeof i1.Button]
+    [typeof i4.ButtonModule, typeof i3.Button],
+    [typeof LocalDir, typeof i4.ButtonModule, typeof i3.Button]
   > =
     // @ts-ignore
     /*@__PURE__*/ i0.ɵɵdefineNgModule({ type: AppModule });
@@ -183,6 +189,8 @@ import { NgModule } from '@angular/core';
 import { Button } from './button';
 // @ts-ignore
 import * as i0 from '@angular/core';
+// @ts-ignore
+import * as i1 from 'google3/lib/button';
 
 export class ButtonModule {
   // @ts-ignore
@@ -192,7 +200,12 @@ export class ButtonModule {
     return new (__ngFactoryType__ || ButtonModule)();
   };
   // @ts-ignore
-  static ɵmod: i0.ɵɵNgModuleDeclaration<ButtonModule, [typeof Button], never, [typeof Button]> =
+  static ɵmod: i0.ɵɵNgModuleDeclaration<
+    ButtonModule,
+    [typeof i1.Button],
+    never,
+    [typeof i1.Button]
+  > =
     // @ts-ignore
     /*@__PURE__*/ i0.ɵɵdefineNgModule({ type: ButtonModule });
   // @ts-ignore

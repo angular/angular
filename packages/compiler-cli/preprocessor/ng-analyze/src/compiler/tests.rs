@@ -9447,7 +9447,7 @@ fn test_host_directives_entries_are_never_dropped() {
             [
                 (Some(&["LocalDir", "ImportedDir<./other:ImportedDir>"]), &[]),
                 (Some(&["LocalDir", "ImportedDir<./other:ImportedDir>"]), &[]),
-                (Some(&["LocalDir", "ImportedDir<./other:ImportedDir>"]), &[]),
+                (Some(&["LocalDir", "ImportedDir"]), &[]),
             ],
         ),
         (
@@ -9519,7 +9519,7 @@ fn test_host_directives_entries_are_never_dropped() {
             [
                 (Some(&["ImportedDir<./other:ImportedDir>"]), &[]),
                 (None, &[UNSUPPORTED]),
-                (Some(&["ImportedDir<./other:ImportedDir>"]), &[]),
+                (Some(&["ImportedDir"]), &[]),
             ],
         ),
         (
@@ -12433,3 +12433,276 @@ export class H7Shared {}
         .unwrap();
     assert_eq!(styles, &[".shared { color: green; }".to_string()]);
 }
+
+
+#[test]
+fn test_local_and_declaration_only_host_directive_type_imports() {
+    let modes = [
+        (
+            "experimental-local",
+            r#"{
+                "files": ["closure.lib.d.ts", "other.ts", "app.ts"],
+                "angularCompilerOptions": {"compilationMode": "experimental-local"}
+            }"#,
+            true,
+        ),
+        (
+            "emitDeclarationOnly",
+            r#"{
+                "files": ["closure.lib.d.ts", "other.ts", "app.ts"],
+                "compilerOptions": {"declaration": true, "emitDeclarationOnly": true},
+                "angularCompilerOptions": {"_experimentalAllowEmitDeclarationOnly": true}
+            }"#,
+            false,
+        ),
+    ];
+
+    for (mode_name, tsconfig, supports_cross_file_array) in modes {
+        let mut files = HashMap::new();
+        files.insert("/project/tsconfig.json".to_string(), tsconfig.to_string());
+        files.insert(
+            "/project/closure.lib.d.ts".to_string(),
+            "declare class GlobalDir {}\n".to_string(),
+        );
+        files.insert(
+            "/project/other.ts".to_string(),
+            "import { Directive } from '@angular/core';\n\
+             @Directive({ selector: '[imp]' }) export class ImportedDir {}\n\
+             @Directive({ selector: '[unbound]' }) export class UnboundDir {}\n\
+             export const IMPORTED_HOST_DIRS = [UnboundDir];\n"
+                .to_string(),
+        );
+        let extra_cmp = if supports_cross_file_array {
+            "@Component({ selector: 'app-unbound', template: '', hostDirectives: IMPORTED_HOST_DIRS })\n\
+             export class UnboundCmp {}\n"
+        } else {
+            ""
+        };
+        files.insert(
+            "/project/app.ts".to_string(),
+            format!(
+                "import {{ Component, Directive }} from '@angular/core';\n\
+                 import {{ ImportedDir, IMPORTED_HOST_DIRS }} from './other';\n\
+                 @Directive({{ selector: '[loc]' }}) export class LocalDir {{}}\n\
+                 @Component({{\n\
+                   selector: 'app-cmp',\n\
+                   template: '',\n\
+                   hostDirectives: [LocalDir, ImportedDir, GlobalDir],\n\
+                 }})\n\
+                 export class AppCmp {{}}\n\
+                 {extra_cmp}"
+            ),
+        );
+
+        let analyzer = Analyzer::new(AnalyzerOptions {
+            tsconfig_path: Some("/project/tsconfig.json".to_string()),
+            optimize: Some(false),
+            virtual_files: Some(files),
+            ..Default::default()
+        })
+        .unwrap();
+        let iter = analyzer.analyze().unwrap();
+        let mut all_files = Vec::new();
+        while let Ok(Some(chunk)) = futures::executor::block_on(iter.next()) {
+            all_files.extend(chunk.files);
+        }
+        let meta = all_files
+            .iter()
+            .find(|f| f.file_path.ends_with("app.ts"))
+            .expect("app.ts metadata");
+
+        let hds = meta
+            .classes
+            .iter()
+            .find(|c| c.class_name.as_deref() == Some("AppCmp"))
+            .and_then(|c| c.component.as_ref())
+            .and_then(|c| c.host_directives.as_ref())
+            .expect("AppCmp host_directives");
+        assert_eq!(hds.len(), 3, "mode: {mode_name}");
+
+        // Same-file declaration
+        assert!(hds[0].directive.declared_in_consumer, "mode: {mode_name}");
+        assert_eq!(
+            hds[0].directive.local_alias.as_deref(),
+            Some("LocalDir"),
+            "mode: {mode_name}"
+        );
+        assert!(
+            hds[0].directive.typecheck_import.is_none(),
+            "mode: {mode_name}"
+        );
+
+        // Imported identifier: declaration-only emission types it through the import, as ngtsc
+        // does; local compilation keeps the author's identifier.
+        assert!(!hds[1].directive.declared_in_consumer, "mode: {mode_name}");
+        assert_eq!(
+            hds[1].directive.local_alias.as_deref(),
+            Some("ImportedDir"),
+            "mode: {mode_name}"
+        );
+        let imported_type = hds[1]
+            .directive
+            .typecheck_import
+            .as_ref()
+            .map(|i| (i.specifier.as_str(), i.symbol.as_str()));
+        if mode_name == "emitDeclarationOnly" {
+            assert_eq!(imported_type, Some(("./other", "ImportedDir")));
+        } else {
+            assert_eq!(imported_type, None);
+        }
+
+        // Ambient script .d.ts global -> stays local (no synthetic import from closure.lib)
+        assert_eq!(
+            hds[2].directive.local_alias.as_deref(),
+            Some("GlobalDir"),
+            "mode: {mode_name}"
+        );
+        assert!(
+            hds[2].directive.typecheck_import.is_none(),
+            "mode: {mode_name}"
+        );
+
+        if supports_cross_file_array {
+            // Unbound cross-file array entry (`local_alias: None`) retains its import.
+            let unbound_hds = meta
+                .classes
+                .iter()
+                .find(|c| c.class_name.as_deref() == Some("UnboundCmp"))
+                .and_then(|c| c.component.as_ref())
+                .and_then(|c| c.host_directives.as_ref())
+                .expect("UnboundCmp host_directives");
+            assert_eq!(unbound_hds.len(), 1, "mode: {mode_name}");
+            assert!(
+                !unbound_hds[0].directive.declared_in_consumer,
+                "mode: {mode_name}"
+            );
+            assert_eq!(unbound_hds[0].directive.local_alias, None);
+            let ci = unbound_hds[0]
+                .directive
+                .consumer_import
+                .as_ref()
+                .expect("unbound hostDirective should keep consumer_import");
+            assert_eq!(ci.specifier, "./other");
+            assert_eq!(ci.symbol, "UnboundDir");
+            let tc = unbound_hds[0]
+                .directive
+                .typecheck_import
+                .as_ref()
+                .expect("unbound hostDirective should keep typecheck_import");
+            assert_eq!(tc.specifier, "./other");
+            assert_eq!(tc.symbol, "UnboundDir");
+        }
+    }
+}
+
+#[test]
+fn test_unexported_cross_file_host_directive_reports_ng3004_and_omits_entry() {
+    let configs = [
+        (
+            "apf",
+            r#"{"files": ["other.ts", "app.ts"]}"#,
+            "./other",
+        ),
+        (
+            "prefix",
+            r#"{
+                "compilerOptions": {"rootDirs": ["/workspace"]},
+                "angularCompilerOptions": {"workspaceName": "google3", "_useHostForImportGeneration": true},
+                "files": ["other.ts", "app.ts"]
+            }"#,
+            "google3/other",
+        ),
+    ];
+
+    for (label, tsconfig, expected_specifier) in configs {
+        let mut files = HashMap::new();
+        files.insert("/workspace/tsconfig.json".to_string(), tsconfig.to_string());
+        files.insert(
+            "/workspace/other.ts".to_string(),
+            "import { Directive } from '@angular/core';\n\
+             @Directive({ selector: '[hidden]' })\n\
+             class HiddenDir {}\n\
+             @Directive({ selector: '[visible]' })\n\
+             export class VisibleDir {}\n\
+             export const HOST_DIRS = [HiddenDir, VisibleDir];\n"
+                .to_string(),
+        );
+        files.insert(
+            "/workspace/app.ts".to_string(),
+            "import { Component, Directive } from '@angular/core';\n\
+             import { HOST_DIRS } from './other';\n\
+             @Component({ selector: 'app-cmp', template: '', hostDirectives: HOST_DIRS })\n\
+             export class AppCmp {}\n\
+             @Directive({ selector: '[appDir]', hostDirectives: HOST_DIRS })\n\
+             export class AppDir {}\n"
+                .to_string(),
+        );
+
+        let analyzer = Analyzer::new(AnalyzerOptions {
+            tsconfig_path: Some("/workspace/tsconfig.json".to_string()),
+            optimize: Some(true),
+            virtual_files: Some(files),
+            ..Default::default()
+        })
+        .unwrap();
+        let iter = analyzer.analyze_optimized().unwrap();
+        let mut all_files = Vec::new();
+        while let Ok(Some(chunk)) = futures::executor::block_on(iter.next()) {
+            all_files.extend(chunk.files);
+        }
+        let meta = all_files
+            .iter()
+            .find(|f| f.file_path.ends_with("app.ts"))
+            .expect("app.ts metadata");
+
+        let ng3004: Vec<&crate::NgDiagnostic> = meta
+            .diagnostics
+            .iter()
+            .filter(|d| d.code == crate::ErrorCode::IMPORT_GENERATION_FAILURE.code())
+            .collect();
+        assert_eq!(
+            ng3004.len(),
+            2,
+            "expected NG3004 for both AppCmp and AppDir in {label}, got: {:?}",
+            meta.diagnostics
+        );
+        for diag in &ng3004 {
+            assert_eq!(
+                diag.message_text, "Unable to import class HiddenDir.",
+                "mode: {label}"
+            );
+        }
+
+        let cmp_hds = meta
+            .classes
+            .iter()
+            .find(|c| c.class_name.as_deref() == Some("AppCmp"))
+            .and_then(|c| c.component.as_ref())
+            .and_then(|c| c.host_directives.as_ref())
+            .expect("AppCmp host_directives");
+        let dir_hds = meta
+            .classes
+            .iter()
+            .find(|c| c.class_name.as_deref() == Some("AppDir"))
+            .and_then(|c| c.directive.as_ref())
+            .and_then(|d| d.host_directives.as_ref())
+            .expect("AppDir host_directives");
+
+        for hds in [cmp_hds, dir_hds] {
+            assert_eq!(
+                hds.len(),
+                1,
+                "unemittable HiddenDir must be omitted so TS refName never throws ({label}): {hds:?}"
+            );
+            assert!(!hds[0].directive.declared_in_consumer, "mode: {label}");
+            assert_eq!(hds[0].directive.local_alias, None, "mode: {label}");
+            let ci = hds[0].directive.consumer_import.as_ref().unwrap();
+            assert_eq!(ci.specifier, expected_specifier, "mode: {label}");
+            assert_eq!(ci.symbol, "VisibleDir", "mode: {label}");
+            let tc = hds[0].directive.typecheck_import.as_ref().unwrap();
+            assert_eq!(tc.specifier, expected_specifier, "mode: {label}");
+            assert_eq!(tc.symbol, "VisibleDir", "mode: {label}");
+        }
+    }
+}
+

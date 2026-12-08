@@ -434,6 +434,18 @@ async fn validate_own_host_directives(
             ));
         };
 
+        let projected = project_reference(ctx, &entry.directive, reference_id.file, file_path).await;
+        if projected.local_alias.is_none()
+            && projected.consumer_import.is_none()
+            && projected.typecheck_import.is_none()
+        {
+            push(
+                crate::ErrorCode::IMPORT_GENERATION_FAILURE,
+                format!("Unable to import class {}.", entry.directive.name),
+            );
+            continue;
+        }
+
         let Some(resolved) =
             resolve_host_directive_class(ctx, entry, reference_id.file, file_path).await
         else {

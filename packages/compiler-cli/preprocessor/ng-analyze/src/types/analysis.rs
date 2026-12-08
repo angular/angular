@@ -885,6 +885,9 @@ impl FileData {
             for r in class.isolated_tuple_references() {
                 out.insert((r.file, r.name));
             }
+            for r in class.host_directive_references() {
+                out.insert((r.file, r.name));
+            }
         }
         out
     }

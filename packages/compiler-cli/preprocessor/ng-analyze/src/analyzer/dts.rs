@@ -247,9 +247,11 @@ pub fn analyze_dts<'a>(
         }
     }
 
+    let is_external_module = crate::query::engine::is_external_module_dts(program, module_record);
     // In TypeScript's binder, a `.d.ts` module with no explicit value `export` statements implicitly
-    // exports all of its top-level declarations.
-    if !has_explicit_export {
+    // exports all of its top-level declarations. A script `.d.ts` (no `import`/`export` syntax)
+    // declares ambient globals rather than module exports, so never record module exports for it.
+    if !has_explicit_export && is_external_module {
         for stmt in &program.body {
             if let Statement::ClassDeclaration(class) = stmt {
                 if let Some(id) = &class.id {

@@ -162,8 +162,8 @@ describe('NGP producer -> NGP consumer hostDirectives via .d.ts', () => {
     const producerDts = producerEmit.emitted.get('/emit/producer.d.ts')!;
     const leafDts = producerEmit.emitted.get('/emit/leaf.d.ts')!;
     const defaultHostDts = producerEmit.emitted.get('/emit/default_host.d.ts')!;
-    expect(producerDts).toContain('typeof RenamedLeafHost');
-    expect(producerDts).toContain('typeof DefaultHostDir');
+    expect(producerDts).toContain('typeof i1.LeafHostDir');
+    expect(producerDts).toContain('typeof i2.default');
 
     // 3. Compile a downstream NGP consumer against the emitted .d.ts files.
     const consumerErrors: string[] = [];

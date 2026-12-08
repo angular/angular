@@ -203,7 +203,7 @@ export class C1 {
     never,
     never,
     true,
-    [{ directive: typeof DepA; inputs: {}; outputs: {} }]
+    [{ directive: typeof i1.DepA; inputs: {}; outputs: {} }]
   > =
     // @ts-ignore
     /*@__PURE__*/ i0.ɵɵdefineComponent({
@@ -249,8 +249,8 @@ export class C2 {
     never,
     true,
     [
-      { directive: typeof DepA; inputs: {}; outputs: {} },
-      { directive: typeof DepB; inputs: {}; outputs: {} },
+      { directive: typeof i1.DepA; inputs: {}; outputs: {} },
+      { directive: typeof i1.DepB; inputs: {}; outputs: {} },
     ]
   > =
     // @ts-ignore
@@ -408,7 +408,7 @@ export class C6 {
     never,
     never,
     true,
-    [{ directive: typeof DepA; inputs: { 'a': 'b' }; outputs: { 'c': 'd' } }]
+    [{ directive: typeof i1.DepA; inputs: { 'a': 'b' }; outputs: { 'c': 'd' } }]
   > =
     // @ts-ignore
     /*@__PURE__*/ i0.ɵɵdefineComponent({
@@ -467,8 +467,8 @@ export class C7 {
     never,
     true,
     [
-      { directive: typeof DepA; inputs: {}; outputs: {} },
-      { directive: typeof DepB; inputs: {}; outputs: {} },
+      { directive: typeof i1.DepA; inputs: {}; outputs: {} },
+      { directive: typeof i1.DepB; inputs: {}; outputs: {} },
     ]
   > =
     // @ts-ignore
@@ -519,7 +519,7 @@ export class C8 {
     never,
     never,
     true,
-    [{ directive: typeof DepA; inputs: {}; outputs: {} }]
+    [{ directive: typeof i1.DepA; inputs: {}; outputs: {} }]
   > =
     // @ts-ignore
     /*@__PURE__*/ i0.ɵɵdefineComponent({
@@ -568,7 +568,7 @@ export class C10 {
     never,
     never,
     true,
-    [{ directive: typeof ns.DepA; inputs: {}; outputs: {} }]
+    [{ directive: typeof i1.DepA; inputs: {}; outputs: {} }]
   > =
     // @ts-ignore
     /*@__PURE__*/ i0.ɵɵdefineComponent({
@@ -612,7 +612,7 @@ export class C11 {
     never,
     never,
     true,
-    [{ directive: typeof ns.DepB; inputs: { 'x': 'q' }; outputs: {} }]
+    [{ directive: typeof i1.DepB; inputs: { 'x': 'q' }; outputs: {} }]
   > =
     // @ts-ignore
     /*@__PURE__*/ i0.ɵɵdefineComponent({
@@ -669,7 +669,7 @@ export class C12 {
     never,
     never,
     true,
-    [{ directive: typeof DepA; inputs: {}; outputs: {} }]
+    [{ directive: typeof i1.DepA; inputs: {}; outputs: {} }]
   > =
     // @ts-ignore
     /*@__PURE__*/ i0.ɵɵdefineComponent({
@@ -722,7 +722,7 @@ export class C13 {
     never,
     never,
     true,
-    [{ directive: typeof DepB; inputs: { 'x': 'y' }; outputs: {} }]
+    [{ directive: typeof i1.DepB; inputs: { 'x': 'y' }; outputs: {} }]
   > =
     // @ts-ignore
     /*@__PURE__*/ i0.ɵɵdefineComponent({
@@ -782,7 +782,7 @@ export class C14 {
     never,
     never,
     true,
-    [{ directive: typeof DepA; inputs: {}; outputs: {} }]
+    [{ directive: typeof i1.DepA; inputs: {}; outputs: {} }]
   > =
     // @ts-ignore
     /*@__PURE__*/ i0.ɵɵdefineComponent({
@@ -834,7 +834,7 @@ export class C15 {
     never,
     never,
     true,
-    [{ directive: typeof DepA; inputs: { 'a': 'b' }; outputs: {} }]
+    [{ directive: typeof i1.DepA; inputs: { 'a': 'b' }; outputs: {} }]
   > =
     // @ts-ignore
     /*@__PURE__*/ i0.ɵɵdefineComponent({
