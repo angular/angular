@@ -9,27 +9,14 @@ import * as lsp from 'vscode-languageserver';
 import * as ts from 'typescript/lib/tsserverlibrary';
 import {isNgLanguageService, TemplateDocumentSymbol} from '@angular/language-service/api';
 
-import {getWorkspaceConfiguration} from '../config';
 import {Session} from '../session';
+import {
+  convertTemplateSymbols,
+  createTemplateContainerSymbol,
+  getDocumentSymbolsConfig,
+  scriptElementKindToSymbolKind,
+} from '../shared/lsp_converters';
 import {tsTextSpanToLspRange} from '../utils';
-
-/**
- * Configuration for document symbols feature.
- * These settings control how document symbols are generated for Angular templates.
- */
-interface DocumentSymbolsConfig {
-  /**
-   * Whether to enable document symbols for Angular templates.
-   * When enabled (default), shows control flow blocks, elements, variables, etc.
-   * When disabled, only TypeScript symbols are shown in the outline.
-   */
-  enabled: boolean;
-  /**
-   * Whether to show 'implicit' annotation for template variables
-   * that are implicitly typed by Angular (e.g., `let item` in `@for`).
-   */
-  showImplicitForVariables: boolean;
-}
 
 /**
  * Handles textDocument/documentSymbol requests.
@@ -52,27 +39,24 @@ export async function onDocumentSymbol(
 
   // Fetch document symbols configuration from the client using workspace/configuration.
   // This allows users to change settings without restarting the language server.
-  const [config] = await getWorkspaceConfiguration<DocumentSymbolsConfig>(session.connection, [
-    {scopeUri: params.textDocument.uri, section: 'angular.documentSymbols'},
-  ]);
-
-  // Check if document symbols are enabled (default: true)
-  const isEnabled = config?.enabled !== false;
+  const config = await getDocumentSymbolsConfig(session.connection, params.textDocument.uri);
 
   // When disabled, do not return Angular symbols. This lets other providers
   // (e.g. TypeScript/HTML) remain visible.
-  if (!isEnabled) {
+  if (!config.enabled) {
     return null;
   }
 
   // For HTML template files, we only need Angular template symbols (no TS symbols)
   if (isHtmlFile) {
-    if (isEnabled && isNgLanguageService(languageService)) {
+    if (isNgLanguageService(languageService)) {
       const templateSymbols = languageService.getTemplateDocumentSymbols(scriptInfo.fileName, {
-        showImplicitForVariables: config?.showImplicitForVariables ?? false,
+        showImplicitForVariables: config.showImplicitForVariables,
       });
       if (templateSymbols.length > 0) {
-        return convertTemplateSymbols(templateSymbols, scriptInfo);
+        return convertTemplateSymbols(templateSymbols, (span) =>
+          tsTextSpanToLspRange(scriptInfo, span),
+        );
       }
     }
     return null;
@@ -82,7 +66,7 @@ export async function onDocumentSymbol(
   let templateSymbols: TemplateDocumentSymbol[] = [];
   if (isNgLanguageService(languageService)) {
     templateSymbols = languageService.getTemplateDocumentSymbols(scriptInfo.fileName, {
-      showImplicitForVariables: config?.showImplicitForVariables ?? false,
+      showImplicitForVariables: config.showImplicitForVariables,
     });
   }
 
@@ -132,6 +116,9 @@ function mergeTemplateSymbolsIntoClass(
     return;
   }
 
+  const spanToRange = (span: {start: number; length: number}) =>
+    tsTextSpanToLspRange(scriptInfo, span);
+
   // Group template symbols by their className
   const symbolsByClass = new Map<string, TemplateDocumentSymbol[]>();
   const symbolsWithoutClass: TemplateDocumentSymbol[] = [];
@@ -151,7 +138,7 @@ function mergeTemplateSymbolsIntoClass(
     if (tsSymbol.kind === lsp.SymbolKind.Class) {
       const classTemplateSymbols = symbolsByClass.get(tsSymbol.name);
       if (classTemplateSymbols && classTemplateSymbols.length > 0) {
-        const converted = convertTemplateSymbols(classTemplateSymbols, scriptInfo);
+        const converted = convertTemplateSymbols(classTemplateSymbols, spanToRange);
         addTemplateSymbolsToClass(tsSymbol, converted);
         symbolsByClass.delete(tsSymbol.name);
       }
@@ -160,7 +147,7 @@ function mergeTemplateSymbolsIntoClass(
 
   // Handle any remaining symbols without className (fallback for older API or edge cases)
   if (symbolsWithoutClass.length > 0) {
-    const converted = convertTemplateSymbols(symbolsWithoutClass, scriptInfo);
+    const converted = convertTemplateSymbols(symbolsWithoutClass, spanToRange);
     // Find first class to merge into
     for (const tsSymbol of tsSymbols) {
       if (tsSymbol.kind === lsp.SymbolKind.Class) {
@@ -178,18 +165,13 @@ function addTemplateSymbolsToClass(
   classSymbol: lsp.DocumentSymbol,
   templateSymbols: lsp.DocumentSymbol[],
 ): void {
+  if (templateSymbols.length === 0) {
+    return;
+  }
   if (!classSymbol.children) {
     classSymbol.children = [];
   }
-  // Create a "(template)" container to group template symbols
-  const templateContainer: lsp.DocumentSymbol = {
-    name: '(template)',
-    kind: lsp.SymbolKind.Namespace,
-    range: templateSymbols[0].range,
-    selectionRange: templateSymbols[0].selectionRange,
-    children: templateSymbols,
-  };
-  classSymbol.children.push(templateContainer);
+  classSymbol.children.push(createTemplateContainerSymbol(templateSymbols));
 }
 
 /**
@@ -319,122 +301,4 @@ function filterNavigationItem(
 
   // Filter out everything else (functions, variables, interfaces, etc.)
   return null;
-}
-
-/**
- * Maps TypeScript's ScriptElementKind to LSP SymbolKind.
- */
-function scriptElementKindToSymbolKind(kind: ts.ScriptElementKind): lsp.SymbolKind {
-  switch (kind) {
-    case ts.ScriptElementKind.moduleElement:
-      return lsp.SymbolKind.Module;
-    case ts.ScriptElementKind.classElement:
-      return lsp.SymbolKind.Class;
-    case ts.ScriptElementKind.localClassElement:
-      return lsp.SymbolKind.Class;
-    case ts.ScriptElementKind.interfaceElement:
-      return lsp.SymbolKind.Interface;
-    case ts.ScriptElementKind.typeElement:
-      return lsp.SymbolKind.TypeParameter;
-    case ts.ScriptElementKind.enumElement:
-      return lsp.SymbolKind.Enum;
-    case ts.ScriptElementKind.enumMemberElement:
-      return lsp.SymbolKind.EnumMember;
-    case ts.ScriptElementKind.variableElement:
-      return lsp.SymbolKind.Variable;
-    case ts.ScriptElementKind.localVariableElement:
-      return lsp.SymbolKind.Variable;
-    case ts.ScriptElementKind.functionElement:
-      return lsp.SymbolKind.Function;
-    case ts.ScriptElementKind.localFunctionElement:
-      return lsp.SymbolKind.Function;
-    case ts.ScriptElementKind.memberFunctionElement:
-      return lsp.SymbolKind.Method;
-    case ts.ScriptElementKind.memberGetAccessorElement:
-      return lsp.SymbolKind.Property;
-    case ts.ScriptElementKind.memberSetAccessorElement:
-      return lsp.SymbolKind.Property;
-    case ts.ScriptElementKind.memberVariableElement:
-      return lsp.SymbolKind.Field;
-    case ts.ScriptElementKind.constructorImplementationElement:
-      return lsp.SymbolKind.Constructor;
-    case ts.ScriptElementKind.callSignatureElement:
-      return lsp.SymbolKind.Function;
-    case ts.ScriptElementKind.indexSignatureElement:
-      return lsp.SymbolKind.Key;
-    case ts.ScriptElementKind.constructSignatureElement:
-      return lsp.SymbolKind.Constructor;
-    case ts.ScriptElementKind.parameterElement:
-      return lsp.SymbolKind.Variable;
-    case ts.ScriptElementKind.typeParameterElement:
-      return lsp.SymbolKind.TypeParameter;
-    case ts.ScriptElementKind.constElement:
-      return lsp.SymbolKind.Constant;
-    case ts.ScriptElementKind.letElement:
-      return lsp.SymbolKind.Variable;
-    case ts.ScriptElementKind.alias:
-      return lsp.SymbolKind.Variable;
-    default:
-      return lsp.SymbolKind.Variable;
-  }
-}
-
-/**
- * Converts Angular template symbols to LSP DocumentSymbol[].
- */
-function convertTemplateSymbols(
-  symbols: TemplateDocumentSymbol[],
-  scriptInfo: ts.server.ScriptInfo,
-): lsp.DocumentSymbol[] {
-  const result: lsp.DocumentSymbol[] = [];
-
-  for (const symbol of symbols) {
-    const converted = convertTemplateSymbol(symbol, scriptInfo);
-    if (converted) {
-      result.push(converted);
-    }
-  }
-
-  return result;
-}
-
-/**
- * Converts a single Angular template symbol to an LSP DocumentSymbol.
- */
-function convertTemplateSymbol(
-  symbol: TemplateDocumentSymbol,
-  scriptInfo: ts.server.ScriptInfo,
-): lsp.DocumentSymbol | null {
-  if (!symbol.spans || symbol.spans.length === 0) {
-    return null;
-  }
-
-  const range = tsTextSpanToLspRange(scriptInfo, symbol.spans[0]);
-  const selectionRange = symbol.nameSpan
-    ? tsTextSpanToLspRange(scriptInfo, symbol.nameSpan)
-    : range;
-
-  const children: lsp.DocumentSymbol[] = [];
-  if (symbol.childItems) {
-    for (const child of symbol.childItems) {
-      const childSymbol = convertTemplateSymbol(child, scriptInfo);
-      if (childSymbol) {
-        children.push(childSymbol);
-      }
-    }
-  }
-
-  // Use lspKind if available, otherwise fall back to ScriptElementKind mapping
-  const kind =
-    symbol.lspKind !== undefined
-      ? (symbol.lspKind as lsp.SymbolKind)
-      : scriptElementKindToSymbolKind(symbol.kind);
-
-  return {
-    name: symbol.text,
-    kind,
-    range,
-    selectionRange,
-    children: children.length > 0 ? children : undefined,
-  };
 }

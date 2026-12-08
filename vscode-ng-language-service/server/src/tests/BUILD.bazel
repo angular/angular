@@ -8,7 +8,12 @@ ts_project(
     deps = [
         "//vscode-ng-language-service:node_modules/@types/jasmine",
         "//vscode-ng-language-service/server:node_modules/typescript",
+        "//vscode-ng-language-service/server:node_modules/vscode-languageserver",
+        "//vscode-ng-language-service/server:node_modules/vscode-languageserver-textdocument",
         "//vscode-ng-language-service/server/src",
+        "//vscode-ng-language-service/server/src:config",
+        "//vscode-ng-language-service/server/src:embedded_support",
+        "//vscode-ng-language-service/server/src:shared_lsp",
     ],
 )
 

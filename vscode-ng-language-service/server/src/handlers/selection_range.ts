@@ -6,9 +6,9 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 import * as lsp from 'vscode-languageserver';
-import * as ts from 'typescript/lib/tsserverlibrary';
 
 import {Session} from '../session';
+import {selectionRangeToLsp} from '../shared/lsp_converters';
 import {lspPositionToTsPosition, tsTextSpanToLspRange} from '../utils';
 
 /**
@@ -30,6 +30,8 @@ export function onSelectionRanges(
     return null;
   }
   const {scriptInfo, languageService} = lsInfo;
+  const spanToRange = (span: {start: number; length: number}) =>
+    tsTextSpanToLspRange(scriptInfo, span);
   const results: lsp.SelectionRange[] = [];
   for (const position of params.positions) {
     const offset = lspPositionToTsPosition(scriptInfo, position);
@@ -37,20 +39,7 @@ export function onSelectionRanges(
     if (selectionRange === undefined) {
       return null;
     }
-    results.push(tsSelectionRangeToLsp(selectionRange, scriptInfo));
+    results.push(selectionRangeToLsp(selectionRange, spanToRange));
   }
   return results.length > 0 ? results : null;
-}
-
-function tsSelectionRangeToLsp(
-  selectionRange: ts.SelectionRange,
-  scriptInfo: ts.server.ScriptInfo,
-): lsp.SelectionRange {
-  return {
-    range: tsTextSpanToLspRange(scriptInfo, selectionRange.textSpan),
-    parent:
-      selectionRange.parent !== undefined
-        ? tsSelectionRangeToLsp(selectionRange.parent, scriptInfo)
-        : undefined,
-  };
 }
