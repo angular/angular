@@ -4,7 +4,7 @@
   "private": true,
   "main": "out/server.js",
   "dependencies": {
-    "@typescript/native-preview": "npm:typescript@7.1.0-dev.20261130.1",
+    "@typescript/native-preview": "npm:typescript@7.1.0-dev.20261202.1",
     "vscode-languageserver": "9.0.1",
     "vscode-languageserver-textdocument": "1.0.16",
     "vscode-uri": "3.2.0"
