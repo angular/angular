@@ -8,6 +8,7 @@
 
 import {getHtmlTagDefinition} from '../../src/ml_parser/html_tags';
 import {tokenize, TokenizeOptions, TokenizeResult} from '../../src/ml_parser/lexer';
+import {TagContentType} from '../../src/ml_parser/tags';
 import {Token, TokenType} from '../../src/ml_parser/tokens';
 import {ParseError, ParseLocation, ParseSourceFile, ParseSourceSpan} from '../../src/parse_util';
 
@@ -413,9 +414,12 @@ describe('HtmlLexer', () => {
       });
 
       it('should treat <constructor:title> as escapable raw text instead of hitting Object.prototype', () => {
-        expect(
-          tokenizeAndHumanizeParts(`<constructor:title><f>test</f></constructor:title>`),
-        ).toEqual([
+        const titleDef = getHtmlTagDefinition('title');
+        expect(titleDef.getContentType('SVG')).toBe(TagContentType.PARSABLE_DATA);
+        expect(titleDef.getContentType('constructor')).toBe(TagContentType.ESCAPABLE_RAW_TEXT);
+        expect(titleDef.getContentType('__proto__')).toBe(TagContentType.ESCAPABLE_RAW_TEXT);
+
+        expect(tokenizeAndHumanizeParts(`<constructor:title><f>test</f></title>`)).toEqual([
           [TokenType.TAG_OPEN_START, 'constructor', 'title'],
           [TokenType.TAG_OPEN_END],
           [TokenType.ESCAPABLE_RAW_TEXT, '<f>test</f>'],
