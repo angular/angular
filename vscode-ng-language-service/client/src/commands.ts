@@ -180,6 +180,77 @@ function goToTemplateForComponent(ngClient: AngularLanguageClient): Command {
 }
 
 /**
+ * Command renameSymbol renames the symbol under the cursor across TypeScript files and templates.
+ *
+ * The built-in rename (F2) cannot be used for this in TypeScript files, because the extension
+ * cannot ensure that it is prioritized over the built-in TypeScript rename provider, which does
+ * not update templates (see https://github.com/microsoft/vscode/issues/115354). This command asks
+ * the Angular language server for the rename edits directly instead.
+ *
+ * @param ngClient LSP client for the active session
+ */
+function renameSymbol(ngClient: AngularLanguageClient): Command {
+  return {
+    id: 'angular.renameSymbol',
+    isTextEditorCommand: true,
+    async execute(textEditor: vscode.TextEditor) {
+      const documentChangedMessage =
+        'The rename was cancelled because the document changed. Please try again.';
+      const {document} = textEditor;
+      const position = textEditor.selection.active;
+      const version = document.version;
+
+      const renameInfo = await ngClient.getRenameInfo(document, position);
+      if (!renameInfo.canRename) {
+        // The message is one of a fixed set of messages from the server and TypeScript. It never
+        // contains text from the workspace.
+        vscode.window.showInformationMessage(renameInfo.localizedErrorMessage);
+        return;
+      }
+
+      // The prompt and the messages below are static on purpose: VS Code parses `command:` links
+      // in them, and the name of the symbol comes from the source text of the workspace.
+      const input = await vscode.window.showInputBox({
+        title: 'Angular: Rename Symbol',
+        prompt: 'Enter a new name to rename in TypeScript files and templates',
+        value: renameInfo.placeholder,
+        validateInput: (value) => (value.trim().length === 0 ? 'A name must be provided.' : null),
+      });
+      // Surrounding whitespace is never part of a name, so it is most likely unintended.
+      const newName = input?.trim();
+      if (newName === undefined || newName === renameInfo.placeholder) {
+        return;
+      }
+      if (document.version !== version) {
+        // The position may no longer refer to the same symbol.
+        vscode.window.showWarningMessage(documentChangedMessage);
+        return;
+      }
+
+      const edit = await ngClient.getRenameEdits(document, position, newName);
+      if (edit === null) {
+        vscode.window.showInformationMessage(
+          'The Angular Language Service cannot rename this element.',
+        );
+        return;
+      }
+      if (document.version !== version) {
+        // Computing the edits can take a while and they are not versioned, so they would be
+        // applied at the wrong offsets if the document changed in the meantime.
+        vscode.window.showWarningMessage(documentChangedMessage);
+        return;
+      }
+      // Marking the edit as a refactoring lets VS Code handle the changed files the same way it
+      // does for the built-in rename (e.g. `files.refactoring.autoSave`).
+      const applied = await vscode.workspace.applyEdit(edit, {isRefactoring: true});
+      if (!applied) {
+        vscode.window.showErrorMessage('Failed to rename symbol.');
+      }
+    },
+  };
+}
+
+/**
  * Proxy command for opening links in jsdoc comments.
  *
  * This is needed to avoid VS Code incorrectly rewriting file names.
@@ -232,6 +303,7 @@ export function registerCommands(
     getTemplateTcb(client, context),
     goToComponentWithTemplateFile(client),
     goToTemplateForComponent(client),
+    renameSymbol(client),
     openJsDocLinkCommand(),
     applyCodeActionCommand(client),
   ];
