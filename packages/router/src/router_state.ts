@@ -211,6 +211,8 @@ export class ActivatedRoute {
   readonly fragmentSignal!: Signal<string | null>;
   /** @internal */
   readonly dataSignal!: Signal<Data>;
+  /** @internal */
+  readonly staticDataSignal!: Signal<Data>;
 
   /** @internal */
   constructor(
@@ -405,6 +407,8 @@ export class ActivatedRouteSnapshot {
   /** @internal */
   _resolvedData?: Data;
   /** @internal */
+  _staticData: Data;
+  /** @internal */
   _resolvingData?: WritableSignal<boolean>;
   /** @internal */
   _routerState!: RouterStateSnapshot;
@@ -469,6 +473,7 @@ export class ActivatedRouteSnapshot {
   ) {
     this.routeConfig = routeConfig;
     this._resolve = resolve;
+    this._staticData = data;
     this._environmentInjector = environmentInjector;
   }
 
@@ -632,6 +637,12 @@ export function initializeActivatedRoute(route: ActivatedRoute): void {
     }
     return snapshot.data;
   });
+
+  writableRoute.staticDataSignal = computed(() =>
+    pendingSignal() || !route.snapshot
+      ? route._futureSnapshot._staticData
+      : route.snapshot._staticData,
+  );
 
   writableRoute._setPending = (snapshot: ActivatedRouteSnapshot) => {
     route._futureSnapshot = snapshot;

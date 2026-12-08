@@ -64,11 +64,22 @@ export interface ResourceContext {
    *
    * Read this signal inside a reactive context such as a resource's `params` function rather than
    * synchronously in the `resources` function body, as route resolvers may still be running in
-   * parallel.
+   * parallel. To read only static `Route.data` without waiting for resolvers, use
+   * {@link ResourceContext#staticData}.
    *
    * @developerPreview 22.2
    */
   data: Signal<Record<string, any>>;
+  /**
+   * Static data provided in the route configuration (including inherited static data, respecting
+   * `paramsInheritanceStrategy`), excluding data from `Route.resolve`.
+   *
+   * Because static data does not depend on route resolvers, this signal is always immediately
+   * available without waiting for resolvers to finish.
+   *
+   * @developerPreview 22.4
+   */
+  staticData: Signal<Record<string, any>>;
   /**
    * Resources inherited from ancestor routes, keyed by name.
    *

@@ -2613,6 +2613,49 @@ describe('Router resources integration', () => {
 
         await expectAsync(harness.navigateByUrl('/p')).toBeRejectedWithError(/NG04020/);
       });
+
+      xit('should run ctx.staticData() resources in parallel while blocking ctx.data() resources until the resolver finishes', async () => {
+        const events: string[] = [];
+        const resolverDeferred = Promise.withResolvers<string>();
+        const staticDone = Promise.withResolvers<void>();
+
+        const {harness} = await setupRouter([
+          {
+            path: 'p',
+            component: TargetCmp,
+            data: {section: 'docs'},
+            resolve: {user: () => resolverDeferred.promise},
+            resources: (ctx) => ({
+              staticItem: resource({
+                params: () => ctx.staticData()['section'],
+                loader: async ({params}) => {
+                  events.push(`static:${params}`);
+                  staticDone.resolve();
+                  return params;
+                },
+              }),
+              resolvedItem: resource({
+                params: () => ctx.data()['user'] ?? 'missing',
+                loader: async ({params}) => {
+                  events.push(`data:${params}`);
+                  return params;
+                },
+              }),
+            }),
+          },
+        ]);
+
+        const nav = harness.navigateByUrl('/p');
+        await staticDone.promise;
+        expect(events).toEqual(['static:docs']);
+
+        events.push('resolver:resolve');
+        resolverDeferred.resolve('alice');
+        await nav;
+        await harness.fixture.whenStable();
+
+        expect(events).toEqual(['static:docs', 'resolver:resolve', 'data:alice']);
+      });
     });
 
     it('should expose inherited static and resolved data respecting paramsInheritanceStrategy', async () => {
@@ -2880,6 +2923,62 @@ describe('Router resources integration', () => {
       expect(router.currentNavigation()).toBeNull();
       expect(router.url).toBe('/login');
       sub.unsubscribe();
+    });
+
+    it('should expose strictly static route data on ctx.staticData without resolved data', async () => {
+      let observedStaticData: Record<string, any> | undefined;
+
+      const {harness, router} = await setupRouter(
+        [
+          {
+            path: 'parent',
+            component: ShellCmp,
+            data: {parentStatic: 'p'},
+            resolve: {parentResolved: () => 'pr'},
+            children: [
+              {
+                path: 'details',
+                component: TargetCmp,
+                data: {childStatic: 'c'},
+                resolve: {childResolved: () => 'cr'},
+                resources: (ctx) => {
+                  observedStaticData = ctx.staticData();
+                  return {
+                    item: resource({
+                      params: () => ({staticData: ctx.staticData(), data: ctx.data()}),
+                      loader: async ({params}) => params,
+                    }),
+                  };
+                },
+              },
+              {
+                path: '',
+                component: TargetCmp,
+                resources: (ctx) => ({
+                  item: resource({
+                    params: () => ({staticData: ctx.staticData(), data: ctx.data()}),
+                    loader: async ({params}) => params,
+                  }),
+                }),
+              },
+            ],
+          },
+        ],
+        withRouterConfig({paramsInheritanceStrategy: 'emptyOnly'}),
+      );
+
+      await harness.navigateByUrl('/parent/details');
+      expect(observedStaticData).toEqual({childStatic: 'c'});
+      expect(router.routerState.root.firstChild?.firstChild?.resources?.['item']?.value()).toEqual({
+        staticData: {childStatic: 'c'},
+        data: {childStatic: 'c', childResolved: 'cr'},
+      });
+
+      await harness.navigateByUrl('/parent');
+      expect(router.routerState.root.firstChild?.firstChild?.resources?.['item']?.value()).toEqual({
+        staticData: {parentStatic: 'p'},
+        data: {parentStatic: 'p', parentResolved: 'pr'},
+      });
     });
   });
 });

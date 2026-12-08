@@ -176,6 +176,7 @@ async function setupNewRouterResources(
     queryParams: route.queryParamsSignal,
     fragment: route.fragmentSignal,
     data: route.dataSignal,
+    staticData: route.staticDataSignal,
     resources: parentRoute?._resourceContextSignal ?? signal<ResourceResult>({}).asReadonly(),
   };
 
