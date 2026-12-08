@@ -1034,6 +1034,15 @@ pub struct TopLevelReferenceMetadata {
     pub const_enum_members: Option<Vec<ConstEnumMemberMetadata>>,
 }
 
+/// Extracted metadata for the private `ɵngControlCreate` control directive lifecycle hook.
+/// Mirrors ngtsc's `extractControlDirectiveDefinition` (`R3DirectiveMetadata['controlCreate']`).
+#[cfg_attr(feature = "napi", napi(object))]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ControlCreateMetadata {
+    pub pass_through_input: Option<String>,
+}
+
 #[cfg_attr(feature = "napi", napi(object))]
 #[derive(Clone, Debug, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -1108,6 +1117,8 @@ pub struct ClassMetadata {
     pub super_class: Option<DeclarationTuple>,
     pub uses_inheritance: bool,
     pub uses_on_changes: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub control_create: Option<ControlCreateMetadata>,
     pub is_exported: bool,
     pub has_non_exported_bounds: bool,
     #[serde(default)]

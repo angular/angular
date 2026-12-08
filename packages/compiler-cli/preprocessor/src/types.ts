@@ -216,6 +216,10 @@ export interface AngularFieldMetadata {
   coercion?: string;
 }
 
+export interface ControlCreateMetadata {
+  passThroughInput?: string | null;
+}
+
 export interface ClassMetadata {
   symbolId: number;
   span: SpanMetadata;
@@ -274,6 +278,7 @@ export interface ClassMetadata {
   superClass?: DeclarationTuple;
   usesInheritance: boolean;
   usesOnChanges: boolean;
+  controlCreate?: ControlCreateMetadata;
   isExported: boolean;
   hasNonExportedBounds: boolean;
   hasNonAngularClassDecorators: boolean;
