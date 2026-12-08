@@ -1,21 +1,73 @@
 load("//tools:defaults.bzl", "ts_project")
 
+SHARED_VISIBILITY = [
+    "//ngp-vscode-ng-language-service/server:__subpackages__",
+    "//vscode-ng-language-service/server:__subpackages__",
+]
+
+ts_project(
+    name = "config",
+    srcs = ["config.ts"],
+    visibility = SHARED_VISIBILITY,
+    deps = [
+        "//vscode-ng-language-service/server:node_modules/@types/node",
+        "//vscode-ng-language-service/server:node_modules/vscode-languageserver",
+    ],
+)
+
+ts_project(
+    name = "embedded_support",
+    srcs = ["embedded_support.ts"],
+    visibility = SHARED_VISIBILITY,
+    deps = [
+        "//:node_modules/typescript",
+        "//vscode-ng-language-service/server:node_modules/@types/node",
+    ],
+)
+
+ts_project(
+    name = "shared_lsp",
+    srcs = [
+        "shared/embedded_folding.ts",
+        "shared/lsp_converters.ts",
+    ],
+    visibility = SHARED_VISIBILITY,
+    deps = [
+        ":config",
+        ":embedded_support",
+        "//:node_modules/typescript",
+        "//vscode-ng-language-service/server:node_modules/@types/node",
+        "//vscode-ng-language-service/server:node_modules/vscode-css-languageservice",
+        "//vscode-ng-language-service/server:node_modules/vscode-html-languageservice",
+        "//vscode-ng-language-service/server:node_modules/vscode-languageserver",
+        "//vscode-ng-language-service/server:node_modules/vscode-languageserver-textdocument",
+    ],
+)
+
 ts_project(
     name = "src",
-    srcs = glob([
-        "*.ts",
-        "handlers/*.ts",
-    ]),
+    srcs = glob(
+        [
+            "*.ts",
+            "handlers/*.ts",
+        ],
+        exclude = [
+            "config.ts",
+            "embedded_support.ts",
+        ],
+    ),
     visibility = [
         "//vscode-ng-language-service/server:__subpackages__",
     ],
     deps = [
+        ":config",
+        ":embedded_support",
+        ":shared_lsp",
         "//:node_modules/@angular/language-service",
         "//:node_modules/typescript",
         "//vscode-ng-language-service/common",
         "//vscode-ng-language-service/server:node_modules/@types/node",
         "//vscode-ng-language-service/server:node_modules/vscode-css-languageservice",
-        "//vscode-ng-language-service/server:node_modules/vscode-html-languageservice",
         "//vscode-ng-language-service/server:node_modules/vscode-languageserver",
         "//vscode-ng-language-service/server:node_modules/vscode-languageserver-textdocument",
         "//vscode-ng-language-service/server:node_modules/vscode-uri",
