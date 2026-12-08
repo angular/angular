@@ -3,7 +3,7 @@
   "version": "0.0.1",
   "private": true,
   "dependencies": {
-    "@typescript/native-preview": "npm:typescript@7.1.0-dev.20261130.1",
+    "@typescript/native-preview": "npm:typescript@7.1.0-dev.20261202.1",
     "vscode-jsonrpc": "8.2.0",
     "vscode-languageserver": "9.0.1",
     "vscode-languageserver-textdocument": "1.0.16",
