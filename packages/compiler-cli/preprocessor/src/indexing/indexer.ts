@@ -131,12 +131,13 @@ export class IndexerBoundTemplate implements AbstractBoundTemplate<ClassEntity> 
   }
 }
 
-export async function getIndexedComponents(
-  compiler: HybridCompiler,
-): Promise<Map<string, IndexedComponent>> {
-  const indexedComponents = new Map<string, IndexedComponent>();
+export async function getIndexedComponents(compiler: HybridCompiler): Promise<IndexedComponent[]> {
+  const indexedComponents: IndexedComponent[] = [];
 
-  for (const [filePath, fileAnalysis] of compiler.fileCache.entries()) {
+  const sortedFiles = Array.from(compiler.fileCache.entries()).sort(([a], [b]) =>
+    a < b ? -1 : a > b ? 1 : 0,
+  );
+  for (const [filePath, fileAnalysis] of sortedFiles) {
     const result = await compiler.getCachedMetadata(filePath);
     if (!result) continue;
     const boundAnalysis =
@@ -153,7 +154,7 @@ function indexFileComponents(
   filePath: string,
   fileAnalysis: FileAnalysis,
   result: nga.AnalysisResult,
-  indexedComponents: Map<string, IndexedComponent>,
+  indexedComponents: IndexedComponent[],
 ): void {
   const templatesByClass = fileAnalysis.parsedTemplates;
 
@@ -233,7 +234,7 @@ function indexFileComponents(
 
     const templatePath = templateUrl?.resolvedPath || filePath;
 
-    indexedComponents.set(cls.className, {
+    indexedComponents.push({
       name: cls.className,
       selector: cls.component.selector || null,
       fileUrl: filePath,

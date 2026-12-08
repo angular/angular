@@ -1706,7 +1706,7 @@ export class HybridCompiler {
     return (await this.ensureBound(filePath)).preparedTcbData?.boundTargetMap.get(classKey) || null;
   }
 
-  async getIndexedComponents(): Promise<Map<string, IndexedComponent>> {
+  async getIndexedComponents(): Promise<IndexedComponent[]> {
     // Drain any remaining items from the analyzer queue first.
     const iterator = this.optimize ? this.analyzer.analyzeOptimized() : this.analyzer.analyze();
     for await (const chunk of iterator) {

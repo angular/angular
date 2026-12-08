@@ -98,8 +98,8 @@ async function getIndexedComponent(
   name = 'TestComp',
 ): Promise<IndexedComponent> {
   const indexed = await compiler.getIndexedComponents();
-  expect(indexed.size).toBe(1);
-  const comp = indexed.get(name);
+  expect(indexed.length).toBe(1);
+  const comp = indexed.find((c) => c.name === name);
   expect(comp).toBeDefined();
   expect(comp!.errors.length).toBe(0);
   return comp!;
@@ -110,7 +110,7 @@ async function getIndexedComponentByName(
   name: string,
 ): Promise<IndexedComponent> {
   const indexed = await compiler.getIndexedComponents();
-  const comp = indexed.get(name);
+  const comp = indexed.find((c) => c.name === name);
   expect(comp).toBeDefined();
   expect(comp!.errors.length).toBe(0);
   return comp!;
@@ -225,7 +225,41 @@ describe('Indexer', () => {
 
     await compiler.getIndexedComponents();
     const indexed = await getIndexedComponents(compiler);
-    expect(indexed.size).toBe(1);
+    expect(indexed.length).toBe(1);
+  });
+
+  it('should index components with duplicate class names in sorted file path order', async () => {
+    const {compiler, projectRoot} = await setupMultiFileCompiler({
+      'b.ts': `
+        import {Component} from '@angular/core';
+        @Component({
+          selector: 'dup-b',
+          template: '{{ fromB }}',
+        })
+        export class DuplicateComp {
+          fromB = 'b';
+        }
+      `,
+      'a.ts': `
+        import {Component} from '@angular/core';
+        @Component({
+          selector: 'dup-a',
+          template: '{{ fromA }}',
+        })
+        export class DuplicateComp {
+          fromA = 'a';
+        }
+      `,
+    });
+
+    const indexed = await compiler.getIndexedComponents();
+    expect(indexed.map((c) => c.fileUrl)).toEqual([
+      join(projectRoot, 'a.ts'),
+      join(projectRoot, 'b.ts'),
+    ]);
+    expect(indexed.map((c) => c.name)).toEqual(['DuplicateComp', 'DuplicateComp']);
+    getIdentifier<PropertyIdentifier>(indexed[0], IdentifierKind.Property, 'fromA');
+    getIdentifier<PropertyIdentifier>(indexed[1], IdentifierKind.Property, 'fromB');
   });
 
   it('should index @let declarations and their references', async () => {
