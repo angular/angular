@@ -1,4 +1,4 @@
-load("//devtools/tools:defaults.bzl", "ng_project", "ng_web_test_suite", "sass_binary", "ts_test_library")
+load("//devtools/tools:defaults.bzl", "ng_project", "sass_binary", "ts_project", "ts_test_library", "zoneless_web_test_suite")
 
 package(default_visibility = ["//devtools:__subpackages__"])
 
@@ -10,11 +10,16 @@ sass_binary(
     ],
 )
 
-ng_project(
-    name = "router-tree-fns",
-    srcs = ["router-tree-fns.ts"],
+ts_project(
+    name = "router-tree-view-modes",
+    srcs = ["router-tree-view-modes.ts"],
+)
+
+ts_project(
+    name = "testing-utils",
+    srcs = ["testing-utils.ts"],
     deps = [
-        "//devtools/projects/ng-devtools/src/lib/shared/tree-visualizer",
+        "//:node_modules/@angular/core",
         "//devtools/projects/protocol",
     ],
 )
@@ -29,17 +34,21 @@ ng_project(
         ":router_tree_styles",
     ],
     deps = [
-        ":router-tree-fns",
+        ":router-tree-view-modes",
+        "//:node_modules/@angular/common",
         "//:node_modules/@angular/core",
         "//:node_modules/@angular/material",
         "//devtools/projects/ng-devtools/src/lib/application-operations",
         "//devtools/projects/ng-devtools/src/lib/application-services:frame_manager",
+        "//devtools/projects/ng-devtools/src/lib/application-services:settings",
         "//devtools/projects/ng-devtools/src/lib/devtools-tabs/router-tree/router-details-row",
+        "//devtools/projects/ng-devtools/src/lib/devtools-tabs/router-tree/router-table-viz",
+        "//devtools/projects/ng-devtools/src/lib/devtools-tabs/router-tree/router-tree-viz",
+        "//devtools/projects/ng-devtools/src/lib/devtools-tabs/router-tree/router-tree-viz:router-tree-fns",
         "//devtools/projects/ng-devtools/src/lib/shared/angie",
         "//devtools/projects/ng-devtools/src/lib/shared/button",
         "//devtools/projects/ng-devtools/src/lib/shared/filter",
         "//devtools/projects/ng-devtools/src/lib/shared/split",
-        "//devtools/projects/ng-devtools/src/lib/shared/tree-visualizer",
         "//devtools/projects/protocol",
     ],
 )
@@ -48,22 +57,24 @@ ts_test_library(
     name = "router_tree_test",
     srcs = [
         "router-tree.component.spec.ts",
-        "router-tree-fns.spec.ts",
     ],
     visibility = [
         "//visibility:private",
     ],
     deps = [
         ":router-tree",
-        ":router-tree-fns",
+        ":router-tree-view-modes",
+        ":testing-utils",
         "//:node_modules/@angular/core",
         "//devtools/projects/ng-devtools/src/lib/application-operations",
         "//devtools/projects/ng-devtools/src/lib/application-services:frame_manager",
+        "//devtools/projects/ng-devtools/src/lib/application-services:settings",
+        "//devtools/projects/ng-devtools/src/lib/application-services/test-utils:settings_mock",
         "//devtools/projects/protocol",
     ],
 )
 
-ng_web_test_suite(
+zoneless_web_test_suite(
     name = "test",
     deps = [
         ":router_tree_test",

@@ -9,6 +9,7 @@
 import {inject} from '@angular/core';
 import {SettingsStore} from './settings_store';
 import {SettingsDataV2} from '../application-providers/settings_versions';
+import {RouterTreeView} from '../devtools-tabs/router-tree/router-tree-view-modes';
 
 // If you need to update an item, please refer to `settings_versions.ts` and this doc:
 // https://github.com/angular/angular/blob/main/devtools/docs/settings.md
@@ -67,5 +68,11 @@ export class Settings {
     key: 'show_hydration_overlays',
     category: 'components',
     initialValue: false,
+  });
+
+  readonly routerTreeView = this.settingsStore.create({
+    key: 'router_tree_view',
+    category: 'router_tree',
+    initialValue: RouterTreeView.Tree,
   });
 }

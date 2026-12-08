@@ -10,12 +10,14 @@ import {Provider, signal, WritableSignal} from '@angular/core';
 import {Settings} from '../settings';
 import {SettingsStore} from '../settings_store';
 import {ThemePreference} from '../theme_types';
+import {RouterTreeView} from '../../devtools-tabs/router-tree/router-tree-view-modes';
 
 export class SettingsMock extends Settings {
   showCommentNodes = signal(false);
   performanceTrack = signal(false);
   theme = signal<ThemePreference>('system');
   activeTab = signal('Components');
+  routerTreeView = signal<RouterTreeView>(RouterTreeView.Tree);
 }
 
 export const SETTINGS_MOCK: Provider[] = [

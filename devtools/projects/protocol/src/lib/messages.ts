@@ -337,6 +337,7 @@ export interface UpdatedStateData {
 }
 
 export interface Route {
+  id: string;
   name?: string;
   hash?: string;
   specificity?: string;
