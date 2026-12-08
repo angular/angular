@@ -398,6 +398,31 @@ describe('HtmlLexer', () => {
           [TokenType.EOF],
         ]);
       });
+
+      it('should parse an uppercase SVG <title> tag with children', () => {
+        expect(tokenizeAndHumanizeParts(`<SVG:title><f>test</f></SVG:title>`)).toEqual([
+          [TokenType.TAG_OPEN_START, 'SVG', 'title'],
+          [TokenType.TAG_OPEN_END],
+          [TokenType.TAG_OPEN_START, '', 'f'],
+          [TokenType.TAG_OPEN_END],
+          [TokenType.TEXT, 'test'],
+          [TokenType.TAG_CLOSE, '', 'f'],
+          [TokenType.TAG_CLOSE, 'SVG', 'title'],
+          [TokenType.EOF],
+        ]);
+      });
+
+      it('should treat <constructor:title> as escapable raw text instead of hitting Object.prototype', () => {
+        expect(
+          tokenizeAndHumanizeParts(`<constructor:title><f>test</f></constructor:title>`),
+        ).toEqual([
+          [TokenType.TAG_OPEN_START, 'constructor', 'title'],
+          [TokenType.TAG_OPEN_END],
+          [TokenType.ESCAPABLE_RAW_TEXT, '<f>test</f>'],
+          [TokenType.TAG_CLOSE, 'constructor', 'title'],
+          [TokenType.EOF],
+        ]);
+      });
     });
 
     describe('expansion forms', () => {

@@ -15,6 +15,7 @@ import {
   EnvironmentInjector,
   HostBinding,
   inject,
+  NO_ERRORS_SCHEMA,
   provideZoneChangeDetection,
   signal,
   ViewContainerRef,
@@ -841,6 +842,343 @@ describe('sanitization', () => {
     });
     const fixture = TestBed.createComponent(TestComp);
     expect(() => fixture.detectChanges()).not.toThrow();
+  });
+
+  for (const [tag, attr] of [
+    ['animate', 'values'],
+    ['animate', 'to'],
+    ['animate', 'from'],
+    ['set', 'to'],
+  ] as const) {
+    it(`should throw when binding [attr.${attr}] on <${tag}> with prefixed attributeName="foo:href"`, async () => {
+      @Component({
+        template: `<svg xmlns:foo="http://www.w3.org/1999/xlink">
+          <a><${tag} attributeName="foo:href" [attr.${attr}]="val()" /></a>
+        </svg>`,
+      })
+      class TestComp {
+        val = signal('javascript:alert(1)');
+      }
+
+      const fixture = TestBed.createComponent(TestComp);
+      await expectAsync(fixture.whenStable()).toBeRejectedWithError(
+        new RegExp(
+          `NG0910: Angular has detected that the \`${attr}\` was applied as a binding to the <${tag}> element[\\s\\S]*` +
+            `To fix this, switch the \`${attr}\` binding to a static attribute`,
+        ),
+      );
+    });
+  }
+
+  for (const attrValue of [
+    'FOO:HREF',
+    'xlink:href',
+    ':href',
+    ' href ',
+    ' foo : href ',
+    'foo:href:x',
+    'a:b:href',
+  ]) {
+    it(`should throw when binding [attr.values] on <animate> with attributeName="${attrValue}"`, async () => {
+      @Component({
+        template: `<svg xmlns:foo="http://www.w3.org/1999/xlink">
+          <a><animate attributeName="${attrValue}" [attr.values]="val()" /></a>
+        </svg>`,
+      })
+      class TestComp {
+        val = signal('javascript:alert(1)');
+      }
+
+      const fixture = TestBed.createComponent(TestComp);
+      await expectAsync(fixture.whenStable()).toBeRejectedWithError(
+        /NG0910: Angular has detected that the `values` was applied as a binding to the <animate> element[\s\S]*To fix this, switch the `values` binding to a static attribute/,
+      );
+    });
+  }
+
+  for (const attrKey of ['attributename', 'attributenAme']) {
+    it(`should throw when binding [attr.values] on <animate> with ${attrKey}="foo:href"`, async () => {
+      @Component({
+        template: `<svg xmlns:foo="http://www.w3.org/1999/xlink">
+          <a><animate ${attrKey}="foo:href" [attr.values]="val()" /></a>
+        </svg>`,
+      })
+      class TestComp {
+        val = signal('javascript:alert(1)');
+      }
+
+      const fixture = TestBed.createComponent(TestComp);
+      await expectAsync(fixture.whenStable()).toBeRejectedWithError(
+        /NG0910: Angular has detected that the `values` was applied as a binding to the <animate> element[\s\S]*To fix this, switch the `values` binding to a static attribute/,
+      );
+    });
+  }
+
+  it('should throw when a directive host binds [attr.to] with attributeName="foo:href"', async () => {
+    @Directive({
+      selector: '[animateHostTo]',
+      host: {
+        'attributeName': 'foo:href',
+        '[attr.to]': 'val()',
+      },
+    })
+    class AnimateHostTo {
+      val = signal('javascript:alert(1)');
+    }
+
+    @Component({
+      imports: [AnimateHostTo],
+      template: `<svg xmlns:foo="http://www.w3.org/1999/xlink">
+        <a><animate animateHostTo /></a>
+      </svg>`,
+    })
+    class TestComp {}
+
+    const fixture = TestBed.createComponent(TestComp);
+    await expectAsync(fixture.whenStable()).toBeRejectedWithError(
+      /NG0910: Angular has detected that the `to` was applied as a binding to the <animate> element[\s\S]*To fix this, switch the `to` binding to a static attribute/,
+    );
+  });
+
+  it('should throw when a directive host binds [attr.values] with attributeName="foo:href"', async () => {
+    @Directive({
+      selector: '[animateHostValues]',
+      host: {
+        'attributeName': 'foo:href',
+        '[attr.values]': 'val()',
+      },
+    })
+    class AnimateHostValues {
+      val = signal('javascript:alert(1)');
+    }
+
+    @Component({
+      imports: [AnimateHostValues],
+      template: `<svg xmlns:foo="http://www.w3.org/1999/xlink">
+        <a><animate animateHostValues /></a>
+      </svg>`,
+    })
+    class TestComp {}
+
+    const fixture = TestBed.createComponent(TestComp);
+    await expectAsync(fixture.whenStable()).toBeRejectedWithError(
+      /NG0910: Angular has detected that the `values` was applied as a binding to the <animate> element[\s\S]*To fix this, switch the `values` binding to a static attribute/,
+    );
+  });
+
+  for (const attrValue of ['foo:opacity', 'href:opacity']) {
+    it(`should not throw when binding [attr.values] on <animate> with safe prefixed attributeName="${attrValue}"`, async () => {
+      @Component({
+        template: `<svg xmlns:foo="http://www.w3.org/1999/xlink">
+          <a><animate attributeName="${attrValue}" [attr.values]="val()" /></a>
+        </svg>`,
+      })
+      class TestComp {
+        val = signal('0;1');
+      }
+
+      const fixture = TestBed.createComponent(TestComp);
+      await fixture.whenStable();
+
+      const animate = fixture.nativeElement.querySelector('animate')!;
+      expect(animate.getAttribute('values')).toBe('0;1');
+    });
+  }
+
+  it('should not throw when binding [attr.values] on <foo:animate> with safe attributeName="opacity"', async () => {
+    @Component({
+      schemas: [NO_ERRORS_SCHEMA],
+      template: `<foo:animate attributeName="opacity" [attr.values]="val()"></foo:animate>`,
+    })
+    class TestComp {
+      val = signal('0;1');
+    }
+
+    const fixture = TestBed.createComponent(TestComp);
+    await fixture.whenStable();
+
+    const animate = fixture.nativeElement.querySelector('animate')!;
+    expect(animate.getAttribute('values')).toBe('0;1');
+  });
+
+  it('should throw when binding [attr.values] on <foo:animate> with attributeName="foo:href"', async () => {
+    @Component({
+      schemas: [NO_ERRORS_SCHEMA],
+      template: `<foo:animate attributeName="foo:href" [attr.values]="val()"></foo:animate>`,
+    })
+    class TestComp {
+      val = signal('javascript:alert(1)');
+    }
+
+    const fixture = TestBed.createComponent(TestComp);
+    await expectAsync(fixture.whenStable()).toBeRejectedWithError(
+      /NG0910: Angular has detected that the `values` was applied as a binding to the <animate> element/,
+    );
+  });
+
+  it('should throw when binding [attr.values] on <SVG:animate> with attributeName="href"', async () => {
+    @Component({
+      schemas: [NO_ERRORS_SCHEMA],
+      template: `<SVG:animate attributeName="href" [attr.values]="val()"></SVG:animate>`,
+    })
+    class TestComp {
+      val = signal('javascript:alert(1)');
+    }
+
+    const fixture = TestBed.createComponent(TestComp);
+    await expectAsync(fixture.whenStable()).toBeRejectedWithError(
+      /NG0910: Angular has detected that the `values` was applied as a binding to the <animate> element/,
+    );
+  });
+
+  for (const tag of ['MATH:foobar', 'MATH:mi']) {
+    it(`should sanitize javascript: URLs in [attr.href] on <${tag}>`, async () => {
+      @Component({
+        schemas: [NO_ERRORS_SCHEMA],
+        template: `<${tag} [attr.href]="unsafeUrl()"></${tag}>`,
+      })
+      class TestComp {
+        unsafeUrl = signal('javascript:alert(1)');
+      }
+
+      const fixture = TestBed.createComponent(TestComp);
+      await fixture.whenStable();
+
+      const localName = tag.split(':')[1];
+      const el = fixture.nativeElement.querySelector(localName)!;
+      expect(el.getAttribute('href')).toBe('unsafe:javascript:alert(1)');
+    });
+  }
+
+  for (const tag of ['MATH:base', 'MATH:link', 'math:base', 'math:link']) {
+    it(`should treat [attr.href] on <${tag}> as RESOURCE_URL`, async () => {
+      @Component({
+        schemas: [NO_ERRORS_SCHEMA],
+        template: `<${tag} [attr.href]="url()"></${tag}>`,
+      })
+      class TestComp {
+        url = signal('https://example.com/');
+      }
+
+      const fixture = TestBed.createComponent(TestComp);
+      await expectAsync(fixture.whenStable()).toBeRejectedWithError(
+        /NG0904: unsafe value used in a resource URL/,
+      );
+    });
+  }
+
+  for (const [tag, attr] of [
+    ['math:animate', 'values'],
+    ['math:set', 'to'],
+  ] as const) {
+    it(`should throw when binding [attr.${attr}] on <${tag}> with attributeName="href"`, async () => {
+      @Component({
+        schemas: [NO_ERRORS_SCHEMA],
+        template: `<svg>
+          <a><${tag} attributeName="href" [attr.${attr}]="val()"></${tag}></a>
+        </svg>`,
+      })
+      class TestComp {
+        val = signal('javascript:alert(1)');
+      }
+
+      const fixture = TestBed.createComponent(TestComp);
+      await expectAsync(fixture.whenStable()).toBeRejectedWithError(
+        /NG0910: Angular has detected that/,
+      );
+    });
+  }
+
+  it('should allow safe [attr.to] binding on <math><set> without attributeName targeting href', async () => {
+    @Component({
+      schemas: [NO_ERRORS_SCHEMA],
+      template: `<math><set [attr.to]="val()"></set></math>`,
+    })
+    class TestComp {
+      val = signal('safe');
+    }
+
+    const fixture = TestBed.createComponent(TestComp);
+    await fixture.whenStable();
+
+    const setEl = fixture.nativeElement.querySelector('set')!;
+    expect(setEl.getAttribute('to')).toBe('safe');
+  });
+
+  it('should sanitize directive host [attr.href] on uppercase <MATH:mi> without NO_ERRORS_SCHEMA', async () => {
+    @Directive({
+      selector: '[bindHref]',
+      host: {
+        '[attr.href]': 'unsafeUrl()',
+      },
+    })
+    class BindHrefDir {
+      unsafeUrl = signal('javascript:alert(1)');
+    }
+
+    @Component({
+      imports: [BindHrefDir],
+      template: `<math><MATH:mi bindHref>Link</MATH:mi></math>`,
+    })
+    class TestComp {}
+
+    const fixture = TestBed.createComponent(TestComp);
+    await fixture.whenStable();
+
+    const el = fixture.nativeElement.querySelector('mi')!;
+    expect(el.getAttribute('href')).toBe('unsafe:javascript:alert(1)');
+  });
+
+  for (const tag of ['set', 'text']) {
+    it(`should sanitize [attr.href] on MathML <${tag}> without clobbering with SVG namespace`, async () => {
+      @Component({
+        schemas: [NO_ERRORS_SCHEMA],
+        template: `<math><${tag} [attr.href]="unsafeUrl()">Link</${tag}></math>`,
+      })
+      class TestComp {
+        unsafeUrl = signal('javascript:alert(1)');
+      }
+
+      const fixture = TestBed.createComponent(TestComp);
+      await fixture.whenStable();
+
+      const el = fixture.nativeElement.querySelector(tag)!;
+      expect(el.getAttribute('href')).toBe('unsafe:javascript:alert(1)');
+    });
+  }
+
+  for (const ns of ['foo', 'xhtml']) {
+    it(`should sanitize [attr.href] on custom-namespaced <${ns}:mi> inside <math>`, async () => {
+      @Component({
+        schemas: [NO_ERRORS_SCHEMA],
+        template: `<math><${ns}:mi [attr.href]="unsafeUrl()">Link</${ns}:mi></math>`,
+      })
+      class TestComp {
+        unsafeUrl = signal('javascript:alert(1)');
+      }
+
+      const fixture = TestBed.createComponent(TestComp);
+      await fixture.whenStable();
+
+      const el = fixture.nativeElement.querySelector('mi')!;
+      expect(el.getAttribute('href')).toBe('unsafe:javascript:alert(1)');
+    });
+  }
+
+  it('should create uppercase <SVG:a> in SVG namespace and sanitize [attr.href]', async () => {
+    @Component({
+      template: `<SVG:a [attr.href]="unsafeUrl()">Link</SVG:a>`,
+    })
+    class TestComp {
+      unsafeUrl = signal('javascript:alert(1)');
+    }
+
+    const fixture = TestBed.createComponent(TestComp);
+    await fixture.whenStable();
+
+    const el = fixture.nativeElement.querySelector('a')!;
+    expect(el.namespaceURI).toBe('http://www.w3.org/2000/svg');
+    expect(el.getAttribute('href')).toBe('unsafe:javascript:alert(1)');
   });
 
   it('should throw on uppercase iframe element', () => {

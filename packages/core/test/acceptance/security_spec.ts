@@ -812,6 +812,7 @@ describe('host binding sanitization', () => {
     expectedError?: RegExp;
     namespace?: string;
     componentSelector?: string;
+    staticAttrs?: Record<string, string>;
   }): Promise<void> {
     // Avoid duplicate selector generation.
     const randomIdentifier = Math.floor(Math.random() * 100);
@@ -824,6 +825,7 @@ describe('host binding sanitization', () => {
       expectedError,
       namespace,
       componentSelector = `dynamic-host-${randomIdentifier}`,
+      staticAttrs,
     } = options;
 
     @Directive({
@@ -843,6 +845,11 @@ describe('host binding sanitization', () => {
     const hostElement = namespace
       ? document.createElementNS(namespace, tagName)
       : document.createElement(tagName);
+    if (staticAttrs) {
+      for (const [key, val] of Object.entries(staticAttrs)) {
+        hostElement.setAttribute(key, val);
+      }
+    }
 
     let componentRef: ComponentRef<DynamicComponent> | undefined;
 
@@ -944,13 +951,43 @@ describe('host binding sanitization', () => {
 
   it('should sanitize href host bindings on dynamic MathML hosts as URLs', async () => {
     await expectHostBinding({
-      tagName: 'base',
+      tagName: 'mi',
       attrName: 'href',
       value: HOST_BINDING_UNSAFE_URL,
       expected: `unsafe:${HOST_BINDING_UNSAFE_URL}`,
       namespace: MATH_ML_NAMESPACE_URI,
     });
   });
+
+  for (const tagName of ['base', 'link']) {
+    it(`should treat href host bindings on dynamic MathML ${tagName} hosts as resource URLs`, async () => {
+      await expectHostBinding({
+        tagName,
+        attrName: 'href',
+        value: HOST_BINDING_URL,
+        expectedError: resourceUrlError,
+        namespace: MATH_ML_NAMESPACE_URI,
+      });
+    });
+  }
+
+  for (const [tagName, attrName] of [
+    ['set', 'to'],
+    ['animate', 'values'],
+  ] as const) {
+    it(`should reject security-sensitive ${attrName} host bindings on dynamic MathML ${tagName} hosts`, async () => {
+      await expectHostBinding({
+        tagName,
+        attrName,
+        value: 'javascript:alert(1)',
+        staticAttrs: {attributeName: 'href'},
+        expectedError: new RegExp(
+          `NG0910: Angular has detected that the \`${attrName}\` was applied as a binding to the <${tagName}> element`,
+        ),
+        namespace: MATH_ML_NAMESPACE_URI,
+      });
+    });
+  }
 
   it('should sanitize a dynamic directive host binding against the concrete host element', async () => {
     @Component({
@@ -1153,6 +1190,39 @@ describe('host binding sanitization', () => {
       expectedError:
         /NG0910: Angular has detected that the `attributeName` was applied as a binding to the <animate>/,
       namespace: SVG_NAMESPACE_URI,
+    });
+  });
+
+  it('should reject security-sensitive attribute host bindings on prefixed dynamic SVG animation hosts', async () => {
+    await expectHostBinding({
+      tagName: 'x:animate',
+      attrName: 'values',
+      value: 'javascript:alert(1)',
+      staticAttrs: {attributeName: 'foo:href'},
+      expectedError:
+        /NG0910: Angular has detected that the `values` was applied as a binding to the <animate> element[\s\S]*To fix this, switch the `values` binding to a static attribute/,
+      namespace: SVG_NAMESPACE_URI,
+    });
+  });
+
+  it('should allow safe attribute host bindings on prefixed dynamic SVG animation hosts', async () => {
+    await expectHostBinding({
+      tagName: 'x:animate',
+      attrName: 'values',
+      value: '0;1',
+      staticAttrs: {attributeName: 'foo:opacity'},
+      expected: '0;1',
+      namespace: SVG_NAMESPACE_URI,
+    });
+  });
+
+  it('should safely handle dynamic hosts whose namespaceURI matches an Object.prototype key', async () => {
+    await expectHostBinding({
+      tagName: 'a',
+      attrName: 'href',
+      value: HOST_BINDING_UNSAFE_URL,
+      expected: `unsafe:${HOST_BINDING_UNSAFE_URL}`,
+      namespace: 'toString',
     });
   });
 

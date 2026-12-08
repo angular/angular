@@ -105,7 +105,7 @@ export function SECURITY_SCHEMA(): SecuritySchema {
 
   registerContext(SecurityContext.URL, SVG_NAMESPACE, [['a', ['href', 'xlink:href']]]);
 
-  // Keep this in sync with SECURITY_SENSITIVE_ELEMENTS in packages/core/src/sanitization/sanitization.ts
+  // Keep this in sync with `ɵɵvalidateAttribute` in packages/core/src/sanitization/sanitization.ts
   // The `unknown` elements refer to cases when we need to validate the input/binding in a directive (host bindings)
   // and the directive can be applied to multiple different elements (with different tag names). In this case we generate
   // a special instruction that an attribute might potentially be security-sensitive and defer the actual security check
@@ -184,35 +184,46 @@ export function checkSecurityContext(
   namespace?: string | null,
 ): SecurityContext {
   const securitySchema = SECURITY_SCHEMA();
-  const normalizedPropName = propName.replace(/^:+/, '').toLowerCase();
-  const attrSchema = securitySchema[normalizedPropName];
+  if (propName.charCodeAt(0) === 58 /* ':' */) {
+    let i = 1;
+    while (propName.charCodeAt(i) === 58 /* ':' */) {
+      i++;
+    }
+    propName = propName.slice(i);
+  }
+  const attrSchema = securitySchema[propName.toLowerCase()];
   if (!attrSchema) {
     return SecurityContext.NONE;
   }
 
+  if (namespace === undefined && tagName.charCodeAt(0) === 58 /* ':' */) {
+    const colonIdx = tagName.indexOf(':', 1);
+    if (colonIdx > 1) {
+      namespace = tagName.slice(1, colonIdx);
+      tagName = tagName.slice(colonIdx + 1);
+    }
+  }
+
   const tagLower = tagName.toLowerCase();
-  let context: SecurityContext | undefined;
+  const nsLower = namespace ? namespace.toLowerCase() : undefined;
+  const nsSchema = nsLower ? attrSchema[nsLower] : undefined;
+  const defaultSchema = attrSchema[NO_NAMESPACE];
 
-  if (namespace) {
-    const nsSchema = attrSchema[namespace];
-    if (nsSchema) {
-      context = nsSchema[tagLower] ?? nsSchema[MATCH_ALL_ELEMENTS];
-    }
-  }
+  // Prioritize exact tag matches over namespace wildcards so e.g. MathML's wildcard `*` (`URL`)
+  // cannot downgrade exact-tag `RESOURCE_URL` entries like `base[href]` or `link[href]`.
+  let context =
+    nsSchema?.[tagLower] ??
+    defaultSchema?.[tagLower] ??
+    nsSchema?.[MATCH_ALL_ELEMENTS] ??
+    defaultSchema?.[MATCH_ALL_ELEMENTS];
 
-  if (context === undefined) {
-    const defaultSchema = attrSchema[NO_NAMESPACE];
-    if (defaultSchema) {
-      context = defaultSchema[tagLower] ?? defaultSchema[MATCH_ALL_ELEMENTS];
-    }
-  }
-
-  // An SVG animation element declared outside of an `<svg>` has no explicit namespace at compile
-  // time, but can still animate once it is projected into an SVG subtree.
-  if (context === undefined && (!namespace || namespace === NO_NAMESPACE)) {
-    const svgSchema = attrSchema[SVG_NAMESPACE];
-    if (svgSchema) {
-      context = svgSchema[tagLower];
+  // SVG animation elements declared outside of an `<svg>` (with no explicit namespace, a custom
+  // namespace like `xhtml`/`foo`, or MathML where HTML SSR serialization strips namespaces) can
+  // still animate once placed in or re-parsed inside an SVG subtree.
+  if (context === undefined && nsLower !== SVG_NAMESPACE) {
+    const svgContext = attrSchema[SVG_NAMESPACE]?.[tagLower];
+    if (svgContext === SecurityContext.ATTRIBUTE_NO_BINDING) {
+      context = svgContext;
     }
   }
 
