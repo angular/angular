@@ -19,6 +19,7 @@ ts_project(
         "//packages/compiler-cli",
         "//packages/compiler-cli/preprocessor",
         "//packages/compiler-cli/preprocessor/language-service",
+        "//vscode-ng-language-service/common",
     ],
 )
 

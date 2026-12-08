@@ -7,9 +7,13 @@
  */
 
 import {fileURLToPath} from 'node:url';
+import {GetTcbParams, GetTcbResponse} from '../../../../vscode-ng-language-service/common/requests';
 import {HandlerContext} from './utils.js';
 
-export async function onGetTcb(params: any, context: HandlerContext) {
+export async function onGetTcb(
+  params: GetTcbParams,
+  context: HandlerContext,
+): Promise<GetTcbResponse | null> {
   if (!params.textDocument?.uri?.startsWith('file:')) {
     return null;
   }

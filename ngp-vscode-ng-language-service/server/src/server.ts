@@ -47,6 +47,7 @@ import {
 import {ProjectManager} from './project_manager';
 import {DiagnosticPublisher} from './diagnostic_publisher';
 import {canonicalizePath as normalizePath} from '../../../packages/compiler-cli/preprocessor/language-service/src/utils.js';
+import {GetTcbRequest} from '../../../vscode-ng-language-service/common/requests';
 
 let facade: TsGoFacade | null = null;
 let projectManager: ProjectManager | null = null;
@@ -258,7 +259,7 @@ function withProject<P extends {textDocument: {uri: string}}, R>(
   };
 }
 
-connection.onRequest('angular/getTcb', withProject(onGetTcb));
+connection.onRequest(GetTcbRequest, withProject(onGetTcb));
 connection.onHover(withProject(onHover));
 connection.onDefinition(withProject(onDefinition));
 connection.onCompletion(withProject(onCompletion));
