@@ -16,7 +16,7 @@ import {
 } from '../../common/initialize';
 
 import {AngularLanguageClient} from './client';
-import {ANGULAR_SCHEME, TcbContentProvider} from './providers';
+import {TemplateTcbViewer} from './providers';
 
 /**
  * Represent a vscode command with an ID and an impl function `execute`.
@@ -90,38 +90,18 @@ function getTemplateTcb(
   ngClient: AngularLanguageClient,
   context: vscode.ExtensionContext,
 ): Command {
-  const TCB_HIGHLIGHT_DECORATION = vscode.window.createTextEditorDecorationType({
-    // See https://code.visualstudio.com/api/references/theme-color#editor-colors
-    backgroundColor: new vscode.ThemeColor('editor.selectionHighlightBackground'),
-  });
-
-  const tcbProvider = new TcbContentProvider();
-  const disposable = vscode.workspace.registerTextDocumentContentProvider(
-    ANGULAR_SCHEME,
-    tcbProvider,
-  );
-  context.subscriptions.push(disposable);
+  const viewer = new TemplateTcbViewer(context);
 
   return {
     id: 'angular.getTemplateTcb',
     isTextEditorCommand: true,
     async execute(textEditor: vscode.TextEditor) {
-      tcbProvider.clear();
+      viewer.clear();
       const response = await ngClient.getTcbUnderCursor(textEditor);
       if (response === undefined) {
         return undefined;
       }
-      // Change the scheme of the URI from `file` to `ng` so that the document
-      // content is requested from our own `TcbContentProvider`.
-      const tcbUri = response.uri.with({
-        scheme: ANGULAR_SCHEME,
-      });
-      tcbProvider.update(tcbUri, response.content);
-      const editor = await vscode.window.showTextDocument(tcbUri, {
-        viewColumn: vscode.ViewColumn.Beside,
-        preserveFocus: true, // cursor remains in the active editor
-      });
-      editor.setDecorations(TCB_HIGHLIGHT_DECORATION, response.selections);
+      await viewer.show(response);
     },
   };
 }

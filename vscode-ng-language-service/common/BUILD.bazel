@@ -4,6 +4,7 @@ ts_project(
     name = "common",
     srcs = glob(["*.ts"]),
     visibility = [
+        "//ngp-vscode-ng-language-service:__subpackages__",
         "//vscode-ng-language-service/client:__subpackages__",
         "//vscode-ng-language-service/common:__subpackages__",
         "//vscode-ng-language-service/integration:__subpackages__",
