@@ -1473,43 +1473,58 @@ function compileClasses(file: FileCompilation): string | null | undefined {
       const pipeDecls = Array.from(pipeNameToDecl.values()).filter((d) => eagerPipeSet.has(d));
       const orderedDeclarations = [...directivesAndModules, ...pipeDecls];
 
-      const declarations: R3TemplateDependencyMetadata[] =
-        !hasUnresolvedImports || compilationMode === 'partial'
-          ? orderedDeclarations.map((decl): R3TemplateDependencyMetadata => {
-              if (decl.declarationType === 'ngmodule') {
-                return {
-                  kind: R3TemplateDependencyKind.NgModule,
-                  type: refToExpression(decl.ref),
-                };
-              }
-              if (decl.declarationType === 'pipe') {
-                return {
-                  kind: R3TemplateDependencyKind.Pipe,
-                  type: refToExpression(decl.ref),
-                  name: decl.pipeName ?? '',
-                };
-              }
-              const declFields = decl.fields ?? [];
-              const declInputs = new Set<string>();
-              const declOutputs = new Set<string>();
-              for (const f of declFields) {
-                if (f.kind === 'input' && f.input) {
-                  declInputs.add(f.input.alias || f.input.name);
-                } else if (f.kind === 'output' && f.output) {
-                  declOutputs.add(f.output.alias || f.output.name);
-                }
-              }
-              return {
-                kind: R3TemplateDependencyKind.Directive,
-                type: refToExpression(decl.ref),
-                selector: decl.selector || '',
-                inputs: Array.from(declInputs),
-                outputs: Array.from(declOutputs),
-                exportAs: decl.exportAs || null,
-                isComponent: decl.declarationType === 'component',
-              };
-            })
-          : [];
+      const declarations: R3TemplateDependencyMetadata[] = [];
+      if (!hasUnresolvedImports || compilationMode === 'partial') {
+        for (const decl of orderedDeclarations) {
+          if (!decl.ref.localAlias && !decl.ref.consumerImport) {
+            const reason =
+              decl.ref.invalidReason ??
+              `The symbol ${decl.name} is not exported from its declaring module.`;
+            fileDiagnostics.push({
+              category: 1,
+              code: ErrorCode.IMPORT_GENERATION_FAILURE,
+              messageText: `Unable to import symbol ${decl.name}. ${reason}`,
+              filePath,
+              span: classMeta.nameSpan ?? classMeta.span,
+            });
+            continue;
+          }
+          if (decl.declarationType === 'ngmodule') {
+            declarations.push({
+              kind: R3TemplateDependencyKind.NgModule,
+              type: refToExpression(decl.ref),
+            });
+            continue;
+          }
+          if (decl.declarationType === 'pipe') {
+            declarations.push({
+              kind: R3TemplateDependencyKind.Pipe,
+              type: refToExpression(decl.ref),
+              name: decl.pipeName ?? '',
+            });
+            continue;
+          }
+          const declFields = decl.fields ?? [];
+          const declInputs = new Set<string>();
+          const declOutputs = new Set<string>();
+          for (const f of declFields) {
+            if (f.kind === 'input' && f.input) {
+              declInputs.add(f.input.alias || f.input.name);
+            } else if (f.kind === 'output' && f.output) {
+              declOutputs.add(f.output.alias || f.output.name);
+            }
+          }
+          declarations.push({
+            kind: R3TemplateDependencyKind.Directive,
+            type: refToExpression(decl.ref),
+            selector: decl.selector || '',
+            inputs: Array.from(declInputs),
+            outputs: Array.from(declOutputs),
+            exportAs: decl.exportAs || null,
+            isComponent: decl.declarationType === 'component',
+          });
+        }
+      }
 
       // Decide whether the `dependencies` list is emitted directly or wrapped in a closure,
       // mirroring the reference compiler's naming and conditions.
@@ -3256,7 +3271,8 @@ function compileNgModuleDef(
       ...(bootstrap || []),
     ];
     for (const ref of allRefs) {
-      const localClass = classes.find((c) => c.className === refName(ref));
+      const name = ref.localAlias ?? ref.consumerImport?.symbol ?? ref.typecheckImport?.symbol;
+      const localClass = name ? classes.find((c) => c.className === name) : undefined;
       if (localClass && localClass.span.start > classMeta.span.start) {
         containsForwardDecls = true;
         break;
@@ -3395,8 +3411,9 @@ function compileNgModuleDef(
     // https://github.com/angular/angular/blob/c1829f6/packages/compiler-cli/src/ngtsc/annotations/ng_module/src/handler.ts#L1032-L1040
     const mayRequireCycleProtection = ngModule.remoteScopesMayRequireCycleProtection ?? false;
     const scopeArray = (refs: nga.ReferenceMetadata[]): o.Expression => {
-      const array = o.literalArr(refs.map((ref) => refToExpression(ref)));
-      return mayRequireCycleProtection && refs.length > 0
+      const validRefs = refs.filter((ref) => ref.localAlias || ref.consumerImport);
+      const array = o.literalArr(validRefs.map((ref) => refToExpression(ref)));
+      return mayRequireCycleProtection && validRefs.length > 0
         ? o.fn([], [new o.ReturnStatement(array)])
         : array;
     };
