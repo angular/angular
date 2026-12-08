@@ -61,6 +61,7 @@ ng_project(
         ":theme_types_lib",
         "//:node_modules/@angular/core",
         "//devtools/projects/ng-devtools/src/lib/application-providers:settings_versions",
+        "//devtools/projects/ng-devtools/src/lib/devtools-tabs/router-tree:router-tree-view-modes",
     ],
 )
 

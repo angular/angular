@@ -1,0 +1,82 @@
+@use '@angular/material' as mat;
+@use '../../../../styles/typography';
+
+:host {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: 1rem;
+  box-sizing: border-box;
+
+  .router-table-cont {
+    min-height: 0;
+    border: 1px solid var(--color-separator);
+    border-radius: 0.25rem;
+    overflow-y: auto;
+
+    .router-table {
+      @include mat.table-density(-3);
+      width: 100%;
+      background: var(--color-background);
+
+      th {
+        background: var(--color-foreground);
+        font-weight: 600;
+        @extend %body-01;
+        text-transform: uppercase;
+        letter-spacing: 0.03rem;
+        padding: 0.5rem 0.75rem;
+        border-bottom: 2px solid var(--color-separator);
+      }
+
+      tr {
+        td {
+          padding: 0.625rem 0.75rem;
+          @extend %monospaced;
+        }
+
+        &:not(:last-of-type) {
+          td {
+            border-bottom: 1px solid var(--color-separator);
+          }
+        }
+
+        &.selected {
+          td {
+            background-color: var(--senary-contrast);
+          }
+        }
+      }
+
+      .path-btn {
+        @extend %monospaced;
+        padding: 0;
+        border: none;
+        background: none;
+        color: var(--color-text);
+        text-align: left;
+        cursor: pointer;
+        margin-right: 0.375rem;
+
+        &.active {
+          color: var(--dynamic-green-01);
+        }
+
+        &:hover {
+          text-decoration: underline;
+        }
+      }
+
+      .active-icon {
+        position: relative;
+        display: inline-block;
+        width: 10px;
+        height: 10px;
+        font-size: 10px;
+        color: var(--dynamic-green-01);
+        vertical-align: middle;
+        top: -1px;
+      }
+    }
+  }
+}

@@ -11,11 +11,11 @@ import {NgTemplateOutlet} from '@angular/common';
 import {MatIcon} from '@angular/material/icon';
 import {MatTooltip} from '@angular/material/tooltip';
 
-import {RouterTreeNode} from '../router-tree-fns';
 import {ButtonComponent} from '../../../shared/button/button.component';
 import {ObjectTreeExplorerComponent} from '../../../shared/object-tree-explorer/object-tree-explorer.component';
 import {buildRouteDataTree} from './route-data-serializer';
 import {FlatNode} from '../../../shared/object-tree-explorer/object-tree-types';
+import {Route} from '../../../../../../protocol';
 
 export type RowType = 'text' | 'flag' | 'list';
 export type ActionBtnType = 'none' | 'view-source' | 'navigate';
@@ -31,7 +31,7 @@ export type ActionBtnType = 'none' | 'view-source' | 'navigate';
 })
 export class RouteDetailsRowComponent {
   readonly label = input.required<string>();
-  readonly data = input.required<RouterTreeNode>();
+  readonly data = input.required<Route>();
   readonly dataKey = input.required<string>();
   readonly renderValueAsJson = input(false);
   readonly type = input<RowType>('text');
@@ -42,7 +42,7 @@ export class RouteDetailsRowComponent {
   readonly actionBtnClick = output<string>();
 
   readonly rowValue = computed(() => {
-    return this.data()[this.dataKey() as keyof RouterTreeNode];
+    return this.data()[this.dataKey() as keyof Route];
   });
 
   readonly dataArray = computed(() => {

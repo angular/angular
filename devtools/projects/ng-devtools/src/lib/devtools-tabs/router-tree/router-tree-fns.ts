@@ -11,6 +11,7 @@ import {Route} from '../../../../../protocol';
 import {TreeVisualizerComponent} from '../../shared/tree-visualizer/tree-visualizer.component';
 
 export interface RouterTreeNode extends TreeNode, Route {
+  original: Route;
   children: RouterTreeNode[];
 }
 
@@ -33,6 +34,7 @@ export function mapRoute(
   return {
     ...route,
     label: getRouteLabel(route, parent, showFullPath),
+    original: route,
     children: [],
   };
 }
@@ -61,4 +63,25 @@ export function transformRoutesIntoVisTree(root: Route, showFullPath: boolean): 
   }
 
   return rootNode!;
+}
+
+export function findRoute<T extends {children?: T[]}>(
+  root: T,
+  predicate: (route: T) => boolean,
+): T | null {
+  const queue = [root];
+
+  while (queue.length) {
+    const route = queue.pop();
+    if (route && predicate(route)) {
+      return route;
+    }
+    if (route?.children) {
+      for (const child of route.children) {
+        queue.push(child);
+      }
+    }
+  }
+
+  return null;
 }

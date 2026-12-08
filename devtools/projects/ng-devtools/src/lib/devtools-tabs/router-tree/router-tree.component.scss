@@ -5,7 +5,7 @@
   flex-direction: column;
   height: 100%;
 
-  .filter {
+  .header {
     border-bottom: 1px solid var(--color-separator);
     display: flex;
     justify-content: space-between;
@@ -15,12 +15,18 @@
     ng-filter {
       --ng-filter-width: 8rem;
       --ng-filter-height: 24px;
+      width: 280px;
     }
 
-    .show-full-path {
+    .options {
       display: flex;
       align-items: center;
-      gap: 0.5rem;
+
+      .show-full-path {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+      }
     }
   }
 

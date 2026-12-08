@@ -13,6 +13,7 @@ describe('parseRoutes', () => {
     const routes: any[] = [];
     const parsedRoutes = parseRoutes(routes as any);
     expect(parsedRoutes).toEqual({
+      id: 'root',
       component: 'App Root',
       path: 'App Root',
       children: [],
@@ -28,6 +29,7 @@ describe('parseRoutes', () => {
     };
     const parsedRoutes = parseRoutes(nestedRouter as any);
     expect(parsedRoutes).toEqual({
+      'id': 'root',
       'component': 'App Root',
       'path': 'App Root',
       'children': [],
@@ -109,10 +111,12 @@ describe('parseRoutes', () => {
     };
     const parsedRoutes = parseRoutes(nestedRouter as any);
     expect(parsedRoutes).toEqual({
+      'id': 'root',
       'component': 'App Root',
       'path': 'App Root',
       'children': [
         {
+          'id': jasmine.any(String),
           'component': 'component-one',
           'canActivateGuards': [],
           'canActivateChildGuards': [],
@@ -126,6 +130,7 @@ describe('parseRoutes', () => {
           'isActive': false,
         },
         {
+          'id': jasmine.any(String),
           'component': 'component-two',
           'canActivateGuards': [],
           'canActivateChildGuards': [],
@@ -141,6 +146,7 @@ describe('parseRoutes', () => {
           'isActive': false,
           'children': [
             {
+              'id': jasmine.any(String),
               'component': 'component-two-one',
               'canActivateGuards': [],
               'canActivateChildGuards': [],
@@ -155,6 +161,7 @@ describe('parseRoutes', () => {
               'isActive': false,
             },
             {
+              'id': jasmine.any(String),
               'component': 'component-two-two',
               'canActivateGuards': [],
               'canActivateChildGuards': [],
@@ -171,6 +178,7 @@ describe('parseRoutes', () => {
           ],
         },
         {
+          'id': jasmine.any(String),
           'component': 'lazy [Lazy]',
           'canActivateGuards': [],
           'canActivateChildGuards': [],
@@ -184,6 +192,7 @@ describe('parseRoutes', () => {
           'isActive': false,
         },
         {
+          'id': jasmine.any(String),
           'component': 'no-name-route',
           'canActivateGuards': [],
           'canActivateChildGuards': [],
@@ -198,6 +207,7 @@ describe('parseRoutes', () => {
           'redirectTo': 'redirectTo',
         },
         {
+          'id': jasmine.any(String),
           'component': 'no-name-route',
           'canActivateGuards': [],
           'canActivateChildGuards': [],
@@ -212,6 +222,7 @@ describe('parseRoutes', () => {
           'redirectTo': '[Function]',
         },
         {
+          'id': jasmine.any(String),
           'component': 'no-name-route',
           'canActivateGuards': [],
           'canActivateChildGuards': [],
@@ -502,6 +513,70 @@ describe('parseRoutes', () => {
     expect(parsedRoutes.children![0].children![0].resolvers).toEqual({
       childData: 'childResolver',
     });
+  });
+
+  it('should assign a unique ID to each route', () => {
+    const loadComponent = () => Promise.resolve({});
+
+    const nestedRouter = {
+      config: [
+        {
+          path: 'parent',
+          component: {name: 'ParentComponent'},
+          children: [{path: 'child', component: {name: 'ChildComponent'}}],
+        },
+        {path: 'dashboard', loadComponent, canMatch: [() => true]},
+        {path: 'dashboard', loadComponent, canMatch: [() => false]},
+      ],
+    };
+
+    const parsedRoutes = parseRoutes(nestedRouter as any);
+    const [parent, dashboardA, dashboardB] = parsedRoutes.children!;
+    const ids = [parsedRoutes.id, parent.id, parent.children![0].id, dashboardA.id, dashboardB.id];
+
+    // Using a set to check for uniqueness
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it('should preserve route IDs across subsequent parses', () => {
+    const nestedRouter = {
+      config: [
+        {
+          path: 'parent',
+          component: {name: 'ParentComponent'},
+          children: [{path: 'child', component: {name: 'ChildComponent'}}],
+        },
+        {path: 'sibling', component: {name: 'SiblingComponent'}},
+      ],
+    };
+
+    const first = parseRoutes(nestedRouter as any);
+    const second = parseRoutes(nestedRouter as any);
+
+    expect(second.children![0].id).toBe(first.children![0].id);
+    expect(second.children![0].children![0].id).toBe(first.children![0].children![0].id);
+    expect(second.children![1].id).toBe(first.children![1].id);
+  });
+
+  it('should preserve the IDs of existing routes when the config changes', () => {
+    const lazyRoute: any = {path: 'lazy', loadChildren: () => Promise.resolve([])};
+    const nestedRouter = {
+      config: [{path: 'foo', component: {name: 'FooComponent'}}, lazyRoute],
+    };
+
+    const before = parseRoutes(nestedRouter as any);
+    const [fooBefore, lazyBefore] = before.children!;
+
+    // Simulate a lazy-loaded child and a newly added route.
+    lazyRoute.children = [{path: 'child', component: {name: 'ChildComponent'}}];
+    nestedRouter.config.unshift({path: 'new', component: {name: 'NewComponent'}});
+
+    const after = parseRoutes(nestedRouter as any);
+    const [newRoute, fooAfter, lazyAfter] = after.children!;
+
+    expect(fooAfter.id).toBe(fooBefore.id);
+    expect(lazyAfter.id).toBe(lazyBefore.id);
+    expect([fooAfter.id, lazyAfter.id, lazyAfter.children![0].id]).not.toContain(newRoute.id);
   });
 });
 
