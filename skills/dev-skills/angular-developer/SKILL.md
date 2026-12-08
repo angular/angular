@@ -129,7 +129,7 @@ When optimizing or reviewing Angular code for performance, consult the following
 
 - **Core Web Vitals**: LCP, INP, and CLS targets, how Angular rendering choices affect each metric, and how to measure them. Read [core-web-vitals.md](references/core-web-vitals.md)
 - **Images**: Using `NgOptimizedImage` for LCP optimization, responsive images, and CLS prevention. Read [performance-images.md](references/performance-images.md)
-- **Defer Blocks**: All `@defer` triggers, `@placeholder`/`@loading`/`@error` blocks, and when NOT to defer. Read [defer-blocks.md](references/defer-blocks.md)
+- **Deferrable Views**: Splitting below-the-fold template sections into lazy chunks with `@defer`, and keeping placeholders layout-stable. Read [deferrable-views.md](references/deferrable-views.md)
 - **Lazy Loading Services**: Splitting heavy or rarely used services into separate chunks with `injectAsync` and prefetching them with `onIdle`. Read [performance-lazy-services.md](references/performance-lazy-services.md)
 - **Change Detection**: `OnPush` strategy, zoneless Angular, and `NgZone.runOutsideAngular()`. Read [performance-change-detection.md](references/performance-change-detection.md)
 - **Anti-patterns**: Consolidated list of performance anti-patterns with fixes. Read [performance-anti-patterns.md](references/performance-anti-patterns.md)

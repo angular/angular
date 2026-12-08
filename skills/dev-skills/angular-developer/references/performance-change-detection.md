@@ -77,12 +77,12 @@ Zoneless mode removes zone.js entirely. Angular relies purely on signals and exp
 
 **From Angular v21, zoneless is the default for new projects.** Zone.js is not included unless explicitly added back via `provideZoneChangeDetection()`.
 
-For apps on Angular v20 or earlier, opt in explicitly:
+For apps on Angular v20, opt in explicitly (in v18 and v19 the same provider is named `provideExperimentalZonelessChangeDetection()`):
 
 ```ts
-// app.config.ts (v20 and earlier)
+// app.config.ts (v20)
 export const appConfig: ApplicationConfig = {
-  providers: [provideExperimentalZonelessChangeDetection()],
+  providers: [provideZonelessChangeDetection()],
 };
 ```
 
@@ -92,10 +92,10 @@ Remove `zone.js` from `polyfills` in `angular.json` when opting in on older vers
 
 **Migration path from zone.js** (for apps upgrading from v20 or earlier):
 
-1. Enable `provideExperimentalZonelessChangeDetection()` alongside `provideZoneChangeDetection()` during transition
-2. Audit all components for manual `detectChanges()` or `markForCheck()` calls — replace with signals
-3. Ensure all async state flows through signals or `AsyncPipe`
-4. Remove zone.js once all components pass tests in zoneless mode
+1. Audit all components for manual `detectChanges()` or `markForCheck()` calls — replace with signals
+2. Ensure all async state flows through signals or `AsyncPipe`
+3. Switch the provider: in v21+, remove `provideZoneChangeDetection()`; in v20, replace it with `provideZonelessChangeDetection()`
+4. Remove `zone.js` from `polyfills` once all components pass tests in zoneless mode
 
 ## Angular DevTools — Change Detection Profiler
 
