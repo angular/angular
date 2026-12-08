@@ -20,7 +20,9 @@ When the MCP server is enabled, AI agents have access to the following tools:
 
 ## Configuration
 
-To use the MCP server, you configure your host environment (IDE or CLI) to run `npx @angular/cli mcp`.
+Only configure the MCP server files below when explicitly requested by the user. Keep the configuration scoped to the project root rather than modifying global user-level configs.
+
+To use the MCP server, configure the host environment (IDE or CLI) to run `npx @angular/cli mcp`.
 
 ### Antigravity IDE
 
@@ -54,7 +56,7 @@ Create `.gemini/settings.json` in the project root:
 
 ### Cursor
 
-Create `.cursor/mcp.json` in the project root (or globally at `~/.cursor/mcp.json`):
+Create `.cursor/mcp.json` in the project root:
 
 ```json
 {
