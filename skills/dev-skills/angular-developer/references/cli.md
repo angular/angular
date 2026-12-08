@@ -48,7 +48,7 @@ To proxy API requests during development (e.g., rerouting `/api` to a local Node
 1. Create `src/proxy.conf.json`:
    ```json
    {
-     "/api/**": {"target": "http://localhost:3000", "secure": false}
+     "/api/**": {"target": "http://localhost:3000"}
    }
    ```
 2. Update `angular.json` under the `serve` target:
@@ -77,7 +77,7 @@ ng build
 
 ## 6. Deployment
 
-To deploy an application, you must first add a deployment builder, then run the deploy command:
+Only run deployment commands when explicitly requested by the user. To deploy an application, add a deployment builder for the target hosting provider and run `ng deploy`:
 
 ```bash
 # Example for Firebase
