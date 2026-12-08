@@ -20,7 +20,6 @@ import {
 } from '../../common/notifications';
 import {
   GetComponentsWithTemplateFile,
-  GetTcbRequest,
   GetTemplateLocationForComponent,
   IsInAngularProject,
 } from '../../common/requests';
@@ -28,12 +27,7 @@ import {NodeModule, resolve, Version} from '../../common/resolver';
 
 import {OpenJsDocLinkCommandId} from '../../common/initialize';
 import {isInsideStringLiteral, isNotTypescriptOrSupportedDecoratorField} from './embedded_support';
-
-interface GetTcbResponse {
-  uri: vscode.Uri;
-  content: string;
-  selections: vscode.Range[];
-}
+import {requestTemplateTcb, TcbDocument} from './providers';
 
 export class AngularLanguageClient implements vscode.Disposable {
   private client: lsp.LanguageClient | null = null;
@@ -545,27 +539,11 @@ export class AngularLanguageClient implements vscode.Disposable {
    * Requests a template typecheck block at the current cursor location in the
    * specified editor.
    */
-  async getTcbUnderCursor(textEditor: vscode.TextEditor): Promise<GetTcbResponse | undefined> {
+  async getTcbUnderCursor(textEditor: vscode.TextEditor): Promise<TcbDocument | undefined> {
     if (this.client === null) {
       return undefined;
     }
-    const c2pConverter = this.client.code2ProtocolConverter;
-    // Craft a request by converting vscode params to LSP. The corresponding
-    // response is in LSP.
-    const response = await this.client.sendRequest(GetTcbRequest, {
-      textDocument: c2pConverter.asTextDocumentIdentifier(textEditor.document),
-      position: c2pConverter.asPosition(textEditor.selection.active),
-    });
-    if (response === null) {
-      return undefined;
-    }
-    const p2cConverter = this.client.protocol2CodeConverter;
-    // Convert the response from LSP back to vscode.
-    return {
-      uri: p2cConverter.asUri(response.uri),
-      content: response.content,
-      selections: await p2cConverter.asRanges(response.selections),
-    };
+    return requestTemplateTcb(this.client, textEditor);
   }
 
   get initializeResult(): lsp.InitializeResult | undefined {
