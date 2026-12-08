@@ -24,6 +24,7 @@ import {
 } from '../../common/notifications';
 import {
   GetComponentsWithTemplateFile,
+  GetRenameInfoRequest,
   GetTcbRequest,
   GetTemplateLocationForComponent,
   IsInAngularProject,
@@ -51,7 +52,7 @@ import {onHover} from './handlers/hover';
 import {onInitialize} from './handlers/initialization';
 import {onLinkedEditingRange} from './handlers/linked_editing_range';
 import {onDocumentSymbol} from './handlers/document_symbols';
-import {onRenameRequest, onPrepareRename} from './handlers/rename';
+import {onGetRenameInfo, onPrepareRename, onRenameRequest} from './handlers/rename';
 import {onSignatureHelp} from './handlers/signature';
 import {onGetTcb} from './handlers/tcb';
 import {onGetTemplateLocationForComponent, isInAngularProject} from './handlers/template_info';
@@ -270,6 +271,7 @@ export class Session {
     );
     conn.onRequest(GetTcbRequest, (p) => onGetTcb(this, p));
     conn.onRequest(IsInAngularProject, (p) => isInAngularProject(this, p));
+    conn.onRequest(GetRenameInfoRequest, (p) => onGetRenameInfo(this, p));
     conn.onCodeLens((p) => onCodeLens(this, p));
     conn.onCodeLensResolve((p) => onCodeLensResolve(this, p));
     conn.onSignatureHelp((p) => onSignatureHelp(this, p));
