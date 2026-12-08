@@ -211,6 +211,62 @@ describe('embedded language support', () => {
         true,
       );
     });
+
+    it('inside a string in a file with no Angular keywords', () => {
+      test(`export const greeting = 'hel¦lo';`, isNotTypescriptOrSupportedDecoratorField, false);
+    });
+
+    it('inside a string before any Angular keyword appears in the file', () => {
+      test(
+        `const label = 'hel¦lo';
+        @Component({template: '<div></div>'})
+        export class AppComponent {}`,
+        isNotTypescriptOrSupportedDecoratorField,
+        false,
+      );
+    });
+
+    it('inside styleUrl', () => {
+      test(`const foo = {styleUrl: './abc¦.css'}`, isNotTypescriptOrSupportedDecoratorField, true);
+    });
+
+    it('just after styleUrl', () => {
+      test(`const foo = {styleUrl: './abc.css'¦}`, isNotTypescriptOrSupportedDecoratorField, false);
+    });
+
+    it('inside styles without template in the file', () => {
+      test(
+        `const foo = {styles: ['h1 { col¦or: red; }']}`,
+        isNotTypescriptOrSupportedDecoratorField,
+        true,
+      );
+    });
+
+    it('inside a @HostListener decorator string of a directive without template', () => {
+      test(
+        `@Directive({selector: '[foo]'})
+        export class FooDirective {
+          @HostListener('cl¦ick', ['$event']) onClick(event: Event) {}
+        }`,
+        isNotTypescriptOrSupportedDecoratorField,
+        true,
+      );
+    });
+
+    it('inside a string after an identifier containing an Angular keyword substring', () => {
+      test(`const templateName = 'fo¦o';`, isNotTypescriptOrSupportedDecoratorField, false);
+    });
+
+    it('returns true for non-TypeScript documents', () => {
+      const vdoc = TextDocument.create(
+        'test.html' as DocumentUri,
+        'html',
+        0,
+        '<div>hello</div>',
+      ) as {} as vscode.TextDocument;
+      (vdoc as any).fileName = 'test.html';
+      expect(isNotTypescriptOrSupportedDecoratorField(vdoc, vdoc.positionAt(6))).toBeTrue();
+    });
   });
 
   describe('isInsideStringLiteral', () => {

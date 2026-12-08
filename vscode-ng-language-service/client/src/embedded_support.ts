@@ -100,6 +100,12 @@ function isInsideAngularStringLiteral(
   propertyAssignmentNames: Set<string>,
   decoratorNames: Set<string>,
 ): boolean {
+  if (
+    !hasCandidateKeywordBeforeOffset(documentText, offset, propertyAssignmentNames, decoratorNames)
+  ) {
+    return false;
+  }
+
   const {scanner, scan} = createTemplateAwareScanner(documentText);
 
   let token: ts.SyntaxKind = scan();
@@ -187,6 +193,35 @@ function isInsideAngularStringLiteral(
     token = scan();
   }
 
+  return false;
+}
+
+/**
+ * Checks whether any candidate property or decorator name appears in `documentText` before
+ * `offset`. Since the scanner matches exact identifier source text (`scanner.getTokenText()`),
+ * if none of the candidate names appear before `offset`, the position cannot be inside a
+ * matching property assignment or decorator argument.
+ */
+function hasCandidateKeywordBeforeOffset(
+  documentText: string,
+  offset: number,
+  propertyAssignmentNames: Set<string>,
+  decoratorNames: Set<string>,
+): boolean {
+  if (offset <= 0) {
+    return false;
+  }
+  const textBeforeOffset = documentText.slice(0, offset);
+  for (const name of propertyAssignmentNames) {
+    if (textBeforeOffset.includes(name)) {
+      return true;
+    }
+  }
+  for (const name of decoratorNames) {
+    if (textBeforeOffset.includes(name)) {
+      return true;
+    }
+  }
   return false;
 }
 
