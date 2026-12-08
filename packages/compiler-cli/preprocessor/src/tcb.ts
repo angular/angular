@@ -30,6 +30,7 @@ import {
 import type {ExtendedDiagnosticsOptions, NgpCompilerOptions} from './compiler_options.js';
 import {Diagnostic} from './diagnostic.js';
 import {RegistryDomSchemaChecker} from './dom_schema_checker.js';
+import {ErrorCode} from './error_code.js';
 import {runExtendedDiagnostics} from './extended_diagnostics.js';
 
 import MagicString from 'magic-string';
@@ -494,6 +495,8 @@ export function generateTypeCtorDeclarationFn(
   return new TcbExpr(source);
 }
 
+class ImportGenerationError extends Error {}
+
 export class TcbEnvironmentImpl implements TcbEnvironment {
   private readonly nextIds = {
     pipeInst: 1,
@@ -515,7 +518,9 @@ export class TcbEnvironmentImpl implements TcbEnvironment {
   referenceTcbValue(ref: TcbReferenceMetadata): TcbExpr {
     if (ref.unexportedDiagnostic !== null || ref.isLocal || ref.moduleName === null) {
       if (ref.unexportedDiagnostic !== null) {
-        throw new Error(`Unable to import symbol ${ref.name}: ${ref.unexportedDiagnostic}`);
+        throw new ImportGenerationError(
+          `Unable to import symbol ${ref.name}. ${ref.unexportedDiagnostic}`,
+        );
       }
       return new TcbExpr(ref.name);
     }
@@ -707,11 +712,23 @@ export function generateTcbCode(
         oobRecorder,
       );
     } catch (e: any) {
-      oobRecorder.error(
-        typeCheckId,
-        `Error generating TCB for ${comp.className}: ${e?.message || e}`,
-        {start: comp.classMeta.span.start, end: comp.classMeta.span.end},
-      );
+      if (e instanceof ImportGenerationError) {
+        oobRecorder.error(
+          typeCheckId,
+          e.message,
+          {
+            start: (comp.classMeta.nameSpan ?? comp.classMeta.span).start,
+            end: (comp.classMeta.nameSpan ?? comp.classMeta.span).end,
+          },
+          ErrorCode.IMPORT_GENERATION_FAILURE,
+        );
+      } else {
+        oobRecorder.error(
+          typeCheckId,
+          `Error generating TCB for ${comp.className}: ${e?.message || e}`,
+          {start: comp.classMeta.span.start, end: comp.classMeta.span.end},
+        );
+      }
       continue;
     }
 

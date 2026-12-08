@@ -248,11 +248,20 @@ impl ReferenceEmitStrategy for ApfImportStrategy {
             } else {
                 typecheck_import.clone()
             };
+            let invalid_reason = if typecheck_import.is_none() && local_alias.is_none() {
+                Some(format!(
+                    "The symbol {} is not exported from {}.",
+                    reference.name,
+                    target_path.display(),
+                ))
+            } else {
+                None
+            };
             ReferenceMetadata {
                 consumer_import,
                 typecheck_import,
                 local_alias,
-                invalid_reason: None,
+                invalid_reason,
             }
         }
     }
@@ -394,11 +403,20 @@ impl ReferenceEmitStrategy for PrefixImportStrategy {
             } else {
                 typecheck_import.clone()
             };
+            let invalid_reason = if typecheck_import.is_none() && local_alias.is_none() {
+                Some(format!(
+                    "The symbol {} is not exported from {}.",
+                    reference.name,
+                    target_path.display(),
+                ))
+            } else {
+                None
+            };
             ReferenceMetadata {
                 consumer_import,
                 typecheck_import,
                 local_alias,
-                invalid_reason: None,
+                invalid_reason,
             }
         }
     }

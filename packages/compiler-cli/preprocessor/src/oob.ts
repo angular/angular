@@ -84,14 +84,13 @@ export class OutOfBandDiagnosticRecorderImpl implements OutOfBandDiagnosticRecor
     });
   }
 
-  error(id: TypeCheckId, message: string, span: AbsoluteSourceSpan) {
-    this.pushDiagnostic(
-      id,
-      message,
-      span,
-      OutOfBandDiagnosticCategory.Error,
-      GENERIC_TEMPLATE_ERROR_CODE,
-    );
+  error(
+    id: TypeCheckId,
+    message: string,
+    span: AbsoluteSourceSpan,
+    code: number = GENERIC_TEMPLATE_ERROR_CODE,
+  ) {
+    this.pushDiagnostic(id, message, span, OutOfBandDiagnosticCategory.Error, code);
   }
 
   missingReferenceTarget(id: TypeCheckId, ref: TmplAstReference) {
