@@ -15,6 +15,7 @@ import {
 
 import {Element} from '../../src/ml_parser/ast';
 import {HtmlParser} from '../../src/ml_parser/html_parser';
+import {calcPossibleSecurityContexts} from '../../src/template_parser/binding_parser';
 
 describe('DOMElementSchema', () => {
   let registry: DomElementSchemaRegistry;
@@ -253,8 +254,14 @@ If 'svg:onclick' is a directive input, make sure the directive is imported by th
       SecurityContext.ATTRIBUTE_NO_BINDING,
     );
 
-    // The defensive SVG lookup must not apply to elements in an explicit foreign namespace.
-    expect(registry.securityContext(':math:set', 'to', true)).toBe(SecurityContext.NONE);
+    // SVG animation tags remain sensitive even under MathML because HTML SSR serialization strips
+    // XML namespaces; safe bindings without `attributeName="href"` are still allowed at runtime.
+    expect(registry.securityContext(':math:set', 'to', true)).toBe(
+      SecurityContext.ATTRIBUTE_NO_BINDING,
+    );
+    expect(registry.securityContext(':math:animate', 'values', true)).toBe(
+      SecurityContext.ATTRIBUTE_NO_BINDING,
+    );
 
     // SVG link attributes
     expect(registry.securityContext(':svg:a', 'href', false)).toBe(SecurityContext.URL);
@@ -272,6 +279,15 @@ If 'svg:onclick' is a directive input, make sure the directive is imported by th
     expect(registry.securityContext(':math:foobar', 'xlink:href', true)).toBe(SecurityContext.URL);
     expect(registry.securityContext(':math:foobar', 'href', false)).toBe(SecurityContext.URL);
     expect(registry.securityContext(':math:foobar', 'xlink:href', false)).toBe(SecurityContext.URL);
+    // Ensure MathML wildcard does not downgrade exact-tag RESOURCE_URL sinks.
+    expect(registry.securityContext(':math:base', 'href', true)).toBe(SecurityContext.RESOURCE_URL);
+    expect(registry.securityContext(':math:base', 'href', false)).toBe(
+      SecurityContext.RESOURCE_URL,
+    );
+    expect(registry.securityContext(':math:link', 'href', true)).toBe(SecurityContext.RESOURCE_URL);
+    expect(registry.securityContext(':math:link', 'href', false)).toBe(
+      SecurityContext.RESOURCE_URL,
+    );
     // Ensure MathML wildcard does not apply outside of the MathML namespace.
     expect(registry.securityContext(':svg:foobar', 'href', false)).toBe(SecurityContext.NONE);
     expect(registry.securityContext(':svg:foobar', 'xlink:href', false)).toBe(SecurityContext.NONE);
@@ -289,6 +305,72 @@ If 'svg:onclick' is a directive input, make sure the directive is imported by th
     expect(registry.securityContext('p', 'iNnErHtMl', false)).toBe(SecurityContext.HTML);
     expect(registry.securityContext('p', 'formaction', false)).toBe(SecurityContext.URL);
     expect(registry.securityContext('p', 'formAction', false)).toBe(SecurityContext.URL);
+
+    // Uppercase SVG namespace prefixes on SVG animation elements
+    expect(registry.securityContext(':SVG:animate', 'to', true)).toBe(
+      SecurityContext.ATTRIBUTE_NO_BINDING,
+    );
+    expect(registry.securityContext(':SVG:animate', 'from', true)).toBe(
+      SecurityContext.ATTRIBUTE_NO_BINDING,
+    );
+    expect(registry.securityContext(':SVG:animate', 'values', true)).toBe(
+      SecurityContext.ATTRIBUTE_NO_BINDING,
+    );
+    expect(registry.securityContext(':SVG:animate', 'attributeName', true)).toBe(
+      SecurityContext.ATTRIBUTE_NO_BINDING,
+    );
+    expect(registry.securityContext(':SVG:set', 'to', true)).toBe(
+      SecurityContext.ATTRIBUTE_NO_BINDING,
+    );
+    expect(registry.securityContext(':SVG:set', 'attributeName', true)).toBe(
+      SecurityContext.ATTRIBUTE_NO_BINDING,
+    );
+    expect(registry.securityContext(':SVG:animateMotion', 'attributeName', true)).toBe(
+      SecurityContext.ATTRIBUTE_NO_BINDING,
+    );
+    expect(registry.securityContext(':SVG:animateTransform', 'attributeName', true)).toBe(
+      SecurityContext.ATTRIBUTE_NO_BINDING,
+    );
+
+    // Uppercase SVG links and non-links
+    expect(registry.securityContext(':SVG:a', 'href', false)).toBe(SecurityContext.URL);
+    expect(registry.securityContext(':SVG:a', 'xlink:href', false)).toBe(SecurityContext.URL);
+    expect(registry.securityContext(':SVG:a', 'href', true)).toBe(SecurityContext.URL);
+    expect(registry.securityContext(':SVG:a', 'xlink:href', true)).toBe(SecurityContext.URL);
+    expect(registry.securityContext(':SVG:foobar', 'href', false)).toBe(SecurityContext.NONE);
+    expect(registry.securityContext(':SVG:foobar', 'xlink:href', false)).toBe(SecurityContext.NONE);
+
+    // Uppercase MathML namespace
+    expect(registry.securityContext(':MATH:set', 'to', true)).toBe(
+      SecurityContext.ATTRIBUTE_NO_BINDING,
+    );
+    expect(registry.securityContext(':MATH:set', 'attributeName', true)).toBe(
+      SecurityContext.ATTRIBUTE_NO_BINDING,
+    );
+    expect(registry.securityContext(':MATH:animate', 'values', true)).toBe(
+      SecurityContext.ATTRIBUTE_NO_BINDING,
+    );
+    expect(registry.securityContext(':MATH:base', 'href', true)).toBe(SecurityContext.RESOURCE_URL);
+    expect(registry.securityContext(':MATH:link', 'href', true)).toBe(SecurityContext.RESOURCE_URL);
+    expect(registry.securityContext(':MATH:foobar', 'href', false)).toBe(SecurityContext.URL);
+    expect(registry.securityContext(':MATH:foobar', 'xlink:href', false)).toBe(SecurityContext.URL);
+    expect(registry.securityContext(':MATH:foobar', 'href', true)).toBe(SecurityContext.URL);
+    expect(registry.securityContext(':MATH:foobar', 'xlink:href', true)).toBe(SecurityContext.URL);
+    expect(registry.securityContext(':MATH:mi', 'href', false)).toBe(SecurityContext.URL);
+    expect(registry.securityContext(':MATH:mi', 'xlink:href', false)).toBe(SecurityContext.URL);
+    expect(registry.securityContext(':MATH:mi', 'href', true)).toBe(SecurityContext.URL);
+    expect(registry.securityContext(':MATH:mi', 'xlink:href', true)).toBe(SecurityContext.URL);
+
+    // Non-sensitive properties on namespaced elements and malformed colon tag names
+    expect(registry.securityContext(':svg:animate', 'id', true)).toBe(SecurityContext.NONE);
+    expect(registry.securityContext(':a', 'href', true)).toBe(SecurityContext.NONE);
+    expect(registry.securityContext('::a', 'href', true)).toBe(SecurityContext.NONE);
+    expect(registry.securityContext(':svg:', 'href', true)).toBe(SecurityContext.NONE);
+    expect(registry.securityContext(':svg:a:b', 'href', true)).toBe(SecurityContext.NONE);
+
+    // Uppercase namespaced element detection
+    expect(registry.hasElement(':SVG:animate', [])).toBeTrue();
+    expect(registry.hasElement(':MATH:mi', [])).toBeTrue();
   });
 
   it('should check security contexts for attributes', () => {
@@ -296,6 +378,12 @@ If 'svg:onclick' is a directive input, make sure the directive is imported by th
     expect(registry.securityContext('p', 'formaction', true)).toBe(SecurityContext.URL);
     expect(registry.securityContext('a', ':href', true)).toBe(SecurityContext.URL);
     expect(registry.securityContext('a', '::href', true)).toBe(SecurityContext.URL);
+    expect(registry.securityContext('a', ':::href', true)).toBe(SecurityContext.URL);
+    expect(registry.securityContext('a', ':::href', false)).toBe(SecurityContext.URL);
+    expect(registry.securityContext('a', ':', true)).toBe(SecurityContext.NONE);
+    expect(registry.securityContext('a', '', true)).toBe(SecurityContext.NONE);
+    expect(registry.securityContext('a', ':', false)).toBe(SecurityContext.NONE);
+    expect(registry.securityContext('a', '', false)).toBe(SecurityContext.NONE);
     expect(registry.securityContext('iframe', '::srcdoc', true)).toBe(SecurityContext.HTML);
     expect(registry.securityContext(':svg:a', ':xlink:href', true)).toBe(SecurityContext.URL);
   });
@@ -332,6 +420,75 @@ If 'svg:onclick' is a directive input, make sure the directive is imported by th
     it('should return correct security contexts for custom namespaced elements', () => {
       expect(registry.securityContext(':xhtml:a', 'href', false)).toBe(SecurityContext.URL);
       expect(registry.securityContext(':foo:div', 'innerHTML', false)).toBe(SecurityContext.HTML);
+
+      // Custom/XHTML namespaces compile to HTML elements and must still validate SVG animation
+      // elements in case they are projected into an `<svg>` subtree.
+      for (const ns of ['foo', 'xhtml', 'math']) {
+        expect(registry.securityContext(`:${ns}:animate`, 'values', true)).toBe(
+          SecurityContext.ATTRIBUTE_NO_BINDING,
+        );
+        expect(registry.securityContext(`:${ns}:animate`, 'to', true)).toBe(
+          SecurityContext.ATTRIBUTE_NO_BINDING,
+        );
+        expect(registry.securityContext(`:${ns}:animate`, 'from', true)).toBe(
+          SecurityContext.ATTRIBUTE_NO_BINDING,
+        );
+        expect(registry.securityContext(`:${ns}:animate`, 'attributeName', true)).toBe(
+          SecurityContext.ATTRIBUTE_NO_BINDING,
+        );
+        expect(registry.securityContext(`:${ns}:set`, 'to', true)).toBe(
+          SecurityContext.ATTRIBUTE_NO_BINDING,
+        );
+        expect(registry.securityContext(`:${ns}:set`, 'attributeName', true)).toBe(
+          SecurityContext.ATTRIBUTE_NO_BINDING,
+        );
+        expect(registry.securityContext(`:${ns}:animateMotion`, 'attributeName', true)).toBe(
+          SecurityContext.ATTRIBUTE_NO_BINDING,
+        );
+        expect(registry.securityContext(`:${ns}:animateTransform`, 'attributeName', true)).toBe(
+          SecurityContext.ATTRIBUTE_NO_BINDING,
+        );
+      }
+    });
+  });
+
+  describe('calcPossibleSecurityContexts', () => {
+    it('should preserve MathML namespace for overlapping SVG tag names', () => {
+      expect(calcPossibleSecurityContexts(registry, ':math:set', 'href', true)).toEqual([
+        SecurityContext.URL,
+      ]);
+      expect(calcPossibleSecurityContexts(registry, ':math:text', 'href', true)).toEqual([
+        SecurityContext.URL,
+      ]);
+      expect(calcPossibleSecurityContexts(registry, ':MATH:set', 'href', true)).toEqual([
+        SecurityContext.URL,
+      ]);
+    });
+
+    it('should preserve URL sanitization for custom-namespaced MathML elements', () => {
+      expect(calcPossibleSecurityContexts(registry, ':foo:mi', 'href', true)).toEqual([
+        SecurityContext.URL,
+      ]);
+      expect(calcPossibleSecurityContexts(registry, ':xhtml:mi', 'href', true)).toEqual([
+        SecurityContext.URL,
+      ]);
+    });
+
+    it('should handle uppercase SVG selectors, bare SVG tags, and multi-:not selectors', () => {
+      expect(calcPossibleSecurityContexts(registry, ':SVG:a', 'href', true)).toEqual([
+        SecurityContext.URL,
+      ]);
+      expect(calcPossibleSecurityContexts(registry, ':svg:foobar', 'href', true)).toEqual([
+        SecurityContext.NONE,
+      ]);
+      expect(calcPossibleSecurityContexts(registry, 'set', 'to', true)).toEqual([
+        SecurityContext.ATTRIBUTE_NO_BINDING,
+      ]);
+      for (const selector of [':not(div):not(span)', ':not(div):not(span)[dir]']) {
+        const multiNotContexts = calcPossibleSecurityContexts(registry, selector, 'href', true);
+        expect(multiNotContexts).toContain(SecurityContext.URL);
+        expect(multiNotContexts).toContain(SecurityContext.RESOURCE_URL);
+      }
     });
   });
 

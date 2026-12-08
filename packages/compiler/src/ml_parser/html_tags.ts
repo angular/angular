@@ -13,8 +13,7 @@ import {getNsPrefix, TagContentType, TagDefinition} from './tags';
 export class HtmlTagDefinition implements TagDefinition {
   private closedByChildren: {[key: string]: boolean} = {};
   private contentType:
-    | TagContentType
-    | {default: TagContentType; [namespace: string]: TagContentType};
+    TagContentType | {default: TagContentType; [namespace: string]: TagContentType};
 
   closedByParent = false;
   implicitNamespacePrefix: string | null;
@@ -48,7 +47,10 @@ export class HtmlTagDefinition implements TagDefinition {
     this.isVoid = isVoid;
     this.closedByParent = closedByParent || isVoid;
     this.implicitNamespacePrefix = implicitNamespacePrefix || null;
-    this.contentType = contentType;
+    this.contentType =
+      typeof contentType === 'object'
+        ? Object.assign(Object.create(null), contentType)
+        : contentType;
     this.ignoreFirstLf = ignoreFirstLf;
     this.preventNamespaceInheritance = preventNamespaceInheritance;
     this.canSelfClose = canSelfClose ?? isVoid;
@@ -60,7 +62,8 @@ export class HtmlTagDefinition implements TagDefinition {
 
   getContentType(prefix?: string): TagContentType {
     if (typeof this.contentType === 'object') {
-      const overrideType = prefix === undefined ? undefined : this.contentType[prefix];
+      const overrideType =
+        prefix === undefined ? undefined : this.contentType[prefix.toLowerCase()];
       return overrideType ?? this.contentType.default;
     }
     return this.contentType;

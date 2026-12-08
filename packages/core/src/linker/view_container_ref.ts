@@ -53,7 +53,7 @@ import {
   T_HOST,
   TVIEW,
 } from '../render3/interfaces/view';
-import {NAMESPACE_URIS} from '../render3/namespaces';
+import {getNamespaceFromURI} from '../render3/namespaces';
 import {assertTNodeType} from '../render3/node_assert';
 import {destroyLView} from '../render3/node_manipulation';
 import {getCurrentTNode, getLView} from '../render3/state';
@@ -549,11 +549,11 @@ class R3ViewContainerRef extends ViewContainerRef {
     const parentRNode: (RElement & {namespaceURI?: string | null}) | null =
       getContainerRenderParent(this._lContainer);
 
-    if (!parentRNode || parentRNode.namespaceURI == null) {
+    if (!parentRNode) {
       return null;
     }
 
-    const namespace = NAMESPACE_URIS[parentRNode.namespaceURI] ?? null;
+    const namespace = getNamespaceFromURI(parentRNode.namespaceURI) ?? null;
 
     // `foreignObject` elements are HTML namespace, even though they are inside SVG.
     return namespace === SVG_NAMESPACE && parentRNode.tagName?.toLowerCase() === 'foreignobject'
