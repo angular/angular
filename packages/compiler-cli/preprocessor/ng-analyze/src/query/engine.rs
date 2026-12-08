@@ -7206,6 +7206,154 @@ mod tests {
     }
 
     #[test]
+    fn host_directive_dts_resolves_aliased_named_and_default_imports() {
+        use crate::host::{IdKind, LoadedModule, ModuleFormat, ModuleId, ResolvedModule};
+
+        let app = "/app/app.ts";
+        let producer = "/app/producer.d.ts";
+        let leaf = "/app/leaf.d.ts";
+        let default_host = "/app/default_host.d.ts";
+
+        let mut resolutions = HashMap::new();
+        for (importer, spec, target) in [
+            (app, "./producer", producer),
+            (producer, "./leaf", leaf),
+            (producer, "./default_host", default_host),
+        ] {
+            resolutions.insert(
+                (importer.to_owned(), spec.to_owned()),
+                ResolvedModule {
+                    id: ModuleId::new(target),
+                    id_kind: IdKind::Path,
+                    format: Some(ModuleFormat::Dts),
+                    external: false,
+                },
+            );
+        }
+
+        let mut modules = HashMap::new();
+        modules.insert(
+            app.to_owned(),
+            LoadedModule {
+                code: Arc::from(
+                    "import { Component } from '@angular/core';\n\
+                     import { ProducerDir } from './producer';\n\
+                     @Component({\n\
+                       selector: 'app-cmp',\n\
+                       template: '<div producer [leafIn]=\"1\" [defaultIn]=\"2\"></div>',\n\
+                       imports: [ProducerDir],\n\
+                     })\n\
+                     export class AppCmp {}\n",
+                ),
+                format: Some(ModuleFormat::Ts),
+            },
+        );
+        // NGP-style `.d.ts` that preserves aliased named import and default import bindings.
+        // Also includes a local `LeafHostDir` class to verify it does not shadow the aliased import.
+        modules.insert(
+            producer.to_owned(),
+            LoadedModule {
+                code: Arc::from(
+                    "import * as i0 from '@angular/core';\n\
+                     import { LeafHostDir as RenamedLeafHost } from './leaf';\n\
+                     import DefaultHostDir from './default_host';\n\
+                     export declare class LeafHostDir {\n\
+                       static ɵdir: i0.ɵɵDirectiveDeclaration<LeafHostDir, '[wrong]', never, {}, {}, never, never, true, never>;\n\
+                     }\n\
+                     export declare class ProducerDir {\n\
+                       static ɵdir: i0.ɵɵDirectiveDeclaration<ProducerDir, '[producer]', never, {}, {}, never, never, true, [\n\
+                         { directive: typeof RenamedLeafHost; inputs: { 'leafIn': 'leafIn'; }; outputs: { 'leafOut': 'leafOut'; }; },\n\
+                         { directive: typeof DefaultHostDir; inputs: { 'defaultIn': 'defaultIn'; }; outputs: { 'defaultOut': 'defaultOut'; }; }\n\
+                       ]>;\n\
+                     }\n",
+                ),
+                format: Some(ModuleFormat::Dts),
+            },
+        );
+        modules.insert(
+            leaf.to_owned(),
+            LoadedModule {
+                code: Arc::from(
+                    "import * as i0 from '@angular/core';\n\
+                     export declare class LeafHostDir {\n\
+                       leafIn: number;\n\
+                       leafOut: any;\n\
+                       static ɵdir: i0.ɵɵDirectiveDeclaration<LeafHostDir, never, never, { 'leafIn': { 'alias': 'leafIn'; 'required': false; }; }, { 'leafOut': 'leafOut'; }, never, never, true, never>;\n\
+                     }\n",
+                ),
+                format: Some(ModuleFormat::Dts),
+            },
+        );
+        modules.insert(
+            default_host.to_owned(),
+            LoadedModule {
+                code: Arc::from(
+                    "import * as i0 from '@angular/core';\n\
+                     declare class DefaultHostDir {\n\
+                       defaultIn: number;\n\
+                       defaultOut: any;\n\
+                       static ɵdir: i0.ɵɵDirectiveDeclaration<DefaultHostDir, never, never, { 'defaultIn': { 'alias': 'defaultIn'; 'required': false; }; }, { 'defaultOut': 'defaultOut'; }, never, never, true, never>;\n\
+                     }\n\
+                     export default DefaultHostDir;\n",
+                ),
+                format: Some(ModuleFormat::Dts),
+            },
+        );
+
+        let engine = QueryEngine::new_default_with_host(
+            Arc::new(AsyncMemoryHost {
+                resolutions,
+                modules,
+                resources: HashMap::new(),
+                resource_contents: HashMap::new(),
+            }),
+            Arc::new(ResourceRegistry::default()),
+            Arc::new(std::sync::RwLock::new(vec![PathBuf::from(app)])),
+        );
+        let app_id = engine.intern_path(app);
+        let ctx = QueryContext::new(engine);
+        let wire = block_on_with_timeout(async move { ctx.analyze_file_wire(app_id, true).await });
+        let analysis = wire.0.as_ref().expect("wire analysis");
+        let decls = analysis.classes[0]
+            .component
+            .as_ref()
+            .and_then(|c| c.resolved_declarations.as_ref())
+            .expect("resolved declarations");
+        let producer_decl = decls
+            .iter()
+            .find(|d| d.name == "ProducerDir")
+            .expect("ProducerDir declaration");
+        let host_dirs = producer_decl
+            .resolved_host_directives
+            .as_ref()
+            .expect("resolved host directives");
+        assert_eq!(host_dirs.len(), 2);
+
+        assert_eq!(host_dirs[0].directive.name, "LeafHostDir");
+        assert_eq!(host_dirs[0].directive.file_path.as_deref(), Some(leaf));
+        assert!(host_dirs[0]
+            .directive
+            .fields
+            .as_ref()
+            .is_some_and(|fields| fields
+                .iter()
+                .any(|f| f.input.as_ref().is_some_and(|i| i.name == "leafIn"))));
+
+        assert_eq!(host_dirs[1].directive.name, "DefaultHostDir");
+        assert_eq!(
+            host_dirs[1].directive.file_path.as_deref(),
+            Some(default_host)
+        );
+        assert!(host_dirs[1]
+            .directive
+            .fields
+            .as_ref()
+            .is_some_and(|fields| fields
+                .iter()
+                .any(|f| f.input.as_ref().is_some_and(|i| i.name == "defaultIn"))));
+    }
+
+    #[test]
     fn async_host_caches_resolutions_across_queries_and_preserves_other_importers() {
         use crate::host::{
             AnalysisHost, HostError, HostFuture, IdKind, ImportKind, LoadKind, LoadedModule,

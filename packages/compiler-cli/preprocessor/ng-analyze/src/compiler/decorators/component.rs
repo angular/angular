@@ -136,14 +136,19 @@ async fn resolve_host_directive_class(
     // Reading it directly avoids re-resolving through `relative_specifier_between`, which
     // synthesizes paths that custom `AnalysisHost` implementations and symlinked files cannot resolve.
     let direct_file_id = hd.directive.file;
-    let direct_evaluated = ctx.analyze_file_evaluated(direct_file_id).await;
-    if let Some(class_info) = direct_evaluated.class_index.get(&hd.directive.name).cloned() {
-        return Some(HostDirectiveClass {
-            reference: hd.directive.clone(),
-            decl_file_id: direct_file_id,
-            symbol_name: hd.directive.name.clone(),
-            class_info: Some(class_info),
-        });
+    // When `hd.directive` came from a `.d.ts` `hostDirectives` import, `hd.directive.file` is still
+    // the declaring `.d.ts` file and `owning_reference` holds the import to chase. Skip the direct
+    // lookup in that case so a same-named class in the declaring file cannot shadow the import.
+    if direct_file_id != declaring_file_id || hd.directive.owning_reference.is_none() {
+        let direct_evaluated = ctx.analyze_file_evaluated(direct_file_id).await;
+        if let Some(class_info) = direct_evaluated.class_index.get(&hd.directive.name).cloned() {
+            return Some(HostDirectiveClass {
+                reference: hd.directive.clone(),
+                decl_file_id: direct_file_id,
+                symbol_name: hd.directive.name.clone(),
+                class_info: Some(class_info),
+            });
+        }
     }
     if hd.directive.owning_reference.is_none() {
         return Some(HostDirectiveClass {

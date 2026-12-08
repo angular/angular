@@ -1155,10 +1155,24 @@ fn extract_string_literal_from_type_annotation(
     Some(s.value.to_string())
 }
 
+struct ExtractedHostDirectiveTarget {
+    /// Exported symbol name (e.g. `LeafHostDir`, `default`), or the local class name when not
+    /// imported.
+    export_name: String,
+    /// Local binding name in the `.d.ts` file when referenced directly (not via a qualified
+    /// namespace member like `i1.LeafHostDir`).
+    local_name: Option<String>,
+    /// Module specifier when imported from another module.
+    module_specifier: Option<String>,
+    /// Whether this target refers to a module's default export (`import Foo`,
+    /// `import { default as Foo }`, or `i1.default`).
+    is_default_export: bool,
+}
+
 fn extract_directive_name_and_specifier(
     ts_type: &TSType,
     import_map: &std::collections::HashMap<String, crate::analyzer::ImportedSymbol>,
-) -> Option<(String, Option<String>, bool)> {
+) -> Option<ExtractedHostDirectiveTarget> {
     let (name, leftmost_id, is_qualified) = match ts_type {
         TSType::TSTypeQuery(query) => match &query.expr_name {
             TSTypeQueryExprName::IdentifierReference(id) => {
@@ -1187,10 +1201,39 @@ fn extract_directive_name_and_specifier(
         _ => return None,
     };
 
-    let specifier = leftmost_id
-        .and_then(|id| import_map.get(id))
-        .map(|sym| sym.source.clone());
-    Some((name.to_string(), specifier, is_qualified))
+    let Some(sym) = leftmost_id.and_then(|id| import_map.get(id)) else {
+        return Some(ExtractedHostDirectiveTarget {
+            export_name: name.to_string(),
+            local_name: (!is_qualified).then(|| name.to_string()),
+            module_specifier: None,
+            is_default_export: false,
+        });
+    };
+
+    let (export_name, local_name, is_default_export) = if is_qualified {
+        (name.to_string(), None, name == "default")
+    } else {
+        match &sym.kind {
+            crate::analyzer::ImportKind::Named(imported_name) => (
+                imported_name.clone(),
+                Some(name.to_string()),
+                imported_name == "default",
+            ),
+            crate::analyzer::ImportKind::Default => {
+                ("default".to_string(), Some(name.to_string()), true)
+            }
+            crate::analyzer::ImportKind::Namespace => {
+                (name.to_string(), Some(name.to_string()), false)
+            }
+        }
+    };
+
+    Some(ExtractedHostDirectiveTarget {
+        export_name,
+        local_name,
+        module_specifier: Some(sym.source.clone()),
+        is_default_export,
+    })
 }
 
 fn extract_host_directive_bindings(ts_type: &TSType) -> Option<Vec<HostDirectiveBinding>> {
@@ -1274,22 +1317,23 @@ fn extract_host_directives_from_type(
             }
         }
 
-        let Some((directive, module_specifier, is_qualified)) = directive_info else {
+        let Some(target) = directive_info else {
             continue;
         };
 
         let mut aliases = std::collections::HashMap::new();
-        if !is_qualified {
-            aliases.insert(file_id, directive.clone());
+        if let Some(local_name) = target.local_name {
+            aliases.insert(file_id, local_name);
         }
 
         let directive_ref = Reference {
             file: file_id,
-            name: directive.clone(),
-            owning_reference: module_specifier
-                .map(|specifier| OwningReference::from_source_specifier(specifier, directive)),
+            name: target.export_name.clone(),
+            owning_reference: target.module_specifier.map(|specifier| {
+                OwningReference::from_source_specifier(specifier, target.export_name)
+            }),
             aliases,
-            is_default_export: false,
+            is_default_export: target.is_default_export,
         };
 
         host_directives.push(HostDirectiveEntry {
@@ -1312,6 +1356,11 @@ fn host_directives_to_resolved_value(directives: Vec<HostDirectiveEntry>) -> Res
             let directive_val = if let Some(owning) = entry.directive.owning_reference {
                 let local_name = entry.directive.aliases.get(&entry.directive.file).cloned();
                 let is_namespace_member = local_name.is_none();
+                let symbol = if entry.directive.is_default_export {
+                    crate::analyzer::ImportKind::Default
+                } else {
+                    crate::analyzer::ImportKind::Named(owning.export_name().to_string())
+                };
                 ResolvedValue::incomplete(
                     entry.directive.file,
                     oxc_span::Span::default(),
@@ -1320,9 +1369,7 @@ fn host_directives_to_resolved_value(directives: Vec<HostDirectiveEntry>) -> Res
                         crate::evaluator::value::UnresolvedReference {
                             importer: entry.directive.file,
                             specifier: owning.specifier().to_string(),
-                            symbol: crate::analyzer::ImportKind::Named(
-                                owning.export_name().to_string(),
-                            ),
+                            symbol,
                             local_name,
                             is_namespace_member,
                         },
@@ -2043,5 +2090,97 @@ export declare class CmMatInput {
         assert_eq!(outputs.len(), 1);
         assert_eq!(outputs[0].public_name, "cfcDisabledChange");
         assert_eq!(outputs[0].binding_name, "disabledChange");
+    }
+
+    #[test]
+    fn test_directive_with_aliased_and_default_host_directives_extraction() {
+        let source = r#"
+import * as i0 from "@angular/core";
+import { LeafHostDir as RenamedLeafHost } from "./leaf";
+import DefaultHostDir from "./default_host";
+import { default as AliasedDefault } from "./aliased_default";
+import * as i1 from "./ns_default";
+export declare class ProducerDir {
+    static ɵdir: i0.ɵɵDirectiveDeclaration<ProducerDir, "[producer]", never, {}, {}, never, never, true, [
+        { directive: typeof RenamedLeafHost; inputs: { "leafIn": "leafIn" }; outputs: {}; },
+        { directive: typeof DefaultHostDir; inputs: { "defIn": "defIn" }; outputs: {}; },
+        { directive: typeof AliasedDefault; inputs: {}; outputs: {}; },
+        { directive: typeof i1.default; inputs: {}; outputs: {}; }
+    ]>;
+}
+"#;
+        let result = run_analyze_dts(source);
+        let reg = result
+            .registrations
+            .iter()
+            .find(|r| r.class_name == "ProducerDir")
+            .expect("ProducerDir registration");
+        let host_dirs = reg.host_directives.as_ref().expect("host directives");
+        assert_eq!(host_dirs.len(), 4);
+
+        // 1. Aliased named import: export name is LeafHostDir, local alias is RenamedLeafHost.
+        assert_eq!(host_dirs[0].directive.name, "LeafHostDir");
+        assert_eq!(host_dirs[0].directive.export_name(), "LeafHostDir");
+        assert_eq!(
+            host_dirs[0]
+                .directive
+                .owning_reference
+                .as_ref()
+                .map(|o| (o.specifier(), o.export_name())),
+            Some(("./leaf", "LeafHostDir"))
+        );
+        assert_eq!(
+            host_dirs[0].directive.aliases.get(&0).map(|s| s.as_str()),
+            Some("RenamedLeafHost")
+        );
+        assert!(!host_dirs[0].directive.is_default_export);
+
+        // 2. Default import: export name is "default", local alias is DefaultHostDir.
+        assert_eq!(host_dirs[1].directive.name, "default");
+        assert_eq!(host_dirs[1].directive.export_name(), "default");
+        assert_eq!(
+            host_dirs[1]
+                .directive
+                .owning_reference
+                .as_ref()
+                .map(|o| (o.specifier(), o.export_name())),
+            Some(("./default_host", "default"))
+        );
+        assert_eq!(
+            host_dirs[1].directive.aliases.get(&0).map(|s| s.as_str()),
+            Some("DefaultHostDir")
+        );
+        assert!(host_dirs[1].directive.is_default_export);
+
+        // 3. `import { default as AliasedDefault }`: export name is "default".
+        assert_eq!(host_dirs[2].directive.name, "default");
+        assert_eq!(host_dirs[2].directive.export_name(), "default");
+        assert_eq!(
+            host_dirs[2]
+                .directive
+                .owning_reference
+                .as_ref()
+                .map(|o| (o.specifier(), o.export_name())),
+            Some(("./aliased_default", "default"))
+        );
+        assert_eq!(
+            host_dirs[2].directive.aliases.get(&0).map(|s| s.as_str()),
+            Some("AliasedDefault")
+        );
+        assert!(host_dirs[2].directive.is_default_export);
+
+        // 4. Namespace member `typeof i1.default`: export name is "default", no local alias.
+        assert_eq!(host_dirs[3].directive.name, "default");
+        assert_eq!(host_dirs[3].directive.export_name(), "default");
+        assert_eq!(
+            host_dirs[3]
+                .directive
+                .owning_reference
+                .as_ref()
+                .map(|o| (o.specifier(), o.export_name())),
+            Some(("./ns_default", "default"))
+        );
+        assert!(!host_dirs[3].directive.is_in_scope_of(0));
+        assert!(host_dirs[3].directive.is_default_export);
     }
 }
