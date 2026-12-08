@@ -771,6 +771,58 @@ pub fn extract_class_body_type_check_meta(
     }
 }
 
+/// Extracts the `controlCreate` definition for the private `ɵngControlCreate` control directive
+/// lifecycle hook from a class body.
+///
+/// Mirrors ngtsc's `extractControlDirectiveDefinition` in
+/// `packages/compiler-cli/src/ngtsc/annotations/directive/src/shared.ts`.
+pub fn extract_control_create(
+    class: &oxc_ast::ast::Class<'_>,
+) -> Option<crate::ControlCreateMetadata> {
+    use oxc_ast::ast::{ClassElement, MethodDefinitionKind, TSLiteral, TSType};
+
+    let method = class.body.body.iter().find_map(|member| {
+        let ClassElement::MethodDefinition(method) = member else {
+            return None;
+        };
+        if method.r#static || method.kind != MethodDefinitionKind::Method {
+            return None;
+        }
+        let name = extract_property_key(&method.key)?;
+        (name == "ɵngControlCreate").then_some(method)
+    })?;
+
+    let first_param_type = if let Some(this_param) = &method.value.this_param {
+        this_param.type_annotation.as_ref()
+    } else {
+        method
+            .value
+            .params
+            .items
+            .first()
+            .and_then(|param| param.type_annotation.as_ref())
+    };
+
+    let pass_through_input = (|| -> Option<String> {
+        let TSType::TSTypeReference(type_ref) = &first_param_type?.type_annotation else {
+            return None;
+        };
+        let type_args = type_ref.type_arguments.as_ref()?;
+        if type_args.params.len() != 1 {
+            return None;
+        }
+        let TSType::TSLiteralType(lit_type) = &type_args.params[0] else {
+            return None;
+        };
+        let TSLiteral::StringLiteral(str_lit) = &lit_type.literal else {
+            return None;
+        };
+        Some(str_lit.value.to_string())
+    })();
+
+    Some(crate::ControlCreateMetadata { pass_through_input })
+}
+
 fn public_instance_method_name<'a>(
     method: &'a oxc_ast::ast::MethodDefinition<'a>,
 ) -> Option<&'a str> {

@@ -761,3 +761,96 @@ type T1 = a.b.c;
     let leftmost = get_leftmost_identifier_in_qualified(qualified).expect("should find leftmost");
     assert_eq!(leftmost.name.as_str(), "a");
 }
+
+#[test]
+fn test_extract_control_create() {
+    let parse_first_class = |source: &str| {
+        let allocator = Allocator::default();
+        let source_type = SourceType::default()
+            .with_typescript(true)
+            .with_module(true);
+        let ret = Parser::new(&allocator, source, source_type).parse();
+        assert!(
+            ret.diagnostics.is_empty(),
+            "parse errors: {:?}",
+            ret.diagnostics
+        );
+        let oxc_ast::ast::Statement::ClassDeclaration(class) = &ret.program.body[0] else {
+            panic!("expected class declaration");
+        };
+        extract_control_create(class)
+    };
+
+    // Absent method
+    assert_eq!(parse_first_class("class A { ngOnInit() {} }"), None);
+
+    // Static method, getter, and property are ignored
+    assert_eq!(
+        parse_first_class("class A { static ɵngControlCreate(host: Host<'formField'>) {} }"),
+        None
+    );
+    assert_eq!(
+        parse_first_class("class A { get ɵngControlCreate() { return null; } }"),
+        None
+    );
+    assert_eq!(
+        parse_first_class("class A { ɵngControlCreate = (host: Host<'formField'>) => {}; }"),
+        None
+    );
+
+    // String literal pass-through input
+    assert_eq!(
+        parse_first_class(
+            "class A { ɵngControlCreate(host: ControlDirectiveHost<'formField'>): void {} }"
+        ),
+        Some(crate::ControlCreateMetadata {
+            pass_through_input: Some("formField".to_string()),
+        })
+    );
+
+    // Generic method with string literal pass-through input
+    assert_eq!(
+        parse_first_class(
+            "class A { ɵngControlCreate<T>(host: ControlDirectiveHost<'formField'>): void {} }"
+        ),
+        Some(crate::ControlCreateMetadata {
+            pass_through_input: Some("formField".to_string()),
+        })
+    );
+
+    // No type argument -> passThroughInput: null
+    assert_eq!(
+        parse_first_class("class A { ɵngControlCreate(host: ControlDirectiveHost): void {} }"),
+        Some(crate::ControlCreateMetadata {
+            pass_through_input: None,
+        })
+    );
+
+    // No parameters or untyped parameter -> passThroughInput: null
+    assert_eq!(
+        parse_first_class("class A { ɵngControlCreate(): void {} }"),
+        Some(crate::ControlCreateMetadata {
+            pass_through_input: None,
+        })
+    );
+    assert_eq!(
+        parse_first_class("class A { ɵngControlCreate(host): void {} }"),
+        Some(crate::ControlCreateMetadata {
+            pass_through_input: None,
+        })
+    );
+
+    // Multiple type args or non-string-literal type arg -> passThroughInput: null
+    assert_eq!(
+        parse_first_class("class A { ɵngControlCreate(host: Host<'a', 'b'>): void {} }"),
+        Some(crate::ControlCreateMetadata {
+            pass_through_input: None,
+        })
+    );
+    assert_eq!(
+        parse_first_class("class A { ɵngControlCreate(host: Host<number>): void {} }"),
+        Some(crate::ControlCreateMetadata {
+            pass_through_input: None,
+        })
+    );
+}

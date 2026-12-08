@@ -1597,7 +1597,9 @@ function compileClasses(file: FileCompilation): string | null | undefined {
         inputs: buildInputsMap(inputs, content, (span) => sliceGuarded(s, span, guards)),
         outputs: buildOutputsMap(outputs),
         usesInheritance: classMeta.usesInheritance,
-        controlCreate: null,
+        controlCreate: classMeta.controlCreate
+          ? {passThroughInput: classMeta.controlCreate.passThroughInput ?? null}
+          : null,
         exportAs: component.exportAs || null,
         providers: component.providersSpan
           ? rawSlice(
@@ -1756,7 +1758,9 @@ function compileClasses(file: FileCompilation): string | null | undefined {
         inputs: buildInputsMap(inputs, content, (span) => sliceGuarded(s, span, guards)),
         outputs: buildOutputsMap(outputs),
         usesInheritance: classMeta.usesInheritance,
-        controlCreate: null,
+        controlCreate: classMeta.controlCreate
+          ? {passThroughInput: classMeta.controlCreate.passThroughInput ?? null}
+          : null,
         exportAs: directive.exportAs || null,
         providers: directive.providersSpan
           ? rawSlice(

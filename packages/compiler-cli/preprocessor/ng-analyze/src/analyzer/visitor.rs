@@ -21,8 +21,8 @@ use super::{
     component, directive, get_constructor_params, host_binding, injectable, input_output, pipe,
     queries, service,
     utils::{
-        extract_class_body_type_check_meta, extract_property_key, extract_type_parameters,
-        get_local_exported_names, get_type_only_exports,
+        extract_class_body_type_check_meta, extract_control_create, extract_property_key,
+        extract_type_parameters, get_local_exported_names, get_type_only_exports,
     },
 };
 
@@ -437,6 +437,7 @@ fn classify(
         signal_members: common.signal_members,
         uses_inheritance: common.uses_inheritance,
         uses_on_changes: common.uses_on_changes,
+        control_create: common.control_create,
         is_exported: common.is_exported,
         has_non_exported_bounds: common.has_non_exported_bounds,
         decorator,
@@ -504,6 +505,7 @@ struct ParsedCommon {
     signal_members: Vec<String>,
     uses_inheritance: bool,
     uses_on_changes: bool,
+    control_create: Option<crate::ControlCreateMetadata>,
     is_exported: bool,
     has_non_exported_bounds: bool,
     super_class: Option<crate::DeclarationTuple>,
@@ -746,6 +748,7 @@ fn process_class_common<'a>(
         }
         false
     });
+    let control_create = extract_control_create(class);
     let is_structural = constructor_params.as_ref().is_some_and(|params| {
         params
             .iter()
@@ -794,6 +797,7 @@ fn process_class_common<'a>(
             signal_members,
             uses_inheritance,
             uses_on_changes,
+            control_create,
             is_exported,
             has_non_exported_bounds,
             super_class,
