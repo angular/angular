@@ -823,6 +823,10 @@ pub async fn optimize_component(
         component.is_poisoned = true;
         component.directive.is_poisoned = true;
     }
+    // `foreign_import_issues` is known from Stage 1, but poisoning has to wait until scope
+    // optimization has run: `optimize_component_scope` returns early once the component is
+    // poisoned, which would skip `deferredImports` validation. ngtsc reports those diagnostics
+    // alongside NG1010.
     if component.directive.standalone && !component.foreign_import_issues.is_empty() {
         component.is_poisoned = true;
     }
