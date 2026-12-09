@@ -32,6 +32,10 @@ import {trustedHTMLFromLegacyTemplate} from './security/trusted_types';
 // Constants
 const REQUIRE_PREFIX_RE = /^(\^\^?)?(\?)?(\^\^?)?/;
 
+// The inert document in which templates are compiled, for each document. Templates are compiled in
+// detached nodes, so it stays empty and can be shared.
+const inertDocuments = new WeakMap<Document, Document>();
+
 // Interfaces
 export interface IBindingDestination {
   [key: string]: any;
@@ -136,8 +140,7 @@ export class UpgradeHelper {
   compileTemplate(template?: string | TrustedHTML): ILinkFn {
     if (template === undefined) {
       template = UpgradeHelper.getTemplate(this.$injector, this.directive, false, this.$element) as
-        | string
-        | TrustedHTML;
+        string | TrustedHTML;
     }
 
     return this.compileHtml(template);
@@ -251,8 +254,35 @@ export class UpgradeHelper {
   }
 
   private compileHtml(html: string | TrustedHTML): ILinkFn {
-    this.element.innerHTML = html;
-    return this.$compile(this.element.childNodes);
+    // Parse and compile the template in an inert document, so that nothing reacting to its insertion
+    // (custom elements, the browser) can write into it before it is compiled. It is placed in copies
+    // of the host and its ancestors, because directives can look at their DOM context while compiling.
+    // The returned function links a copy of it, which the caller inserts into the host.
+    // The DOM is read through the prototype getters, because a named form control or image can shadow
+    // these properties on a `<form>` or on the document.
+    const getParent = getter(Node.prototype, 'parentElement');
+    const ownerDocument: Document = getter(Node.prototype, 'ownerDocument').call(this.element);
+    let inertDocument = inertDocuments.get(ownerDocument);
+    if (!inertDocument) {
+      const implementation: DOMImplementation = getter(Document.prototype, 'implementation').call(
+        ownerDocument,
+      );
+      inertDocument = implementation.createHTMLDocument('');
+      inertDocuments.set(ownerDocument, inertDocument);
+    }
+    const host = inertDocument.importNode(this.element, false) as Element;
+    let top: Node = host;
+    for (
+      let ancestor: Element | null = getParent.call(this.element);
+      ancestor;
+      ancestor = getParent.call(ancestor)
+    ) {
+      const copy = inertDocument.importNode(ancestor, false);
+      copy.appendChild(top);
+      top = copy;
+    }
+    host.innerHTML = html;
+    return this.$compile(getter(Node.prototype, 'childNodes').call(host));
   }
 
   private extractChildNodes(): Node[] {
@@ -321,6 +351,10 @@ export class UpgradeHelper {
       );
     }
   }
+}
+
+function getter(prototype: object, name: string): Function {
+  return Object.getOwnPropertyDescriptor(prototype, name)!.get!;
 }
 
 function getOrCall<T>(property: T | Function, ...args: any[]): T {

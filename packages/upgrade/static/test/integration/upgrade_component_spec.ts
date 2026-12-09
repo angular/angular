@@ -1193,6 +1193,168 @@ withEachNg1Version(() => {
         await bootstrap(platformBrowserDynamic(), Ng2Module, element, ng1Module);
         expect(grandParentNodeName!).toBe('NG2-X');
       });
+
+      // A light-DOM custom element that writes text into itself when it is connected.
+      function defineTextOnConnectElement() {
+        if (!customElements.get('ng1-text-on-connect')) {
+          customElements.define(
+            'ng1-text-on-connect',
+            class extends HTMLElement {
+              connectedCallback() {
+                this.textContent = '{{ $root.evaluated() }}';
+              }
+            },
+          );
+        }
+      }
+
+      it('should not compile what is written into the template while it is inserted', async () => {
+        defineTextOnConnectElement();
+        const evaluated = jasmine.createSpy('evaluated');
+
+        // Define `ng1Component`
+        const ng1Component: angular.IComponent = {
+          template: '[<ng1-text-on-connect></ng1-text-on-connect>]',
+        };
+
+        // Define `Ng1ComponentFacade`
+        @Directive({selector: 'ng1'})
+        class Ng1ComponentFacade extends UpgradeComponent {
+          constructor(elementRef: ElementRef, injector: Injector) {
+            super('ng1', elementRef, injector);
+          }
+        }
+
+        // Define `Ng2Component`
+        @Component({selector: 'ng2', imports: [Ng1ComponentFacade], template: '<ng1></ng1>'})
+        class Ng2Component {}
+
+        // Define `ng1Module`
+        const ng1Module = angular
+          .module_('ng1Module', [])
+          .component('ng1', ng1Component)
+          .directive('ng2', downgradeComponent({component: Ng2Component}))
+          .run(($rootScope: angular.IRootScopeService) => {
+            ($rootScope as any).evaluated = evaluated;
+          });
+
+        // Define `Ng2Module`
+        @NgModule({imports: [BrowserModule, UpgradeModule, Ng2Component]})
+        class Ng2Module {
+          ngDoBootstrap() {}
+        }
+
+        // Bootstrap
+        const element = html(`<ng2></ng2>`);
+
+        const adapter = await bootstrap(platformBrowserDynamic(), Ng2Module, element, ng1Module);
+        $digest(adapter);
+
+        expect(multiTrim(element.textContent)).toBe('[{{ $root.evaluated() }}]');
+        expect(evaluated).not.toHaveBeenCalled();
+      });
+
+      it('should not compile what is written into a nested `templateUrl` template', async () => {
+        defineTextOnConnectElement();
+        const evaluated = jasmine.createSpy('evaluated');
+
+        // Define `ng1Component` and the `ng1Inner` component it uses
+        const ng1Component: angular.IComponent = {template: '[<ng1-inner></ng1-inner>]'};
+        const ng1Inner: angular.IComponent = {templateUrl: 'ng1-inner.html'};
+
+        // Define `Ng1ComponentFacade`
+        @Directive({selector: 'ng1'})
+        class Ng1ComponentFacade extends UpgradeComponent {
+          constructor(elementRef: ElementRef, injector: Injector) {
+            super('ng1', elementRef, injector);
+          }
+        }
+
+        // Define `Ng2Component`
+        @Component({selector: 'ng2', imports: [Ng1ComponentFacade], template: '<ng1></ng1>'})
+        class Ng2Component {}
+
+        // Define `ng1Module`
+        const ng1Module = angular
+          .module_('ng1Module', [])
+          .component('ng1', ng1Component)
+          .component('ng1Inner', ng1Inner)
+          .directive('ng2', downgradeComponent({component: Ng2Component}))
+          .run(
+            (
+              $rootScope: angular.IRootScopeService,
+              $templateCache: angular.ITemplateCacheService,
+            ) => {
+              ($rootScope as any).evaluated = evaluated;
+              $templateCache.put('ng1-inner.html', '<ng1-text-on-connect></ng1-text-on-connect>');
+            },
+          );
+
+        // Define `Ng2Module`
+        @NgModule({imports: [BrowserModule, UpgradeModule, Ng2Component]})
+        class Ng2Module {
+          ngDoBootstrap() {}
+        }
+
+        // Bootstrap
+        const element = html(`<ng2></ng2>`);
+
+        const adapter = await bootstrap(platformBrowserDynamic(), Ng2Module, element, ng1Module);
+        $digest(adapter);
+
+        expect(multiTrim(element.textContent)).toBe('[{{ $root.evaluated() }}]');
+        expect(evaluated).not.toHaveBeenCalled();
+      });
+
+      it('should compile the template when named elements shadow DOM properties', async () => {
+        // Define `ng1Component`
+        // The inputs shadow the `childNodes` and `appendChild` of the `<form>` that the template is
+        // compiled in and inserted into.
+        const ng1Component: angular.IComponent = {
+          template: '<input name="childNodes"><input name="appendChild">[{{ 1 + 1 }}]',
+        };
+
+        // Define `Ng1ComponentFacade`
+        @Directive({selector: 'form[ng1]'})
+        class Ng1ComponentFacade extends UpgradeComponent {
+          constructor(elementRef: ElementRef, injector: Injector) {
+            super('ng1', elementRef, injector);
+          }
+        }
+
+        // Define `Ng2Component`
+        @Component({selector: 'ng2', imports: [Ng1ComponentFacade], template: '<form ng1></form>'})
+        class Ng2Component {}
+
+        // Define `ng1Module`
+        const ng1Module = angular
+          .module_('ng1Module', [])
+          .component('ng1', ng1Component)
+          .directive('ng2', downgradeComponent({component: Ng2Component}));
+
+        // Define `Ng2Module`
+        @NgModule({imports: [BrowserModule, UpgradeModule, Ng2Component]})
+        class Ng2Module {
+          ngDoBootstrap() {}
+        }
+
+        // Bootstrap
+        // The image shadows `document.implementation` and the inputs shadow the form's
+        // `parentElement`.
+        const element = html(
+          '<div><img name="implementation">' +
+            '<form><input name="parentElement"><input name="parentElement"><ng2></ng2></form></div>',
+        );
+
+        try {
+          const adapter = await bootstrap(platformBrowserDynamic(), Ng2Module, element, ng1Module);
+          $digest(adapter);
+
+          expect(multiTrim(element.textContent)).toBe('[2]');
+        } finally {
+          element.remove();
+        }
+      });
     });
 
     describe('linking', () => {
