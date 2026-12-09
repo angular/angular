@@ -1,3 +1,8 @@
+## <small>0.16.4 (2026-12-09)</small>
+
+* fix(zone.js): add types condition to subpath exports ([d3a3ebf0a04f0d1b7b4f7116c9e27325f0596c6c](https://github.com/angular/angular/commit/d3a3ebf0a04f0d1b7b4f7116c9e27325f0596c6c))
+* fix(zone.js): handle punctuation event names in node cleanup ([dbe22c13dd8f26cdc62a8c76add5108c522a2dab](https://github.com/angular/angular/commit/dbe22c13dd8f26cdc62a8c76add5108c522a2dab))
+* fix(zone.js): keep the Node.js async context in microtasks ([09d33f1fe8cac6f281de7475111041dfbee7bc01](https://github.com/angular/angular/commit/09d33f1fe8cac6f281de7475111041dfbee7bc01)), closes [#71825](https://github.com/angular/angular/issues/71825)
 ## <small>0.16.3 (2026-09-02)</small>
 
 * docs(zone.js): point the Bluebird link at the project repo ([731c838](https://github.com/angular/angular/commit/731c838))
