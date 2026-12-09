@@ -6803,6 +6803,92 @@ runInEachFileSystem((os: string) => {
       expect(jsContents).not.toContain('./model');
     });
 
+    it('should elide decorator-only import equals declarations and their backing imports', () => {
+      env.tsconfig({'supportTestBed': false}, {emitDecoratorMetadata: true});
+      env.write(
+        'entity_proto.ts',
+        `
+      export class Entity {}
+      export namespace Entity {
+        export class EntityType {}
+        export enum EntityKind {
+          UNKNOWN = 0,
+          ACTIVE = 1,
+        }
+      }
+      export namespace UsedEntity {
+        export class UsedType {}
+      }
+      export namespace ExportedEntity {
+        export class ExportedType {}
+      }
+    `,
+      );
+      env.write(
+        'test.ts',
+        `
+      import {Component, Input} from '@angular/core';
+      import {Entity, ExportedEntity, UsedEntity} from './entity_proto';
+      import EntityType = Entity.EntityType;
+      import EntityKind = Entity.EntityKind;
+      import UsedType = UsedEntity.UsedType;
+      export import ExportedType = ExportedEntity.ExportedType;
+
+      @Component({selector: 'my-cmp', template: ''})
+      export class MyCmp {
+        @Input() entityType!: EntityType;
+        @Input() entityKind!: EntityKind;
+        @Input() usedType!: UsedType;
+        @Input() exportedType!: ExportedType;
+      }
+
+      export const value = UsedType;
+    `,
+      );
+
+      env.driveMain();
+      const jsContents = env.getContents('test.js');
+      expect(jsContents).not.toContain('EntityType');
+      expect(jsContents).not.toContain('EntityKind');
+      expect(jsContents).not.toMatch(/\bEntity\b/);
+      expect(jsContents).toMatch(
+        /import \{ ExportedEntity, UsedEntity \} from ['"]\.\/entity_proto['"];/,
+      );
+      expect(jsContents).toContain('var UsedType = UsedEntity.UsedType;');
+      expect(jsContents).toContain('export var ExportedType = ExportedEntity.ExportedType;');
+    });
+
+    it('should preserve import equals declarations and backing imports referenced by DI', () => {
+      env.tsconfig({'supportTestBed': false}, {emitDecoratorMetadata: true});
+      env.write(
+        'entity_proto.ts',
+        `
+      export namespace Entity {
+        export class InjectedService {}
+      }
+    `,
+      );
+      env.write(
+        'test.ts',
+        `
+      import {Component, Input} from '@angular/core';
+      import {Entity} from './entity_proto';
+      import InjectedService = Entity.InjectedService;
+
+      @Component({selector: 'my-cmp', template: ''})
+      export class MyCmp {
+        @Input() svc!: InjectedService;
+        constructor(service: InjectedService) {}
+      }
+    `,
+      );
+
+      env.driveMain();
+      const jsContents = env.getContents('test.js');
+      expect(jsContents).toMatch(/import \{ Entity \} from ['"]\.\/entity_proto['"];/);
+      expect(jsContents).toContain('var InjectedService = Entity.InjectedService;');
+    });
+
     it('should use imported types in setClassMetadata if they can be represented as values', () => {
       env.write(
         `types.ts`,

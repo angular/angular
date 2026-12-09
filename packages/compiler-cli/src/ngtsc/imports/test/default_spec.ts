@@ -359,6 +359,369 @@ runInEachFileSystem(() => {
       const ctrlContents = host.readFile('/ctrl.js')!;
       expect(ctrlContents).toContain(`import { Accessed, Assigned, Declared } from './deps';`);
     });
+
+    it('should elide decorator-only import equals declarations and their transitive backing imports', () => {
+      const {program, host} = makeProgram(
+        [
+          {
+            name: _('/other.ts'),
+            contents: `
+              export namespace Remote {
+                export class RemoteType {}
+              }
+            `,
+          },
+          {
+            name: _('/deps.ts'),
+            contents: `
+              import {Remote} from './other';
+
+              export function Removed(): any { return () => {}; }
+              export function Kept(): any { return () => {}; }
+
+              export namespace ElidedBase {
+                export class Nested {}
+                export class Other {}
+              }
+              export namespace ElidedChainBase {
+                export namespace Mid {
+                  export class Leaf {}
+                }
+              }
+              export namespace UsedChainBase {
+                export namespace Mid {
+                  export class Leaf {}
+                }
+              }
+              export namespace PartialChainBase {
+                export namespace Mid {
+                  export class Leaf {}
+                }
+              }
+              export namespace ExportedBase {
+                export class Nested {}
+              }
+              export namespace NsExportedBase {
+                export class Nested {}
+              }
+              export namespace NsElidedBase {
+                export class Nested {}
+              }
+              export namespace KeptBase {
+                export class Nested {}
+              }
+              export namespace ValueReExportBase {
+                export class Nested {}
+              }
+              export namespace TypeReExportBase {
+                export class Nested {}
+              }
+              export class UsedPeerBase {}
+              export namespace UsedPeerBase {
+                export class Peer {}
+              }
+              export namespace CrossFile {
+                export import CrossExport = Remote.RemoteType;
+              }
+            `,
+          },
+          {
+            name: _('/default_elided.ts'),
+            contents: `
+              class DefaultElided {}
+              namespace DefaultElided {
+                export class Nested {}
+              }
+              export default DefaultElided;
+            `,
+          },
+          {
+            name: _('/default_used.ts'),
+            contents: `
+              class DefaultUsed {}
+              namespace DefaultUsed {
+                export class Nested {}
+              }
+              export default DefaultUsed;
+            `,
+          },
+          {
+            name: _('/ns_elided.ts'),
+            contents: `
+              export class Nested {}
+            `,
+          },
+          {
+            name: _('/test.ts'),
+            contents: `
+              import {
+                CrossFile,
+                ElidedBase,
+                ElidedChainBase,
+                ExportedBase,
+                Kept,
+                KeptBase,
+                NsElidedBase,
+                NsExportedBase,
+                PartialChainBase,
+                Removed,
+                TypeReExportBase,
+                UsedChainBase,
+                UsedPeerBase,
+                ValueReExportBase
+              } from './deps';
+              import DefaultElided from './default_elided';
+              import DefaultUsed from './default_used';
+              import * as nsElided from './ns_elided';
+
+              import ElidedAlias = ElidedBase.Nested;
+              import UnusedPeer = ElidedBase.Other;
+              import ElidedChainMid = ElidedChainBase.Mid;
+              import ElidedChainLeaf = ElidedChainMid.Leaf;
+              import UsedChainMid = UsedChainBase.Mid;
+              import UsedChainLeaf = UsedChainMid.Leaf;
+              import PartialChainMid = PartialChainBase.Mid;
+              import PartialChainLeaf = PartialChainMid.Leaf;
+              export import ExportedAlias = ExportedBase.Nested;
+              import KeptAlias = KeptBase.Nested;
+              import ValueReExportAlias = ValueReExportBase.Nested;
+              import TypeReExportAlias = TypeReExportBase.Nested;
+              import UsedPeer = UsedPeerBase.Peer;
+              import DefaultElidedAlias = DefaultElided.Nested;
+              import DefaultUsedAlias = DefaultUsed.Nested;
+              import NsElidedAlias = nsElided.Nested;
+
+              namespace NS {
+                export import NsExportedAlias = NsExportedBase.Nested;
+                import NsElidedAlias = NsElidedBase.Nested;
+                export class Inner {
+                  @Removed() nsExported!: NsExportedAlias;
+                  @Removed() nsElided!: NsElidedAlias;
+                }
+              }
+
+              export class Example {
+                @Removed() elided!: ElidedAlias;
+                @Removed() chain!: ElidedChainLeaf;
+                @Removed() usedChain!: UsedChainLeaf;
+                @Removed() partialChain!: PartialChainLeaf;
+                @Removed() exported!: ExportedAlias;
+                @Removed() @Kept() kept!: KeptAlias;
+                @Removed() valueReExport!: ValueReExportAlias;
+                @Removed() typeReExport!: TypeReExportAlias;
+                @Removed() usedPeerBase!: UsedPeerBase;
+                @Removed() defaultElided!: DefaultElidedAlias;
+                @Removed() defaultUsed!: DefaultUsedAlias;
+                @Removed() nsElided!: NsElidedAlias;
+                @Removed() crossFile!: CrossFile.CrossExport;
+              }
+
+              export const refs = [UsedChainLeaf, PartialChainMid, UsedPeer, DefaultUsedAlias, NS];
+              export {ValueReExportAlias};
+              export type {TypeReExportAlias};
+            `,
+          },
+        ],
+        {
+          module: ts.ModuleKind.ES2015,
+          experimentalDecorators: true,
+          emitDecoratorMetadata: true,
+        },
+      );
+
+      const tracker = new DefaultImportTracker();
+      const stripRemovedDecorators: ts.TransformerFactory<ts.SourceFile> = (context) => {
+        const visit: ts.Visitor = (node) => {
+          if (ts.canHaveDecorators(node)) {
+            const decorators = ts.getDecorators(node);
+            if (decorators !== undefined) {
+              const remaining: ts.Decorator[] = [];
+              for (const dec of decorators) {
+                if (
+                  ts.isCallExpression(dec.expression) &&
+                  ts.isIdentifier(dec.expression.expression) &&
+                  dec.expression.expression.text === 'Removed'
+                ) {
+                  tracker.recordRemovedDecorator(dec);
+                } else {
+                  remaining.push(dec);
+                }
+              }
+              if (remaining.length !== decorators.length) {
+                const modifiers = ts.getModifiers(node) ?? [];
+                node = ts.factory.replaceDecoratorsAndModifiers(node, [...remaining, ...modifiers]);
+              }
+            }
+          }
+          return ts.visitEachChild(node, visit, context);
+        };
+        return (sf) => ts.visitEachChild(sf, visit, context);
+      };
+
+      program.emit(undefined, undefined, undefined, undefined, {
+        before: [
+          stripRemovedDecorators,
+          tracker.importPreservingTransformer(program.getTypeChecker()),
+        ],
+      });
+
+      const testContents = host.readFile('/test.js')!;
+      expect(testContents).toContain(
+        `import { ExportedBase, Kept, KeptBase, NsExportedBase, PartialChainBase, UsedChainBase, UsedPeerBase, ValueReExportBase } from './deps';`,
+      );
+      expect(testContents).toContain(`import DefaultUsed from './default_used';`);
+      expect(testContents).not.toContain('./default_elided');
+      expect(testContents).not.toContain('./ns_elided');
+
+      // Retained import-equals declarations.
+      expect(testContents).toContain('var UsedChainMid = UsedChainBase.Mid;');
+      expect(testContents).toContain('var UsedChainLeaf = UsedChainMid.Leaf;');
+      expect(testContents).toContain('var PartialChainMid = PartialChainBase.Mid;');
+      expect(testContents).toContain('export var ExportedAlias = ExportedBase.Nested;');
+      expect(testContents).toContain('NS.NsExportedAlias = NsExportedBase.Nested;');
+      expect(testContents).toContain('var KeptAlias = KeptBase.Nested;');
+      expect(testContents).toContain('var ValueReExportAlias = ValueReExportBase.Nested;');
+      expect(testContents).toContain('var UsedPeer = UsedPeerBase.Peer;');
+      expect(testContents).toContain('var DefaultUsedAlias = DefaultUsed.Nested;');
+
+      // Elided import-equals declarations and their backing imports.
+      expect(testContents).not.toContain('ElidedAlias');
+      expect(testContents).not.toContain('ElidedBase');
+      expect(testContents).not.toContain('UnusedPeer');
+      expect(testContents).not.toContain('ElidedChainMid');
+      expect(testContents).not.toContain('ElidedChainLeaf');
+      expect(testContents).not.toContain('ElidedChainBase');
+      expect(testContents).not.toContain('PartialChainLeaf');
+      expect(testContents).not.toContain('NsElidedAlias');
+      expect(testContents).not.toContain('NsElidedBase');
+      expect(testContents).not.toContain('TypeReExportAlias');
+      expect(testContents).not.toContain('TypeReExportBase');
+      expect(testContents).not.toContain('DefaultElidedAlias');
+      expect(testContents).not.toContain('CrossFile');
+
+      // Cross-file `export import` in `/deps.ts` must not be elided when referenced from `/test.ts`.
+      const depsContents = host.readFile('/deps.js')!;
+      expect(depsContents).toContain('CrossFile.CrossExport = Remote.RemoteType;');
+    });
+
+    it('should elide decorator-only external module import equals in commonjs while keeping used and exported ones', () => {
+      const {program, host} = makeProgram(
+        [
+          {
+            name: _('/dec.ts'),
+            contents: `export function Removed(): any { return () => {}; }`,
+          },
+          {
+            name: _('/elided_req.ts'),
+            contents: `export class Nested {}`,
+          },
+          {
+            name: _('/used_req.ts'),
+            contents: `export class Nested {}`,
+          },
+          {
+            name: _('/exported_req.ts'),
+            contents: `export class Nested {}`,
+          },
+          {
+            name: _('/test.ts'),
+            contents: `
+              import {Removed} from './dec';
+              import ElidedReq = require('./elided_req');
+              import ElidedNested = ElidedReq.Nested;
+              import UsedReq = require('./used_req');
+              import UsedNested = UsedReq.Nested;
+              export import ExportedReq = require('./exported_req');
+
+              export class Example {
+                @Removed() elided!: ElidedNested;
+                @Removed() used!: UsedNested;
+                @Removed() exported!: ExportedReq.Nested;
+              }
+
+              export const ref = UsedNested;
+            `,
+          },
+        ],
+        {
+          module: ts.ModuleKind.CommonJS,
+          experimentalDecorators: true,
+          emitDecoratorMetadata: true,
+        },
+      );
+
+      const tracker = new DefaultImportTracker();
+      program.emit(undefined, undefined, undefined, undefined, {
+        before: [
+          removeAllDecoratorsTransformer(tracker),
+          tracker.importPreservingTransformer(program.getTypeChecker()),
+        ],
+      });
+
+      const testContents = host.readFile('/test.js')!;
+      expect(testContents).not.toContain('./dec');
+      expect(testContents).not.toContain('./elided_req');
+      expect(testContents).not.toContain('ElidedNested');
+      expect(testContents).toContain(`require("./used_req")`);
+      expect(testContents).toContain(`var UsedNested = UsedReq.Nested;`);
+      expect(testContents).toContain(`require("./exported_req")`);
+    });
+
+    it('should keep an import equals and its backing import when referenced by a synthesized identifier', () => {
+      const contents = `
+        import {Entity, Removed} from './deps';
+        import Alias = Entity.Nested;
+
+        export class Example {
+          @Removed() prop!: Alias;
+        }
+      `;
+      const {program, host} = makeProgram(
+        [
+          {
+            name: _('/deps.ts'),
+            contents: `
+              export function Removed(): any { return () => {}; }
+              export namespace Entity {
+                export class Nested {}
+              }
+            `,
+          },
+          {name: _('/test.ts'), contents},
+          {name: _('/ctrl.ts'), contents},
+        ],
+        {
+          module: ts.ModuleKind.ES2015,
+          experimentalDecorators: true,
+          emitDecoratorMetadata: true,
+        },
+      );
+
+      const memberOnly = ts.factory.createPropertyAccessExpression(
+        ts.factory.createIdentifier('i1'),
+        'Alias',
+      );
+      const valueRef = ts.factory.createIdentifier('Alias');
+
+      const tracker = new DefaultImportTracker();
+      program.emit(undefined, undefined, undefined, undefined, {
+        before: [
+          removeAllDecoratorsTransformer(tracker),
+          addStatementTransformer('/test.ts', memberOnly),
+          addStatementTransformer('/ctrl.ts', valueRef),
+          tracker.importPreservingTransformer(program.getTypeChecker()),
+        ],
+      });
+
+      const testContents = host.readFile('/test.js')!;
+      expect(testContents).toContain('i1.Alias');
+      expect(testContents).not.toContain('./deps');
+      expect(testContents).not.toContain('var Alias');
+
+      const ctrlContents = host.readFile('/ctrl.js')!;
+      expect(ctrlContents).toContain(`import { Entity } from './deps';`);
+      expect(ctrlContents).toContain('var Alias = Entity.Nested;');
+    });
   });
 
   /**

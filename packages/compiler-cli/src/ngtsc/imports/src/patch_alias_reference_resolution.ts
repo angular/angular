@@ -26,8 +26,8 @@ const patchedUnreferencedAliasesSymbol = Symbol('patchedUnreferencedAliases');
 /** Describes a subset of the TypeScript internal emit resolver. */
 interface EmitResolver {
   isReferencedAliasDeclaration?(node: ts.Node, ...args: unknown[]): void;
-  [patchedReferencedAliasesSymbol]?: Set<AliasImportDeclaration>;
-  [patchedUnreferencedAliasesSymbol]?: Set<AliasImportDeclaration>;
+  [patchedReferencedAliasesSymbol]?: Set<ts.Declaration>;
+  [patchedUnreferencedAliasesSymbol]?: Set<ts.Declaration>;
 }
 
 /**
@@ -111,11 +111,11 @@ export function loadIsReferencedAliasDeclarationPatch(
     throwIncompatibleTransformationContextError();
   }
 
-  const referencedAliases = new Set<AliasImportDeclaration>();
-  const unreferencedAliases = new Set<AliasImportDeclaration>();
+  const referencedAliases = new Set<ts.Declaration>();
+  const unreferencedAliases = new Set<ts.Declaration>();
   emitResolver.isReferencedAliasDeclaration = function (node, ...args) {
     const original = ts.getOriginalNode(node);
-    if (isAliasImportDeclaration(original)) {
+    if (isAliasImportDeclaration(original) || ts.isImportEqualsDeclaration(original)) {
       if (referencedAliases.has(original)) {
         return true;
       }

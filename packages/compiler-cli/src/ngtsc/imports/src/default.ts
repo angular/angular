@@ -211,6 +211,8 @@ export class DefaultImportTracker {
   }
 }
 
+type ElidableAliasDeclaration = AliasImportDeclaration | ts.ImportEqualsDeclaration;
+
 /**
  * Finds the imports that were referenced from `removedDecorators`, and that the transformed
  * `sourceFile` no longer refers to.
@@ -220,14 +222,21 @@ function findUnreferencedImports(
   removedDecorators: ReadonlySet<ts.Decorator>,
   checker: ts.TypeChecker,
   emitDecoratorMetadata: boolean,
-): Set<AliasImportDeclaration> {
-  const candidates = new Set<AliasImportDeclaration>();
+): Set<ElidableAliasDeclaration> {
+  const candidates = new Set<ElidableAliasDeclaration>();
   const candidatesNamed = (name: string) =>
     Array.from(candidates).filter((alias) => alias.name?.text === name);
 
+  const isElidableImport = (decl: ts.Declaration): decl is ElidableAliasDeclaration =>
+    (isAliasImportDeclaration(decl) ||
+      (ts.isImportEqualsDeclaration(decl) &&
+        !decl.isTypeOnly &&
+        !(ts.getCombinedModifierFlags(decl) & ts.ModifierFlags.Export))) &&
+    getSourceFile(decl).fileName === sourceFile.fileName;
+
   // Resolves an identifier to the import that it refers to. An identifier that was synthesized
   // during the transform cannot be resolved, so it is assumed to refer to the import of that name.
-  const importsOf = (node: ts.Identifier): AliasImportDeclaration[] => {
+  const importsOf = (node: ts.Identifier): ElidableAliasDeclaration[] => {
     const id = ts.getOriginalNode(node);
     if (!ts.isIdentifier(id) || id.parent === undefined) {
       return candidatesNamed(node.text);
@@ -241,12 +250,12 @@ function findUnreferencedImports(
         : ts.isExportSpecifier(parent)
           ? checker.getExportSpecifierLocalTargetSymbol(parent)
           : checker.getSymbolAtLocation(id);
-    const alias = symbol?.declarations?.find(isAliasImportDeclaration);
+    const alias = symbol?.declarations?.find(isElidableImport);
     return alias === undefined ? [] : [alias];
   };
   const forEachImportIn = (
     node: ts.Node | undefined,
-    cb: (alias: AliasImportDeclaration) => void,
+    cb: (alias: ElidableAliasDeclaration) => void,
   ): void => {
     if (node !== undefined && ts.isIdentifier(node)) {
       importsOf(node).forEach(cb);
@@ -257,7 +266,16 @@ function findUnreferencedImports(
 
   // The candidates are the imports that the removed decorators referred to, along with the imports
   // that TypeScript marked as referenced in order to emit the metadata of the decorated nodes.
-  const addCandidate = (alias: AliasImportDeclaration) => void candidates.add(alias);
+  // An `import X = A.B` alias also transitively references the import at the root of its RHS (`A`).
+  const addCandidate = (alias: ElidableAliasDeclaration): void => {
+    if (candidates.has(alias)) {
+      return;
+    }
+    candidates.add(alias);
+    if (ts.isImportEqualsDeclaration(alias) && ts.isEntityName(alias.moduleReference)) {
+      importsOf(getFirstIdentifier(alias.moduleReference)).forEach(addCandidate);
+    }
+  };
   for (const decorator of removedDecorators) {
     forEachImportIn(decorator, addCandidate);
     if (emitDecoratorMetadata) {
@@ -267,8 +285,20 @@ function findUnreferencedImports(
     }
   }
 
-  // A candidate is still referenced if the transformed file refers to it as a value.
-  const markReferenced = (alias: AliasImportDeclaration) => void candidates.delete(alias);
+  // A candidate is still referenced if the transformed file refers to it as a value. Keeping an
+  // `import X = A.B` alias also keeps the import at the root of its RHS (`A`).
+  const visitedImportEquals = new Set<ts.ImportEqualsDeclaration>();
+  const markReferenced = (alias: ElidableAliasDeclaration): void => {
+    candidates.delete(alias);
+    if (
+      ts.isImportEqualsDeclaration(alias) &&
+      !visitedImportEquals.has(alias) &&
+      ts.isEntityName(alias.moduleReference)
+    ) {
+      visitedImportEquals.add(alias);
+      importsOf(getFirstIdentifier(alias.moduleReference)).forEach(markReferenced);
+    }
+  };
   const visit = (node: ts.Node): void => {
     if (candidates.size === 0) {
       return;
@@ -276,10 +306,28 @@ function findUnreferencedImports(
       ts.isImportDeclaration(node) ||
       ts.isInterfaceDeclaration(node) ||
       ts.isTypeAliasDeclaration(node) ||
+      (ts.isModuleDeclaration(node) &&
+        Boolean(ts.getCombinedModifierFlags(node) & ts.ModifierFlags.Ambient)) ||
       (ts.isExportDeclaration(node) && (node.isTypeOnly || node.moduleSpecifier !== undefined)) ||
       (ts.isExportSpecifier(node) && node.isTypeOnly) ||
       (ts.isHeritageClause(node) && node.token === ts.SyntaxKind.ImplementsKeyword)
     ) {
+      return;
+    } else if (ts.isImportEqualsDeclaration(node)) {
+      if (node.isTypeOnly) {
+        return;
+      }
+      const original = ts.getOriginalNode(node);
+      const isExported = Boolean(ts.getCombinedModifierFlags(node) & ts.ModifierFlags.Export);
+      if (isExported && ts.isImportEqualsDeclaration(original)) {
+        candidates.delete(original);
+      }
+      // Exported `export import X = A.B` declarations (and any synthesized `import =`) emit a
+      // runtime reference to the root of their RHS. Unexported original `import X = A.B`
+      // declarations only emit if `X` itself is referenced, which `markReferenced` propagates.
+      if (ts.isEntityName(node.moduleReference) && (isExported || original.parent === undefined)) {
+        return visit(getFirstIdentifier(node.moduleReference));
+      }
       return;
     } else if (ts.isExpressionWithTypeArguments(node)) {
       // The base of a class or an instantiation expression, which unlike other type nodes is a
@@ -348,6 +396,13 @@ function getDecoratorMetadataTypes(
   return functions
     .filter(ts.isFunctionLike)
     .flatMap((fn) => [...fn.parameters.map((param) => param.type), fn.type]);
+}
+
+function getFirstIdentifier(name: ts.EntityName): ts.Identifier {
+  while (ts.isQualifiedName(name)) {
+    name = name.left;
+  }
+  return name;
 }
 
 function addToSetInMap<K, V>(map: Map<K, Set<V>>, key: K, value: V): void {
