@@ -4800,6 +4800,75 @@ runInEachFileSystem((os: string) => {
           expect(jsContents).toContain('Template Content');
         });
       });
+
+      // The decorator recorded by `setClassMetadata` has its resources inlined. `templateUrl`
+      // becomes a `template` that takes the place of an inline `template` if there is one and goes
+      // last otherwise; `styles`, `styleUrl` and `styleUrls` become a single `styles` after it.
+      const classMetadataTests: [decorator: string, classMetadata: string][] = [
+        [
+          `templateUrl: './test.html', standalone: true`,
+          `standalone: true, template: "<b>external</b>"`,
+        ],
+        [
+          `template: '', standalone: true, templateUrl: './test.html'`,
+          `template: "<b>external</b>", standalone: true`,
+        ],
+        [
+          `templateUrl: './test.html', standalone: true, template: '', preserveWhitespaces: true`,
+          `standalone: true, template: "<b>external</b>", preserveWhitespaces: true`,
+        ],
+        [
+          `styles: ['.inline {}'], template: '', standalone: true`,
+          `template: "", standalone: true, styles: [".inline {}"]`,
+        ],
+        [
+          `styleUrl: './a.css', template: '', standalone: true`,
+          `template: "", standalone: true, styles: [".a {}"]`,
+        ],
+        [
+          `styleUrls: ['./a.css', './b.css'], template: '', standalone: true`,
+          `template: "", standalone: true, styles: [".a {}", ".b {}"]`,
+        ],
+        [
+          `styles: ['.inline {}'], template: '', styleUrl: './a.css', standalone: true`,
+          `template: "", standalone: true, styles: [".a {}", ".inline {}"]`,
+        ],
+        [
+          `styleUrls: ['./a.css', './b.css'], template: '', styles: ['.inline {}'], standalone: true`,
+          `template: "", standalone: true, styles: [".a {}", ".b {}", ".inline {}"]`,
+        ],
+        [
+          `styleUrl: './a.css', templateUrl: './test.html', standalone: true`,
+          `standalone: true, template: "<b>external</b>", styles: [".a {}"]`,
+        ],
+        [
+          `styles: ['.inline {}'], template: '', styleUrl: './a.css', standalone: true, templateUrl: './test.html'`,
+          `template: "<b>external</b>", standalone: true, styles: [".a {}", ".inline {}"]`,
+        ],
+      ];
+
+      classMetadataTests.forEach(([decorator, classMetadata]) => {
+        it(`should inline the resources of {${decorator}} in class metadata`, () => {
+          env.write('test.html', '<b>external</b>');
+          env.write('a.css', '.a {}');
+          env.write('b.css', '.b {}');
+          env.write(
+            'test.ts',
+            `
+          import {Component} from '@angular/core';
+
+          @Component({${decorator}})
+          export class TestCmp {}
+        `,
+          );
+
+          env.driveMain();
+
+          const jsContents = env.getContents('test.js');
+          const [, args] = /type: Component,\s*args: \[\{(.*?)\}\]/s.exec(jsContents)!;
+          expect(trim(args).replace(/'/g, '"')).toBe(classMetadata);
+        });
+      });
     });
 
     describe('former View Engine AST transform bugs', () => {
