@@ -72,7 +72,6 @@ const MAT_ICON: {[key in IconType]: string | null} = {
  * --ng-filter-border-radius - Input border radius.
  * --ng-filter-width - Width of the input (Note: text area, excl. controls).
  * --ng-filter-height - Height of the input.
- * --ng-filter-icon-display – Use to change the display mode of the magnifier icon (e.g. `none` to hide).
  * --ng-filter-placeholder-color - Color of the input placeholder.
  * --ng-filter-outline - Input outline enabled when focused.
  */
@@ -133,9 +132,7 @@ export class FilterComponent {
     effect(() => {
       this.searchDebouncer = new Debouncer();
       this.emitFilter = this.searchDebouncer.debounce((filterText: string) => {
-        const filterFn = this.filterFnGenerator()(filterText);
-        this.filterText.set(filterText);
-        this.filter.emit(filterFn);
+        this.emitFilterText(filterText);
       }, this.debounce());
     });
   }
@@ -150,6 +147,14 @@ export class FilterComponent {
 
   clearFilter(): void {
     this.input().nativeElement.value = '';
-    this.emitFilter('');
+
+    // We emit directly without a debounce
+    this.emitFilterText('');
+  }
+
+  private emitFilterText(filterText: string) {
+    const filterFn = this.filterFnGenerator()(filterText);
+    this.filterText.set(filterText);
+    this.filter.emit(filterFn);
   }
 }
