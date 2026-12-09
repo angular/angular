@@ -13,7 +13,9 @@ metadata:
 
 2. When generating code, follow Angular's style guide and best practices for maintainability and performance. Use the Angular CLI for scaffolding components, services, directives, pipes, and routes to ensure consistency.
 
-3. Once you finish generating code, run `ng build` to ensure there are no build errors. If there are errors, analyze the error messages and fix them before proceeding. Do not skip this step, as it is critical for ensuring the generated code is correct and functional.
+3. In an existing workspace, inspect the root and app `package.json` scripts, the lockfile, and workspace configuration (such as `angular.json` or `nx.json`) before choosing commands. Prefer the repository's documented commands and package manager. In an Nx workspace, use the configured target for the app instead of assuming `ng build` is available. Do not install a global CLI or fetch a newer CLI just because `ng` is not on `PATH`.
+
+4. Once you finish generating code, run the affected app's build using the workspace's configured command (`ng build` in a standard Angular CLI workspace). If there are errors, analyze the messages and fix them before proceeding. Do not skip this verification.
 
 ## Creating New Projects
 
