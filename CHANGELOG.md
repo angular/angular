@@ -1,3 +1,45 @@
+<a name="22.3.3"></a>
+# 22.3.3 (2026-12-09)
+### common
+| Commit | Type | Description |
+| -- | -- | -- |
+| [dd7b0bbc5d](https://github.com/angular/angular/commit/dd7b0bbc5d2096dd036db33a64a208cd6e27be9f) | fix | ignore repeated calls to the onUrlChange cleanup function |
+### compiler
+| Commit | Type | Description |
+| -- | -- | -- |
+| [b7ed5154f8](https://github.com/angular/angular/commit/b7ed5154f84e3688659dc289e406a2cc41b30ac7) | fix | avoid mutating references in JIT identifierName |
+### core
+| Commit | Type | Description |
+| -- | -- | -- |
+| [d456fe58c2](https://github.com/angular/angular/commit/d456fe58c20ebf4ad4b2eb5a5d68a47d388d552b) | fix | account for spread arguments in JIT reflection |
+| [6413efd6ab](https://github.com/angular/angular/commit/6413efd6abeb17d856b35162e1cc47ea4f9f1ba9) | fix | avoid leaking TracingSnapshot on no-op notify and ApplicationRef destroy |
+| [6085c61fc7](https://github.com/angular/angular/commit/6085c61fc78ac60269082f4d6ba447aa065a7727) | fix | correctly infer namespace for dynamic content |
+| [81c62cde22](https://github.com/angular/angular/commit/81c62cde22a473e33cb824d6323c477bc31eed5e) | fix | prevent resource.reload() from switching to idle on params error |
+| [a95a0a46a0](https://github.com/angular/angular/commit/a95a0a46a0c67c3d719ce4dc1ab7ed86ec3aa389) | fix | prevent streaming resource from getting stuck in reloading |
+| [6945a472cd](https://github.com/angular/angular/commit/6945a472cd06ad14c9d6d5d6b8f5fa2d887d30ce) | fix | widen the node injector index in RelativeInjectorLocation to 20 bits |
+| [82db5b6827](https://github.com/angular/angular/commit/82db5b6827600e7614bcbe52d5fc1acf0f8861dd) | perf | tree-shake TransferState from resource without hydration |
+### forms
+| Commit | Type | Description |
+| -- | -- | -- |
+| [f597a1b755](https://github.com/angular/angular/commit/f597a1b755d73662ccabb20aa857927b2fbfdd97) | fix | keep transformed values in sync after reactive resets |
+| [4967fcb265](https://github.com/angular/angular/commit/4967fcb265e078b3a444ec601639ff7246a86746) | fix | restore eager NgControl valueAccessor initialization |
+### http
+| Commit | Type | Description |
+| -- | -- | -- |
+| [2c25b24853](https://github.com/angular/angular/commit/2c25b248537f0a6ef33d9380032d44e290822508) | fix | don't pass undefined to the httpResource equality function |
+| [33a3d4d0ac](https://github.com/angular/angular/commit/33a3d4d0acfab1f5a7bc1b836f333f626f191266) | perf | tree-shake TransferState from httpResource without transfer cache |
+### language-service
+| Commit | Type | Description |
+| -- | -- | -- |
+| [733a94a96c](https://github.com/angular/angular/commit/733a94a96c46ea37993ddea8af9c63b158657473) | fix | iterate all attributes in selectorAttributes |
+### platform-server
+| Commit | Type | Description |
+| -- | -- | -- |
+| [89ac37b8af](https://github.com/angular/angular/commit/89ac37b8afc229176c6653ddf8bbb4ff047a9ba3) | fix | support ports in allowedHosts |
+| [21130db963](https://github.com/angular/angular/commit/21130db96396070484c3b25e6aee1f6a57f8e00e) | fix | update domino to prevent CSS property injection |
+
+<!-- CHANGELOG SPLIT MARKER -->
+
 <a name="22.3.2"></a>
 # 22.3.2 (2026-12-01)
 ### animations
