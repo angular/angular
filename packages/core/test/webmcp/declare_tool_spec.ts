@@ -187,6 +187,59 @@ describe('declareExperimentalWebMcpTool', () => {
     expect(signal.aborted).toBeTrue();
   });
 
+  it('should ask agents to wait for the tool registration', async () => {
+    const registerToolSpy = spyOn(modelContext, 'registerTool').and.callThrough();
+    const waitForToolsUntilSpy = spyOn(modelContext, 'waitForToolsUntil');
+
+    await declareExperimentalWebMcpTool(
+      {
+        name: 'testTool',
+        description: 'A test tool',
+        inputSchema: {type: 'object', properties: {}},
+        execute: async () => ({content: []}),
+      },
+      Injector.create({providers: []}),
+    );
+
+    expect(waitForToolsUntilSpy).toHaveBeenCalledOnceWith(
+      registerToolSpy.calls.first().returnValue,
+    );
+  });
+
+  it('should register the tool when `waitForToolsUntil` is not supported', async () => {
+    Object.defineProperty(modelContext, 'waitForToolsUntil', {value: undefined});
+
+    await declareExperimentalWebMcpTool(
+      {
+        name: 'testTool',
+        description: 'A test tool',
+        inputSchema: {type: 'object', properties: {}},
+        execute: async () => ({content: []}),
+      },
+      Injector.create({providers: []}),
+    );
+
+    expect(await modelContext.getTools()).toEqual([jasmine.objectContaining({name: 'testTool'})]);
+  });
+
+  it('should register the tool when `waitForToolsUntil` throws', async () => {
+    spyOn(modelContext, 'waitForToolsUntil').and.throwError(
+      new DOMException('The document is not fully active.', 'InvalidStateError'),
+    );
+
+    await declareExperimentalWebMcpTool(
+      {
+        name: 'testTool',
+        description: 'A test tool',
+        inputSchema: {type: 'object', properties: {}},
+        execute: async () => ({content: []}),
+      },
+      Injector.create({providers: []}),
+    );
+
+    expect(await modelContext.getTools()).toEqual([jasmine.objectContaining({name: 'testTool'})]);
+  });
+
   it('should run `execute` in an injection context', async () => {
     @Injectable()
     class TestService {}

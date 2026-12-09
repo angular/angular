@@ -13,7 +13,7 @@ import type {ModelContextTool, ModelContext} from '@angular/core/third_party/web
  */
 export class ModelContextMock implements Pick<
   ModelContext,
-  'registerTool' | 'getTools' | 'executeTool'
+  'registerTool' | 'waitForToolsUntil' | 'getTools' | 'executeTool'
 > {
   private readonly tools = new Map<
     string,
@@ -38,6 +38,8 @@ export class ModelContextMock implements Pick<
     this.tools.set(tool.name, tool);
     options?.signal?.addEventListener('abort', () => this.tools.delete(tool.name));
   }
+
+  waitForToolsUntil(promise: Promise<any>): void {}
 
   async getTools(): ReturnType<ModelContext['getTools']> {
     return Array.from(this.tools.values()).map(

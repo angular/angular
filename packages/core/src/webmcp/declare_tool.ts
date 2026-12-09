@@ -82,8 +82,17 @@ export async function declareExperimentalWebMcpTool<const InputSchema extends ob
   // Unregister when the associated `Injector` is destroyed.
   destroyRef.onDestroy(() => void abortCtrl.abort());
 
+  const registration = modelContext.registerTool(wrappedTool, {signal: abortCtrl.signal});
+
+  // Ask agents to wait for this registration before reading the page's tools, so they
+  // don't see a partial list (e.g. while a lazy route registers its tools). This is only
+  // a hint and older WebMCP versions don't support it, so we ignore any failure.
   try {
-    await modelContext.registerTool(wrappedTool, {signal: abortCtrl.signal});
+    modelContext.waitForToolsUntil?.(registration);
+  } catch {}
+
+  try {
+    await registration;
   } catch (error: unknown) {
     if (error instanceof DOMException && error.name === 'AbortError') {
       // This happens when an Injector is created and then immediately destroyed
