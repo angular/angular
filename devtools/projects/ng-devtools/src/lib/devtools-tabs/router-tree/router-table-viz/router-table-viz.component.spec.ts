@@ -17,7 +17,6 @@ import {createRootRoute, getRouteByPathHof} from '../testing-utils';
   template: `
     <ng-router-table-viz
       [routes]="routes()"
-      [currentMatchedRoute]="null"
       [searchMatches]="searchMatches()"
       [isFilterActive]="isFilterActive()"
       [selectedRoute]="selectedRoute()"
@@ -42,9 +41,11 @@ describe('RouterTableVizComponent', () => {
     Array.from(fixture.nativeElement.querySelectorAll(selector));
 
   const getRowData = (row: HTMLTableRowElement) => {
-    const [path, component, redirectTo] = Array.from(row.querySelectorAll('td')).map((td) =>
+    const [, component, redirectTo] = Array.from(row.querySelectorAll('td')).map((td) =>
       td.textContent!.trim(),
     );
+    // Read the path from the button since the path cell might contain an active route icon.
+    const path = row.querySelector('.path-btn')!.textContent!.trim();
     return {path, component, redirectTo};
   };
 
@@ -65,10 +66,8 @@ describe('RouterTableVizComponent', () => {
     await fixture.whenStable();
   });
 
-  it('should render all routes of the router tree', () => {
-    expect(getRenderedPaths()).toEqual(
-      jasmine.arrayWithExactContents(['App Root', '/home', '/users', '/users/:id', '/old-home']),
-    );
+  it('should render all routes of the router tree in order, except the root', () => {
+    expect(getRenderedPaths()).toEqual(['/home', '/users', '/users/:id', '/old-home']);
   });
 
   it('should render the component of a route', () => {
@@ -92,7 +91,8 @@ describe('RouterTableVizComponent', () => {
       fixture.nativeElement.querySelectorAll('.path-btn.active'),
     ).map((btn) => btn.textContent!.trim());
 
-    expect(activePaths).toEqual(jasmine.arrayWithExactContents(['App Root', '/home']));
+    expect(activePaths).toEqual(['/home']);
+    expect(getRenderedPaths('tr[mat-row]:has(.active-icon)')).toEqual(['/home']);
   });
 
   it('should render only the search matches when the filter is active', async () => {
@@ -108,7 +108,7 @@ describe('RouterTableVizComponent', () => {
     host.isFilterActive.set(false);
     await fixture.whenStable();
 
-    expect(getRenderedPaths().length).toEqual(5);
+    expect(getRenderedPaths().length).toEqual(4);
   });
 
   it('should render a message when no routes match the filter', async () => {

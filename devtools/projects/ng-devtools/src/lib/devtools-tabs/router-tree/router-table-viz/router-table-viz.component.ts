@@ -6,7 +6,7 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {Component, computed, input, output, signal} from '@angular/core';
+import {Component, computed, input, output} from '@angular/core';
 import {
   MatCell,
   MatCellDef,
@@ -21,6 +21,8 @@ import {
   MatTable,
 } from '@angular/material/table';
 import {Route} from '../../../../../../protocol';
+import {MatIcon} from '@angular/material/icon';
+import {MatTooltip} from '@angular/material/tooltip';
 
 @Component({
   selector: 'ng-router-table-viz',
@@ -38,37 +40,50 @@ import {Route} from '../../../../../../protocol';
     MatHeaderRowDef,
     MatRowDef,
     MatNoDataRow,
+    MatIcon,
+    MatTooltip,
   ],
 })
 export class RouterTableVizComponent {
   protected readonly routes = input.required<Route[]>();
-  protected readonly currentMatchedRoute = input.required<Route | null>();
   protected readonly searchMatches = input.required<Route[]>();
   protected readonly isFilterActive = input.required<boolean>();
   protected readonly selectedRoute = input<Route | null>(null);
   protected readonly routeSelect = output<Route>();
 
   protected readonly displayedColumns = ['path', 'component', 'redirectTo'];
+  protected readonly tableTrackBy = (_: number, item: Route) => item.id;
 
-  protected readonly flatRoutes = computed(() => {
+  protected readonly flatRoutes = computed<Route[]>(() => {
     if (this.isFilterActive()) {
-      return this.searchMatches();
+      // Filter out the 'App Root' node.
+      return this.searchMatches().filter((r) => r.id !== 'root');
     }
-    return flattenRoutes(this.routes()[0]);
+    const root = this.routes()[0];
+    if (!root) {
+      return [];
+    }
+    return flattenRoutes(root);
   });
 }
 
+/**
+ * Flattens the provided route tree, but skips the
+ * root synthetic 'App Root' node.
+ */
 function flattenRoutes(root: Route) {
   const flatRoutes: Route[] = [];
   const queue: Route[] = [root];
 
   while (queue.length) {
     const curr = queue.pop()!;
-    flatRoutes.push(curr);
+    if (curr !== root) {
+      flatRoutes.push(curr);
+    }
 
     if (curr.children?.length) {
-      for (const child of curr.children) {
-        queue.push(child);
+      for (let i = curr.children.length - 1; i >= 0; i--) {
+        queue.push(curr.children[i]);
       }
     }
   }

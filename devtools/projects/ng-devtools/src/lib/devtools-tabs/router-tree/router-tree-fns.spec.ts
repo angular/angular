@@ -6,9 +6,9 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {Route} from '../../../../../../protocol';
+import {Route} from '../../../../../protocol';
 import {
-  findRouteNode,
+  findRoute,
   getRouteLabel,
   mapRoute,
   RouterTreeNode,
@@ -116,47 +116,48 @@ describe('router-tree-fns', () => {
     });
   });
 
-  describe('findRouteNode', () => {
+  describe('findRoute', () => {
     const rootRoute = {
+      id: 'root',
       path: '',
       children: [
         {
+          id: 'home',
           path: '/home',
         },
         {
+          id: 'list',
           path: '/list',
-          children: [{path: '/list/foo'}, {path: '/list/bar'}],
+          children: [
+            {id: 'list-foo', path: '/list/foo'},
+            {id: 'list-bar', path: '/list/bar'},
+          ],
         },
       ],
     } as Route;
 
-    it('should find the root node', () => {
-      const rootNode = transformRoutesIntoVisTree(rootRoute, false);
-
-      expect(findRouteNode(rootRoute, rootNode)).toBe(rootNode);
+    it('should find the root route', () => {
+      expect(findRoute(rootRoute, (r) => r.id === 'root')).toBe(rootRoute);
     });
 
-    it('should find a nested node that was mapped from the provided route', () => {
+    it('should find a nested route that satisfies the predicate', () => {
+      const listBar = rootRoute.children![1].children![1];
+
+      expect(findRoute(rootRoute, (r) => r.id === 'list-bar')).toBe(listBar);
+    });
+
+    it('should return null if no route satisfies the predicate', () => {
+      expect(findRoute(rootRoute, (r) => r.id === 'unknown')).toBeNull();
+    });
+
+    it('should find a node in the visualizer tree', () => {
       const listBar = rootRoute.children![1].children![1];
       const rootNode = transformRoutesIntoVisTree(rootRoute, false);
 
-      const node = findRouteNode(listBar, rootNode);
+      const node = findRoute(rootNode, (n) => n.id === listBar.id);
 
       expect(node).toBe(rootNode.children[1].children[1]);
       expect(node?.original).toBe(listBar);
-    });
-
-    it('should return null if the route is not part of the tree', () => {
-      const rootNode = transformRoutesIntoVisTree(rootRoute, false);
-
-      expect(findRouteNode({path: '/unknown'} as Route, rootNode)).toBeNull();
-    });
-
-    it('should match by reference rather than by value', () => {
-      const rootNode = transformRoutesIntoVisTree(rootRoute, false);
-      const homeCopy = {...rootRoute.children![0]};
-
-      expect(findRouteNode(homeCopy, rootNode)).toBeNull();
     });
   });
 });

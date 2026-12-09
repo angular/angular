@@ -1,20 +1,6 @@
-load("//devtools/tools:defaults.bzl", "ng_project", "sass_binary", "ts_project", "ts_test_library", "zoneless_web_test_suite")
+load("//devtools/tools:defaults.bzl", "ng_project", "ts_test_library", "zoneless_web_test_suite")
 
 package(default_visibility = ["//devtools:__subpackages__"])
-
-sass_binary(
-    name = "router-tree-viz_styles",
-    src = "router-tree-viz.component.scss",
-)
-
-ts_project(
-    name = "router-tree-fns",
-    srcs = ["router-tree-fns.ts"],
-    deps = [
-        "//devtools/projects/ng-devtools/src/lib/shared/tree-visualizer",
-        "//devtools/projects/protocol",
-    ],
-)
 
 ng_project(
     name = "router-tree-viz",
@@ -23,11 +9,10 @@ ng_project(
     ],
     angular_assets = [
         ":router-tree-viz.component.html",
-        ":router-tree-viz_styles",
     ],
     deps = [
-        ":router-tree-fns",
         "//:node_modules/@angular/core",
+        "//devtools/projects/ng-devtools/src/lib/devtools-tabs/router-tree:router-tree-fns",
         "//devtools/projects/ng-devtools/src/lib/shared/tree-visualizer",
         "//devtools/projects/protocol",
     ],
@@ -36,16 +21,15 @@ ng_project(
 ts_test_library(
     name = "router_tree_viz_test",
     srcs = [
-        "router-tree-fns.spec.ts",
         "router-tree-viz.component.spec.ts",
     ],
     visibility = [
         "//visibility:private",
     ],
     deps = [
-        ":router-tree-fns",
         ":router-tree-viz",
         "//:node_modules/@angular/core",
+        "//devtools/projects/ng-devtools/src/lib/devtools-tabs/router-tree:router-tree-fns",
         "//devtools/projects/ng-devtools/src/lib/devtools-tabs/router-tree:testing-utils",
         "//devtools/projects/protocol",
     ],
