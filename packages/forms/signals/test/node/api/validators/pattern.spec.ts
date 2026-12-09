@@ -8,7 +8,7 @@
 
 import {Injector, signal} from '@angular/core';
 import {TestBed} from '@angular/core/testing';
-import {form, pattern, patternError} from '../../../../public_api';
+import {applyEach, form, pattern, patternError} from '../../../../public_api';
 
 describe('pattern validator', () => {
   it('validates whether a value matches the pattern', () => {
@@ -65,6 +65,61 @@ describe('pattern validator', () => {
     );
 
     expect(f().errors()).toEqual([]);
+  });
+
+  it('validates consistently with a global pattern', () => {
+    const model = signal('abc');
+    const f = form(
+      model,
+      (p) => {
+        pattern(p, /^[a-z]+$/g);
+      },
+      {injector: TestBed.inject(Injector)},
+    );
+
+    expect(f().errors()).toEqual([]);
+
+    model.set('abd');
+    expect(f().errors()).toEqual([]);
+
+    model.set('ab1');
+    expect(f().errors()).toEqual([patternError(/^[a-z]+$/g, {fieldTree: f})]);
+
+    model.set('xyz');
+    expect(f().errors()).toEqual([]);
+  });
+
+  it('validates consistently with a sticky pattern', () => {
+    const model = signal('abc');
+    const f = form(
+      model,
+      (p) => {
+        pattern(p, /[a-z]+/y);
+      },
+      {injector: TestBed.inject(Injector)},
+    );
+
+    expect(f().errors()).toEqual([]);
+
+    model.set('abd');
+    expect(f().errors()).toEqual([]);
+  });
+
+  it('validates each item independently when they share a global pattern', () => {
+    const model = signal(['a1', 'b2', 'c3']);
+    const f = form(
+      model,
+      (p) => {
+        applyEach(p, (item) => {
+          pattern(item, /\d/g);
+        });
+      },
+      {injector: TestBed.inject(Injector)},
+    );
+
+    expect(f[0]().errors()).toEqual([]);
+    expect(f[1]().errors()).toEqual([]);
+    expect(f[2]().errors()).toEqual([]);
   });
 
   describe('custom properties', () => {
