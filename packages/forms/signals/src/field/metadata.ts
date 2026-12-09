@@ -32,7 +32,10 @@ export class FieldMetadataState {
    * as managed keys have a `create` function that needs to run during construction.
    */
   runMetadataCreateLifecycle(): void {
-    if (!this.node.logicNode.logic.hasMetadataKeys()) {
+    if (
+      this.node.structure.fieldManager.isDestroyed ||
+      !this.node.logicNode.logic.hasMetadataKeys()
+    ) {
       return;
     }
 
@@ -65,6 +68,10 @@ export class FieldMetadataState {
     if (this.has(key)) {
       if (!this.metadata.has(key)) {
         if (key.create) {
+          // A field first read during teardown has no managed metadata.
+          if (this.node.structure.fieldManager.isDestroyed) {
+            return undefined;
+          }
           throw new RuntimeError(
             RuntimeErrorCode.MANAGED_METADATA_LAZY_CREATION,
             ngDevMode && 'Managed metadata cannot be created lazily',

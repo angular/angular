@@ -157,7 +157,10 @@ export function validateAsync<TValue, TParams, TResult, TPathKind extends PathKi
   });
 
   pathNode.builder.addAsyncErrorRule((ctx) => {
-    const res = ctx.state.metadata(RESOURCE)!;
+    const res = ctx.state.metadata(RESOURCE);
+    if (res === undefined) {
+      return undefined;
+    }
     let errors;
     switch (res.status()) {
       case 'idle':

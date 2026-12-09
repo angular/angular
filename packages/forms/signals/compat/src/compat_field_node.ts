@@ -62,14 +62,14 @@ function makeCreateDestroySubject() {
  * - Reacting to control changes, allowing to swap control dynamically.
  *
  * @param options
+ * @param readValue
  * @param makeSignal
  */
 export function extractControlPropToSignal<T, R = T>(
   options: CompatFieldNodeOptions,
+  readValue: (c: AbstractControl<unknown, T>) => R,
   makeSignal: (c: AbstractControl<unknown, T>, destroy$: Observable<void>) => Signal<R>,
 ): Signal<R> {
-  const injector = getInjectorFromOptions(options);
-
   // Creates a subject that could be used in takeUntil.
   const createDestroySubject = makeCreateDestroySubject();
 
@@ -77,6 +77,11 @@ export function extractControlPropToSignal<T, R = T>(
     source: options.control,
     computation: (control) => {
       return untracked(() => {
+        const injector = getInjectorFromOptions(options);
+        if (injector === undefined) {
+          // Teardown callbacks can read the control without starting a subscription.
+          return computed(() => readValue(control));
+        }
         return runInInjectionContext(injector, () => makeSignal(control, createDestroySubject()));
       });
     },
@@ -99,7 +104,7 @@ export const getControlStatusSignal = <T>(
   options: CompatFieldNodeOptions,
   getValue: (c: AbstractControl<unknown>) => T,
 ) => {
-  return extractControlPropToSignal<unknown, T>(options, (c, destroy$) =>
+  return extractControlPropToSignal<unknown, T>(options, getValue, (c, destroy$) =>
     toSignal(
       c.statusChanges.pipe(
         map(() => getValue(c)),
@@ -124,7 +129,7 @@ export const getControlEventsSignal = <T>(
   options: CompatFieldNodeOptions,
   getValue: (c: AbstractControl) => T,
 ) => {
-  return extractControlPropToSignal<unknown, T>(options, (c, destroy$) =>
+  return extractControlPropToSignal<unknown, T>(options, getValue, (c, destroy$) =>
     toSignal(
       c.events.pipe(
         map(() => {
