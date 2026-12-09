@@ -59,7 +59,7 @@ export const ES2015_INHERITED_CLASS_WITH_CTOR =
  * and inherit a constructor.
  */
 export const ES2015_INHERITED_CLASS_WITH_DELEGATE_CTOR =
-  /^class\s+[A-Za-z\d$_]*\s*extends\s+[^{]+{[\s\S]*constructor\s*\(\)\s*{[^}]*super\(\.\.\.arguments\)/;
+  /^class\s+[A-Za-z\d$_]*\s*extends\s+[^{]+{[\s\S]*constructor\s*\(\s*(?:\.\.\.\s*([A-Za-z\d$_]+)\s*)?\)\s*{(?:[^}]*[^}.\w$])?super\s*\(\s*\.\.\.\s*(?:arguments|\1)\s*\)/;
 
 /**
  * Determine whether a stringified type is a class which delegates its constructor
