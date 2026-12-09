@@ -1,3 +1,52 @@
+<a name="22.4.0-next.1"></a>
+# 22.4.0-next.1 (2026-12-09)
+### common
+| Commit | Type | Description |
+| -- | -- | -- |
+| [a5acd1611a](https://github.com/angular/angular/commit/a5acd1611ae38a77a61101224fcd2dcea47862cd) | fix | ignore repeated calls to the onUrlChange cleanup function |
+### compiler
+| Commit | Type | Description |
+| -- | -- | -- |
+| [459f1d0324](https://github.com/angular/angular/commit/459f1d032440d14548872ad148b692d8b1b2e85a) | fix | avoid mutating references in JIT identifierName |
+### core
+| Commit | Type | Description |
+| -- | -- | -- |
+| [37c7084d13](https://github.com/angular/angular/commit/37c7084d1395ddf7a7c5682b5111f1100937cb88) | fix | account for spread arguments in JIT reflection |
+| [0af5e2a2b8](https://github.com/angular/angular/commit/0af5e2a2b8b56d7a63557985bb77873e7f95f3f9) | fix | avoid leaking TracingSnapshot on no-op notify and ApplicationRef destroy |
+| [88ed4f4bfb](https://github.com/angular/angular/commit/88ed4f4bfbcf352183f832b11a145293eac842ab) | fix | correctly infer namespace for dynamic content |
+| [61b3cff1fb](https://github.com/angular/angular/commit/61b3cff1fb830b112165d616d8bb378d5a9051c1) | fix | prevent resource.reload() from switching to idle on params error |
+| [00ffe63254](https://github.com/angular/angular/commit/00ffe63254fe85fe49caa898435722330c2ac021) | fix | prevent streaming resource from getting stuck in reloading |
+| [4ac98e8e8f](https://github.com/angular/angular/commit/4ac98e8e8f1f2391cb70953c4f98f9d237fdd768) | fix | widen the node injector index in RelativeInjectorLocation to 20 bits |
+| [842d6c831b](https://github.com/angular/angular/commit/842d6c831baec15b3574500ac2e1ab4b1f7aa36e) | perf | tree-shake TransferState from resource without hydration |
+### forms
+| Commit | Type | Description |
+| -- | -- | -- |
+| [9f81786d45](https://github.com/angular/angular/commit/9f81786d45942b97fe0e19d8cca5a2e4500ab193) | feat | support binding numeric values to `&lt;select&gt;` in signal forms |
+| [b843aac02f](https://github.com/angular/angular/commit/b843aac02f00d7d098b92e8c3fd018a01ede3351) | fix | guard against validators returning the same error object |
+| [aafc1f4190](https://github.com/angular/angular/commit/aafc1f4190a20669b89b44d7fe70900e8f552974) | fix | keep transformed values in sync after reactive resets |
+| [71960c3631](https://github.com/angular/angular/commit/71960c3631149a8005269420098b1e44b609bce9) | fix | restore eager NgControl valueAccessor initialization |
+### http
+| Commit | Type | Description |
+| -- | -- | -- |
+| [7fe3866661](https://github.com/angular/angular/commit/7fe3866661e562d152f7b6afb34b28d8101fe341) | fix | don't pass undefined to the httpResource equality function |
+| [75ecf1a149](https://github.com/angular/angular/commit/75ecf1a1494283ea85ced6b332fec47c59e7faa5) | perf | tree-shake TransferState from httpResource without transfer cache |
+### language-service
+| Commit | Type | Description |
+| -- | -- | -- |
+| [b4d3d2b64d](https://github.com/angular/angular/commit/b4d3d2b64de55c1d26fad134ac63ed883f67df79) | fix | iterate all attributes in selectorAttributes |
+### platform-server
+| Commit | Type | Description |
+| -- | -- | -- |
+| [46ea81482a](https://github.com/angular/angular/commit/46ea81482ac54b9bf96f862fd969911287a563a4) | fix | support ports in allowedHosts |
+| [d66be3aad8](https://github.com/angular/angular/commit/d66be3aad89507da82bfc6d8ab03aa092a9b37f1) | fix | update domino to prevent CSS property injection |
+### router
+| Commit | Type | Description |
+| -- | -- | -- |
+| [8438be13fe](https://github.com/angular/angular/commit/8438be13fed6ccb62fd75cc6ff6f58d12ee16f80) | feat | add componentLoadStrategy option to RouterConfigOptions ([#72319](https://github.com/angular/angular/pull/72319)) |
+| [46c079369f](https://github.com/angular/angular/commit/46c079369f2882588fbf1ed814ff86accd6b8d7d) | fix | set currentNavigation.targetRouterState after loading components and resources |
+
+<!-- CHANGELOG SPLIT MARKER -->
+
 <a name="22.3.3"></a>
 # 22.3.3 (2026-12-09)
 ### common
