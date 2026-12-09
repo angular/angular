@@ -693,6 +693,84 @@ runInEachFileSystem(() => {
         }
       });
     });
+
+    describe('repeated NgModule imports and diamond exports', () => {
+      function writeDtsLibs() {
+        env.write(
+          'node_modules/dep/src/dep.d.ts',
+          `import * as i0 from '@angular/core';
+           export declare class Dep {
+             static ɵcmp: i0.ɵɵComponentDeclaration<Dep, 'dep-cmp', never, {}, {}, never, never, true, never>;
+           }
+           export declare class DepPipe {
+             static ɵpipe: i0.ɵɵPipeDeclaration<DepPipe, 'dep', true>;
+             transform(v: unknown): unknown;
+           }`,
+        );
+        env.write(
+          'node_modules/dep/index.d.ts',
+          `import * as i0 from '@angular/core';
+           import * as i1 from './src/dep';
+           export * from './src/dep';
+           export declare class DepModule {
+             static ɵmod: i0.ɵɵNgModuleDeclaration<DepModule, never, [typeof i1.Dep, typeof i1.DepPipe], [typeof i1.Dep, typeof i1.DepPipe]>;
+             static ɵinj: i0.ɵɵInjectorDeclaration<DepModule>;
+           }`,
+        );
+        env.write(
+          'node_modules/dep/secondary/index.d.ts',
+          `import * as i0 from '@angular/core';
+           import * as i1 from '../src/dep';
+           export * from '../src/dep';
+           export declare class OtherModule {
+             static ɵmod: i0.ɵɵNgModuleDeclaration<OtherModule, never, [typeof i1.Dep, typeof i1.DepPipe], [typeof i1.Dep, typeof i1.DepPipe]>;
+             static ɵinj: i0.ɵɵInjectorDeclaration<OtherModule>;
+           }`,
+        );
+      }
+
+      it('overwrites an earlier direct directive/pipe import when the exporting NgModule repeats', () => {
+        writeDtsLibs();
+        env.write(
+          'host.ts',
+          `import {Component, NgModule} from '@angular/core';
+           import {Dep, DepModule, DepPipe} from 'dep';
+
+           @Component({selector: 'host', standalone: false, template: '<dep-cmp />{{1 | dep}}'})
+           export class Host {}
+
+           @NgModule({declarations: [Host], imports: [DepModule, Dep, DepPipe, DepModule]})
+           export class HostModule {}`,
+        );
+
+        env.driveMain();
+        const js = env.getContents('host.js');
+        expect(js).toMatch(/import \* as i1 from ['"]dep['"]/);
+        expect(js).toContain('dependencies: [i1.Dep, i1.DepPipe]');
+      });
+
+      it('overwrites an intervening module owning specifier when an earlier NgModule repeats', () => {
+        writeDtsLibs();
+        env.write(
+          'host.ts',
+          `import {Component, NgModule} from '@angular/core';
+           import {DepModule} from 'dep';
+           import {OtherModule} from 'dep/secondary';
+
+           @Component({selector: 'host', standalone: false, template: '<dep-cmp />{{1 | dep}}'})
+           export class Host {}
+
+           @NgModule({declarations: [Host], imports: [DepModule, OtherModule, DepModule]})
+           export class HostModule {}`,
+        );
+
+        env.driveMain();
+        const js = env.getContents('host.js');
+        expect(js).toMatch(/import \* as i1 from ['"]dep['"]/);
+        expect(js).not.toMatch(/import \* as i\d+ from ['"]dep\/secondary['"]/);
+        expect(js).toContain('dependencies: [i1.Dep, i1.DepPipe]');
+      });
+    });
   });
 });
 
