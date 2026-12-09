@@ -1597,7 +1597,7 @@ class TestComponent {
             <ng-content
               select="header"
               ngProjectAs="[header]"
-              ngSkipHydration
+              ngNonBindable
               ngPreserveWhitespaces>
             </ng-content>
           `,
@@ -1605,6 +1605,18 @@ class TestComponent {
         );
 
         expect(messages).toEqual([]);
+      });
+
+      // TODO(v23): Enable this breaking change
+      xit('should report an error for ngSkipHydration on ng-content', () => {
+        const messages = diagnose(
+          `<ng-content ngSkipHydration></ng-content>`,
+          `export class TestComponent {}`,
+        );
+
+        expect(messages).toEqual([
+          `TestComponent.html(1, 13): 'ngSkipHydration' is not supported on ng-content.`,
+        ]);
       });
 
       // TODO(v23): Enable this breaking change
@@ -1675,6 +1687,28 @@ class TestComponent {
         expect(messages).toEqual([
           `TestComponent.html(1, 24): 'class' is not supported on ng-content.`,
         ]);
+      });
+
+      // TODO(v23): Enable this breaking change
+      xit('should skip checks for ng-content inside a component with unknown projection slots', () => {
+        const messages = diagnose(
+          `<legacy><ng-content card-header /></legacy>`,
+          `
+            export class Legacy {}
+            export class TestComponent {}
+          `,
+          [
+            {
+              type: 'directive',
+              name: 'Legacy',
+              selector: 'legacy',
+              isComponent: true,
+              ngContentSelectors: null,
+            },
+          ],
+        );
+
+        expect(messages).toEqual([]);
       });
     });
   });

@@ -173,37 +173,12 @@ export class TcbControlFlowContentProjectionOp extends TcbOp {
   }
 }
 
-/**
- * A `TcbOp` that validates static attributes on `<ng-content>`, allowing attributes that are
- * either read by Angular or used to match a content projection slot of a parent component.
- */
-export class TcbContentAttributesOp extends TcbOp {
-  constructor(
-    private tcb: Context,
-    private node: Content,
-  ) {
-    super();
-  }
-
-  override readonly optional = false;
-
-  override execute(): null {
-    const usedInSlot = this.tcb.contentAttributesInProjectionSlots.get(this.node);
-    for (const attr of this.node.attributes) {
-      if (!isAllowedNgContentAttribute(attr.name) && !usedInSlot?.has(attr)) {
-        this.tcb.oobRecorder.unsupportedNgContentAttribute(this.tcb.id, attr);
-      }
-    }
-    return null;
-  }
-}
-
-function isAllowedNgContentAttribute(name: string): boolean {
+export function isAllowedNgContentAttribute(name: string): boolean {
   const lower = name.toLowerCase();
   return (
     lower === 'select' ||
-    name === 'ngProjectAs' ||
-    name === 'ngSkipHydration' ||
+    name === NG_PROJECT_AS ||
+    name === 'ngNonBindable' ||
     name === 'ngPreserveWhitespaces'
   );
 }
@@ -211,33 +186,62 @@ function isAllowedNgContentAttribute(name: string): boolean {
 /**
  * Finds the static attributes on child `<ng-content>` nodes that select a specific content
  * projection slot of their parent component. An attribute participates in projection if the
- * `<ng-content>` node would land in a different slot without it.
+ * `<ng-content>` node would land in a different slot without it, or if it participates in a
+ * matching branch of a comma-separated slot selector.
+ *
+ * Returns `null` if no child `<ng-content>` nodes have non-allowlisted attributes to check.
  */
 export function getContentAttributesInProjectionSlots(
   children: Node[],
   ngContentSelectors: string[],
-): Map<Content, Set<TextAttribute>> {
-  const matcher = new SelectorMatcher<string>();
-  for (const selector of ngContentSelectors) {
+): Map<Content, Set<TextAttribute>> | null {
+  // Fast path: avoid allocating a SelectorMatcher or parsing selectors when there are no
+  // direct `<ng-content>` children with non-allowlisted attributes.
+  let candidates: Content[] | null = null;
+  for (const child of children) {
+    if (
+      child instanceof Content &&
+      !child.attributes.some((attr) => attr.name === NG_PROJECT_AS) &&
+      child.attributes.some((attr) => !isAllowedNgContentAttribute(attr.name))
+    ) {
+      candidates ??= [];
+      candidates.push(child);
+    }
+  }
+  if (candidates === null) {
+    return null;
+  }
+
+  const matcher = new SelectorMatcher<number>();
+  const parsedSelectors: Array<CssSelector[] | null> = new Array(ngContentSelectors.length).fill(
+    null,
+  );
+  for (let i = 0; i < ngContentSelectors.length; i++) {
+    const selector = ngContentSelectors[i];
     if (selector !== '*') {
-      matcher.addSelectables(CssSelector.parse(selector), selector);
+      const parsed = CssSelector.parse(selector);
+      parsedSelectors[i] = parsed;
+      matcher.addSelectables(parsed, i);
     }
   }
 
   const result = new Map<Content, Set<TextAttribute>>();
-  for (const child of children) {
-    if (
-      !(child instanceof Content) ||
-      child.attributes.some((attr) => attr.name === NG_PROJECT_AS)
-    ) {
-      continue;
-    }
+  for (const child of candidates) {
     const selector = createContentCssSelector(child);
-    const slot = findProjectionSlot(matcher, ngContentSelectors, selector);
+    const slot = findProjectionSlot(matcher, selector);
+    const slotBranches = slot !== null ? parsedSelectors[slot] : null;
     const attributes = new Set<TextAttribute>();
     for (const attr of child.attributes) {
+      if (isAllowedNgContentAttribute(attr.name)) {
+        continue;
+      }
       const withoutAttr = removeAttributeFromSelector(selector, attr.name);
-      if (findProjectionSlot(matcher, ngContentSelectors, withoutAttr) !== slot) {
+      if (
+        findProjectionSlot(matcher, withoutAttr) !== slot ||
+        (slotBranches !== null &&
+          slotBranches.length > 1 &&
+          matchesAnyBranchUniquely(slotBranches, selector, withoutAttr))
+      ) {
         attributes.add(attr);
       }
     }
@@ -246,14 +250,27 @@ export function getContentAttributesInProjectionSlots(
   return result;
 }
 
+function matchesAnyBranchUniquely(
+  branches: CssSelector[],
+  withAttr: CssSelector,
+  withoutAttr: CssSelector,
+): boolean {
+  for (const branch of branches) {
+    const branchMatcher = new SelectorMatcher<boolean>();
+    branchMatcher.addSelectables([branch], true);
+    if (branchMatcher.match(withAttr, null) && !branchMatcher.match(withoutAttr, null)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function findProjectionSlot(
-  matcher: SelectorMatcher<string>,
-  ngContentSelectors: string[],
+  matcher: SelectorMatcher<number>,
   selector: CssSelector,
 ): number | null {
   let slot: number | null = null;
-  matcher.match(selector, (_, slotSelector) => {
-    const index = ngContentSelectors.indexOf(slotSelector);
+  matcher.match(selector, (_, index) => {
     if (slot === null || index < slot) {
       slot = index;
     }
@@ -280,6 +297,8 @@ function removeAttributeFromSelector(selector: CssSelector, name: string): CssSe
 
 function createContentCssSelector(node: Content): CssSelector {
   const selector = new CssSelector();
+  // Set an empty element name so pure `:not(...)` selectors (indexed under `*`) still match.
+  selector.setElement('');
   for (const attr of node.attributes) {
     const name = splitNsName(attr.name)[1];
     if (name.toLowerCase() === 'select') {

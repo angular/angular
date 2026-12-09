@@ -223,3 +223,14 @@ export interface OutOfBandDiagnosticRecorder<T> {
    */
   unsupportedNgContentAttribute(id: TypeCheckId, attr: TextAttribute): void;
 }
+
+/**
+ * Formats the diagnostic message for an unsupported static attribute on `<ng-content>`,
+ * suggesting `select` for common typos (`selection` / `selector`).
+ */
+export function formatUnsupportedNgContentAttributeMessage(attrName: string): string {
+  const lower = attrName.toLowerCase();
+  return lower === 'selection' || lower === 'selector'
+    ? `'${attrName}' is not supported on ng-content. Did you mean 'select'?`
+    : `'${attrName}' is not supported on ng-content.`;
+}

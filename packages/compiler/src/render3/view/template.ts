@@ -125,6 +125,12 @@ export interface ParseTemplateOptions {
 
   /** Whether the `@let` syntax is enabled. */
   enableLetSyntax?: boolean;
+
+  /**
+   * Whether to validate that `<ng-content>` elements do not have bindings, events, or template
+   * references. Defaults to `true`. Disabled by the linker for libraries compiled before v23.
+   */
+  validateNgContentBindings?: boolean;
 }
 
 /**
@@ -251,7 +257,10 @@ export function parseTemplate(
   const {nodes, errors, styleUrls, styles, ngContentSelectors, commentNodes} = htmlAstToRender3Ast(
     rootNodes,
     bindingParser,
-    {collectCommentNodes: !!options.collectCommentNodes},
+    {
+      collectCommentNodes: !!options.collectCommentNodes,
+      validateNgContentBindings: options.validateNgContentBindings,
+    },
   );
   errors.push(...parseResult.errors, ...i18nMetaResult.errors);
 

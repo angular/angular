@@ -489,6 +489,12 @@ export enum ErrorCode {
   UNCLAIMED_EVENT_BINDING = 8030,
 
   /**
+   * Raised when an unsupported static attribute is used on `<ng-content>` and does not match
+   * any content projection slot of a parent component.
+   */
+  UNSUPPORTED_NG_CONTENT_ATTRIBUTE = 8031,
+
+  /**
    * A two way binding in a template has an incorrect syntax,
    * parentheses outside brackets. For example:
    *

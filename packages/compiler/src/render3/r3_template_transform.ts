@@ -75,6 +75,7 @@ export interface Render3ParseResult {
 
 interface Render3ParseOptions {
   collectCommentNodes: boolean;
+  validateNgContentBindings?: boolean;
 }
 
 export function htmlAstToRender3Ast(
@@ -179,8 +180,13 @@ class HtmlAstToIvyAst implements html.Visitor {
     if (preparsedElement.type === PreparsedElementType.NG_CONTENT) {
       // TODO(v23): Enable this breaking change
       // g3-only-start
-      // this.validateNgContentElement(boundEvents, parsedProperties, references);
-      // const attrs = attributes;
+      // let attrs: t.TextAttribute[];
+      // if (this.options.validateNgContentBindings ?? true) {
+      //   this.validateNgContentElement(boundEvents, parsedProperties, references);
+      //   attrs = attributes;
+      // } else {
+      //   attrs = element.attrs.map((attr) => this.visitAttribute(attr));
+      // }
       // g3-only-end
       // 3p-only-start
       const attrs: t.TextAttribute[] = element.attrs.map((attr) => this.visitAttribute(attr));
@@ -205,9 +211,6 @@ class HtmlAstToIvyAst implements html.Visitor {
         i18nAttrsMeta,
       );
 
-      // TODO(v23): Enable this breaking change
-      // g3-only this.validateNoAttributeBindings('ng-template', attrs.bound);
-
       parsedElement = new t.Template(
         element.name,
         attributes,
@@ -231,7 +234,22 @@ class HtmlAstToIvyAst implements html.Visitor {
       );
 
       if (element.name === 'ng-container') {
-        this.validateNoAttributeBindings('ng-container', attrs.bound);
+        for (const bound of attrs.bound) {
+          if (bound.type === BindingType.Attribute) {
+            this.reportError(
+              `Attribute bindings are not supported on ng-container. Use property bindings instead.`,
+              bound.sourceSpan,
+            );
+            // TODO(v23): Enable this breaking change
+            // g3-only-start
+            // } else if (
+            // bound.type === BindingType.Class ||
+            // (bound.type === BindingType.Property && bound.name === 'class')
+            // ) {
+            // this.reportError(`Class bindings are not supported on ng-container.`, bound.sourceSpan);
+            // g3-only-end
+          }
+        }
       }
 
       parsedElement = new t.Element(
@@ -987,46 +1005,19 @@ class HtmlAstToIvyAst implements html.Visitor {
     parsedProperties: ParsedProperty[],
     references: t.Reference[],
   ): void {
-    if (boundEvents.length > 0) {
-      this.reportError(
-        `Event bindings are not supported on ng-content.`,
-        boundEvents[0].sourceSpan,
-      );
+    const reportedSpans = new Set<ParseSourceSpan>();
+    for (const prop of parsedProperties) {
+      reportedSpans.add(prop.sourceSpan);
+      this.reportError(`Bindings are not supported on ng-content.`, prop.sourceSpan);
     }
-    if (parsedProperties.length > 0) {
-      this.reportError(
-        `Property bindings are not supported on ng-content.`,
-        parsedProperties[0].sourceSpan,
-      );
-    }
-    if (references.length > 0) {
-      this.reportError(
-        `Template references are not supported on ng-content.`,
-        references[0].sourceSpan,
-      );
-    }
-  }
-
-  private validateNoAttributeBindings(
-    elementName: 'ng-template' | 'ng-container',
-    boundAttributes: t.BoundAttribute[],
-  ): void {
-    for (const bound of boundAttributes) {
-      if (bound.type === BindingType.Attribute) {
-        this.reportError(
-          `Attribute bindings are not supported on ${elementName}. Use property bindings instead.`,
-          bound.sourceSpan,
-        );
-        // TODO(v23): Enable this breaking change
-        // g3-only-start
-        // } else if (
-        // elementName === 'ng-container' &&
-        // (bound.type === BindingType.Class ||
-        // (bound.type === BindingType.Property && bound.name === 'class'))
-        // ) {
-        // this.reportError(`Class bindings are not supported on ng-container.`, bound.sourceSpan);
-        // g3-only-end
+    for (const event of boundEvents) {
+      // Avoid duplicate errors on the same span for two-way bindings like `[(foo)]`.
+      if (!reportedSpans.has(event.sourceSpan)) {
+        this.reportError(`Event bindings are not supported on ng-content.`, event.sourceSpan);
       }
+    }
+    for (const ref of references) {
+      this.reportError(`Template references are not supported on ng-content.`, ref.sourceSpan);
     }
   }
 

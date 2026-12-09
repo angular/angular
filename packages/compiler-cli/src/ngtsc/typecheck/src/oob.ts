@@ -11,6 +11,7 @@ import {
   AST,
   BindingPipe,
   BindingType,
+  formatUnsupportedNgContentAttributeMessage,
   OutOfBandDiagnosticCategory,
   OutOfBandDiagnosticRecorder,
   ParseSourceSpan,
@@ -682,19 +683,14 @@ export class OutOfBandDiagnosticRecorderImpl implements OutOfBandDiagnosticRecor
   }
 
   unsupportedNgContentAttribute(id: TypeCheckId, attr: TmplAstTextAttribute): void {
-    const lower = attr.name.toLowerCase();
-    const message =
-      lower === 'selection' || lower === 'selector'
-        ? `'${attr.name}' is not supported on ng-content. Did you mean 'select'?`
-        : `'${attr.name}' is not supported on ng-content.`;
     this._diagnostics.push(
       makeTemplateDiagnostic(
         id,
         this.resolver.getTemplateSourceMapping(id),
         attr.sourceSpan,
         ts.DiagnosticCategory.Error,
-        ngErrorCode(ErrorCode.TEMPLATE_PARSE_ERROR),
-        message,
+        ngErrorCode(ErrorCode.UNSUPPORTED_NG_CONTENT_ATTRIBUTE),
+        formatUnsupportedNgContentAttributeMessage(attr.name),
       ),
     );
   }
