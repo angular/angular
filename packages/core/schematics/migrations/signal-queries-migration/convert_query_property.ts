@@ -89,9 +89,9 @@ export function computeReplacementsToMigrateQuery(
     args.push(ts.factory.createObjectLiteralExpression(optionProperties));
   }
 
-  const strictNullChecksEnabled = options.strict === true || options.strictNullChecks === true;
+  const strictNullChecksEnabled = options.strictNullChecks ?? options.strict !== false;
   const strictPropertyInitialization =
-    options.strict === true || options.strictPropertyInitialization === true;
+    options.strictPropertyInitialization ?? options.strict !== false;
   let isRequired = node.exclamationToken !== undefined;
 
   // If we come across an application with strict null checks enabled, but strict
