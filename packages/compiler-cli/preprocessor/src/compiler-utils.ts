@@ -157,17 +157,17 @@ export interface HostBindingDiagnosticsContext {
   diagnostics: nga.NgDiagnostic[];
 }
 
-function createHostSourceSpan(ctx: HostBindingDiagnosticsContext): ParseSourceSpan {
-  if (ctx.sourceText != null && ctx.hostSpan != null) {
-    const {line: startLine, character: startCol} = offsetToPosition(
-      ctx.sourceText,
-      ctx.hostSpan.start,
-    );
-    const {line: endLine, character: endCol} = offsetToPosition(ctx.sourceText, ctx.hostSpan.end);
+function createHostSourceSpan(
+  ctx: HostBindingDiagnosticsContext,
+  span: nga.SpanMetadata | undefined = ctx.hostSpan,
+): ParseSourceSpan {
+  if (ctx.sourceText != null && span != null) {
+    const {line: startLine, character: startCol} = offsetToPosition(ctx.sourceText, span.start);
+    const {line: endLine, character: endCol} = offsetToPosition(ctx.sourceText, span.end);
     const parseSf = new ParseSourceFile(ctx.sourceText, ctx.filePath);
     return new ParseSourceSpan(
-      new ParseLocation(parseSf, ctx.hostSpan.start, startLine + 1, startCol + 1),
-      new ParseLocation(parseSf, ctx.hostSpan.end, endLine + 1, endCol + 1),
+      new ParseLocation(parseSf, span.start, startLine + 1, startCol + 1),
+      new ParseLocation(parseSf, span.end, endLine + 1, endCol + 1),
     );
   }
   return createDummySourceSpan(ctx.filePath);
@@ -200,32 +200,20 @@ function getHostBindingErrorSpan(
 }
 
 /**
- * Build host metadata from the evaluated `host` object, @HostBinding and @HostListener
- * decorators. Combines all sources into a single host object that Angular's
- * `parseHostBindings` can process, mirroring ngtsc's `extractHostBindings`.
- * https://github.com/angular/angular/blob/e3ac727/packages/compiler-cli/src/ngtsc/annotations/directive/src/shared.ts#L607-L625
- *
- * When `diagCtx` is provided, `host` object parse and verification failures are reported as
- * NG5001 (`HOST_BINDING_PARSE_ERROR`) diagnostics and compilation continues without the
- * unparseable `host` object; without `diagCtx`, parse failures throw.
- *
- * TODO(parity): an unfoldable `@HostBinding` argument (e.g. an imported constant in unoptimized
- * mode) is silently dropped, so it neither overrides a same-named `host` entry nor reports ngtsc's
- * error: https://github.com/angular/angular/blob/e3ac727/packages/compiler-cli/src/ngtsc/annotations/directive/src/shared.ts#L640-L661
- * `@HostListener` arguments are only folded within their own file, whereas ngtsc also follows
- * imported constants: https://github.com/angular/angular/blob/e3ac727/packages/compiler-cli/src/ngtsc/annotations/directive/src/shared.ts#L732-L743
+ * Parses and verifies the decorator's `host` object on its own, mirroring ngtsc's
+ * `evaluateHostExpressionBindings`, which runs before `@HostBinding`/`@HostListener`
+ * decorators are merged in.
+ * https://github.com/angular/angular/blob/0af5e2a/packages/compiler-cli/src/ngtsc/annotations/directive/src/shared.ts#L2025-L2086
  */
-export function buildHostMetadata(
+function parseHostObjectMetadata(
   hostMetadata: nga.HostMetadataEntry[],
-  hostBindings: nga.HostBindingMetadata[],
-  hostListeners: nga.HostListenerMetadata[],
   className?: string,
   diagCtx?: HostBindingDiagnosticsContext,
 ): ParsedHostBindings {
-  // Start with the host: object from the decorator, as the partial evaluator reduced it. Its
+  // Start with the `host` object from the decorator, as the partial evaluator reduced it. Its
   // entries are either a folded string or an expression the evaluator could not fold, which
   // ngtsc passes through as a `WrappedNodeExpr`.
-  // https://github.com/angular/angular/blob/e3ac727/packages/compiler-cli/src/ngtsc/annotations/directive/src/shared.ts#L2036-L2039
+  // https://github.com/angular/angular/blob/0af5e2a/packages/compiler-cli/src/ngtsc/annotations/directive/src/shared.ts#L2052-L2055
   const hostObj: Record<string, string | o.Expression> = {};
   for (const entry of hostMetadata) {
     if (entry.value != null) {
@@ -237,49 +225,90 @@ export function buildHostMetadata(
     }
   }
 
-  // Parse and verify the `host` object on its own first, mirroring ngtsc's
-  // `evaluateHostExpressionBindings`, which runs before the decorator-based bindings are
-  // merged in. It throws when a binding/listener/class/style key holds a value that did not
+  // `parseHostBindings` throws when a binding/listener/class/style key holds a value that did not
   // fold to a string, and `verifyHostBindings` re-parses each binding expression collecting
   // syntax errors — NG5001 (HOST_BINDING_PARSE_ERROR) in both cases.
-  // https://github.com/angular/angular/blob/e3ac727/packages/compiler-cli/src/ngtsc/annotations/directive/src/shared.ts#L2049-L2067
-  if (diagCtx) {
-    let failed = false;
-    try {
-      const objBindings = parseHostBindings(hostObj);
-      const errors = verifyHostBindings(objBindings, createHostSourceSpan(diagCtx));
-      if (errors.length > 0) {
-        failed = true;
-        diagCtx.diagnostics.push({
-          category: 1,
-          code: ErrorCode.HOST_BINDING_PARSE_ERROR,
-          messageText: errors.map((error: ParseError) => error.msg).join('\n'),
-          filePath: diagCtx.filePath,
-          span: getHostBindingErrorSpan(errors[0], diagCtx),
-        });
-      }
-    } catch (e) {
-      failed = true;
-      diagCtx.diagnostics.push({
-        category: 1,
-        code: ErrorCode.HOST_BINDING_PARSE_ERROR,
-        messageText: e instanceof Error ? e.message : String(e),
-        filePath: diagCtx.filePath,
-        span: diagCtx.hostSpan,
-      });
+  let objBindings: ParsedHostBindings;
+  try {
+    objBindings = parseHostBindings(hostObj);
+  } catch (e) {
+    const message = e instanceof Error ? e.message : String(e);
+    if (!diagCtx) {
+      throw new Error(
+        `Failed to parse host bindings${className ? ` for ${className}` : ''}: ${message}`,
+      );
     }
-    if (failed) {
-      // ngtsc treats either failure as fatal for the class. Our recovery drops the broken
-      // `host` object — compiling it anyway would crash the downstream binding compiler on
-      // the very expressions `verifyHostBindings` rejected — and continues with the
-      // decorator-sourced bindings alone.
-      for (const key of Object.keys(hostObj)) {
-        delete hostObj[key];
-      }
-    }
+    diagCtx.diagnostics.push({
+      category: 1,
+      code: ErrorCode.HOST_BINDING_PARSE_ERROR,
+      messageText: message,
+      filePath: diagCtx.filePath,
+      span: diagCtx.hostSpan,
+    });
+    return parseHostBindings({});
   }
 
-  // @HostBinding('class.active') isActive -> '[class.active]': 'isActive'
+  const errors = verifyHostBindings(
+    objBindings,
+    diagCtx ? createHostSourceSpan(diagCtx) : createDummySourceSpan(''),
+  );
+  if (errors.length === 0) {
+    return objBindings;
+  }
+
+  const messageText = errors.map((error: ParseError) => error.msg).join('\n');
+  if (!diagCtx) {
+    throw new Error(
+      `Failed to parse host bindings${className ? ` for ${className}` : ''}: ${messageText}`,
+    );
+  }
+  diagCtx.diagnostics.push({
+    category: 1,
+    code: ErrorCode.HOST_BINDING_PARSE_ERROR,
+    messageText,
+    filePath: diagCtx.filePath,
+    span: getHostBindingErrorSpan(errors[0], diagCtx),
+  });
+  // ngtsc treats either failure as fatal for the class. Our recovery drops the broken
+  // `host` object — compiling it anyway would crash the downstream binding compiler on
+  // the very expressions `verifyHostBindings` rejected — and continues with the
+  // decorator-sourced bindings alone.
+  return parseHostBindings({});
+}
+
+/**
+ * Build host metadata from the evaluated `host` object, `@HostBinding`, and `@HostListener`
+ * decorators, mirroring ngtsc's `extractHostBindings`.
+ * https://github.com/angular/angular/blob/0af5e2a/packages/compiler-cli/src/ngtsc/annotations/directive/src/shared.ts#L597-L797
+ *
+ * Parses and verifies the `host` object on its own first, then merges `@HostBinding` and
+ * `@HostListener` entries directly into `bindings.properties` and `bindings.listeners` without
+ * re-parsing them through `parseHostBindings`.
+ *
+ * When `diagCtx` is provided, parse and verification failures are reported as NG5001
+ * (`HOST_BINDING_PARSE_ERROR`) diagnostics and compilation continues without the offending
+ * `host` object or `@HostBinding`; without `diagCtx`, failures throw.
+ *
+ * TODO(parity): an unfoldable `@HostBinding` argument (e.g. an imported constant in unoptimized
+ * mode) is silently dropped, so it neither overrides a same-named `host` entry nor reports ngtsc's
+ * error: https://github.com/angular/angular/blob/0af5e2a/packages/compiler-cli/src/ngtsc/annotations/directive/src/shared.ts#L641-L661
+ * `@HostListener` arguments are only folded within their own file, whereas ngtsc also follows
+ * imported constants: https://github.com/angular/angular/blob/0af5e2a/packages/compiler-cli/src/ngtsc/annotations/directive/src/shared.ts#L748-L759
+ */
+export function buildHostMetadata(
+  hostMetadata: nga.HostMetadataEntry[],
+  hostBindings: nga.HostBindingMetadata[],
+  hostListeners: nga.HostListenerMetadata[],
+  className?: string,
+  diagCtx?: HostBindingDiagnosticsContext,
+): ParsedHostBindings {
+  const bindings: ParsedHostBindings =
+    hostMetadata.length > 0
+      ? parseHostObjectMetadata(hostMetadata, className, diagCtx)
+      : parseHostBindings({});
+
+  // Merge @HostBinding decorators directly into `bindings.properties`, mirroring ngtsc.
+  // https://github.com/angular/angular/blob/0af5e2a/packages/compiler-cli/src/ngtsc/annotations/directive/src/shared.ts#L684-L706
   for (const binding of hostBindings) {
     if (!isStaticSourceNode(binding.memberName)) {
       continue;
@@ -293,71 +322,52 @@ export function buildHostMetadata(
       bindingName = binding.hostPropertyName;
     }
 
-    const key =
-      bindingName.startsWith('[') || bindingName.startsWith('(') ? bindingName : `[${bindingName}]`;
     // Ensure names that aren't valid identifiers (e.g. `is-a`) are emitted as quoted property reads.
-    // https://github.com/angular/angular/blob/c1829f6/packages/compiler-cli/src/ngtsc/annotations/directive/src/shared.ts#L685-L689
-    const hostPropertyValue = getSafePropertyAccessString('this', binding.memberName.text!);
-    if (diagCtx) {
-      const propertyKey = key.startsWith('[') && key.endsWith(']') ? key.slice(1, -1) : bindingName;
-      const errors = verifyHostBindings(
-        {
-          attributes: {},
-          listeners: {},
-          properties: {[propertyKey]: hostPropertyValue},
-          specialAttributes: {},
-        },
-        createHostSourceSpan(diagCtx),
-      );
-      if (errors.length > 0) {
-        diagCtx.diagnostics.push({
-          category: 1,
-          code: 5001,
-          messageText: errors.map((e) => e.msg).join('\n'),
-          filePath: diagCtx.filePath,
-          span: binding.decoratorSpan ?? diagCtx.hostSpan,
-        });
-        continue;
+    // https://github.com/angular/angular/blob/0af5e2a/packages/compiler-cli/src/ngtsc/annotations/directive/src/shared.ts#L684-L688
+    const hostPropertyValue = getSafePropertyAccessString('this', binding.memberName.text);
+    const errors = verifyHostBindings(
+      {
+        attributes: {},
+        listeners: {},
+        properties: {[bindingName]: hostPropertyValue},
+        specialAttributes: {},
+      },
+      diagCtx
+        ? createHostSourceSpan(diagCtx, binding.decoratorSpan ?? diagCtx.hostSpan)
+        : createDummySourceSpan(''),
+    );
+    if (errors.length > 0) {
+      const messageText = errors.map((e) => e.msg).join('\n');
+      if (!diagCtx) {
+        throw new Error(
+          `Failed to parse host bindings${className ? ` for ${className}` : ''}: ${messageText}`,
+        );
       }
+      diagCtx.diagnostics.push({
+        category: 1,
+        code: ErrorCode.HOST_BINDING_PARSE_ERROR,
+        messageText,
+        filePath: diagCtx.filePath,
+        span: binding.decoratorSpan ?? diagCtx.hostSpan,
+      });
+      continue;
     }
-    hostObj[key] = hostPropertyValue;
+    bindings.properties[bindingName] = hostPropertyValue;
   }
 
-  // Add @HostListener decorators as event bindings
-  // @HostListener('click', ['$event']) onClick($event) -> '(click)': 'onClick($event)'
+  // Merge @HostListener decorators directly into `bindings.listeners`, mirroring ngtsc.
+  // https://github.com/angular/angular/blob/0af5e2a/packages/compiler-cli/src/ngtsc/annotations/directive/src/shared.ts#L792
   for (const listener of hostListeners) {
     if (listener.resolvedEventName === undefined) {
       continue;
     }
-    const key = `(${listener.resolvedEventName})`;
     const args = listener.runtimeArgs
-      ? listener.runtimeArgs.join(', ')
-      : listener.args.map((arg) => (arg.text ? arg.text : 'null')).join(', ');
-    hostObj[key] = `${listener.methodName.text}(${args})`;
+      ? listener.runtimeArgs.join(',')
+      : listener.args.map((arg) => (arg.text ? arg.text : 'null')).join(',');
+    bindings.listeners[listener.resolvedEventName] = `${listener.methodName.text}(${args})`;
   }
 
-  // Use Angular's parseHostBindings to process the combined host object. With a `diagCtx`
-  // the `host` object was already parse-checked (and dropped if unparseable) above, so this
-  // cannot throw for it, and the decorator-sourced entries are constructed strings that
-  // always parse. Without a `diagCtx` the throw stands rather than being swallowed into a
-  // silently wrong definition; name the class, which the bare message from
-  // `@angular/compiler` does not.
-  // https://github.com/angular/angular/blob/e3ac727/packages/compiler-cli/src/ngtsc/annotations/directive/src/shared.ts#L2049-L2058
-  try {
-    const parsed = parseHostBindings(hostObj);
-    if (!diagCtx) {
-      const errors = verifyHostBindings(parsed, createDummySourceSpan(''));
-      if (errors.length > 0) {
-        throw new Error(errors.map((e) => e.msg).join('\n'));
-      }
-    }
-    return parsed;
-  } catch (e) {
-    const message = e instanceof Error ? e.message : String(e);
-    throw new Error(
-      `Failed to parse host bindings${className ? ` for ${className}` : ''}: ${message}`,
-    );
-  }
+  return bindings;
 }
 
 /**
