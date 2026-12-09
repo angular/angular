@@ -63,9 +63,9 @@ export function prepareAndCheckForConversion(
     node.initializer === undefined ||
     (ts.isIdentifier(node.initializer) && node.initializer.text === 'undefined');
 
-  const strictNullChecksEnabled = options.strict === true || options.strictNullChecks === true;
+  const strictNullChecksEnabled = options.strictNullChecks ?? options.strict !== false;
   const strictPropertyInitialization =
-    options.strict === true || options.strictPropertyInitialization === true;
+    options.strictPropertyInitialization ?? options.strict !== false;
 
   // Shorthand should never be used, as would expand the type of `T` to be `T|undefined`.
   // This wouldn't matter with strict null checks disabled, but it can break if this is
