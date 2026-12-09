@@ -28,6 +28,7 @@ import {
   signal,
   ɵTimerScheduler as TimerScheduler,
   Type,
+  viewChild,
   ViewChild,
   ViewChildren,
   ViewContainerRef,
@@ -369,6 +370,41 @@ describe('platform-server partial hydration integration', () => {
         const ssrContents = getAppContents(html);
 
         expect(ssrContents).toContain('"__nghDeferData__":{"d0":{"r":1,"s":2}}}');
+      });
+
+      it('should render `hydrate when` block on subsequent SSR requests when host has a signal query and block contains a nested template', async () => {
+        @Component({
+          selector: 'app',
+          template: `
+            <section>
+              @defer (hydrate when shouldHydrate()) {
+                <div class="deferred">
+                  @if (showInner()) {
+                    <span>Deferred content</span>
+                  }
+                </div>
+              } @placeholder {
+                <span>Placeholder</span>
+              }
+              <footer #outside>after</footer>
+            </section>
+          `,
+        })
+        class SimpleComponent {
+          shouldHydrate = signal(false);
+          showInner = signal(true);
+          // Tests in this file are JIT-compiled, so attach `@ViewChild` with `isSignal: true`
+          // to register the signal query metadata.
+          @ViewChild('outside', {isSignal: true} as any) outside = viewChild('outside');
+        }
+
+        const hydrationFeatures = () => [withIncrementalHydration()];
+
+        const firstHtml = await ssr(SimpleComponent, {hydrationFeatures});
+        expect(getAppContents(firstHtml)).toContain('Deferred content');
+
+        const secondHtml = await ssr(SimpleComponent, {hydrationFeatures});
+        expect(getAppContents(secondHtml)).toContain('Deferred content');
       });
     });
 
