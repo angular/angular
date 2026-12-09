@@ -6,7 +6,17 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {Component, computed, inject, input, linkedSignal, signal, viewChild} from '@angular/core';
+import {
+  Component,
+  computed,
+  effect,
+  inject,
+  input,
+  linkedSignal,
+  signal,
+  untracked,
+  viewChild,
+} from '@angular/core';
 import {KeyValuePipe} from '@angular/common';
 import {MatIconModule} from '@angular/material/icon';
 import {MatSnackBar, MatSnackBarModule} from '@angular/material/snack-bar';
@@ -24,7 +34,7 @@ import {Settings} from '../../application-services/settings';
 import {RouterTreeView} from './router-tree-view-modes';
 import {RouterTableVizComponent} from './router-table-viz/router-table-viz.component';
 import {RouterTreeVizComponent} from './router-tree-viz/router-tree-viz.component';
-import {getRouteLabel} from './router-tree-viz/router-tree-fns';
+import {findRoute, getRouteLabel} from './router-tree-fns';
 
 const RUN_GUARDS_AND_RESOLVERS_OPTIONS: RunGuardsAndResolvers[] = [
   'pathParamsChange',
@@ -66,7 +76,15 @@ export class RouterTreeComponent {
   private readonly snackBar = inject(MatSnackBar);
   private readonly settings = inject(Settings);
 
-  protected selectedRoute = this.createResettableSignal<Route | null>(null);
+  protected selectedRouteId = this.createResettableSignal<string | null>(null);
+  protected selectedRoute = computed<Route | null>(() => {
+    const routeId = this.selectedRouteId();
+    const root = this.routes()[0];
+    if (!routeId || !root) {
+      return null;
+    }
+    return findRoute(root, (r: Route) => r.id === routeId);
+  });
 
   protected hasStaticOptionRunGuardsAndResolvers = computed(() =>
     RUN_GUARDS_AND_RESOLVERS_OPTIONS.includes(
@@ -84,6 +102,25 @@ export class RouterTreeComponent {
 
   protected readonly RouterTreeView = RouterTreeView;
   protected readonly ROUTER_TREE_VIEWS = ROUTER_TREE_VIEWS;
+  private lastFilterFn: FilterFn | null = null;
+
+  constructor() {
+    // TODO(hawkgs): Consider whether storing the FilterFn
+    // as a signal and splitting `searchRoutes` into computed-s
+    // and linkedSignal-s might be better, instead of using an effect.
+    // It will definitely scatter the filtering logic.
+    effect(() => {
+      // Use `routes` as a dependency to trigger
+      // a new search with the updated data in order
+      // to avoid stale search results.
+      this.routes();
+      untracked(() => {
+        if (this.lastFilterFn) {
+          this.searchRoutes(this.lastFilterFn);
+        }
+      });
+    });
+  }
 
   togglePathSettings(): void {
     this.filter().clearFilter();
@@ -140,8 +177,8 @@ export class RouterTreeComponent {
     this.appOperations.viewSourceFromRouter(functionName, type, this.frameManager.selectedFrame()!);
   }
 
-  navigateRoute(route: any): void {
-    this.messageBus.emit('navigateRoute', [route.data.path]);
+  navigateRoute(route: Route): void {
+    this.messageBus.emit('navigateRoute', [route.path]);
   }
 
   navigateMatchedRoute(dir: 'prev' | 'next') {
@@ -155,43 +192,13 @@ export class RouterTreeComponent {
     this.currentSearchMatch.set(newMatchedRoute);
   }
 
-  handleFilter(filterFn: FilterFn): void {
-    this.currentSearchMatchIdx.set(-1);
-    this.searchMatches.set([]);
-
-    const matches: Route[] = [];
-
-    const root = this.routes()[0];
-    const queue: {route: Route; parent: Route | null}[] = [{route: root, parent: null}];
-
-    while (queue.length) {
-      const {route, parent} = queue.pop()!;
-
-      const path = this.getRoutePath(route, parent).toLowerCase();
-      if (filterFn(path).length) {
-        matches.push(route);
-      }
-
-      if (route?.children) {
-        for (const child of route.children) {
-          queue.push({route: child, parent: route});
-        }
-      }
-    }
-
-    this.searchMatches.update((curr) => curr.concat(matches));
-
-    // Select the first match, if there are any.
-    if (this.searchMatches().length) {
-      this.navigateMatchedRoute('next');
-    } else {
-      this.currentSearchMatch.set(null);
-      this.currentSearchMatchIdx.set(-1);
-    }
+  onSearch(filterFn: FilterFn): void {
+    this.searchRoutes(filterFn);
+    this.lastFilterFn = filterFn;
   }
 
   onViewChange(e: Event) {
-    const value = (e.target as HTMLInputElement).value as RouterTreeView;
+    const value = (e.target as HTMLSelectElement).value as RouterTreeView;
     this.settings.routerTreeView.set(value);
     this.filter().clearFilter();
   }
@@ -211,5 +218,44 @@ export class RouterTreeComponent {
     const showFullPath =
       this.showFullPath() || this.settings.routerTreeView() === RouterTreeView.Table;
     return getRouteLabel(route, parent, showFullPath);
+  }
+
+  private searchRoutes(filterFn: FilterFn): void {
+    this.currentSearchMatchIdx.set(-1);
+    this.searchMatches.set([]);
+
+    const matches: Route[] = [];
+
+    const root = this.routes()[0];
+    if (!root) {
+      return;
+    }
+
+    const queue: {route: Route; parent: Route | null}[] = [{route: root, parent: null}];
+
+    while (queue.length) {
+      const {route, parent} = queue.pop()!;
+
+      const path = this.getRoutePath(route, parent).toLowerCase();
+      if (filterFn(path).length) {
+        matches.push(route);
+      }
+
+      if (route?.children) {
+        for (let i = route.children.length - 1; i >= 0; i--) {
+          queue.push({route: route.children[i], parent: route});
+        }
+      }
+    }
+
+    this.searchMatches.update((curr) => curr.concat(matches));
+
+    // Select the first match, if there are any.
+    if (this.searchMatches().length) {
+      this.navigateMatchedRoute('next');
+    } else {
+      this.currentSearchMatch.set(null);
+      this.currentSearchMatchIdx.set(-1);
+    }
   }
 }

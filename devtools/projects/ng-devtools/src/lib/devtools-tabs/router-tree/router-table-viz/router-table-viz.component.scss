@@ -56,6 +56,7 @@
         color: var(--color-text);
         text-align: left;
         cursor: pointer;
+        margin-right: 0.375rem;
 
         &.active {
           color: var(--dynamic-green-01);
@@ -64,6 +65,17 @@
         &:hover {
           text-decoration: underline;
         }
+      }
+
+      .active-icon {
+        position: relative;
+        display: inline-block;
+        width: 10px;
+        height: 10px;
+        font-size: 10px;
+        color: var(--dynamic-green-01);
+        vertical-align: middle;
+        top: -1px;
       }
     }
   }

@@ -6,29 +6,28 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {afterRenderEffect, Component, input, linkedSignal, output, viewChild} from '@angular/core';
+import {afterRenderEffect, Component, computed, input, output, viewChild} from '@angular/core';
 import {Route} from '../../../../../../protocol';
 
 import {SvgD3Node, TreeVisualizerConfig} from '../../../shared/tree-visualizer/tree-visualizer';
 import {TreeVisualizerComponent} from '../../../shared/tree-visualizer/tree-visualizer.component';
 import {
-  findRouteNode,
+  findRoute,
   RouterTreeD3Node,
   RouterTreeNode,
   RouterTreeVisualizer,
   transformRoutesIntoVisTree,
-} from './router-tree-fns';
+} from '../router-tree-fns';
 
 const NODE_SNAP_SCALE = 0.6;
 
 @Component({
   selector: 'ng-router-tree-viz',
   templateUrl: './router-tree-viz.component.html',
-  styleUrl: './router-tree-viz.component.scss',
   imports: [TreeVisualizerComponent],
 })
 export class RouterTreeVizComponent {
-  private readonly routerTree = viewChild.required<RouterTreeVisualizer>('routerTree');
+  private readonly routerTree = viewChild<RouterTreeVisualizer>('routerTree');
 
   protected readonly routes = input.required<Route[]>();
   protected readonly currentMatchedRoute = input.required<Route | null>();
@@ -40,7 +39,7 @@ export class RouterTreeVizComponent {
     d3NodeModifier: (n) => this.d3NodeModifier(n),
   };
 
-  protected readonly d3RootNode = linkedSignal<RouterTreeNode | null>(() => {
+  protected readonly d3RootNode = computed<RouterTreeNode | null>(() => {
     const routes = this.routes();
     if (routes.length) {
       return transformRoutesIntoVisTree(routes[0], this.showFullPath());
@@ -54,7 +53,7 @@ export class RouterTreeVizComponent {
       read: (routeNode) => {
         const node = routeNode();
         if (node) {
-          this.routerTree().snapToNode(node, NODE_SNAP_SCALE);
+          this.routerTree()?.snapToNode(node, NODE_SNAP_SCALE);
         }
       },
     });
@@ -62,30 +61,30 @@ export class RouterTreeVizComponent {
 
   onRouterTreeRender({initial}: {initial: boolean}) {
     if (initial) {
-      this.routerTree().snapToRoot(NODE_SNAP_SCALE);
+      this.routerTree()?.snapToRoot(NODE_SNAP_SCALE);
     }
   }
 
   nodeClick(node: RouterTreeD3Node) {
     this.routeSelect.emit(node.data.original);
-    this.routerTree().snapToNode(node.data, 0.7);
+    this.routerTree()?.snapToNode(node.data, 0.7);
   }
 
   private highlightNode(route: Route | null) {
     const root = this.d3RootNode();
     if (!root || !route) {
-      this.routerTree().highlightNode(null);
+      this.routerTree()?.highlightNode(null);
       return;
     }
 
-    const routeNode = findRouteNode(route, root);
+    const routeNode = findRoute(root, (r) => r.id === route.id);
     if (!routeNode) {
       throw new Error(
         'The route was not found in the mapped router tree visualization data structure.',
       );
     }
 
-    this.routerTree().highlightNode(routeNode);
+    this.routerTree()?.highlightNode(routeNode);
 
     return routeNode;
   }

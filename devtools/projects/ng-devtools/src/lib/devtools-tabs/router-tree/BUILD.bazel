@@ -24,6 +24,15 @@ ts_project(
     ],
 )
 
+ts_project(
+    name = "router-tree-fns",
+    srcs = ["router-tree-fns.ts"],
+    deps = [
+        "//devtools/projects/ng-devtools/src/lib/shared/tree-visualizer",
+        "//devtools/projects/protocol",
+    ],
+)
+
 ng_project(
     name = "router-tree",
     srcs = [
@@ -34,6 +43,7 @@ ng_project(
         ":router_tree_styles",
     ],
     deps = [
+        ":router-tree-fns",
         ":router-tree-view-modes",
         "//:node_modules/@angular/common",
         "//:node_modules/@angular/core",
@@ -44,7 +54,6 @@ ng_project(
         "//devtools/projects/ng-devtools/src/lib/devtools-tabs/router-tree/router-details-row",
         "//devtools/projects/ng-devtools/src/lib/devtools-tabs/router-tree/router-table-viz",
         "//devtools/projects/ng-devtools/src/lib/devtools-tabs/router-tree/router-tree-viz",
-        "//devtools/projects/ng-devtools/src/lib/devtools-tabs/router-tree/router-tree-viz:router-tree-fns",
         "//devtools/projects/ng-devtools/src/lib/shared/angie",
         "//devtools/projects/ng-devtools/src/lib/shared/button",
         "//devtools/projects/ng-devtools/src/lib/shared/filter",
@@ -57,12 +66,14 @@ ts_test_library(
     name = "router_tree_test",
     srcs = [
         "router-tree.component.spec.ts",
+        "router-tree-fns.spec.ts",
     ],
     visibility = [
         "//visibility:private",
     ],
     deps = [
         ":router-tree",
+        ":router-tree-fns",
         ":router-tree-view-modes",
         ":testing-utils",
         "//:node_modules/@angular/core",

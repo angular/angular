@@ -15,7 +15,7 @@ import {Settings} from '../../application-services/settings';
 import {SETTINGS_MOCK} from '../../application-services/test-utils/settings_mock';
 import {RouterTreeComponent} from './router-tree.component';
 import {RouterTreeView} from './router-tree-view-modes';
-import {createRootRoute} from './testing-utils';
+import {createRootRoute, createRoute} from './testing-utils';
 import SpyObj = jasmine.SpyObj;
 
 // Should match the debounce of the `ng-filter` in the template.
@@ -64,7 +64,6 @@ describe('RouterTreeComponent', () => {
 
   async function toggleShowFullPath() {
     query<HTMLInputElement>('#show-full-path')!.click();
-    jasmine.clock().tick(FILTER_DEBOUNCE);
     await fixture.whenStable();
   }
 
@@ -129,11 +128,7 @@ describe('RouterTreeComponent', () => {
     });
 
     it('should call emit navigateRoute', () => {
-      component.navigateRoute({
-        data: {
-          path: '/home',
-        },
-      });
+      component.navigateRoute(createRoute('/home'));
       expect(messageBus.emit).toHaveBeenCalledTimes(1);
       expect(messageBus.emit).toHaveBeenCalledWith('navigateRoute', ['/home']);
     });
@@ -233,7 +228,7 @@ describe('RouterTreeComponent', () => {
         await search('users');
         await search('');
 
-        expect(getTablePaths().length).toEqual(5);
+        expect(getTablePaths().length).toEqual(4);
       });
 
       it('should clear the search when the view changes', async () => {
@@ -241,11 +236,9 @@ describe('RouterTreeComponent', () => {
         expect(getMatchesCount()).toEqual('1 of 1');
 
         await changeView(RouterTreeView.Table);
-        jasmine.clock().tick(FILTER_DEBOUNCE);
-        await fixture.whenStable();
 
         expect(query<HTMLInputElement>('ng-filter input')!.value).toEqual('');
-        expect(getTablePaths().length).toEqual(5);
+        expect(getTablePaths().length).toEqual(4);
       });
     });
 

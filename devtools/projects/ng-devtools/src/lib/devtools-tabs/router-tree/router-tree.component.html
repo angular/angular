@@ -2,7 +2,7 @@
   <div class="header">
     <ng-filter
       #filterCmp
-      (filter)="handleFilter($event)"
+      (filter)="onSearch($event)"
       (nextMatched)="navigateMatchedRoute('next')"
       (prevMatched)="navigateMatchedRoute('prev')"
       [matchesCount]="searchMatches().length"
@@ -55,17 +55,16 @@
                 [routes]="routes()"
                 [currentMatchedRoute]="currentSearchMatch()"
                 [showFullPath]="showFullPath()"
-                (routeSelect)="selectedRoute.set($event)"
+                (routeSelect)="selectedRouteId.set($event.id)"
               />
             }
             @case (RouterTreeView.Table) {
               <ng-router-table-viz
                 [routes]="routes()"
-                [currentMatchedRoute]="currentSearchMatch()"
                 [searchMatches]="searchMatches()"
                 [isFilterActive]="filter().hasFilterText()"
                 [selectedRoute]="selectedRoute()"
-                (routeSelect)="selectedRoute.set($event)"
+                (routeSelect)="selectedRouteId.set($event.id)"
               />
             }
           }
@@ -79,7 +78,7 @@
       <as-split-area size="30" minSize="20">
         <div class="side-pane">
           <h2 class="router-title">Routes Details</h2>
-          <button ng-button btnType="icon" class="close-btn" (click)="selectedRoute.set(null)">
+          <button ng-button btnType="icon" class="close-btn" (click)="selectedRouteId.set(null)">
             <mat-icon>close</mat-icon>
           </button>
 

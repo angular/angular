@@ -6,9 +6,9 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {TreeD3Node, TreeNode} from '../../../shared/tree-visualizer/tree-visualizer';
-import {Route} from '../../../../../../protocol';
-import {TreeVisualizerComponent} from '../../../shared/tree-visualizer/tree-visualizer.component';
+import {TreeD3Node, TreeNode} from '../../shared/tree-visualizer/tree-visualizer';
+import {Route} from '../../../../../protocol';
+import {TreeVisualizerComponent} from '../../shared/tree-visualizer/tree-visualizer.component';
 
 export interface RouterTreeNode extends TreeNode, Route {
   original: Route;
@@ -65,16 +65,19 @@ export function transformRoutesIntoVisTree(root: Route, showFullPath: boolean): 
   return rootNode!;
 }
 
-export function findRouteNode(route: Route, root: RouterTreeNode): RouterTreeNode | null {
+export function findRoute<T extends {children?: T[]}>(
+  root: T,
+  predicate: (route: T) => boolean,
+): T | null {
   const queue = [root];
 
   while (queue.length) {
-    const node = queue.pop();
-    if (node?.original === route) {
-      return node;
+    const route = queue.pop();
+    if (route && predicate(route)) {
+      return route;
     }
-    if (node?.children) {
-      for (const child of node.children) {
+    if (route?.children) {
+      for (const child of route.children) {
         queue.push(child);
       }
     }
