@@ -188,6 +188,9 @@ impl HostDirectiveEntry {
 pub struct Reference {
     pub file: FileId,
     pub name: String,
+    /// Exact symbol identity when known, disambiguating top-level declarations from same-named
+    /// declarations inside `declare module '...' { ... }` blocks.
+    pub reference_id: Option<ReferenceId>,
     /// External package publishing this symbol (`None` for local or relative workspace files).
     pub owning_reference: Option<OwningReference>,
     /// Local binding name for this symbol in each file that binds it (declaring file, importers,
@@ -287,6 +290,7 @@ impl Reference {
         Self {
             file: r.file,
             name: r.name.clone(),
+            reference_id: r.reference_id,
             owning_reference: r.owning_reference.clone(),
             aliases,
             is_default_export: r.is_default_export,
@@ -469,6 +473,7 @@ impl DeclarationData {
         let reference = Reference {
             file: class.reference_id.file,
             name: name.clone(),
+            reference_id: Some(class.reference_id),
             owning_reference: None,
             aliases,
             is_default_export: false,
@@ -736,6 +741,19 @@ pub struct FileData {
 impl FileData {
     pub(crate) fn is_dts(&self) -> bool {
         self.format.is_some_and(crate::host::ModuleFormat::is_dts)
+    }
+
+    /// Look up a class declaration by `ReferenceId` when known (preventing collisions with
+    /// same-named declarations inside ambient module blocks), falling back to name lookup.
+    pub(crate) fn lookup_class(
+        &self,
+        reference_id: Option<ReferenceId>,
+        name: &str,
+    ) -> Option<&ClassInfo> {
+        if let Some(ref_id) = reference_id {
+            return self.symbol_index.get(&ref_id);
+        }
+        self.class_index.get(name)
     }
 
     /// Static and dynamic import dependencies included in the program closure (`ProgramFiles`).

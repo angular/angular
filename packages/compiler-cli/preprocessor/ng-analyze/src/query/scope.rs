@@ -40,7 +40,9 @@ pub(crate) async fn resolve_reference_async(
     ctx: &QueryContext,
 ) -> Option<crate::ClassInfo> {
     let evaluated_file = ctx.analyze_file_evaluated(reference.file).await;
-    evaluated_file.class_index.get(&reference.name).cloned()
+    evaluated_file
+        .lookup_class(reference.reference_id, &reference.name)
+        .cloned()
 }
 
 /// Resolve a scope declaration or imported NgModule. Under a bounded local scope, read Stage-1
@@ -57,7 +59,9 @@ async fn resolve_scope_reference(
     }
 
     let syntax = ctx.analyze_file_syntax(reference.file).await;
-    let mut info = syntax.class_index.get(&reference.name)?.clone();
+    let mut info = syntax
+        .lookup_class(reference.reference_id, &reference.name)?
+        .clone();
     if let Some(class) = syntax
         .classes
         .iter()
@@ -435,6 +439,7 @@ impl QueryEngine {
         crate::types::analysis::Reference {
             file: info.reference_id.file,
             name: info.class_name.clone(),
+            reference_id: Some(info.reference_id),
             owning_reference: None,
             aliases,
             is_default_export: r.is_default_export,

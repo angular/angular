@@ -25,6 +25,9 @@ pub async fn resolve_declaration_async(
     else {
         return None;
     };
+    if resolved.ambient_module.is_some() {
+        return None;
+    }
     let decl_file_id = ctx.engine.intern_path(&resolved.file_path);
     let evaluated = ctx.analyze_file_evaluated(decl_file_id).await;
     let parsed = ctx.parse_file(decl_file_id).await;

@@ -680,6 +680,9 @@ async fn imported_function_facts(
     else {
         return None;
     };
+    if resolved.ambient_module.is_some() {
+        return None;
+    }
     let file_id = resolved
         .aliases
         .first()

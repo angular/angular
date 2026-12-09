@@ -380,6 +380,26 @@ impl QueryContext {
         }
     }
 
+    /// Candidate tsconfig `.d.ts` files that may declare `declare module '<specifier>'`, without
+    /// depending on every `.d.ts` in the tsconfig. Records that `consumer_file` looked up
+    /// `specifier`, so editing an unrelated `.d.ts` only evicts `consumer_file` if it starts or
+    /// stops declaring `specifier`.
+    pub async fn ambient_module_candidates(
+        &self,
+        specifier: &str,
+        consumer_file: FileId,
+    ) -> Vec<FileId> {
+        self.record_file(crate::query::engine::ROOTS_FILE_ID);
+        self.record_file(consumer_file);
+        self.engine
+            .record_ambient_module_dependent(specifier, consumer_file);
+        let cached = self.engine.query(QueryKey::AmbientModuleFiles).await;
+        let QueryValue::AmbientModuleFiles(index) = &*cached.value else {
+            unreachable!("AmbientModuleFiles must yield AmbientModuleFiles");
+        };
+        index.get(specifier).cloned().unwrap_or_default()
+    }
+
     /// The first `.d.ts` at or after `position` in the tsconfig's `files` that may declare
     /// ambient global value `name`, and its position (see
     /// [`QueryEngine::next_ambient_global_candidate`]). Records that `consumer_file` looked up

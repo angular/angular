@@ -28,7 +28,7 @@ use crate::query::{FileId, QueryContext};
 use crate::types::analysis::OwningReference;
 use crate::types::ParsedFile;
 use futures::future::{BoxFuture, FutureExt};
-use oxc_ast::{ast::Expression, AstKind};
+use oxc_ast::ast::Expression;
 use oxc_semantic::SymbolId;
 use oxc_span::Span;
 use std::collections::{HashMap, HashSet};
@@ -238,8 +238,8 @@ enum EvalTask {
     /// Top-level declaration identified by local `SymbolId` (rather than export name, which may
     /// be aliased via `export { local as exported }` or `export default local`).
     Declaration { symbol: SymbolId },
-    /// Unnamed `export default <expression>`.
-    DefaultExpression,
+    /// Unnamed `export default <expression>` (optionally scoped to a `declare module` block).
+    DefaultExpression { ambient_module: Option<String> },
     /// Static member access on a class in this file.
     Member {
         base: ValueReference,
@@ -349,12 +349,16 @@ fn run_task_locked(
         };
         match task {
             EvalTask::Declaration { symbol } => evaluate_symbol_declaration(*symbol, &input),
-            EvalTask::DefaultExpression => match find_default_export_expression(dep) {
-                Some(expr) => evaluate_expression(expr, &input),
-                None => {
-                    ResolvedValue::dynamic(file_id, Span::default(), DynamicReason::ExportNotFound)
+            EvalTask::DefaultExpression { ambient_module } => {
+                match find_default_export_expression(dep, ambient_module.as_deref()) {
+                    Some(expr) => evaluate_expression(expr, &input),
+                    None => ResolvedValue::dynamic(
+                        file_id,
+                        Span::default(),
+                        DynamicReason::ExportNotFound,
+                    ),
                 }
-            },
+            }
             EvalTask::Member { base, member } => evaluate_static_member(base, member, &input),
             EvalTask::Call {
                 callee,
@@ -370,11 +374,13 @@ fn run_task_locked(
 enum ResolutionKey {
     Member {
         file: FileId,
+        symbol: Option<SymbolId>,
         class: String,
         member: String,
     },
     Call {
         file: FileId,
+        symbol: Option<SymbolId>,
         callee: String,
         member: Option<String>,
         args_fingerprint: u64,
@@ -466,6 +472,7 @@ fn resolve_hole<'a, 's>(
             IncompleteDep::Member { base, member } => (
                 ResolutionKey::Member {
                     file: base.file,
+                    symbol: base.reference_id.map(|r| r.symbol),
                     class: base.name.clone(),
                     member: member.clone(),
                 },
@@ -476,6 +483,7 @@ fn resolve_hole<'a, 's>(
             IncompleteDep::Call { callee, args } => (
                 ResolutionKey::Call {
                     file: callee.file,
+                    symbol: callee.reference_id.map(|r| r.symbol),
                     callee: callee.name.clone(),
                     member: callee.member.clone(),
                     args_fingerprint: fingerprint_args(&args),
@@ -757,7 +765,9 @@ fn resolve_named_export<'a, 's>(
                 let completed = complete_value(
                     ctx,
                     decl_file_id,
-                    EvalTask::DefaultExpression,
+                    EvalTask::DefaultExpression {
+                        ambient_module: default_export.ambient_module,
+                    },
                     None,
                     state,
                     depth + 1,
@@ -771,19 +781,15 @@ fn resolve_named_export<'a, 's>(
 
                 let syntax = ctx.analyze_file_syntax(decl_file_id).await;
                 let parsed = ctx.parse_file(decl_file_id).await;
-                // `ClassInfo::name_span` is UTF-16; `ValueReference::span` must be a byte span.
-                let (symbol_name, symbol_span) = {
-                    let guard = parsed.lock().unwrap();
-                    guard.with_dependent(|_, dep| {
-                        let scoping = dep.semantic.scoping();
-                        (
-                            scoping.symbol_name(decl.symbol_id).to_string(),
-                            scoping.symbol_span(decl.symbol_id),
-                        )
-                    })
-                };
-
-                if let Some(info) = syntax.class_index.get(&symbol_name) {
+                let decl_ref_id = crate::query::ReferenceId::new(decl_file_id, decl.symbol_id);
+                if let Some(info) = syntax.symbol_index.get(&decl_ref_id) {
+                    // `ClassInfo::name_span` is UTF-16; `ValueReference::span` must be a byte span.
+                    let symbol_span = {
+                        let guard = parsed.lock().unwrap();
+                        guard.with_dependent(|_, dep| {
+                            dep.semantic.scoping().symbol_span(decl.symbol_id)
+                        })
+                    };
                     return ResolvedValue::Reference(ValueReference {
                         file: decl_file_id,
                         name: info.class_name.clone(),
@@ -887,14 +893,43 @@ fn resolve_named_export<'a, 's>(
     .boxed()
 }
 
-fn find_default_export_expression<'r, 'a>(
-    dep: &'r crate::types::ParsedFileDependent<'a>,
+fn find_default_export_expression_in_stmts<'r, 'a>(
+    stmts: &'r [oxc_ast::ast::Statement<'a>],
 ) -> Option<&'r Expression<'a>> {
-    for node in dep.semantic.nodes() {
-        if let AstKind::ExportDefaultDeclaration(decl) = node.kind() {
+    for stmt in stmts {
+        if let oxc_ast::ast::Statement::ExportDefaultDeclaration(decl) = stmt {
             if let Some(expr) = decl.declaration.as_expression() {
                 return Some(expr);
             }
+        }
+    }
+    for stmt in stmts {
+        if let oxc_ast::ast::Statement::TSExportAssignment(assign) = stmt {
+            return Some(&assign.expression);
+        }
+    }
+    None
+}
+
+fn find_default_export_expression<'r, 'a>(
+    dep: &'r crate::types::ParsedFileDependent<'a>,
+    ambient_module: Option<&str>,
+) -> Option<&'r Expression<'a>> {
+    let Some(spec) = ambient_module else {
+        return find_default_export_expression_in_stmts(&dep.program.body);
+    };
+    for stmt in &dep.program.body {
+        let oxc_ast::ast::Statement::TSExternalModuleDeclaration(mod_decl) = stmt else {
+            continue;
+        };
+        if mod_decl.id.value.as_str() != spec {
+            continue;
+        }
+        let Some(block) = &mod_decl.body else {
+            continue;
+        };
+        if let Some(expr) = find_default_export_expression_in_stmts(&block.body) {
+            return Some(expr);
         }
     }
     None
@@ -3041,6 +3076,407 @@ mod tests {
         assert_eq!(
             mwp_ng_module_name(&expect_array(&value_5061)[0]),
             "RouterModule"
+        );
+    }
+
+    fn host_attr_value(engine: &Arc<QueryEngine>, path: &str, key: &str) -> Option<String> {
+        let wire = engine.analyze_file_wire_blocking(path, true);
+        let result = wire.0.as_ref().expect("wire analysis should succeed");
+        let dir = result.classes[0]
+            .directive
+            .as_ref()
+            .expect("expected directive metadata");
+        dir.host_metadata
+            .as_ref()?
+            .iter()
+            .find(|entry| entry.key == key)
+            .and_then(|entry| entry.value.clone())
+    }
+
+    #[test]
+    fn clutz_ambient_module_enum_in_host_resolved_file_and_tsconfig() {
+        let roles_dts = r#"
+            declare module 'goog:goog.a11y.aria.Role' {
+                import {Role} from 'google3/third_party/javascript/closure/a11y/aria/roles';
+                export default Role;
+            }
+            declare module 'google3/third_party/javascript/closure/a11y/aria/roles' {
+                export enum Role {
+                    ROW = 'row',
+                    GRID = 'grid',
+                }
+            }
+        "#;
+        let dir_from_google3 = r#"
+            import { Directive } from '@angular/core';
+            import { Role } from 'google3/third_party/javascript/closure/a11y/aria/roles';
+            @Directive({
+                selector: '[myRow]',
+                host: { role: Role.ROW },
+            })
+            export class RowDirective {}
+        "#;
+        let dir_from_goog = r#"
+            import { Directive } from '@angular/core';
+            import Role from 'goog:goog.a11y.aria.Role';
+            @Directive({
+                selector: '[myGrid]',
+                host: { role: Role.GRID },
+            })
+            export class GridDirective {}
+        "#;
+
+        // 1. Resolved directly via path alias to `roles.d.ts` (zero ambient-index needed for google3/...).
+        let fs = crate::test_utils::create_test_fs(&[
+            (
+                "/ws/third_party/javascript/closure/a11y/aria/roles.d.ts",
+                roles_dts,
+            ),
+            ("/ws/row.directive.ts", dir_from_google3),
+            ("/ws/grid.directive.ts", dir_from_goog),
+        ]);
+        let resolver = Arc::new(ResolverGeneric::new_with_file_system(
+            fs.clone(),
+            ResolveOptions {
+                extensions: vec![".ts".into(), ".d.ts".into()],
+                alias: vec![(
+                    "google3/third_party/javascript/closure/a11y/aria/roles".into(),
+                    vec![oxc_resolver::AliasValue::Path(
+                        "/ws/third_party/javascript/closure/a11y/aria/roles.d.ts".into(),
+                    )],
+                )],
+                ..ResolveOptions::default()
+            },
+        ));
+        let engine = QueryEngine::new_default(
+            fs,
+            resolver,
+            Arc::new(ResourceRegistry::default()),
+            Arc::new(std::sync::RwLock::new(vec![
+                PathBuf::from("/ws/row.directive.ts"),
+                PathBuf::from("/ws/grid.directive.ts"),
+            ])),
+        );
+
+        // `google3/.../roles` resolves directly to `roles.d.ts` without even needing tsconfig_dts_files!
+        assert_eq!(
+            host_attr_value(&engine, "/ws/row.directive.ts", "role").as_deref(),
+            Some("row")
+        );
+        assert!(
+            engine.cache.get(&QueryKey::AmbientModuleFiles).is_none(),
+            "resolved-file ambient module lookup must not build AmbientModuleFiles"
+        );
+
+        // `goog:goog.a11y.aria.Role` has no path mapping; once `roles.d.ts` is in tsconfig_dts_files,
+        // it resolves through the chained ambient module in the same `.d.ts` file.
+        *engine.tsconfig_dts_files.write().unwrap() = vec![PathBuf::from(
+            "/ws/third_party/javascript/closure/a11y/aria/roles.d.ts",
+        )];
+        assert_eq!(
+            host_attr_value(&engine, "/ws/grid.directive.ts", "role").as_deref(),
+            Some("grid")
+        );
+    }
+
+    #[test]
+    fn ambient_module_colliding_names_defaults_and_scoped_imports() {
+        let dts = r#"
+            // Top-level class sharing name with ambient-module enums must not hijack resolution.
+            export declare class Role {}
+            export default 'top-level-default';
+
+            declare module 'mod-a' {
+                import { Role as ImportedRole } from 'mod-b';
+                export enum Role { ROW = 'from-a' }
+                export class Config {
+                    static readonly VAL = 'cfg-a';
+                }
+                export const FROM_IMPORT = ImportedRole.ROW;
+                export default 'default-a';
+            }
+            declare module 'mod-b' {
+                export enum Role { ROW = 'from-b' }
+                export class Config {
+                    static readonly VAL = 'cfg-b';
+                }
+                export const LIT_INIT = 'lit-init';
+                export const LIT_TYPE: 'lit-type';
+                export default 'default-b';
+            }
+            declare module 'mod-c' {
+                import { Role as ImportedRole } from 'mod-a';
+                export const FROM_IMPORT = ImportedRole.ROW;
+            }
+            declare module 'mod-reexport' {
+                enum Inner { ITEM = 'item' }
+                export { Inner as Outer };
+                export { LIT_INIT as REEXPORTED_INIT } from 'mod-b';
+                export * from 'mod-b';
+            }
+            declare namespace ಠ_ಠ.clutz.my.aria {
+                enum ClutzRole { MENU = 'menu' }
+            }
+            declare module 'goog:my.aria.ClutzRole' {
+                import ClutzRole = ಠ_ಠ.clutz.my.aria.ClutzRole;
+                export default ClutzRole;
+            }
+            declare module 'goog:my.aria' {
+                import alias = ಠ_ಠ.clutz.my.aria;
+                export = alias;
+            }
+        "#;
+        let app = r#"
+            import { Directive } from '@angular/core';
+            import defA, { Role as RoleA, Config as ConfigA, FROM_IMPORT as FromB } from 'mod-a';
+            import defB, { Role as RoleB, Config as ConfigB, LIT_INIT, LIT_TYPE } from 'mod-b';
+            import { FROM_IMPORT as FromA } from 'mod-c';
+            import * as nsB from 'mod-b';
+            import { Outer, REEXPORTED_INIT, LIT_TYPE as STAR_LIT } from 'mod-reexport';
+            import ClutzDefault from 'goog:my.aria.ClutzRole';
+            import { ClutzRole as ClutzNamed } from 'goog:my.aria';
+
+            @Directive({
+                selector: '[test]',
+                host: {
+                    roleA: RoleA.ROW,
+                    roleB: RoleB.ROW,
+                    nsRoleB: nsB.Role.ROW,
+                    cfgA: ConfigA.VAL,
+                    cfgB: ConfigB.VAL,
+                    defA: defA,
+                    defB: defB,
+                    fromB: FromB,
+                    fromA: FromA,
+                    litInit: LIT_INIT,
+                    litType: LIT_TYPE,
+                    outer: Outer.ITEM,
+                    reexportedInit: REEXPORTED_INIT,
+                    starLit: STAR_LIT,
+                    clutzDefault: ClutzDefault.MENU,
+                    clutzNamed: ClutzNamed.MENU,
+                },
+            })
+            export class TestDirective {}
+        "#;
+
+        let engine = build_engine(
+            &[("/app/ambient.d.ts", dts), ("/app/app.ts", app)],
+            &["/app/app.ts"],
+        );
+        *engine.tsconfig_dts_files.write().unwrap() = vec![PathBuf::from("/app/ambient.d.ts")];
+
+        let expected = [
+            ("roleA", "from-a"),
+            ("roleB", "from-b"),
+            ("nsRoleB", "from-b"),
+            ("cfgA", "cfg-a"),
+            ("cfgB", "cfg-b"),
+            ("defA", "default-a"),
+            ("defB", "default-b"),
+            ("fromB", "from-b"),
+            ("fromA", "from-a"),
+            ("litInit", "lit-init"),
+            ("litType", "lit-type"),
+            ("outer", "item"),
+            ("reexportedInit", "lit-init"),
+            ("starLit", "lit-type"),
+            ("clutzDefault", "menu"),
+            ("clutzNamed", "menu"),
+        ];
+        for (key, value) in expected {
+            assert_eq!(
+                host_attr_value(&engine, "/app/app.ts", key).as_deref(),
+                Some(value),
+                "host entry `{key}` should evaluate to `{value}`"
+            );
+        }
+    }
+
+    #[test]
+    fn bounded_evaluation_skips_ambient_module_dts_files() {
+        let engine = build_engine(
+            &[
+                (
+                    "/app/roles.d.ts",
+                    "declare module 'goog:roles' { export enum Role { ROW = 'row' } }",
+                ),
+                (
+                    "/app/app.ts",
+                    r#"
+                    import { Directive } from '@angular/core';
+                    import { Role } from 'goog:roles';
+                    @Directive({ selector: '[d]', host: { role: Role.ROW } })
+                    export class D {}
+                    "#,
+                ),
+            ],
+            &["/app/app.ts"],
+        );
+        *engine.tsconfig_dts_files.write().unwrap() = vec![PathBuf::from("/app/roles.d.ts")];
+        let app_id = engine.intern_path("/app/app.ts");
+        let roles_id = engine.intern_path("/app/roles.d.ts");
+        let ctx = QueryContext::new(engine.clone());
+        let syntax = block_on_with_timeout({
+            let ctx = ctx.clone();
+            async move { ctx.analyze_file_syntax(app_id).await }
+        });
+        let crate::analyzer::DecoratorData::Directive(dir) = &syntax.classes[0].decorator else {
+            panic!("expected a directive classification");
+        };
+        let host_raw = dir.host_expr.as_ref().unwrap().raw().clone();
+        let allowed = HashSet::from([app_id]);
+        let evaluated = block_on_with_timeout(async move {
+            evaluate_value_within_files(&ctx, &host_raw, &[], &allowed).await
+        });
+        let ResolvedValue::Map(map) = evaluated else {
+            panic!("expected host map, got {evaluated:?}");
+        };
+        assert!(
+            matches!(map.get("role"), Some(ResolvedValue::Dynamic(_))),
+            "bounded evaluation must not resolve ambient module outside allowed_files"
+        );
+        assert!(engine.cache.get(&QueryKey::ParseFile(roles_id)).is_none());
+    }
+
+    #[test]
+    fn scoped_import_equals_and_type_only_require_do_not_hijack_evaluation() {
+        let dts = r#"
+            import { Role, ReqVal } from 'top-level-mod';
+
+            declare namespace Internal {
+                export enum Role { ROW = 'internal' }
+            }
+            declare module 'top-level-mod' {
+                export enum Role { ROW = 'wrong-top-level' }
+                export const ReqVal: 'wrong-top-level-req';
+            }
+            declare module 'cjs-mod' {
+                const val: 'from-cjs';
+                export = val;
+            }
+            declare module 'scoped-mod' {
+                import Role = Internal.Role;
+                import type ReqVal = require('cjs-mod');
+                import ValueReq = require('cjs-mod');
+                export const FROM_SCOPED_IE = Role.ROW;
+                export const FROM_TYPE_REQ = ReqVal;
+                export const FROM_VALUE_REQ = ValueReq;
+            }
+            declare module 'merged-ie-mod' {
+                import Role = Internal.Role;
+            }
+            declare module 'merged-ie-mod' {
+                export enum Role { ROW = 'from-block2' }
+            }
+        "#;
+        let top_type_req_ts = r#"
+            import type x = require('cjs-mod');
+            export const TOP_TYPE_REQ = x;
+        "#;
+        let app = r#"
+            import { Directive } from '@angular/core';
+            import { FROM_SCOPED_IE, FROM_TYPE_REQ, FROM_VALUE_REQ } from 'scoped-mod';
+            import { Role as MergedRole } from 'merged-ie-mod';
+            import { TOP_TYPE_REQ } from './top-type-req';
+
+            @Directive({
+                selector: '[test]',
+                host: {
+                    scopedIe: FROM_SCOPED_IE,
+                    typeReq: FROM_TYPE_REQ,
+                    valueReq: FROM_VALUE_REQ,
+                    topTypeReq: TOP_TYPE_REQ,
+                    mergedRole: MergedRole.ROW,
+                },
+            })
+            export class TestDirective {}
+        "#;
+
+        let engine = build_engine(
+            &[
+                ("/app/defs.d.ts", dts),
+                ("/app/top-type-req.ts", top_type_req_ts),
+                ("/app/app.ts", app),
+            ],
+            &["/app/app.ts"],
+        );
+        *engine.tsconfig_dts_files.write().unwrap() = vec![PathBuf::from("/app/defs.d.ts")];
+
+        // Scoped `import Role = Internal.Role;` must NOT fall back to top-level `import { Role } from 'top-level-mod'`.
+        assert_eq!(
+            host_attr_value(&engine, "/app/app.ts", "scopedIe"),
+            None,
+            "scoped `import Role = Internal.Role` must not hijack to top-level import"
+        );
+        // `import type ReqVal = require('cjs-mod')` must NOT resolve to `'from-cjs'` or `'wrong-top-level-req'`.
+        assert_eq!(
+            host_attr_value(&engine, "/app/app.ts", "typeReq"),
+            None,
+            "scoped `import type x = require(...)` must not evaluate as a runtime value"
+        );
+        assert_eq!(
+            host_attr_value(&engine, "/app/app.ts", "topTypeReq"),
+            None,
+            "top-level `import type x = require(...)` must not evaluate as a runtime value"
+        );
+        // Value `import ValueReq = require('cjs-mod')` still resolves.
+        assert_eq!(
+            host_attr_value(&engine, "/app/app.ts", "valueReq").as_deref(),
+            Some("from-cjs")
+        );
+        // Unexported `import Role = Internal.Role` in block 1 must not shadow block 2's exported enum.
+        assert_eq!(
+            host_attr_value(&engine, "/app/app.ts", "mergedRole").as_deref(),
+            Some("from-block2")
+        );
+    }
+
+    #[test]
+    fn ambient_module_augmentation_evaluates_value_over_disk_interface() {
+        let fs = crate::test_utils::create_test_fs(&[
+            (
+                "/ws/node_modules/pkg/index.d.ts",
+                "export interface Token { id: string; }",
+            ),
+            (
+                "/ws/augment.d.ts",
+                "declare module 'pkg' { export const Token: 'augmented'; }",
+            ),
+            (
+                "/ws/app.ts",
+                r#"
+                import { Directive } from '@angular/core';
+                import { Token } from 'pkg';
+                @Directive({ selector: '[d]', host: { token: Token } })
+                export class D {}
+                "#,
+            ),
+        ]);
+        let resolver = Arc::new(ResolverGeneric::new_with_file_system(
+            fs.clone(),
+            ResolveOptions {
+                extensions: vec![".ts".into(), ".d.ts".into()],
+                alias: vec![(
+                    "pkg".into(),
+                    vec![oxc_resolver::AliasValue::Path(
+                        "/ws/node_modules/pkg/index.d.ts".into(),
+                    )],
+                )],
+                ..ResolveOptions::default()
+            },
+        ));
+        let engine = QueryEngine::new_default(
+            fs,
+            resolver,
+            Arc::new(ResourceRegistry::default()),
+            Arc::new(std::sync::RwLock::new(vec![PathBuf::from("/ws/app.ts")])),
+        );
+        *engine.tsconfig_dts_files.write().unwrap() = vec![PathBuf::from("/ws/augment.d.ts")];
+
+        assert_eq!(
+            host_attr_value(&engine, "/ws/app.ts", "token").as_deref(),
+            Some("augmented")
         );
     }
 }

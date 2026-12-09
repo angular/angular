@@ -541,7 +541,9 @@ impl<'a> ScopeEnv<'a> {
 
     async fn class_info(&self, reference: &ValueReference) -> Option<ClassInfo> {
         let syntax = self.ctx.analyze_file_syntax(reference.file).await;
-        syntax.class_index.get(&reference.name).cloned()
+        syntax
+            .lookup_class(reference.reference_id, &reference.name)
+            .cloned()
     }
 }
 
