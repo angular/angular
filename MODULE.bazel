@@ -56,15 +56,15 @@ use_repo(yq, "yq_toolchains")
 node = use_extension("@rules_nodejs//nodejs:extensions.bzl", "node")
 node.toolchain(
     node_repositories = {
-        "24.23.0-darwin_arm64": ("node-v24.23.0-darwin-arm64.tar.gz", "node-v24.23.0-darwin-arm64", "fceeebf57c1f4f18aa6aa92114e60e3a55fa8a31210fffac52a2886b24a957c6"),
-        "24.23.0-darwin_amd64": ("node-v24.23.0-darwin-x64.tar.gz", "node-v24.23.0-darwin-x64", "fea7684ed898b204119a840a8283e7062eb61c5a185c1965996d2ebfc36ef666"),
-        "24.23.0-linux_arm64": ("node-v24.23.0-linux-arm64.tar.xz", "node-v24.23.0-linux-arm64", "2887a787e600588c0bac69748f8544b5627aff1e6957634225e6f59940297d7b"),
-        "24.23.0-linux_ppc64le": ("node-v24.23.0-linux-ppc64le.tar.xz", "node-v24.23.0-linux-ppc64le", "2110fd746e7a10c49f1cc74205f57197f5833185e82f86dc3f35d953e53f1d87"),
-        "24.23.0-linux_s390x": ("node-v24.23.0-linux-s390x.tar.xz", "node-v24.23.0-linux-s390x", "cc2c96e90909d70d683e878efc35e8611da469aaaa6df388e80420357e6821f2"),
-        "24.23.0-linux_amd64": ("node-v24.23.0-linux-x64.tar.xz", "node-v24.23.0-linux-x64", "2fc22187ff0f84142061112bb34fa8e1f5161172f0735b8aa98ba45917fa2369"),
-        "24.23.0-windows_amd64": ("node-v24.23.0-win-x64.zip", "node-v24.23.0-win-x64", "7f8cb5585b380e593928948c25f94dedea987f5f5a8d51fbbf3b2a1511cc8772"),
+        "24.24.0-darwin_arm64": ("node-v24.24.0-darwin-arm64.tar.gz", "node-v24.24.0-darwin-arm64", "a729e07b7a04780eaf657544ab0a6d6c25a64a06f835cbc4caf50d9fe4126e14"),
+        "24.24.0-darwin_amd64": ("node-v24.24.0-darwin-x64.tar.gz", "node-v24.24.0-darwin-x64", "584e8ea7a28ae61bd74d550c23883026b6febf7c0def35588a0ff62128875272"),
+        "24.24.0-linux_arm64": ("node-v24.24.0-linux-arm64.tar.xz", "node-v24.24.0-linux-arm64", "1d72b6c0f94bed300f455af7a57c373b1b899cf6768c51176b336a200db5de31"),
+        "24.24.0-linux_ppc64le": ("node-v24.24.0-linux-ppc64le.tar.xz", "node-v24.24.0-linux-ppc64le", "1b9c39f20f4eaa1c54b2627effd91141c9c069e57dcc395d3bfe57e62d45ef72"),
+        "24.24.0-linux_s390x": ("node-v24.24.0-linux-s390x.tar.xz", "node-v24.24.0-linux-s390x", "5051aa0174448b533fb43a470de638111931d9b4e3d136a238070fe3358a0046"),
+        "24.24.0-linux_amd64": ("node-v24.24.0-linux-x64.tar.xz", "node-v24.24.0-linux-x64", "e18f625c59096773a08eabc889e41a9b44a265478ca3ad36441b66f8216dde17"),
+        "24.24.0-windows_amd64": ("node-v24.24.0-win-x64.zip", "node-v24.24.0-win-x64", "97cde0e6f2bfc44422cdb37ea507ca06f257b8bd70852ee532d44684e46561fc"),
     },
-    node_version = "24.23.0",
+    node_version = "24.24.0",
 )
 use_repo(node, "nodejs_toolchains")
 use_repo(node, "nodejs_darwin_amd64")
