@@ -640,8 +640,7 @@ export class ComponentDecoratorHandler implements DecoratorHandler<
     } else if (rawImports || rawDeferredImports || rawForeignImports) {
       const importDiagnostics: ts.Diagnostic[] = [];
 
-      // There's no need to extract foreign imports if we're only emitting declarations.
-      if (rawForeignImports && !this.emitDeclarationOnly) {
+      if (rawForeignImports) {
         const {foreignImports: imports, diagnostics} =
           extractForeignImportsFromAst(rawForeignImports);
         importDiagnostics.push(...diagnostics);
