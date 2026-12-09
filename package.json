@@ -139,7 +139,7 @@
     "@bazel/bazelisk": "^1.7.5",
     "@bazel/buildifier": "^8.0.0",
     "@bazel/ibazel": "0.28.0",
-    "@inquirer/prompts": "^8.0.0",
+    "@inquirer/prompts": "^9.0.0",
     "@types/adm-zip": "^0.6.0",
     "@types/cldr": "^7.1.4",
     "@types/cldrjs": "^0.4.22",
