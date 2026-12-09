@@ -300,6 +300,44 @@ describe('httpResource', () => {
     expect(res.value()).toBe(1); // equality blocked writes
   });
 
+  it('should not call the equality function with undefined values', async () => {
+    const backend = TestBed.inject(HttpTestingController);
+    const url = signal<string | undefined>('/data');
+    const equal = jasmine
+      .createSpy('equal')
+      .and.callFake((a: {id: number}, b: {id: number}) => a.id === b.id);
+    const res = httpResource<{id: number}>(() => url(), {
+      injector: TestBed.inject(Injector),
+      equal,
+    });
+    TestBed.tick();
+    expect(res.value()).toBeUndefined();
+
+    // `undefined` -> defined, while the request resolves.
+    backend.expectOne('/data').flush({id: 1});
+    await TestBed.inject(ApplicationRef).whenStable();
+    expect(res.value()).toEqual({id: 1});
+
+    // Defined -> `undefined`, when the request becomes idle.
+    url.set(undefined);
+    TestBed.tick();
+    expect(res.status()).toBe('idle');
+    expect(res.value()).toBeUndefined();
+
+    // `set()` only compares values once the resource holds a local value.
+    const local = {id: 2};
+    res.value.set(local);
+    res.value.set({id: 2});
+    expect(res.value()).toBe(local); // equality blocked the write
+    expect(equal).toHaveBeenCalledOnceWith(local, {id: 2});
+
+    res.value.set(undefined);
+    expect(res.value()).toBeUndefined();
+    res.value.set({id: 3});
+    expect(res.value()).toEqual({id: 3});
+    expect(equal).toHaveBeenCalledTimes(1);
+  });
+
   it('should support text responses', async () => {
     const backend = TestBed.inject(HttpTestingController);
     const res = httpResource.text(
