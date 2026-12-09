@@ -504,6 +504,12 @@ const DI_PARAMETER_DECORATORS: [&str; 6] = [
 pub struct ConstructorParams {
     pub params: Vec<crate::ConstructorParamMetadata>,
     pub unexpected_decorators: Vec<crate::analyzer::UnexpectedParamDecorator>,
+    pub has_non_angular_decorators: bool,
+}
+
+pub struct MemberDecorators {
+    pub members: Vec<crate::DecoratedMemberMetadata>,
+    pub has_non_angular_decorators: bool,
 }
 
 /// The constructor ngtsc's `getConstructorParameters` reads: the implementation (the one with a
@@ -643,6 +649,7 @@ pub fn get_constructor_params<'a>(
 
     let mut params = Vec::new();
     let mut unexpected_decorators = Vec::new();
+    let mut has_non_angular_decorators = false;
     let all_param_decorators = target_method
         .value
         .params
@@ -667,12 +674,15 @@ pub fn get_constructor_params<'a>(
         let mut decorators = Vec::new();
 
         for decorator in ast_decorators {
+            let canonical_name = get_canonical_decorator_name(decorator, semantic, angular_imports);
+            let is_angular = is_angular_decorator(decorator, semantic, angular_imports);
+            if !is_angular || !canonical_name.is_some_and(|c| DI_PARAMETER_DECORATORS.contains(&c))
+            {
+                has_non_angular_decorators = true;
+            }
             let Some(name) = extract_decorator_name(decorator) else {
                 continue;
             };
-
-            let canonical_name = get_canonical_decorator_name(decorator, semantic, angular_imports);
-            let is_angular = is_angular_decorator(decorator, semantic, angular_imports);
             let args = if is_angular {
                 extract_decorator_args(decorator, semantic.source_text())
             } else {
@@ -749,7 +759,23 @@ pub fn get_constructor_params<'a>(
     Some(ConstructorParams {
         params,
         unexpected_decorators,
+        has_non_angular_decorators,
     })
+}
+
+fn method_has_param_decorators(method: &oxc_ast::ast::MethodDefinition<'_>) -> bool {
+    method
+        .value
+        .params
+        .items
+        .iter()
+        .any(|param| !param.decorators.is_empty())
+        || method
+            .value
+            .params
+            .rest
+            .as_ref()
+            .is_some_and(|rest| !rest.decorators.is_empty())
 }
 
 /// Extract the decorated, non-static, non-(ES-private) members of a class, in source order, for
@@ -760,6 +786,8 @@ pub fn get_constructor_params<'a>(
 ///
 /// Pushes each Angular decorator's removal span onto `removal_spans`, its later-declaration
 /// guards onto `later_references`, and its HMR top-level reads onto `top_level_reads`.
+/// Also reports whether any member or non-constructor method parameter retains a decorator
+/// that Angular does not strip.
 /// https://github.com/angular/angular/blob/83622ee/packages/compiler-cli/src/ngtsc/annotations/common/src/metadata.ts#L91-L131
 #[allow(clippy::too_many_arguments)]
 pub fn get_member_decorators<'a>(
@@ -772,19 +800,34 @@ pub fn get_member_decorators<'a>(
     removal_spans: &mut Vec<oxc_span::Span>,
     jit_removal_spans: &mut Vec<oxc_span::Span>,
     mut top_level_reads: Option<&mut TopLevelReads<'_, 'a, '_>>,
-) -> Vec<crate::DecoratedMemberMetadata> {
-    use oxc_ast::ast::{ClassElement, PropertyKey};
+) -> MemberDecorators {
+    use oxc_ast::ast::{ClassElement, MethodDefinitionKind, PropertyKey};
 
     let mut members = Vec::new();
+    let mut has_non_angular_decorators = false;
     for element in &class.body.body {
         let (decorators, is_static, key) = match element {
             ClassElement::PropertyDefinition(p) => (&p.decorators, p.r#static, &p.key),
-            ClassElement::MethodDefinition(m) => (&m.decorators, m.r#static, &m.key),
+            ClassElement::MethodDefinition(m) => {
+                // Angular only strips DI decorators from constructor parameters; parameter
+                // decorators on any other method or setter remain and cause TypeScript to emit
+                // `__decorate([__param(...)], ...)` after the class.
+                if m.kind != MethodDefinitionKind::Constructor && method_has_param_decorators(m) {
+                    has_non_angular_decorators = true;
+                }
+                (&m.decorators, m.r#static, &m.key)
+            }
             ClassElement::AccessorProperty(a) => (&a.decorators, a.r#static, &a.key),
             _ => continue,
         };
         if decorators.is_empty() {
             continue;
+        }
+        if decorators
+            .iter()
+            .any(|decorator| !is_angular_decorator(decorator, semantic, angular_imports))
+        {
+            has_non_angular_decorators = true;
         }
         // Static, ES-private (`#field`), and computed-key members are not supported in the
         // metadata emit, but `ngtsc`'s `IvyTransformationVisitor._stripAngularDecorators` still
@@ -859,7 +902,10 @@ pub fn get_member_decorators<'a>(
             decorators: captured,
         });
     }
-    members
+    MemberDecorators {
+        members,
+        has_non_angular_decorators,
+    }
 }
 
 /// Why a constructor parameter's type cannot be used as a DI token.

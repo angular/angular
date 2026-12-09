@@ -413,6 +413,7 @@ fn classify(
         reference_id,
         ng_decorator_spans: common.ng_decorator_spans,
         non_ng_decorator_spans: common.non_ng_decorator_spans,
+        has_non_angular_decorators: common.has_non_angular_decorators,
         decorator_removal_spans: common.decorator_removal_spans,
         nocollapse_insertions: common.nocollapse_insertions,
         span: common.span,
@@ -482,6 +483,7 @@ pub struct RegistrationInfo {
 struct ParsedCommon {
     ng_decorator_spans: Vec<oxc_span::Span>,
     non_ng_decorator_spans: Vec<oxc_span::Span>,
+    has_non_angular_decorators: bool,
     decorator_removal_spans: Vec<oxc_span::Span>,
     nocollapse_insertions: Vec<super::closure_nocollapse::NoCollapseInsertion>,
     span: oxc_span::Span,
@@ -586,13 +588,21 @@ fn process_class_common<'a>(
         &mut jit_removal_spans,
         top_level_reads.as_mut(),
     );
-    let (constructor_params, unexpected_param_decorators) = match constructor_params_result {
-        Some(result) => (Some(result.params), result.unexpected_decorators),
-        None => (None, Vec::new()),
-    };
+    let (constructor_params, unexpected_param_decorators, has_non_angular_ctor_param_decorators) =
+        match constructor_params_result {
+            Some(result) => (
+                Some(result.params),
+                result.unexpected_decorators,
+                result.has_non_angular_decorators,
+            ),
+            None => (None, Vec::new(), false),
+        };
     let mut later_declaration_references = Vec::new();
     let mut member_removal_spans = Vec::new();
-    let member_decorators = super::get_member_decorators(
+    let super::MemberDecorators {
+        members: member_decorators,
+        has_non_angular_decorators: has_non_angular_member_decorators,
+    } = super::get_member_decorators(
         class,
         converter,
         semantic,
@@ -770,10 +780,15 @@ fn process_class_common<'a>(
         class.span.end,
     );
 
+    let has_non_angular_decorators = !non_ng_decorator_spans.is_empty()
+        || has_non_angular_ctor_param_decorators
+        || has_non_angular_member_decorators;
+
     Some(ParsedClass {
         common: ParsedCommon {
             ng_decorator_spans,
             non_ng_decorator_spans,
+            has_non_angular_decorators,
             decorator_removal_spans,
             nocollapse_insertions,
             span: class.span,
@@ -3924,5 +3939,197 @@ export class SecondCmp {}
             .filter_map(|c| c.class_name.as_deref())
             .collect();
         assert_eq!(class_names, vec!["InnerCmp", "OuterCmp", "SecondCmp"]);
+    }
+
+    #[test]
+    fn test_has_non_angular_decorators_all_sites() {
+        let fs = create_test_fs(&[
+            (
+                "/test/tsconfig.json",
+                r#"{"compilerOptions": {"experimentalDecorators": true}, "files": ["app.ts"]}"#,
+            ),
+            (
+                "/test/app.ts",
+                r#"
+import {
+    Attribute,
+    Component,
+    Directive,
+    Host,
+    HostBinding,
+    HostListener,
+    Inject,
+    Injectable,
+    Input,
+    Optional,
+    Output,
+    Self,
+    SkipSelf,
+    ViewChild,
+} from '@angular/core';
+import { Input as ForeignInput, Optional as ForeignOptional } from 'not-angular';
+
+declare const CustomClass: any;
+declare const Debounce: any;
+declare const Microtask: any;
+declare const Ns: any;
+declare const makeDec: any;
+declare const CustomProp: any;
+declare const CustomParam: any;
+declare const SYM: unique symbol;
+declare const TOK: any;
+class Dep {}
+
+@Component({ selector: 'ng-only', template: '' })
+export class AngularOnlyCmp {
+    @Input() a = 1;
+    @Output() b: any;
+    @ViewChild('ref') c: any;
+    @HostBinding('class.active') d = true;
+    @HostListener('click') onClick() {}
+
+    constructor(
+        @Optional() @Inject(TOK) x: Dep,
+        @Self() @SkipSelf() @Host() y: Dep,
+        @Attribute('role') role: string,
+    ) {}
+
+    buildNested() {
+        class Inner {
+            @Microtask
+            run() {}
+        }
+        return Inner;
+    }
+}
+
+@CustomClass()
+@Component({ selector: 'custom-class', template: '' })
+export class CustomClassCmp {}
+
+@Component({ selector: 'method-call', template: '' })
+export class MethodCallDecCmp {
+    @Debounce(500)
+    onInput() {}
+}
+
+@Injectable()
+export class BareMemberDecSvc {
+    @Microtask
+    schedule() {}
+}
+
+@Component({ selector: 'ns-getter', template: '' })
+export class NamespacedGetterDecCmp {
+    @Ns.Memoize()
+    get computed() {
+        return 1;
+    }
+}
+
+@Component({ selector: 'expr-dec', template: '' })
+export class ExpressionDecCmp {
+    @(makeDec())
+    run() {}
+}
+
+@Component({ selector: 'prop-dec', template: '' })
+export class PropertyDecCmp {
+    @CustomProp()
+    field = 1;
+}
+
+@Component({ selector: 'accessor-dec', template: '' })
+export class AccessorDecCmp {
+    @CustomProp()
+    accessor value = 1;
+}
+
+@Component({ selector: 'static-dec', template: '' })
+export class StaticMemberDecCmp {
+    @CustomProp()
+    static count = 0;
+}
+
+@Component({ selector: 'computed-dec', template: '' })
+export class ComputedKeyDecCmp {
+    @CustomProp()
+    [SYM]() {}
+}
+
+@Component({ selector: 'string-key-dec', template: '' })
+export class StringKeyDecCmp {
+    @CustomProp()
+    'quoted-key' = 1;
+}
+
+@Component({ selector: 'private-dec', template: '' })
+export class PrivateMemberDecCmp {
+    @CustomProp()
+    #secret = 1;
+}
+
+@Directive({ selector: '[ctor-param]' })
+export class CtorParamDecDir {
+    constructor(@CustomParam() dep: Dep) {}
+}
+
+@Directive({ selector: '[ctor-rest-expr-param]' })
+export class CtorRestExprParamDecDir {
+    constructor(@(makeDec()) ...deps: any[]) {}
+}
+
+@Component({ selector: 'method-param', template: '' })
+export class MethodParamDecCmp {
+    handle(@CustomParam() value: string) {}
+}
+
+@Component({ selector: 'setter-param', template: '' })
+export class SetterParamDecCmp {
+    set value(@CustomParam() v: string) {}
+}
+
+@Component({ selector: 'static-method-rest-param', template: '' })
+export class StaticMethodRestParamDecCmp {
+    static collect(@CustomParam() ...args: any[]) {}
+}
+
+@Component({ selector: 'foreign-shadow', template: '' })
+export class ForeignShadowDecCmp {
+    @ForeignInput() fakeInput = '';
+    constructor(@ForeignOptional() dep: Dep) {}
+}
+"#,
+            ),
+        ]);
+
+        let results = run_analyzer(fs, "/test/tsconfig.json", true);
+        let expect_flag = |name: &str, expected: bool| {
+            let cls = find_class(&results, name)
+                .unwrap_or_else(|| panic!("expected class {name} in analysis results"));
+            assert_eq!(
+                cls.has_non_angular_decorators, expected,
+                "unexpected has_non_angular_decorators for {name}"
+            );
+        };
+
+        expect_flag("AngularOnlyCmp", false);
+        expect_flag("CustomClassCmp", true);
+        expect_flag("MethodCallDecCmp", true);
+        expect_flag("BareMemberDecSvc", true);
+        expect_flag("NamespacedGetterDecCmp", true);
+        expect_flag("ExpressionDecCmp", true);
+        expect_flag("PropertyDecCmp", true);
+        expect_flag("AccessorDecCmp", true);
+        expect_flag("StaticMemberDecCmp", true);
+        expect_flag("ComputedKeyDecCmp", true);
+        expect_flag("StringKeyDecCmp", true);
+        expect_flag("PrivateMemberDecCmp", true);
+        expect_flag("CtorParamDecDir", true);
+        expect_flag("CtorRestExprParamDecDir", true);
+        expect_flag("MethodParamDecCmp", true);
+        expect_flag("SetterParamDecCmp", true);
+        expect_flag("StaticMethodRestParamDecCmp", true);
+        expect_flag("ForeignShadowDecCmp", true);
     }
 }
