@@ -48,6 +48,11 @@ export function pattern<TPathKind extends PathKind = PathKind.Root>(
     if (pattern === undefined) {
       return undefined;
     }
+    // For global and sticky patterns, `test()` starts matching at `lastIndex` and updates it, so
+    // the result would depend on previous calls (e.g. for another field using the same pattern).
+    if (pattern.global || pattern.sticky) {
+      pattern.lastIndex = 0;
+    }
     if (!pattern.test(ctx.value())) {
       if (config?.error) {
         return getOption(config.error, ctx);
