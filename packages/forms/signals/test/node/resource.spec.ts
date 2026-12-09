@@ -441,6 +441,40 @@ describe('resources', () => {
     expect(usernameForm().valid()).toBe(false);
   });
 
+  it('should be pending as soon as the value of a field with debounced validation changes', async () => {
+    const usernameForm = form(
+      signal('taken-user'),
+      (p) => {
+        validateHttp(p, {
+          request: ({value}) => `/api/check?username=${value()}`,
+          debounce: 50,
+          onSuccess: (available: boolean) => (available ? undefined : {kind: 'username-taken'}),
+          onError: () => null,
+        });
+      },
+      {injector},
+    );
+
+    TestBed.tick();
+    backend.expectOne('/api/check?username=taken-user').flush(false);
+    await appRef.whenStable();
+    expect(usernameForm().invalid()).toBe(true);
+
+    usernameForm().value.set('unique-user');
+
+    // Read synchronously, e.g. from the same event handler that changed the value. The error for
+    // the previous value must not be reported anymore.
+    expect(usernameForm().pending()).toBe(true);
+    expect(usernameForm().invalid()).toBe(false);
+
+    await timeout(80);
+    TestBed.tick();
+    backend.expectOne('/api/check?username=unique-user').flush(true);
+    await appRef.whenStable();
+
+    expect(usernameForm().valid()).toBe(true);
+  });
+
   it('should cancel async HTTP validation when its field is removed', async () => {
     const model = signal([{username: 'alice'}]);
     const f = form(

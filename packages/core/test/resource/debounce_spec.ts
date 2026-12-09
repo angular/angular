@@ -13,6 +13,7 @@ import {createEnvironmentInjector} from '../../src/render3/ng_module_ref';
 import {computed} from '../../src/render3/reactivity/computed';
 import {signal} from '../../src/render3/reactivity/signal';
 import {resource} from '../../src/resource';
+import {paramsContext} from '../../src/resource/resource';
 import {debounced} from '../../src/resource/debounce';
 import {TestBed} from '../../testing';
 
@@ -330,6 +331,95 @@ describe('debounced', () => {
 
     expect(res.status()).toBe('resolved');
     expect(res.value()).toBe('recovered');
+  });
+
+  it('should report loading as soon as the source changes, before effects run', async () => {
+    const source = signal('initial');
+    const res = debounced(source, 10, {injector});
+
+    TestBed.tick();
+    await timeout(10);
+
+    expect(res.status()).toBe('resolved');
+
+    source.set('updated');
+
+    // Read synchronously, before the effect had a chance to run.
+    expect(res.status()).toBe('loading');
+    expect(res.value()).toBe('initial');
+
+    TestBed.tick();
+    await timeout(10);
+
+    expect(res.status()).toBe('resolved');
+    expect(res.value()).toBe('updated');
+  });
+
+  it('should stay resolved if the source changes back before effects run', async () => {
+    const source = signal('initial');
+    let waits = 0;
+    const res = debounced(
+      source,
+      () => {
+        waits++;
+        return timeout(10);
+      },
+      {injector},
+    );
+
+    TestBed.tick();
+
+    source.set('updated');
+    expect(res.status()).toBe('loading');
+
+    source.set('initial');
+    expect(res.status()).toBe('resolved');
+    expect(res.value()).toBe('initial');
+
+    TestBed.tick();
+    await timeout(10);
+
+    expect(res.status()).toBe('resolved');
+    expect(res.value()).toBe('initial');
+    expect(waits).toBe(0);
+  });
+
+  it('should debounce changes to an undefined value', async () => {
+    const source = signal<string | undefined>('initial');
+    const res = debounced(source, 10, {injector});
+
+    TestBed.tick();
+
+    source.set(undefined);
+    TestBed.tick();
+
+    expect(res.status()).toBe('loading');
+    expect(res.value()).toBe('initial');
+
+    await timeout(10);
+
+    expect(res.status()).toBe('resolved');
+    expect(res.value()).toBeUndefined();
+  });
+
+  it('should make a chained resource report loading as soon as the source changes', async () => {
+    const source = signal('initial');
+    const debouncedSource = debounced(source, 10, {injector});
+    const res = resource({
+      params: () => paramsContext.chain(debouncedSource),
+      loader: async ({params}) => params,
+      injector,
+    });
+
+    TestBed.tick();
+    await timeout(10);
+
+    expect(res.status()).toBe('resolved');
+    expect(res.value()).toBe('initial');
+
+    source.set('updated');
+
+    expect(res.status()).toBe('loading');
   });
 
   it('should throw if used in params of another resource', () => {

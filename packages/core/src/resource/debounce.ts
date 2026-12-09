@@ -44,6 +44,7 @@ export function debounced<T>(
     assertInInjectionContext(debounced);
   }
   const injector = options?.injector ?? inject(Injector);
+  const equal = options?.equal ?? Object.is;
 
   let active: Promise<void> | void | undefined;
   let pendingValue: T | undefined;
@@ -77,17 +78,31 @@ export function debounced<T>(
       }
     },
     computation: (res, previous) => {
-      // If we already have a state from the effect or a previous read, keep it!
-      // The effect is responsible for timing and state transitions.
-      if (previous !== undefined) {
-        return previous.value;
+      if (previous === undefined) {
+        // On the very first evaluation, determine the initial state synchronously.
+        if (res.thrown) {
+          return {status: 'error', error: res.error as Error};
+        }
+        return {status: 'resolved', value: res.value};
       }
 
-      // On the very first evaluation, determine the initial state synchronously.
-      if (res.thrown) {
-        return {status: 'error', error: res.error as Error};
+      // The effect is responsible for timing and state transitions, but it only runs once effects
+      // are flushed. Until then, report a change of the source as `loading` (keeping the current
+      // value), so that reading the state right after the source changes doesn't return a value
+      // that is already stale.
+      const current = previous.value;
+      if (res.thrown || active !== undefined) {
+        // A wait is already in progress (or the source throws): the effect handles it.
+        return current;
       }
-      return {status: 'resolved', value: res.value};
+      if (current.status === 'resolved' && !equal(res.value, current.value)) {
+        return {status: 'loading', value: current.value};
+      }
+      if (current.status === 'loading' && equal(res.value, current.value)) {
+        // The source changed back to the resolved value before the effect started waiting.
+        return {status: 'resolved', value: current.value};
+      }
+      return current;
     },
   });
 
@@ -110,9 +125,9 @@ export function debounced<T>(
 
       const currentState = untracked(state);
 
-      // Check if the value is the same as the previous one.
-      const equal = options?.equal ?? Object.is;
-      if (currentState.status === 'reloading' || currentState.status === 'loading') {
+      // Check if the value is the same as the previous one. Note that the state can be `loading`
+      // without an active wait, when the source changed before this effect ran.
+      if (active !== undefined) {
         if (equal(value, pendingValue!)) return;
       } else if (currentState.status === 'resolved') {
         if (equal(value, currentState.value!)) return;
