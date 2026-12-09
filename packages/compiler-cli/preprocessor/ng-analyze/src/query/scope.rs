@@ -437,6 +437,7 @@ impl QueryEngine {
             name: info.class_name.clone(),
             owning_reference: None,
             aliases,
+            local_expr_spans: Vec::new(),
             is_default_export: r.is_default_export,
         }
     }

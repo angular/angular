@@ -755,6 +755,7 @@ fn named_spread_hole_in_known_fn_receiver_flattens() {
         aliases: Vec::new(),
         is_default_export: false,
         identifiers: Vec::new(),
+        expressions: Vec::new(),
     };
     let hole = IncompleteValue {
         file,
@@ -768,6 +769,7 @@ fn named_spread_hole_in_known_fn_receiver_flattens() {
         spread: Some(SpreadArgument::Dependency),
         synthetic: false,
         identifiers: Vec::new(),
+        expressions: Vec::new(),
     };
     let key = hole.key();
     let value = ResolvedValue::KnownFn(KnownFn::ArraySlice(vec![
@@ -880,6 +882,7 @@ fn foreign_static_call_three_pass_staging() {
         aliases: Vec::new(),
         is_default_export: false,
         identifiers: Vec::new(),
+        expressions: Vec::new(),
     };
     let mut env = ResolvedEnv::new();
     env.insert(import_key, ResolvedValue::Reference(router_ref.clone()));
@@ -933,6 +936,7 @@ fn call_hole_fingerprint_distinguishes_args() {
         aliases: Vec::new(),
         is_default_export: false,
         identifiers: Vec::new(),
+        expressions: Vec::new(),
     };
     let key_a = IncompleteValue {
         file,
@@ -946,6 +950,7 @@ fn call_hole_fingerprint_distinguishes_args() {
         spread: None,
         synthetic: false,
         identifiers: Vec::new(),
+        expressions: Vec::new(),
     }
     .key();
     let key_b = IncompleteValue {
@@ -960,6 +965,7 @@ fn call_hole_fingerprint_distinguishes_args() {
         spread: None,
         synthetic: false,
         identifiers: Vec::new(),
+        expressions: Vec::new(),
     }
     .key();
     assert_ne!(key_a, key_b);
@@ -1800,6 +1806,7 @@ fn ambient_dts_global_values_and_type_only_declarations() {
         aliases: Vec::new(),
         is_default_export: false,
         identifiers: Vec::new(),
+        expressions: Vec::new(),
     };
     let stamped_arr = crate::evaluator::value::record_ambient_global_alias(
         ResolvedValue::Array(vec![ResolvedValue::Reference(make_ref())]),
@@ -1836,4 +1843,132 @@ fn ambient_dts_global_values_and_type_only_declarations() {
         kf_ref.aliases,
         vec![(consumer_file, "GLOBAL_ITEM".to_string())]
     );
+}
+
+#[test]
+fn namespace_member_records_local_expression_span_via_substitute_and_semantic_env() {
+    let source = "import * as ns from './icon';\nns.Icon;";
+    let expr_start = source.rfind("ns.Icon").unwrap() as u32;
+    let expr_span = oxc_span::Span::new(expr_start, expr_start + "ns.Icon".len() as u32);
+    let file = test_file_id();
+
+    let pass1 = eval_source(source);
+    let holes = collect_holes(&pass1);
+    assert_eq!(holes.len(), 1);
+    let key = holes[0].key();
+
+    let target_ref = ValueReference {
+        file: 99,
+        name: "Icon".to_string(),
+        member: None,
+        reference_id: None,
+        span: oxc_span::Span::new(0, 4),
+        kind: DeclKind::Class,
+        owning_reference: None,
+        synthetic: false,
+        aliases: vec![(file, "ns.Icon".to_string())],
+        is_default_export: false,
+        identifiers: Vec::new(),
+        expressions: Vec::new(),
+    };
+    let mut env = ResolvedEnv::new();
+    env.insert(key, ResolvedValue::Reference(target_ref));
+
+    // Path 1: transparent hole completion via `substitute`.
+    let substituted = substitute(pass1, &env, &std::collections::HashMap::new());
+    let ResolvedValue::Reference(sub_ref) = &substituted else {
+        panic!("expected Reference from substitute, got {substituted:?}");
+    };
+    assert_eq!(sub_ref.identifiers, Vec::new());
+    assert_eq!(sub_ref.expressions, vec![(file, expr_span)]);
+    assert_eq!(sub_ref.expression_in(file), Some(expr_span));
+
+    // Path 2: semantic re-evaluation hitting `env` directly.
+    let reevaluated = eval_source_with_env(source, &env, EvalMode::Semantic);
+    let ResolvedValue::Reference(eval_ref) = &reevaluated else {
+        panic!("expected Reference from semantic eval, got {reevaluated:?}");
+    };
+    assert_eq!(eval_ref.expressions, vec![(file, expr_span)]);
+    assert_eq!(eval_ref.expression_in(file), Some(expr_span));
+
+    // Converting to `Reference` preserves `local_expr_span` without affecting equality/hashing.
+    let ref_with_span = crate::types::analysis::Reference::from_value_reference(eval_ref);
+    assert_eq!(ref_with_span.local_expr_span(file), Some(expr_span));
+    let mut ref_without_span = ref_with_span.clone();
+    ref_without_span.local_expr_spans.clear();
+    assert_eq!(ref_with_span, ref_without_span);
+}
+
+#[test]
+fn namespace_member_preserves_inner_expression_span_when_bubbling_through_outer_expressions() {
+    let cases = [
+        (
+            "member access on object literal",
+            "import * as ns from './icon';\nconst EARLY = { icon: ns.Icon };\nEARLY.icon;",
+            "EARLY.icon",
+        ),
+        (
+            "indexed access on const array",
+            "import * as ns from './icon';\nLATE[0];\nconst LATE = [ns.Icon];",
+            "LATE[0]",
+        ),
+        (
+            "call to single-return helper",
+            "import * as ns from './icon';\nfunction getIcon() { return ns.Icon; }\ngetIcon();",
+            "getIcon()",
+        ),
+        (
+            "conditional expression branch",
+            "import * as ns from './icon';\nclass Other {}\ntrue ? ns.Icon : Other;",
+            "true ? ns.Icon : Other",
+        ),
+    ];
+
+    let file = test_file_id();
+    for (label, source, outer_expr) in cases {
+        let inner_start = source.find("ns.Icon").unwrap() as u32;
+        let inner_span = oxc_span::Span::new(inner_start, inner_start + "ns.Icon".len() as u32);
+        let outer_start = source.rfind(outer_expr).unwrap() as u32;
+        let outer_span = oxc_span::Span::new(outer_start, outer_start + outer_expr.len() as u32);
+        assert_ne!(inner_span, outer_span, "{label}");
+
+        let pass1 = eval_source(source);
+        let holes = collect_holes(&pass1);
+        assert_eq!(holes.len(), 1, "{label}");
+        // `visit_expression` re-anchors `hole.span` onto the outer expression, while
+        // `hole.expressions` retains the exact inner `ns.Icon` span.
+        assert_eq!(holes[0].span, outer_span, "{label}");
+        assert_eq!(holes[0].expressions, vec![(file, inner_span)], "{label}");
+
+        let target_ref = ValueReference {
+            file: 99,
+            name: "Icon".to_string(),
+            member: None,
+            reference_id: None,
+            span: oxc_span::Span::new(0, 4),
+            kind: DeclKind::Class,
+            owning_reference: None,
+            synthetic: false,
+            aliases: vec![(file, "ns.Icon".to_string())],
+            is_default_export: false,
+            identifiers: Vec::new(),
+            expressions: Vec::new(),
+        };
+        let mut env = ResolvedEnv::new();
+        env.insert(holes[0].key(), ResolvedValue::Reference(target_ref));
+
+        let substituted = substitute(pass1, &env, &std::collections::HashMap::new());
+        let ResolvedValue::Reference(sub_ref) = &substituted else {
+            panic!("{label}: expected Reference from substitute, got {substituted:?}");
+        };
+        assert_eq!(sub_ref.expressions, vec![(file, inner_span)], "{label}");
+        assert_eq!(sub_ref.expression_in(file), Some(inner_span), "{label}");
+
+        let reevaluated = eval_source_with_env(source, &env, EvalMode::Semantic);
+        let ResolvedValue::Reference(eval_ref) = &reevaluated else {
+            panic!("{label}: expected Reference from semantic eval, got {reevaluated:?}");
+        };
+        assert_eq!(eval_ref.expressions, vec![(file, inner_span)], "{label}");
+        assert_eq!(eval_ref.expression_in(file), Some(inner_span), "{label}");
+    }
 }

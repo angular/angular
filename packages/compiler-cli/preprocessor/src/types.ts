@@ -385,6 +385,12 @@ export interface ComponentMetadata {
   foreignImports?: Array<ForeignImportMetadata>;
   isJit: boolean;
   isPoisoned: boolean;
+  /**
+   * Whether any resolved `@Component.imports` entry of a standalone component was produced
+   * synthetically (e.g. via `forwardRef(...)`), mirroring ngtsc's
+   * `standaloneImportMayBeForwardDeclared` (`analysis.resolvedImports.some(ref => ref.synthetic)`).
+   */
+  hasForwardRefImport?: boolean;
   deferredImports?: Array<ReferenceMetadata>;
   deferredImportsByBlock?: Record<string, Array<ReferenceMetadata>>;
   deferredImportsSpan?: SpanMetadata;

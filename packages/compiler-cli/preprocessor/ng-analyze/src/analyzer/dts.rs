@@ -1333,6 +1333,7 @@ fn extract_host_directives_from_type(
                 OwningReference::from_source_specifier(specifier, target.export_name)
             }),
             aliases,
+            local_expr_spans: Vec::new(),
             is_default_export: target.is_default_export,
         };
 
@@ -1388,6 +1389,7 @@ fn host_directives_to_resolved_value(directives: Vec<HostDirectiveEntry>) -> Res
                     aliases: entry.directive.aliases.into_iter().collect(),
                     is_default_export: entry.directive.is_default_export,
                     identifiers: Vec::new(),
+                    expressions: Vec::new(),
                 };
                 ResolvedValue::Reference(val_ref)
             };

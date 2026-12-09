@@ -200,6 +200,7 @@ async fn resolve_host_directive_class(
             name: symbol_name.clone(),
             owning_reference: decl.owning_reference.clone(),
             aliases: decl.aliases.into_iter().collect(),
+            local_expr_spans: Vec::new(),
             is_default_export: decl.exported_as_default,
         },
         decl_file_id,
@@ -716,8 +717,50 @@ fn legacy_import_reference(
         name: class_info.class_name.clone(),
         owning_reference,
         aliases,
+        local_expr_spans: Vec::new(),
         is_default_export: false,
     }
+}
+
+/// Mirrors ngtsc's `isExpressionForwardReference(expr, node.name, contextSource)`:
+/// - `already_forward_ref` (e.g. `forwardRef(...)`) is always treated as a forward reference.
+/// - Same-file declarations emit via their class declaration identifier (`Reference.identifiers[0]`),
+///   so they are forward references iff the target class name appears after `comp_name_start`.
+/// - Cross-file declarations emitted through a local binding (`local_alias.is_some()`, ngtsc's
+///   `LocalIdentifierStrategy` wrapping `ref.getExpressionIn(sf)` in `WrappedNodeExpr`) are forward
+///   references iff that local identifier or namespace property-access expression appears after
+///   `comp_name_start`.
+/// - Unaliased or re-exported cross-file declarations emit as `ExternalExpr` (`i1.Dir`) and are
+///   never forward references.
+///
+/// https://github.com/angular/angular/blob/83622ee/packages/compiler-cli/src/ngtsc/annotations/common/src/util.ts#L286-L297
+/// https://github.com/angular/angular/blob/83622ee/packages/compiler-cli/src/ngtsc/imports/src/emitter.ts#L281-L290
+fn is_declaration_forward_ref(
+    reference: &crate::types::analysis::Reference,
+    ref_meta: &crate::types::metadata::ReferenceMetadata,
+    already_forward_ref: bool,
+    component_file: crate::query::FileId,
+    syntax_file: &crate::types::analysis::FileData,
+    comp_name_start: u32,
+) -> bool {
+    if already_forward_ref {
+        return true;
+    }
+    if reference.file == component_file {
+        return syntax_file
+            .classes
+            .iter()
+            .find(|c| c.class_name.as_deref() == Some(&reference.name))
+            .is_some_and(|target_class| {
+                target_class.name_span.unwrap_or(target_class.span).start > comp_name_start
+            });
+    }
+    if ref_meta.local_alias.is_some() {
+        return reference
+            .local_expr_span(component_file)
+            .is_some_and(|expr_span| expr_span.start > comp_name_start);
+    }
+    false
 }
 
 /// Whether [`contextualize_ngmodule_scope_declarations`] resolves `hostDirectives` on each scope
@@ -740,8 +783,7 @@ async fn contextualize_ngmodule_scope_declarations(
     reference_id: ReferenceId,
     declarations: &[DeclarationData],
     syntax_file: &crate::types::analysis::FileData,
-    comp_span_start: u32,
-    module_span_start: Option<u32>,
+    comp_name_start: u32,
     module_ref: ReferenceId,
     host_directives: HostDirectiveResolution,
 ) -> Vec<DeclarationData> {
@@ -755,27 +797,14 @@ async fn contextualize_ngmodule_scope_declarations(
         contextual_decl.ref_in_declaring_module =
             Some(project_reference(ctx, &decl.reference, module_ref.file, &module_path).await);
 
-        // Match ngtsc's `isExpressionForwardReference(expr, context, contextSource)`:
-        // `ngtsc` only wraps a reference in `WrappedNodeExpr(id)` when `LocalIdentifierStrategy`
-        // finds an identifier for `ref` in `contextSource` (`local_alias.is_some()`). Re-exported
-        // declarations from imported NgModules have no local identifier in `contextSource` and
-        // emit as `ExternalExpr` (`i1.Dir`), which is never treated as a forward reference.
-        // https://github.com/angular/angular/blob/83622ee/packages/compiler-cli/src/ngtsc/annotations/common/src/util.ts#L286-L297
-        // https://github.com/angular/angular/blob/83622ee/packages/compiler-cli/src/ngtsc/imports/src/emitter.ts#L281-L290
-        let is_forward_ref = if decl.is_forward_ref {
-            true
-        } else if decl.reference.file == reference_id.file {
-            syntax_file
-                .classes
-                .iter()
-                .find(|c| c.class_name.as_deref() == Some(&decl.reference.name))
-                .is_some_and(|target_class| target_class.span.start > comp_span_start)
-        } else if contextual_decl.ref_meta.local_alias.is_some() {
-            module_span_start.is_some_and(|m_start| m_start > comp_span_start)
-        } else {
-            false
-        };
-        contextual_decl.is_forward_ref = is_forward_ref;
+        contextual_decl.is_forward_ref = is_declaration_forward_ref(
+            &decl.reference,
+            &contextual_decl.ref_meta,
+            decl.is_forward_ref,
+            reference_id.file,
+            syntax_file,
+            comp_name_start,
+        );
 
         let cycle_path = if decl.reference.file == reference_id.file
             || contextual_decl.ref_meta.local_alias.is_some()
@@ -849,6 +878,7 @@ pub async fn optimize_component(
         component.raw_imports_span = None;
         component.resolved_host_directives = None;
         component.schemas = None;
+        component.has_forward_ref_import = false;
         return;
     }
 
@@ -869,7 +899,9 @@ async fn optimize_component_scope(
         .classes
         .iter()
         .find(|c| c.reference_id == reference_id);
-    let comp_span_start = comp_class.map(|c| c.span.start).unwrap_or(0);
+    let comp_name_start = comp_class
+        .map(|c| c.name_span.unwrap_or(c.span).start)
+        .unwrap_or(0);
 
     if !component.directive.standalone {
         if component.imports_factory_span.is_some()
@@ -940,24 +972,13 @@ async fn optimize_component_scope(
             return;
         }
 
-        let module_span_start = if module_ref.file == reference_id.file {
-            module_meta
-                .classes
-                .iter()
-                .find(|c| c.reference_id == module_ref)
-                .map(|c| c.span.start)
-        } else {
-            None
-        };
-
         let resolved_declarations = contextualize_ngmodule_scope_declarations(
             ctx,
             file_path,
             reference_id,
             &scope.declarations,
             &syntax_file,
-            comp_span_start,
-            module_span_start,
+            comp_name_start,
             module_ref,
             HostDirectiveResolution::Resolve,
         )
@@ -1014,6 +1035,7 @@ async fn optimize_component_scope(
                 if component.is_poisoned && !ctx.engine.use_poisoned_data {
                     component.resolved_declarations = Some(Vec::new());
                     component.raw_imports_span = None;
+                    component.has_forward_ref_import = false;
                     return;
                 }
                 let mut evaluated = Vec::new();
@@ -1034,6 +1056,7 @@ async fn optimize_component_scope(
             if component.is_poisoned && !ctx.engine.use_poisoned_data {
                 component.resolved_declarations = Some(Vec::new());
                 component.raw_imports_span = None;
+                component.has_forward_ref_import = false;
                 return;
             }
             let used_evaluated_entries = entries.is_some();
@@ -1047,6 +1070,7 @@ async fn optimize_component_scope(
 
             let mut resolved_declarations = Vec::new();
             let mut resolved_import_entries = Vec::new();
+            let mut has_forward_ref_import = false;
             let raw_imports_span = component.imports_factory_span;
             // The legacy path with nothing to resolve (slot evaluation failed and no
             // identifier-rooted imports survived extraction) must keep the runtime fallback.
@@ -1100,22 +1124,14 @@ async fn optimize_component_scope(
                     Entry::Parsed(_) => (true, None),
                 };
 
-                let same_file = reference.file == reference_id.file;
-
-                let decl_class = syntax_file
-                    .classes
-                    .iter()
-                    .find(|c| c.class_name.as_deref() == Some(&reference.name));
-                let decl_span_start = decl_class.map(|c| c.span.start).unwrap_or(0);
-                let is_fw = *is_forward_ref || (same_file && decl_span_start > comp_span_start);
-
                 if class_info.class_type == ClassType::NgModule {
                     if let Some(decl) = DeclarationData::from_class_info(
                         reference.clone(),
                         &class_info,
                         &flattened,
-                        is_fw,
+                        *is_forward_ref,
                     ) {
+                        has_forward_ref_import |= *is_forward_ref;
                         resolved_import_entries.push(crate::analyzer::ComponentImportEntryData {
                             name: decl.reference.name.clone(),
                             file: decl.reference.file,
@@ -1125,9 +1141,17 @@ async fn optimize_component_scope(
                             is_potential_shared,
                             usage_span,
                         });
-                        let contextual_decl =
+                        let mut contextual_decl =
                             contextualize_declaration(ctx, &decl, reference_id.file, file_path)
                                 .await;
+                        contextual_decl.is_forward_ref = is_declaration_forward_ref(
+                            &decl.reference,
+                            &contextual_decl.ref_meta,
+                            *is_forward_ref,
+                            reference_id.file,
+                            &syntax_file,
+                            comp_name_start,
+                        );
                         resolved_declarations.push(contextual_decl);
                     }
                     let scope = ctx.ngmodule_exports_scope(class_info.reference_id).await;
@@ -1142,6 +1166,14 @@ async fn optimize_component_scope(
                         let mut contextual_sub_decl =
                             contextualize_declaration(ctx, &sub_decl, reference_id.file, file_path)
                                 .await;
+                        contextual_sub_decl.is_forward_ref = is_declaration_forward_ref(
+                            &sub_decl.reference,
+                            &contextual_sub_decl.ref_meta,
+                            sub_decl.is_forward_ref,
+                            reference_id.file,
+                            &syntax_file,
+                            comp_name_start,
+                        );
                         contextual_sub_decl.resolved_host_directives =
                             resolve_host_directives_for_declaration(
                                 ctx,
@@ -1152,9 +1184,13 @@ async fn optimize_component_scope(
                             .await;
                         resolved_declarations.push(contextual_sub_decl);
                     }
-                } else if let Some(decl) =
-                    DeclarationData::from_class_info(reference, &class_info, &flattened, is_fw)
-                {
+                } else if let Some(decl) = DeclarationData::from_class_info(
+                    reference,
+                    &class_info,
+                    &flattened,
+                    *is_forward_ref,
+                ) {
+                    has_forward_ref_import |= *is_forward_ref;
                     resolved_import_entries.push(crate::analyzer::ComponentImportEntryData {
                         name: decl.reference.name.clone(),
                         file: decl.reference.file,
@@ -1166,6 +1202,14 @@ async fn optimize_component_scope(
                     });
                     let mut contextual_decl =
                         contextualize_declaration(ctx, &decl, reference_id.file, file_path).await;
+                    contextual_decl.is_forward_ref = is_declaration_forward_ref(
+                        &decl.reference,
+                        &contextual_decl.ref_meta,
+                        *is_forward_ref,
+                        reference_id.file,
+                        &syntax_file,
+                        comp_name_start,
+                    );
                     contextual_decl.resolved_host_directives = resolve_host_directives_for_class(
                         ctx,
                         &flattened,
@@ -1181,6 +1225,7 @@ async fn optimize_component_scope(
                 }
             }
 
+            component.has_forward_ref_import = has_forward_ref_import;
             component.resolved_declarations = Some(resolved_declarations);
 
             // When any import could not be resolved statically, keep `raw_imports_span` so the
@@ -1341,8 +1386,10 @@ async fn optimize_component_scope(
                     .classes
                     .iter()
                     .find(|c| c.class_name.as_deref() == Some(&reference.name));
-                let decl_span_start = decl_class.map(|c| c.span.start).unwrap_or(0);
-                let is_fw = *is_forward_ref || (same_file && decl_span_start > comp_span_start);
+                let decl_name_start = decl_class
+                    .map(|c| c.name_span.unwrap_or(c.span).start)
+                    .unwrap_or(0);
+                let is_fw = *is_forward_ref || (same_file && decl_name_start > comp_name_start);
 
                 if let Some(mut decl) = DeclarationData::from_class_info(
                     reference.clone(),
@@ -1536,11 +1583,11 @@ pub async fn populate_local_component_extra_imports(
     }
 
     let syntax_file = ctx.analyze_file_syntax(reference_id.file).await;
-    let comp_span_start = syntax_file
+    let comp_name_start = syntax_file
         .classes
         .iter()
         .find(|c| c.reference_id == reference_id)
-        .map(|c| c.span.start)
+        .map(|c| c.name_span.unwrap_or(c.span).start)
         .unwrap_or(0);
 
     let mut resolved_declarations = contextualize_ngmodule_scope_declarations(
@@ -1549,8 +1596,7 @@ pub async fn populate_local_component_extra_imports(
         reference_id,
         &local_decls,
         &syntax_file,
-        comp_span_start,
-        None,
+        comp_name_start,
         module_ref,
         HostDirectiveResolution::Skip,
     )

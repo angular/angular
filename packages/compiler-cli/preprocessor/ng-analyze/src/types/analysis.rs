@@ -194,6 +194,10 @@ pub struct Reference {
     /// and binding re-exports). A file absent from the map cannot name the symbol and must import
     /// it, so only insert real bindings, never invented or exported-only names.
     pub aliases: std::collections::HashMap<FileId, String>,
+    /// First local expression span (`Identifier` or namespace `PropertyAccessExpression`)
+    /// recorded in each file during partial evaluation, mirroring ngtsc's
+    /// `Reference.getExpressionIn(context)`. Excluded from equality and hashing.
+    pub local_expr_spans: Vec<(FileId, oxc_span::Span)>,
     /// True when exported under the reserved `default` key.
     pub is_default_export: bool,
 }
@@ -243,6 +247,15 @@ impl Reference {
         self.aliases.contains_key(&file_id)
     }
 
+    /// First local expression span (`Identifier` or namespace `PropertyAccessExpression`)
+    /// recorded for this reference in `file_id` (`Reference.getExpressionIn` in ngtsc).
+    pub fn local_expr_span(&self, file_id: FileId) -> Option<oxc_span::Span> {
+        self.local_expr_spans
+            .iter()
+            .find(|&&(f, _)| f == file_id)
+            .map(|&(_, span)| span)
+    }
+
     /// Module specifier for `consumer` to import this symbol (`None` if declared in `consumer`),
     /// computing relative paths only when both `consumer` and `self.file` are
     /// [`crate::host::IdKind::Path`].
@@ -284,11 +297,18 @@ impl Reference {
         let mut aliases = std::collections::HashMap::new();
         aliases.insert(r.file, r.name.clone());
         aliases.extend(r.aliases.iter().cloned());
+        let mut local_expr_spans = Vec::new();
+        for &(file, span) in r.identifiers.iter().chain(r.expressions.iter()) {
+            if !local_expr_spans.iter().any(|&(f, _)| f == file) {
+                local_expr_spans.push((file, span));
+            }
+        }
         Self {
             file: r.file,
             name: r.name.clone(),
             owning_reference: r.owning_reference.clone(),
             aliases,
+            local_expr_spans,
             is_default_export: r.is_default_export,
         }
     }
@@ -471,6 +491,7 @@ impl DeclarationData {
             name: name.clone(),
             owning_reference: None,
             aliases,
+            local_expr_spans: Vec::new(),
             is_default_export: false,
         };
         let ref_meta = crate::types::metadata::ReferenceMetadata::for_local_declaration(

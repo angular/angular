@@ -467,6 +467,7 @@ mod tests {
             owning_reference: owning
                 .map(|(spec, exp)| OwningReference::from_source_specifier(spec, exp)),
             aliases: alias_map,
+            local_expr_spans: Vec::new(),
             is_default_export: false,
         }
     }
@@ -1024,6 +1025,7 @@ mod tests {
             name: "VirtDir".to_string(),
             owning_reference: None,
             aliases: std::collections::HashMap::new(),
+            local_expr_spans: Vec::new(),
             is_default_export: false,
         };
 
@@ -1048,6 +1050,7 @@ mod tests {
             name: "RealDir".to_string(),
             owning_reference: None,
             aliases: std::collections::HashMap::new(),
+            local_expr_spans: Vec::new(),
             is_default_export: false,
         };
         let from_virt = strategy.emit_with_kinds(
@@ -1084,6 +1087,7 @@ mod tests {
                 Some(Path::new("/app/src/shared/mod.ts")),
             )),
             aliases: std::collections::HashMap::new(),
+            local_expr_spans: Vec::new(),
             is_default_export: false,
         };
         let meta_alias = strategy.emit_with_kinds(
@@ -1115,6 +1119,7 @@ mod tests {
                 Some(Path::new("/app/src/shared/mod.ts")),
             )),
             aliases: std::collections::HashMap::new(),
+            local_expr_spans: Vec::new(),
             is_default_export: false,
         };
         let same_dir = strategy.emit_with_kinds(
@@ -1178,6 +1183,7 @@ mod tests {
             name: "VirtDir".to_string(),
             owning_reference: None,
             aliases: std::collections::HashMap::new(),
+            local_expr_spans: Vec::new(),
             is_default_export: false,
         };
         let meta = strategy.emit_with_kinds(

@@ -67,6 +67,7 @@ impl ResolvedValue {
             spread: None,
             synthetic: false,
             identifiers: Vec::new(),
+            expressions: Vec::new(),
         }))
     }
 
@@ -280,6 +281,10 @@ pub struct ValueReference {
     /// Identifier nodes traversed while resolving this reference (`Reference.identifiers` in
     /// `imports/src/references.ts`). Excluded from equality and hashing.
     pub identifiers: Vec<(FileId, Span)>,
+    /// Namespace property-access expressions (`ns.Foo`) traversed while resolving this reference
+    /// (`Reference.expressions` in `imports/src/references.ts`). Excluded from equality and
+    /// hashing.
+    pub expressions: Vec<(FileId, Span)>,
 }
 
 impl ValueReference {
@@ -295,6 +300,16 @@ impl ValueReference {
     pub fn origin_for_diagnostics(&self, file: FileId, container: Span, fallback: Span) -> Span {
         self.identity_in_expression(file, container)
             .unwrap_or(fallback)
+    }
+
+    /// First local identifier or namespace property-access span for this reference in `file`
+    /// (`Reference.getExpressionIn` in `imports/src/references.ts`).
+    pub fn expression_in(&self, file: FileId) -> Option<Span> {
+        self.identifiers
+            .iter()
+            .chain(self.expressions.iter())
+            .find(|&&(id_file, _)| id_file == file)
+            .map(|&(_, span)| span)
     }
 }
 
@@ -561,6 +576,9 @@ pub struct IncompleteValue {
     /// Identifier nodes traversed while producing this transparent hole, transferred onto a
     /// resolved [`ValueReference`] when the hole is filled.
     pub identifiers: Vec<(FileId, Span)>,
+    /// Namespace property-access expressions (`ns.Foo`) traversed while producing this
+    /// transparent hole, transferred onto a resolved [`ValueReference`] when the hole is filled.
+    pub expressions: Vec<(FileId, Span)>,
 }
 
 impl PartialEq for IncompleteValue {
@@ -611,6 +629,7 @@ impl IncompleteValue {
         });
         self.transparent = false;
         self.identifiers.clear();
+        self.expressions.clear();
         self.span = span;
         self.node_id = argument.or(self.node_id);
         self
@@ -817,12 +836,17 @@ pub fn substitute(
         ResolvedValue::Incomplete(ref hole) => {
             let anchor = (hole.file, hole.span);
             let inherit = |mut filled: ResolvedValue| {
-                if hole.spread.is_none() && !hole.identifiers.is_empty() {
+                if hole.spread.is_none() {
                     if let ResolvedValue::Reference(ref mut r) = filled.unwrap_named_mut() {
                         if !r.synthetic {
                             for &id in &hole.identifiers {
                                 if !r.identifiers.contains(&id) {
                                     r.identifiers.push(id);
+                                }
+                            }
+                            for &expr in &hole.expressions {
+                                if !r.expressions.contains(&expr) {
+                                    r.expressions.push(expr);
                                 }
                             }
                         }

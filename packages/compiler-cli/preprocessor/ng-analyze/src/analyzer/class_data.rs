@@ -1195,6 +1195,10 @@ pub struct ComponentData {
     /// the related information points at the declaring NgModule, possibly in another file.
     pub import_diagnostics: Vec<crate::NgDiagnostic>,
     pub is_poisoned: bool,
+    /// Whether any resolved `@Component.imports` entry of a standalone component was produced
+    /// synthetically (e.g. via `forwardRef(...)`), mirroring ngtsc's
+    /// `standaloneImportMayBeForwardDeclared` (`analysis.resolvedImports.some(ref => ref.synthetic)`).
+    pub has_forward_ref_import: bool,
     pub resolved_import_entries: Option<Vec<ComponentImportEntryData>>,
     pub resolved_declarations: Option<Vec<DeclarationData>>,
     /// The component's own `hostDirectives`, resolved in stage 2 — what ngtsc's
@@ -4467,6 +4471,7 @@ impl ClassData {
                 name: name.clone(),
                 owning_reference: None,
                 aliases: alias_map,
+                local_expr_spans: Vec::new(),
                 is_default_export: false,
             };
             let current_kind = cx.kind_of(self.reference_id.file);
@@ -5324,6 +5329,7 @@ impl ClassData {
             declaring_ng_module,
             is_jit: c.directive.is_jit,
             is_poisoned: c.is_poisoned,
+            has_forward_ref_import: c.has_forward_ref_import,
         })
     }
 }
