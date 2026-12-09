@@ -347,6 +347,29 @@ function typeVerificationOnlyDoNotRunMe() {
           });
         });
       });
+
+      it('accepts valid `onReactivate` modes and rejects invalid ones', () => {
+        schema<{a: string; b: string}>((p) => {
+          link(p.b, {
+            source: ({valueOf}) => valueOf(p.a),
+            on: 'change',
+            onReactivate: 'compare',
+            computation: (a, {previous}) => `${previous.source}->${a}`,
+          });
+          link(p.b, {
+            source: ({valueOf}) => valueOf(p.a),
+            onReactivate: 'rebaseline',
+            computation: (a) => a,
+          });
+          const strSource = signal('x');
+          // @ts-expect-error invalid onReactivate mode
+          link(p.b, {
+            source: strSource,
+            onReactivate: 'always',
+            computation: (a: string) => a,
+          });
+        });
+      });
     });
   });
 }

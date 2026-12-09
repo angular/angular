@@ -706,20 +706,21 @@ The source-driven options work together to handle real-world cascading inputs:
 
 - **`source`**: Accepts a reactive logic function or an Angular `Signal`. Only changes to `source` trigger `computation`.
 - **`computation`**: Executes **untracked**, so reading `ctx.value()` or sibling fields inside `computation` does not cause unintended self-triggers.
-- **`on: 'change'`**: Preserves initial or hydrated values on setup (and after `reset()`) and narrows `ctx.previous` (`{source, value}`) to be guaranteed defined.
+- **`on: 'change'`**: Preserves initial or hydrated values on setup, on `reset()`, and on external model replacements (such as `linkedSignal` hydration or entity switching), and narrows `ctx.previous` (`{source, value}`) to be guaranteed defined.
 - **`fieldState: 'reset'`**: Clears `dirty`, `touched`, and parse errors on the target field and its descendants whenever the rule triggers — even if the newly computed value equals the current value.
 
 ### Configuration options
 
-| Option        | Type                           | Default      | Description                                                                                                                    |
-| ------------- | ------------------------------ | ------------ | ------------------------------------------------------------------------------------------------------------------------------ |
-| `source`      | `LogicFn` or `Signal<TSource>` | Required     | Explicitly tracks dependencies and passes `(source, ctx)` to an untracked `computation`.                                       |
-| `computation` | `(source, ctx) => TValue`      | Required     | Computes the next value for the target field (executes untracked).                                                             |
-| `when`        | `LogicFn<TValue, boolean>`     | `undefined`  | Reactive predicate controlling whether the rule is active.                                                                     |
-| `on`          | `'always' \| 'change'`         | `'always'`   | `'always'` runs on activation and changes; `'change'` only writes on subsequent changes while active.                          |
-| `sourceEqual` | `ValueEqualityFn<TSource>`     | `Object.is`  | Compares consecutive `source` values; skips `computation` and `fieldState` reset when equal (useful for tuple/object sources). |
-| `equal`       | `ValueEqualityFn<TValue>`      | `Object.is`  | Compares the current and computed values; skips writing to the model when equal.                                               |
-| `fieldState`  | `'preserve' \| 'reset'`        | `'preserve'` | Controls whether `dirty`, `touched`, and parse errors are preserved or reset when triggered.                                   |
+| Option         | Type                           | Default        | Description                                                                                                                                |
+| -------------- | ------------------------------ | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `source`       | `LogicFn` or `Signal<TSource>` | Required       | Explicitly tracks dependencies and passes `(source, ctx)` to an untracked `computation`.                                                   |
+| `computation`  | `(source, ctx) => TValue`      | Required       | Computes the next value for the target field (executes untracked).                                                                         |
+| `when`         | `LogicFn<TValue, boolean>`     | `undefined`    | Reactive predicate controlling whether the rule is active.                                                                                 |
+| `on`           | `'always' \| 'change'`         | `'always'`     | `'always'` runs on activation and changes; `'change'` only writes on subsequent changes while active.                                      |
+| `onReactivate` | `'rebaseline' \| 'compare'`    | `'rebaseline'` | `'rebaseline'` drops the baseline when `when`/`applyWhen` turns `false`; `'compare'` remembers the last active source across deactivation. |
+| `sourceEqual`  | `ValueEqualityFn<TSource>`     | `Object.is`    | Compares consecutive `source` values; skips `computation` and `fieldState` reset when equal (useful for tuple/object sources).             |
+| `equal`        | `ValueEqualityFn<TValue>`      | `Object.is`    | Compares the current and computed values; skips writing to the model when equal.                                                           |
+| `fieldState`   | `'preserve' \| 'reset'`        | `'preserve'`   | Controls whether `dirty`, `touched`, and parse errors are preserved or reset when triggered.                                               |
 
 When `source` bundles multiple fields into a fresh object or tuple, pass `sourceEqual` so unchanged values do not trigger redundant recomputations or spurious `fieldState: 'reset'` resets:
 
@@ -732,6 +733,18 @@ link(schemaPath.discount, {
   sourceEqual: (a, b) => a.bulk === b.bulk && a.price === b.price,
   fieldState: 'reset',
   computation: ({bulk, price}) => (bulk ? price * 0.1 : 0),
+});
+```
+
+When gating a link on async state (such as a `resource` reloading options while the parent field changes), pass `onReactivate: 'compare'` so the rule remembers the last active `source` while `when` is `false` and fires once the resource settles:
+
+```ts
+link(schemaPath.addons, {
+  source: ({valueOf}) => valueOf(schemaPath.plan),
+  when: () => optionsResource.hasValue(),
+  on: 'change',
+  onReactivate: 'compare',
+  computation: () => optionsResource.value()!,
 });
 ```
 
@@ -749,7 +762,7 @@ orderForm().value.update((m) => ({...m, quantity: 5, unitPrice: 20}));
 orderForm.total().value(); // 100
 ```
 
-IMPORTANT: Because `form()` does not intercept direct writes to the raw `model` signal or external signals, reading a linked field right after `model.set()` or an external signal update returns the previous value until effects flush (for example, during change detection or after `TestBed.tick()` in tests). In addition, calling `model.set()` / `model.update()` **before the first effect flush** updates the model before `on: 'change'` rules capture their initial baseline, so those rules treat the written value as the baseline rather than a change — use `myForm().value.set()` / `update()` if you want `on: 'change'` to fire before the first tick.
+IMPORTANT: Because `form()` does not intercept direct writes to the raw `model` signal or external signals, reading a linked field right after `model.set()` or an external signal update returns the previous value until effects flush (for example, during change detection or after `TestBed.tick()` in tests). External model replacements (direct `model.set()` / `model.update()` calls or `linkedSignal` recomputations such as `resource` hydration or switching entities) automatically **re-baseline** model-driven `on: 'change'` rules without firing, while `on: 'always'` rules and external `Signal`-source rules continue to evaluate normally. Use `myForm().value.set()` / `update()` for programmatic edits that should trigger `on: 'change'` rules.
 
 If you need **synchronous reads even for direct `model.set()` or external signal writes**, express that relationship at the signal or model layer instead of in a schema rule:
 

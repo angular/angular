@@ -344,6 +344,7 @@ export interface LinkOptions<TValue, TSource, TPathKind extends PathKind = PathK
     readonly equal?: ValueEqualityFn<NoInfer<TValue>>;
     readonly fieldState?: LinkFieldStateMode;
     readonly on?: TTrigger;
+    readonly onReactivate?: LinkReactivateMode;
     readonly source: Signal<TSource> | ((ctx: FieldContext<NoInfer<TValue>, NoInfer<TPathKind>>) => TSource);
     readonly sourceEqual?: ValueEqualityFn<NoInfer<TSource>>;
     readonly when?: NoInfer<LogicFn<TValue, boolean, TPathKind>>;
@@ -354,6 +355,9 @@ export interface LinkPrevious<TSource, TValue> {
     readonly source: TSource;
     readonly value: TValue;
 }
+
+// @public
+export type LinkReactivateMode = 'rebaseline' | 'compare';
 
 // @public
 export type LinkTrigger = 'always' | 'change';

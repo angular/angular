@@ -29,10 +29,12 @@ import {createManagedMetadataKey, metadata} from './metadata';
 interface LinkEntry {
   readonly node: FieldNode;
   readonly on: LinkTrigger;
+  readonly externalSource: boolean;
   readonly emission: Signal<{readonly value: unknown} | undefined>;
   evaluate(emission: {readonly value: unknown} | undefined): boolean;
   ensureBaseline(): void;
   rebaseline(): void;
+  rebaselineWithEmission(emission: {readonly value: unknown} | undefined): void;
 }
 
 const UNSET = Symbol('UNSET');
@@ -42,12 +44,31 @@ const MAX_LINK_PASSES = 100;
  * Controls when a `link()` rule writes its computed value to the target field.
  *
  * - `'always'` (default): Computes and applies on initial activation and whenever inputs change.
- * - `'change'`: Preserves the initial model value and only writes when inputs subsequently change.
+ * - `'change'`: Preserves the initial model value and only writes when inputs subsequently change
+ *   through the form or via external `Signal` sources. External model replacements (such as
+ *   `linkedSignal` hydration/entity switches or direct `model.set()` calls) re-baseline
+ *   model-driven `'change'` rules without firing.
  *
  * @category logic
  * @experimental
  */
 export type LinkTrigger = 'always' | 'change';
+
+/**
+ * Controls how a `link()` rule behaves when it re-activates after being deactivated by `when` or
+ * an enclosing `applyWhen`.
+ *
+ * - `'rebaseline'` (default): Drops the previous source baseline on deactivation so re-activation
+ *   behaves like initial activation (`on: 'change'` captures a fresh baseline without writing;
+ *   `on: 'always'` runs with `previous: undefined`).
+ * - `'compare'`: Remembers the last source seen while active across deactivation. On
+ *   re-activation, compares against that remembered source — skipping if `sourceEqual` holds, or
+ *   running `computation` with `previous` defined if the source drifted while inactive.
+ *
+ * @category logic
+ * @experimental
+ */
+export type LinkReactivateMode = 'rebaseline' | 'compare';
 
 /**
  * Controls how the target field's interaction state (`dirty`, `touched`, and parse errors) is
@@ -163,12 +184,29 @@ export interface LinkOptions<
    * Determines whether the rule writes on activation as well as subsequent changes.
    *
    * - `'always'` (default): Computes and applies on initial activation, whenever `source` changes,
-   *   and whenever the rule transitions from inactive to active.
+   *   and whenever the rule transitions from inactive to active (unless `onReactivate` is
+   *   `'compare'`).
    * - `'change'`: Captures the active `source` snapshot as its baseline without writing (on
-   *   initial activation and on re-activation after `when`/`applyWhen` was `false`), preserving
-   *   the existing model value and guaranteeing `ctx.previous` is defined inside `computation`.
+   *   initial activation, on explicit `reset()`, on external model replacements such as
+   *   `linkedSignal` hydration, and on `when`/`applyWhen` re-activation unless `onReactivate` is
+   *   `'compare'`), preserving the existing model value and guaranteeing `ctx.previous` is defined
+   *   inside `computation`.
    */
   readonly on?: TTrigger;
+
+  /**
+   * Controls how the rule behaves when it re-activates after `when` or an enclosing `applyWhen`
+   * became `false`.
+   *
+   * - `'rebaseline'` (default): Drops the baseline on deactivation; re-activation captures a new
+   *   baseline (`on: 'change'`) or runs with `previous: undefined` (`on: 'always'`).
+   * - `'compare'`: Remembers the last active `source` across deactivation and compares against it
+   *   on re-activation, firing with `previous` defined if the source drifted while inactive. Useful
+   *   when gating on async state (such as `when: () => options.hasValue()`) where `source` changes
+   *   while the resource reloads. Explicit `reset()` calls and external model replacements still
+   *   clear the remembered baseline.
+   */
+  readonly onReactivate?: LinkReactivateMode;
 
   /**
    * Custom equality function used to compare consecutive values produced by {@link source}.
@@ -239,7 +277,8 @@ export function link<TValue, TPathKind extends PathKind = PathKind.Root>(
  *
  * Only reads inside `source` trigger re-evaluation; `computation` executes **untracked** so reading
  * other fields (including `ctx.value()`) does not trigger self-updates. When `on` is `'change'`,
- * `ctx.previous` is guaranteed to be defined and the initial model value is preserved on setup.
+ * `ctx.previous` is guaranteed to be defined and model values are preserved on setup, on `reset()`,
+ * and on external model replacements (such as `linkedSignal` hydration or entity switching).
  *
  * @example
  * ```ts
@@ -292,6 +331,8 @@ export function link<TValue, TSource, TPathKind extends PathKind = PathKind.Root
     registerLink<TValue, TValue, TPathKind>(path, {
       when: undefined,
       on: 'always',
+      onReactivate: 'rebaseline',
+      externalSource: false,
       sourceEqual: Object.is,
       equal: Object.is,
       fieldState: 'preserve',
@@ -304,7 +345,8 @@ export function link<TValue, TSource, TPathKind extends PathKind = PathKind.Root
   const options = computationOrOptions;
   const pathNode = FieldPathNode.unwrapFieldPath(path);
   const rawSource = options.source;
-  const normalizedSource: (ctx: FieldContext<TValue, TPathKind>) => TSource = isSignal(rawSource)
+  const externalSource = isSignal(rawSource);
+  const normalizedSource: (ctx: FieldContext<TValue, TPathKind>) => TSource = externalSource
     ? () => rawSource()
     : rawSource;
   const boundComputation = setBoundPathDepthForResolution(
@@ -315,6 +357,8 @@ export function link<TValue, TSource, TPathKind extends PathKind = PathKind.Root
   registerLink<TValue, TSource, TPathKind>(path, {
     when: options.when,
     on: options.on ?? 'always',
+    onReactivate: options.onReactivate ?? 'rebaseline',
+    externalSource,
     sourceEqual: (options.sourceEqual ?? Object.is) as ValueEqualityFn<unknown>,
     equal: (options.equal ?? Object.is) as ValueEqualityFn<unknown>,
     fieldState: options.fieldState ?? 'preserve',
@@ -333,6 +377,8 @@ export function link<TValue, TSource, TPathKind extends PathKind = PathKind.Root
 interface NormalizedLink<TValue, TTracked, TPathKind extends PathKind> {
   readonly when?: LogicFn<TValue, boolean, TPathKind>;
   readonly on: LinkTrigger;
+  readonly onReactivate: LinkReactivateMode;
+  readonly externalSource: boolean;
   readonly sourceEqual: ValueEqualityFn<unknown>;
   readonly equal: ValueEqualityFn<unknown>;
   readonly fieldState: LinkFieldStateMode;
@@ -346,11 +392,15 @@ class LinkCoordinator {
   private readonly pendingBaselines = new Set<LinkEntry>();
   private readonly seenMaterializedValues = new WeakMap<FieldNodeStructure, unknown>();
   private readonly version = signal(0);
+  private lastKnownRootValue: unknown = UNSET;
   private flushing = false;
   private trackingFlush = false;
   private resetting = false;
 
-  constructor(manager: FormFieldManager) {
+  constructor(
+    manager: FormFieldManager,
+    private readonly root: FieldNodeStructure,
+  ) {
     manager.flushLinks = () => this.flush(false);
     manager.onValueWrite = (root, applyWrite) => this.handleValueWrite(root, applyWrite);
     manager.onReset = (node, doReset) => this.handleReset(node, doReset);
@@ -372,12 +422,16 @@ class LinkCoordinator {
     }
     untracked(() => {
       const prevValue = root.value();
+      if (this.lastKnownRootValue !== UNSET && !Object.is(prevValue, this.lastKnownRootValue)) {
+        this.rebaselineExternalModelWrite();
+      }
       this.ensureBaselines();
       applyWrite();
       const nextValue = root.value();
       if (Object.is(prevValue, nextValue)) {
         return;
       }
+      this.lastKnownRootValue = nextValue;
       this.materializeLogicSubtree(root);
       this.flush(false);
     });
@@ -387,13 +441,34 @@ class LinkCoordinator {
     const prevResetting = this.resetting;
     this.resetting = true;
     try {
+      if (
+        this.lastKnownRootValue !== UNSET &&
+        !Object.is(this.root.value(), this.lastKnownRootValue)
+      ) {
+        this.rebaselineExternalModelWrite();
+      }
       doReset();
+      this.lastKnownRootValue = this.root.value();
       this.rebaselineSubtree(node);
     } finally {
       this.resetting = prevResetting;
     }
     if (!this.flushing && !this.resetting) {
       this.flush(false);
+    }
+  }
+
+  private rebaselineExternalModelWrite(): void {
+    this.materializeLogicSubtree(this.root);
+    for (const entry of this.entries) {
+      if (entry.on !== 'change' || entry.externalSource) {
+        continue;
+      }
+      this.pendingBaselines.delete(entry);
+      if (entry.node.structure.isOrphaned()) {
+        continue;
+      }
+      entry.rebaseline();
     }
   }
 
@@ -476,6 +551,13 @@ class LinkCoordinator {
     this.flushing = true;
     this.trackingFlush = track;
     try {
+      const currentRootValue = track ? this.root.value() : untracked(this.root.value);
+      const isExternalModelWrite =
+        this.lastKnownRootValue !== UNSET && !Object.is(currentRootValue, this.lastKnownRootValue);
+      this.lastKnownRootValue = currentRootValue;
+      if (isExternalModelWrite) {
+        untracked(() => this.materializeLogicSubtree(this.root));
+      }
       let pass = 0;
       while (true) {
         let wrote = false;
@@ -497,6 +579,15 @@ class LinkCoordinator {
             continue;
           }
           this.pendingBaselines.delete(entry);
+          if (
+            pass === 0 &&
+            isExternalModelWrite &&
+            entry.on === 'change' &&
+            !entry.externalSource
+          ) {
+            entry.rebaselineWithEmission(emission);
+            continue;
+          }
           try {
             if (entry.evaluate(emission)) {
               wrote = true;
@@ -529,15 +620,17 @@ class LinkCoordinator {
         }
       }
     } finally {
+      this.lastKnownRootValue = untracked(this.root.value);
       this.flushing = false;
       this.trackingFlush = false;
     }
   }
 }
 
-function getLinkCoordinator(manager: FormFieldManager): LinkCoordinator {
+function getLinkCoordinator(manager: FormFieldManager, root: FieldNodeStructure): LinkCoordinator {
   return ((manager.linkCoordinator as LinkCoordinator | undefined) ??= new LinkCoordinator(
     manager,
+    root,
   ));
 }
 
@@ -545,12 +638,16 @@ function registerLink<TValue, TTracked, TPathKind extends PathKind>(
   path: SchemaPath<TValue, SchemaPathRules.Supported, TPathKind>,
   spec: NormalizedLink<TValue, TTracked, TPathKind>,
 ): void {
-  const {when, on, sourceEqual, equal, fieldState, track, resolve} = spec;
+  const {when, on, onReactivate, externalSource, sourceEqual, equal, fieldState, track, resolve} =
+    spec;
 
   const LINK_KEY = createManagedMetadataKey<void, {readonly value: TTracked} | undefined>(
     (state, emissionSignal) => {
       const node = state as FieldNode;
-      const coordinator = getLinkCoordinator(node.structure.fieldManager);
+      const coordinator = getLinkCoordinator(
+        node.structure.fieldManager,
+        node.structure.root.structure,
+      );
       let wasActive = false;
       let lastTracked: unknown = UNSET;
       let lastEmission: {readonly value: TTracked} | undefined;
@@ -559,11 +656,14 @@ function registerLink<TValue, TTracked, TPathKind extends PathKind>(
       const entry: LinkEntry = {
         node,
         on,
+        externalSource,
         emission: emissionSignal,
         evaluate(emission) {
           if (emission === undefined) {
             wasActive = false;
-            lastTracked = UNSET;
+            if (onReactivate === 'rebaseline') {
+              lastTracked = UNSET;
+            }
             lastEmission = undefined;
             rebaselinedEmission = undefined;
             return false;
@@ -583,7 +683,7 @@ function registerLink<TValue, TTracked, TPathKind extends PathKind>(
             return false;
           }
 
-          if (becameActive) {
+          if (becameActive && lastTracked === UNSET) {
             lastTracked = nextTracked;
             if (on === 'change') {
               return false;
@@ -618,20 +718,22 @@ function registerLink<TValue, TTracked, TPathKind extends PathKind>(
           }
         },
         rebaseline() {
+          this.rebaselineWithEmission(untracked(emissionSignal));
+        },
+        rebaselineWithEmission(emission) {
           if (on !== 'change') {
             return;
           }
-          const current = emissionSignal();
-          if (current === undefined) {
+          if (emission === undefined) {
             wasActive = false;
             lastTracked = UNSET;
             lastEmission = undefined;
             rebaselinedEmission = undefined;
           } else {
             wasActive = true;
-            lastTracked = current.value;
-            lastEmission = current;
-            rebaselinedEmission = current;
+            lastTracked = emission.value;
+            lastEmission = emission as {readonly value: TTracked};
+            rebaselinedEmission = emission as {readonly value: TTracked};
           }
         },
       };

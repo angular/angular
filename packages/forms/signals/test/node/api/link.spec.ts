@@ -6,7 +6,16 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {Component, effect, Injector, input, signal} from '@angular/core';
+import {
+  ApplicationRef,
+  Component,
+  effect,
+  Injector,
+  input,
+  linkedSignal,
+  resource,
+  signal,
+} from '@angular/core';
 import {TestBed} from '@angular/core/testing';
 import {FormControl} from '@angular/forms';
 import {
@@ -1052,8 +1061,7 @@ describe('link', () => {
       expect(f.celsius().value()).toBe(100);
       expect(f.fahrenheit().value()).toBe(212);
 
-      model.update((m) => ({...m, fahrenheit: 32}));
-      TestBed.tick();
+      f().value.update((m) => ({...m, fahrenheit: 32}));
       expect(f.fahrenheit().value()).toBe(32);
       expect(f.celsius().value()).toBe(0);
     });
@@ -2126,6 +2134,279 @@ describe('link', () => {
       expect(f.items[1]).toBe(item1Ref);
       expect(f.items[0]).not.toBe(f.items[1]);
       expect(Object.getOwnPropertySymbols(sharedTemplate).length).toBe(0);
+    });
+  });
+
+  describe('onReactivate: "compare"', () => {
+    async function settle(): Promise<void> {
+      await TestBed.inject(ApplicationRef).whenStable();
+      TestBed.tick();
+    }
+
+    it('picks up a source change made while `when` was false (resource-backed options cascade)', async () => {
+      const OPTIONS: Record<string, string[]> = {
+        basic: ['support', 'backup'],
+        pro: ['support', 'analytics'],
+      };
+      const model = signal({plan: 'basic', addons: ['support']});
+      const options = resource({
+        params: () => model().plan,
+        loader: async ({params}) => OPTIONS[params],
+        injector: TestBed.inject(Injector),
+      });
+
+      const f = form(
+        model,
+        (p) => {
+          link(p.addons, {
+            source: ({valueOf}) => valueOf(p.plan),
+            when: () => options.hasValue(),
+            on: 'change',
+            onReactivate: 'compare',
+            computation: () => options.value()!,
+          });
+        },
+        {injector: TestBed.inject(Injector)},
+      );
+
+      await settle();
+      expect(f.addons().value()).toEqual(['support']); // hydrated value kept
+
+      f.plan().value.set('pro');
+      await settle();
+      expect(f.addons().value()).toEqual(['support', 'analytics']);
+    });
+
+    it('skips firing on re-activation when source returned to its previous value while inactive', () => {
+      const model = signal({active: true, plan: 'basic', addons: 'custom'});
+      const seenPrevious: Array<{source: string; value: string}> = [];
+
+      const f = form(
+        model,
+        (p) => {
+          link(p.addons, {
+            source: ({valueOf}) => valueOf(p.plan),
+            when: ({valueOf}) => valueOf(p.active),
+            on: 'change',
+            onReactivate: 'compare',
+            computation: (plan, {previous}) => {
+              seenPrevious.push(previous);
+              return `default:${plan}`;
+            },
+          });
+        },
+        {injector: TestBed.inject(Injector)},
+      );
+      TestBed.tick();
+
+      // Deactivate, drift to 'pro', then return to 'basic' before re-activating.
+      f.active().value.set(false);
+      f.plan().value.set('pro');
+      f.plan().value.set('basic');
+      f.active().value.set(true);
+
+      expect(seenPrevious).toEqual([]);
+      expect(f.addons().value()).toBe('custom');
+
+      // Drifting to 'pro' while inactive and re-activating fires with previous.source === 'basic'.
+      f.active().value.set(false);
+      f.plan().value.set('pro');
+      f.active().value.set(true);
+
+      expect(seenPrevious).toEqual([{source: 'basic', value: 'custom'}]);
+      expect(f.addons().value()).toBe('default:pro');
+    });
+
+    it('preserves previous and skips unchanged re-activation for `on: "always"` with `onReactivate: "compare"`', () => {
+      const model = signal({active: true, source: 'a', target: ''});
+      const calls: Array<{source: string; prevSource: string | undefined}> = [];
+
+      const f = form(
+        model,
+        (p) => {
+          link(p.target, {
+            source: ({valueOf}) => valueOf(p.source),
+            when: ({valueOf}) => valueOf(p.active),
+            onReactivate: 'compare',
+            computation: (src, {previous}) => {
+              calls.push({source: src, prevSource: previous?.source});
+              return `v:${src}`;
+            },
+          });
+        },
+        {injector: TestBed.inject(Injector)},
+      );
+      TestBed.tick();
+      expect(calls).toEqual([{source: 'a', prevSource: undefined}]);
+      expect(f.target().value()).toBe('v:a');
+
+      // Toggle off and back on with the same source: no redundant run.
+      f.active().value.set(false);
+      f.active().value.set(true);
+      expect(calls.length).toBe(1);
+
+      // Toggle off, change source, toggle on: runs with previous.source === 'a'.
+      f.active().value.set(false);
+      f.source().value.set('b');
+      f.active().value.set(true);
+      expect(calls).toEqual([
+        {source: 'a', prevSource: undefined},
+        {source: 'b', prevSource: 'a'},
+      ]);
+      expect(f.target().value()).toBe('v:b');
+    });
+
+    it('clears the remembered baseline on explicit reset() while inactive', () => {
+      const model = signal({active: true, plan: 'basic', addons: 'custom'});
+      const f = form(
+        model,
+        (p) => {
+          link(p.addons, {
+            source: ({valueOf}) => valueOf(p.plan),
+            when: ({valueOf}) => valueOf(p.active),
+            on: 'change',
+            onReactivate: 'compare',
+            computation: (plan) => `default:${plan}`,
+          });
+        },
+        {injector: TestBed.inject(Injector)},
+      );
+      TestBed.tick();
+
+      f.active().value.set(false);
+      f().reset({active: false, plan: 'pro', addons: 'hydrated-pro'});
+      f.active().value.set(true);
+
+      // Reset cleared the 'basic' baseline, so re-activation baselines to 'pro' without overwriting.
+      expect(f.addons().value()).toBe('hydrated-pro');
+    });
+  });
+
+  describe('external model replacement and linkedSignal hydration', () => {
+    async function settle(): Promise<void> {
+      await TestBed.inject(ApplicationRef).whenStable();
+      TestBed.tick();
+    }
+
+    it('keeps loaded values when the model is hydrated from a resource via linkedSignal', async () => {
+      const domain = resource({
+        loader: async () => ({country: 'US', state: 'CA'}),
+        injector: TestBed.inject(Injector),
+      });
+      const model = linkedSignal({
+        source: domain.value,
+        computation: (loaded) => (loaded ? {...loaded} : {country: '', state: ''}),
+      });
+      const f = form(
+        model,
+        (p) => {
+          link(p.state, {
+            source: ({valueOf}) => valueOf(p.country),
+            on: 'change',
+            computation: () => '',
+          });
+        },
+        {injector: TestBed.inject(Injector)},
+      );
+
+      await settle();
+      expect(f.state().value()).toBe('CA');
+
+      // Subsequent edits through the form still trigger the `on: 'change'` rule synchronously.
+      f.country().value.set('DE');
+      expect(f.state().value()).toBe('');
+    });
+
+    it("keeps the new entity's values when a linkedSignal model switches entities", () => {
+      const entity = signal({country: 'US', state: 'CA'});
+      const model = linkedSignal(() => ({...entity()}));
+      const f = form(
+        model,
+        (p) => {
+          link(p.state, {
+            source: ({valueOf}) => valueOf(p.country),
+            on: 'change',
+            computation: () => '',
+          });
+        },
+        {injector: TestBed.inject(Injector)},
+      );
+      TestBed.tick();
+      expect(f.state().value()).toBe('CA');
+
+      entity.set({country: 'DE', state: 'BY'});
+      TestBed.tick();
+      expect(f.state().value()).toBe('BY');
+
+      // Subsequent form edit triggers normally.
+      f.country().value.set('FR');
+      expect(f.state().value()).toBe('');
+    });
+
+    it('re-baselines against an external model write before a subsequent form write in the same tick', () => {
+      const entity = signal({country: 'US', state: 'CA'});
+      const model = linkedSignal(() => ({...entity()}));
+      const seenPrevSources: string[] = [];
+
+      const f = form(
+        model,
+        (p) => {
+          link(p.state, {
+            source: ({valueOf}) => valueOf(p.country),
+            on: 'change',
+            computation: (_country, {previous}) => {
+              seenPrevSources.push(previous.source);
+              return '';
+            },
+          });
+        },
+        {injector: TestBed.inject(Injector)},
+      );
+      TestBed.tick();
+
+      // Switch entity without ticking, then edit a sibling field.
+      entity.set({country: 'DE', state: 'BY'});
+      f.state().value.set('HH');
+      expect(f.state().value()).toBe('HH');
+      expect(seenPrevSources).toEqual([]);
+
+      // Editing country now sees 'DE' (not stale 'US') as previous.source.
+      f.country().value.set('FR');
+      expect(f.state().value()).toBe('');
+      expect(seenPrevSources).toEqual(['DE']);
+    });
+
+    it('still evaluates `on: "always"` rules and external Signal `on: "change"` rules on model replacement', () => {
+      const entity = signal({qty: 2, price: 10, total: 0, discount: 0});
+      const model = linkedSignal(() => ({...entity()}));
+      const promoRate = signal(0);
+
+      const f = form(
+        model,
+        (p) => {
+          link(p.total, ({valueOf}) => valueOf(p.qty) * valueOf(p.price));
+          link(p.discount, {
+            source: promoRate,
+            on: 'change',
+            computation: (rate, {valueOf}) => valueOf(p.total) * rate,
+          });
+        },
+        {injector: TestBed.inject(Injector)},
+      );
+      TestBed.tick();
+      expect(f.total().value()).toBe(20);
+      expect(f.discount().value()).toBe(0);
+
+      // Entity switch still recomputes `on: 'always'` rules.
+      entity.set({qty: 4, price: 25, total: 0, discount: 5});
+      TestBed.tick();
+      expect(f.total().value()).toBe(100);
+      expect(f.discount().value()).toBe(5);
+
+      // External Signal source still fires `on: 'change'`.
+      promoRate.set(0.1);
+      TestBed.tick();
+      expect(f.discount().value()).toBe(10);
     });
   });
 });
