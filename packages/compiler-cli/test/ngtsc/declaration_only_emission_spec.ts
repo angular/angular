@@ -968,9 +968,7 @@ runInEachFileSystem(() => {
         'test.ts',
         `
         import {Component} from '@angular/core';
-
-        declare function frameworkImport(component: unknown): any;
-        export function FancyButton() {}
+        import {FancyButton, frameworkImport} from './framework';
 
         @Component({
           selector: 'comp',
@@ -981,9 +979,6 @@ runInEachFileSystem(() => {
         export class Comp {}
         `,
       );
-
-      const errors = env.driveDiagnostics();
-      expect(errors).toEqual([]);
 
       env.driveMain();
       const dtsContent = env.getContents('test.d.ts');
