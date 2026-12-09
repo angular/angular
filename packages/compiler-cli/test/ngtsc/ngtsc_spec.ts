@@ -1033,6 +1033,169 @@ runInEachFileSystem((os: string) => {
       expect(env.getContents('test.js')).not.toContain('NonJitModule.ctorParameters');
     });
 
+    describe('late imports in a file with `jit: true` classes', () => {
+      const CORE_IMPORT = `import {Component, Directive, EventEmitter, Input, NgModule, contentChild, contentChildren, input, model, output, viewChild, viewChildren} from '@angular/core';`;
+
+      /**
+       * Compiles `classes` in a file whose `import =` and `import` follow a statement, and returns
+       * whether both were emitted above that statement. The import manager moves a file's imports
+       * above its other statements only when it adds an import to the file.
+       */
+      function areLateImportsHoisted(
+        classes: string,
+        {coreImport = CORE_IMPORT, output = 'test.js'} = {},
+      ): boolean {
+        env.write('dep.ts', `export namespace Outer { export enum Inner { A } }`);
+        env.write('late.ts', `export const late = 1;`);
+        env.write(
+          'test.ts',
+          `
+          ${coreImport}
+          // A namespace import the JIT transform cannot read its decorators off.
+          import * as interop from '@angular/core/rxjs-interop';
+          import {Outer} from './dep';
+
+          export const statement = 1;
+          import Alias = Outer.Inner;
+          import {late} from './late';
+          export const used: [Alias, typeof late] = [Alias.A, late];
+
+          ${classes}
+        `,
+        );
+        env.driveMain();
+
+        const contents = env.getContents(output);
+        const statement = contents.indexOf('const statement = 1;');
+        const importEquals = contents.indexOf('Alias = Outer.Inner;');
+        const importDeclaration = contents.search(/import \{ late \} from ['"]\.\/late['"];/);
+        expect(statement).not.toBe(-1);
+        expect(importEquals).not.toBe(-1);
+        expect(importDeclaration).not.toBe(-1);
+        expect(importEquals < statement).toBe(importDeclaration < statement);
+        return importEquals < statement;
+      }
+
+      for (const initializer of [
+        'input(0)',
+        'input.required<number>()',
+        'output<number>()',
+        'interop.outputFromObservable(new EventEmitter<number>())',
+        'model(0)',
+        `viewChild('ref')`,
+        `viewChildren('ref')`,
+        `contentChild('ref')`,
+        `contentChildren('ref')`,
+      ]) {
+        it(`should be hoisted when a \`jit: true\` component has a \`${initializer}\` member`, () => {
+          const hoisted = areLateImportsHoisted(`
+            @Component({template: '', jit: true})
+            export class JitCmp {
+              member = ${initializer};
+            }
+          `);
+          expect(hoisted).toBeTrue();
+        });
+      }
+
+      it('should be hoisted when a `jit: true` directive has an initializer-API member', () => {
+        const hoisted = areLateImportsHoisted(`
+          @Directive({selector: '[dir]', jit: true})
+          export class JitDir {
+            member = input(0);
+          }
+        `);
+        expect(hoisted).toBeTrue();
+      });
+
+      it('should stay in place when no `jit: true` class has an initializer-API member', () => {
+        const hoisted = areLateImportsHoisted(`
+          @Component({template: '', jit: true})
+          export class JitCmp {
+            @Input() member = 0;
+          }
+
+          @NgModule({jit: true})
+          export class JitModule {}
+        `);
+        expect(hoisted).toBeFalse();
+      });
+
+      it('should stay in place when the `jit: true` class is anonymous', () => {
+        const hoisted = areLateImportsHoisted(`
+          @Component({template: '', jit: true})
+          export default class {
+            member = input(0);
+          }
+        `);
+        expect(hoisted).toBeFalse();
+      });
+
+      it('should stay in place when the decorator is read off an existing namespace import', () => {
+        const hoisted = areLateImportsHoisted(
+          `
+          @core.Component({template: '', jit: true})
+          export class JitCmp {
+            member = core.input(0);
+          }
+        `,
+          {coreImport: `import * as core from '@angular/core';`},
+        );
+        expect(hoisted).toBeFalse();
+      });
+
+      it('should be hoisted when the existing namespace import is type-only', () => {
+        const hoisted = areLateImportsHoisted(
+          `
+          @Component({template: '', jit: true})
+          export class JitCmp {
+            member = input<core.Version | null>(null);
+          }
+        `,
+          {coreImport: `import type * as core from '@angular/core';\n${CORE_IMPORT}`},
+        );
+        expect(hoisted).toBeTrue();
+      });
+
+      it('should stay in place when `supportJitMode` is disabled', () => {
+        env.tsconfig({supportJitMode: false});
+        const hoisted = areLateImportsHoisted(`
+          @Component({template: '', jit: true})
+          export class JitCmp {
+            member = input(0);
+          }
+        `);
+        expect(hoisted).toBeFalse();
+      });
+
+      it('should stay in place when only declarations are emitted', () => {
+        env.tsconfig({emitDeclarationOnly: true, _experimentalAllowEmitDeclarationOnly: true});
+        const hoisted = areLateImportsHoisted(
+          `
+          @Component({template: '', jit: true})
+          export class JitCmp {
+            member = input(0);
+          }
+        `,
+          {output: 'test.d.ts'},
+        );
+        expect(hoisted).toBeFalse();
+      });
+
+      it('should be hoisted when the file also has a compiled class', () => {
+        const hoisted = areLateImportsHoisted(`
+          @Component({template: ''})
+          export class AotCmp {}
+
+          @Component({template: '', jit: true})
+          export class JitCmp {
+            @Input() member = 0;
+          }
+        `);
+        expect(hoisted).toBeTrue();
+      });
+    });
+
     it('should synthesize boxed primitive/built-in types and null for untyped params in `jit: true` ctorParameters', () => {
       env.tsconfig({noImplicitAny: false});
       env.write(
