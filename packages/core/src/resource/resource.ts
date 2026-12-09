@@ -80,7 +80,7 @@ export function resource<T, R>(options: ResourceOptions<T, R>): ResourceRef<T | 
     params,
     isStreaming ? options.stream : createLoader(options),
     options.defaultValue,
-    options.equal ? wrapEqualityFn(options.equal) : undefined,
+    options.equal,
     options.debugName,
     options.injector ?? inject(Injector),
     options.id as StateKey<T>,
@@ -202,12 +202,13 @@ export class ResourceImpl<T, R> extends BaseWritableResource<T> implements Resou
   override readonly status: Signal<ResourceStatus>;
   override readonly error: Signal<Error | undefined>;
   private readonly transferState: TransferState | undefined;
+  private readonly equal: ValueEqualityFn<T> | undefined;
 
   constructor(
     request: (ctx: ResourceParamsContext) => R,
     private readonly loaderFn: ResourceStreamingLoader<T, R>,
     defaultValue: T,
-    private readonly equal: ValueEqualityFn<T> | undefined,
+    equal: ValueEqualityFn<Exclude<T, undefined>> | undefined,
     private readonly debugName: string | undefined,
     injector: Injector,
     private transferCacheKey: StateKey<T> | undefined,
@@ -217,6 +218,15 @@ export class ResourceImpl<T, R> extends BaseWritableResource<T> implements Resou
     if (isInParamsFunction()) {
       throw invalidResourceCreationInParams();
     }
+
+    // The value is `undefined` while there is no value yet (e.g. loading without a `defaultValue`).
+    // Compare it by identity so the user-provided equality function only receives defined values.
+    const wrappedEqual: ValueEqualityFn<T> | undefined = equal
+      ? (a, b) =>
+          a === undefined || b === undefined
+            ? a === b
+            : equal(a as Exclude<T, undefined>, b as Exclude<T, undefined>)
+      : undefined;
 
     super(
       // Feed a computed signal for the value to `BaseWritableResource`, which will upgrade it to a
@@ -240,10 +250,14 @@ export class ResourceImpl<T, R> extends BaseWritableResource<T> implements Resou
 
           return streamValue.value;
         },
-        {equal, ...(ngDevMode ? createDebugNameObject(debugName, 'value') : undefined)},
+        {
+          equal: wrappedEqual,
+          ...(ngDevMode ? createDebugNameObject(debugName, 'value') : undefined),
+        },
       ),
       debugName,
     );
+    this.equal = wrappedEqual;
 
     const cacheState = injector.get(CACHE_ACTIVE, undefined, {optional: true}) ?? {isActive: false};
 
@@ -573,13 +587,6 @@ function saveToTransferState<R, T>(
   if (transferCacheKey && transferState && result && isResolved(result)) {
     transferState.set(transferCacheKey, result.value);
   }
-}
-
-/**
- * Wraps an equality function to handle either value being `undefined`.
- */
-function wrapEqualityFn<T>(equal: ValueEqualityFn<T>): ValueEqualityFn<T | undefined> {
-  return (a, b) => (a === undefined || b === undefined ? a === b : equal(a, b));
 }
 
 function createLoader<T, R>(
