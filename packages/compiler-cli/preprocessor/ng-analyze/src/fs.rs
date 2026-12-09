@@ -231,7 +231,7 @@ pub fn is_absolute_path(path: &Path) -> bool {
     path.is_absolute() || (cfg!(target_arch = "wasm32") && path.has_root())
 }
 
-/// Normalize a path for lookup (resolve . and .., remove trailing slashes)
+/// Normalize a path for lookup (resolve . and .., remove trailing and repeated slashes)
 ///
 /// Performs case-folding on case-insensitive platforms (Windows/macOS) to match real FS behavior.
 pub fn normalize_path<'a>(path: &'a Path) -> std::borrow::Cow<'a, Path> {
@@ -261,6 +261,7 @@ pub fn normalize_path_structural<'a>(path: &'a Path) -> std::borrow::Cow<'a, Pat
 
     let path_str = path.to_str().unwrap_or("");
     let needs_normalization = has_trailing_slash
+        || path_str.trim_start_matches('/').contains("//")
         || path_str.contains("/./")
         || path_str.contains("\\.\\")
         || path_str.starts_with("./")
@@ -965,6 +966,30 @@ mod tests {
             .read_to_string(Path::new("/test/foo/../src/app.ts"))
             .unwrap();
         assert_eq!(content, "content");
+    }
+
+    #[test]
+    fn test_normalize_path_structural_collapses_repeated_separators() {
+        // Compared as strings: `Path` equality already ignores repeated separators.
+        for (path, expected) in [
+            ("/test/src//app.ts", "/test/src/app.ts"),
+            ("/test///src//app.ts", "/test/src/app.ts"),
+            ("test//src/app.ts", "test/src/app.ts"),
+        ] {
+            assert_eq!(
+                normalize_path_structural(Path::new(path)).to_str(),
+                Some(expected)
+            );
+        }
+
+        // A path that is already normalized (or has only a leading UNC `//`) is returned as is,
+        // without allocating.
+        for path in ["/test/src/app.ts", "//server/share/app.ts"] {
+            assert!(matches!(
+                normalize_path_structural(Path::new(path)),
+                std::borrow::Cow::Borrowed(_)
+            ));
+        }
     }
 
     #[test]
