@@ -187,7 +187,7 @@ describe('FilterComponent', () => {
       expect(getClearBtnEl()).toBeFalsy();
     });
 
-    it('should clear the filter on clear button click', async () => {
+    it('should clear the filter on clear button click ignoring the debounce', async () => {
       const filterFnGenerator = jasmine
         .createSpy<FilterFnGenerator>('filterFnGenerator')
         .and.returnValue(() => []);
@@ -198,7 +198,6 @@ describe('FilterComponent', () => {
       expect(filterFnGenerator.calls.mostRecent().args).toEqual(['foo']);
 
       getClearBtnEl().nativeElement.click();
-      jasmine.clock().tick(component.debounce());
       await fixture.whenStable();
 
       expect(filterFnGenerator.calls.mostRecent().args).toEqual(['']);
