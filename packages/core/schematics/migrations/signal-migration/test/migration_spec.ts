@@ -104,4 +104,79 @@ describe('signal input migration', () => {
       expect(fs.readFile(absoluteFrom('/app.component.ts'))).toContain('this.name().charAt(0);');
     },
   );
+
+  it('should assume strict by default when strictPropertyInitialization is disabled', async () => {
+    const {fs} = await runTsurgeMigration(
+      new SignalInputMigration(),
+      [
+        {
+          name: absoluteFrom('/app.component.ts'),
+          isProgramRootFile: true,
+          contents: `
+            import {Component, Input} from '@angular/core';
+
+            @Component({template: ''})
+            class AppComponent {
+              @Input() name: string;
+
+              doSmth() {
+                this.name.charAt(0);
+              }
+            }
+          `,
+        },
+      ],
+      {
+        strictPropertyInitialization: false,
+      },
+    );
+
+    expect(fs.readFile(absoluteFrom('/app.component.ts'))).toMatchWithDiff(`
+        import {Component, input} from '@angular/core';
+
+        @Component({template: ''})
+        class AppComponent {
+          // TODO: Notes from signal input migration:
+          //  Input is initialized to \`undefined\` but type does not allow this value.
+          //  This worked with \`@Input\` because your project uses \`--strictPropertyInitialization=false\`.
+          readonly name = input<string>(undefined!);
+
+          doSmth() {
+            this.name().charAt(0);
+          }
+        }
+        `);
+  });
+
+  it('should respect strictNullChecks: false even when strict is enabled by default', async () => {
+    const {fs} = await runTsurgeMigration(
+      new SignalInputMigration(),
+      [
+        {
+          name: absoluteFrom('/app.component.ts'),
+          isProgramRootFile: true,
+          contents: `
+            import {Component, Input} from '@angular/core';
+
+            @Component({template: ''})
+            class AppComponent {
+              @Input() name: string;
+
+              doSmth() {
+                this.name.charAt(0);
+              }
+            }
+          `,
+        },
+      ],
+      {
+        strictNullChecks: false,
+      },
+    );
+
+    expect(fs.readFile(absoluteFrom('/app.component.ts'))).toContain(
+      'readonly name = input<string>(undefined);',
+    );
+    expect(fs.readFile(absoluteFrom('/app.component.ts'))).toContain('this.name().charAt(0);');
+  });
 });
