@@ -8357,6 +8357,1139 @@ fn test_ambient_module_constructor_dependency_tokens() {
 }
 
 #[test]
+fn test_module_augmentation_constructor_dependency_tokens() {
+    let angular_dts = r#"
+        declare var angular: angular.IAngularStatic;
+        export = angular;
+        declare namespace angular {
+            interface IAngularStatic {}
+            interface IPromise<T> {}
+            namespace auto {
+                interface IInjectorService {}
+                interface IMergedService {}
+                class RealBaseService {}
+            }
+        }
+    "#;
+    let angular_material_dts = r#"
+        import * as angular from 'angular';
+
+        declare var _: string;
+        export = _;
+
+        declare module 'angular' {
+            namespace material {
+                interface IDialogService {}
+                type DialogOptions = { title: string };
+                class RealMaterialService {}
+                export namespace nested {
+                    export interface INestedType {}
+                    export const NestedToken: object;
+                }
+            }
+            namespace auto {
+                class IMergedService {}
+                interface RealBaseService {
+                    extra(): void;
+                }
+            }
+            interface ITopLevelAugType {}
+            class TopLevelAugClass {}
+        }
+    "#;
+    let es_pkg_dts = r#"
+        export interface BaseIface {}
+        export interface MergedWithAugValue {}
+        export class BaseClass {}
+        export class BaseClassMergedWithAugIface {}
+        export namespace sub {
+            export interface SubBaseIface {}
+        }
+    "#;
+    let es_pkg_aug1_dts = r#"
+        export class UnrelatedTopLevelValue {}
+        export interface UnrelatedTopLevelIface {}
+
+        declare module 'es-pkg' {
+            export interface AugOnlyIface {}
+            export type AugOnlyType = string;
+            export class AugOnlyClass {}
+            export function augOnlyFn(): void;
+            export enum AugOnlyEnum {
+                A,
+            }
+            export const enum AugConstEnum {
+                A,
+            }
+            export interface MultiFileMerged {}
+            export interface BaseClassMergedWithAugIface {
+                extra: number;
+            }
+            export namespace sub {
+                export interface SubAugIface {}
+                export const SubBaseIface: object;
+            }
+        }
+    "#;
+    let es_pkg_aug2_dts = r#"
+        export {};
+        declare module 'es-pkg' {
+            export const MergedWithAugValue: { new (): MergedWithAugValue };
+            export const MultiFileMerged: object;
+        }
+    "#;
+    let barrel_ts = r#"
+        export { AugOnlyIface, AugOnlyClass, MergedWithAugValue } from 'es-pkg';
+        export * as angular from 'angular';
+        export * from 'es-pkg';
+    "#;
+    let barrel2_ts = r#"
+        import * as ang from 'angular';
+        export { ang as angularAlias };
+    "#;
+    // Relative module augmentation in an unrelated directory must not bleed into `./local`.
+    let other_dir_aug_dts = r#"
+        export {};
+        declare module './local' {
+            export const LocalIface: object;
+            export interface OnlyInOtherDir {}
+        }
+    "#;
+    let local_ts = r#"
+        export interface LocalIface {}
+    "#;
+    let source = r#"
+        import { Injectable } from '@angular/core';
+        import * as angular from 'angular';
+        import angularDefault from 'angular';
+        import { material, ITopLevelAugType, TopLevelAugClass } from 'angular';
+        import * as es from 'es-pkg';
+        import esDefault from 'es-pkg';
+        import {
+            AugOnlyIface,
+            AugOnlyType,
+            AugOnlyClass,
+            augOnlyFn,
+            AugOnlyEnum,
+            AugConstEnum,
+            BaseIface,
+            MergedWithAugValue,
+            BaseClassMergedWithAugIface,
+            MultiFileMerged,
+            UnrelatedTopLevelValue,
+            UnrelatedTopLevelIface,
+            NonExistent,
+        } from 'es-pkg';
+        import {
+            AugOnlyIface as ReexpAugIface,
+            AugOnlyClass as ReexpAugClass,
+            MergedWithAugValue as ReexpMergedValue,
+            AugOnlyType as ReexpWildcardType,
+            angular as reexpAngular,
+        } from './barrel';
+        import * as barrelNs from './barrel';
+        import { angularAlias } from './barrel2';
+        import { LocalIface, OnlyInOtherDir } from './local';
+
+        @Injectable({ providedIn: 'root' })
+        export class TypeOnlyParamsService {
+            constructor(
+                a: angular.material.IDialogService,
+                b: angular.material.DialogOptions,
+                c: angular.material.nested.INestedType,
+                d: angular.auto.IInjectorService,
+                e: angular.ITopLevelAugType,
+                f: angularDefault.material.IDialogService,
+                g: material.IDialogService,
+                h: ITopLevelAugType,
+                i: AugOnlyIface,
+                j: AugOnlyType,
+                k: AugConstEnum,
+                l: BaseIface,
+                m: es.AugOnlyIface,
+                n: es.sub.SubAugIface,
+                o: ReexpAugIface,
+                p: ReexpWildcardType,
+                q: barrelNs.AugOnlyIface,
+                r: reexpAngular.material.IDialogService,
+                s: barrelNs.angular.material.IDialogService,
+                t: angularAlias.material.IDialogService,
+                u: LocalIface,
+            ) {}
+        }
+
+        @Injectable({ providedIn: 'root' })
+        export class ValueParamsService {
+            constructor(
+                a: angular.material.RealMaterialService,
+                b: angular.material.nested.NestedToken,
+                c: angular.auto.IMergedService,
+                d: angular.auto.RealBaseService,
+                e: angular.TopLevelAugClass,
+                f: angularDefault.material.RealMaterialService,
+                g: material.RealMaterialService,
+                h: TopLevelAugClass,
+                i: AugOnlyClass,
+                j: augOnlyFn,
+                k: AugOnlyEnum,
+                l: MergedWithAugValue,
+                m: BaseClassMergedWithAugIface,
+                n: MultiFileMerged,
+                o: es.AugOnlyClass,
+                p: es.MergedWithAugValue,
+                q: es.BaseClassMergedWithAugIface,
+                r: es.sub.SubBaseIface,
+                s: esDefault.BaseClassMergedWithAugIface,
+                t: ReexpAugClass,
+                u: ReexpMergedValue,
+                v: reexpAngular.material.RealMaterialService,
+                w: angularAlias.material.RealMaterialService,
+            ) {}
+        }
+
+        @Injectable({ providedIn: 'root' })
+        export class UnresolvedParamsService {
+            constructor(
+                a: angular.material.NonExistent,
+                b: angular._,
+                c: UnrelatedTopLevelValue,
+                d: UnrelatedTopLevelIface,
+                e: NonExistent,
+                f: es.NonExistent,
+                g: OnlyInOtherDir,
+            ) {}
+        }
+    "#;
+
+    let mut virtual_files = HashMap::new();
+    virtual_files.insert(
+        "/project/node_modules/angular/index.d.ts".to_string(),
+        angular_dts.to_string(),
+    );
+    virtual_files.insert(
+        "/project/typings/angular_material/index.d.ts".to_string(),
+        angular_material_dts.to_string(),
+    );
+    virtual_files.insert(
+        "/project/node_modules/es-pkg/index.d.ts".to_string(),
+        es_pkg_dts.to_string(),
+    );
+    virtual_files.insert(
+        "/project/typings/es_pkg_aug1.d.ts".to_string(),
+        es_pkg_aug1_dts.to_string(),
+    );
+    virtual_files.insert(
+        "/project/typings/es_pkg_aug2.d.ts".to_string(),
+        es_pkg_aug2_dts.to_string(),
+    );
+    virtual_files.insert("/project/barrel.ts".to_string(), barrel_ts.to_string());
+    virtual_files.insert("/project/barrel2.ts".to_string(), barrel2_ts.to_string());
+    virtual_files.insert(
+        "/project/other/aug.d.ts".to_string(),
+        other_dir_aug_dts.to_string(),
+    );
+    virtual_files.insert("/project/local.ts".to_string(), local_ts.to_string());
+    virtual_files.insert("/project/app.ts".to_string(), source.to_string());
+    virtual_files.insert(
+        "/project/tsconfig.json".to_string(),
+        r#"{
+            "files": [
+                "app.ts",
+                "barrel.ts",
+                "barrel2.ts",
+                "local.ts",
+                "node_modules/angular/index.d.ts",
+                "typings/angular_material/index.d.ts",
+                "node_modules/es-pkg/index.d.ts",
+                "typings/es_pkg_aug1.d.ts",
+                "typings/es_pkg_aug2.d.ts",
+                "other/aug.d.ts"
+            ]
+        }"#
+        .to_string(),
+    );
+
+    let analyzer = Analyzer::new(AnalyzerOptions {
+        tsconfig_path: Some("/project/tsconfig.json".to_string()),
+        optimize: Some(true),
+        virtual_files: Some(virtual_files),
+        ..Default::default()
+    })
+    .unwrap();
+
+    let meta = analyzer
+        .get_metadata_for_file("/project/app.ts".to_string())
+        .expect("app.ts metadata");
+
+    let params_of = |class_name: &str| {
+        meta.classes
+            .iter()
+            .find(|c| c.class_name.as_deref() == Some(class_name))
+            .unwrap_or_else(|| panic!("{class_name} should exist"))
+            .constructor_params
+            .as_ref()
+            .unwrap()
+    };
+
+    for param in params_of("TypeOnlyParamsService") {
+        assert!(
+            param.is_type_only && !param.is_value_verified,
+            "expected TypeOnly for {:?}, got is_type_only={} is_value_verified={}",
+            param.type_name,
+            param.is_type_only,
+            param.is_value_verified
+        );
+    }
+
+    for param in params_of("ValueParamsService") {
+        assert!(
+            !param.is_type_only && param.is_value_verified,
+            "expected Value for {:?}, got is_type_only={} is_value_verified={}",
+            param.type_name,
+            param.is_type_only,
+            param.is_value_verified
+        );
+    }
+
+    for param in params_of("UnresolvedParamsService") {
+        assert!(
+            !param.is_type_only && !param.is_value_verified,
+            "expected Unresolved for {:?}, got is_type_only={} is_value_verified={}",
+            param.type_name,
+            param.is_type_only,
+            param.is_value_verified
+        );
+    }
+}
+
+#[test]
+fn test_default_import_es_module_member_does_not_match_unrelated_named_exports() {
+    let foo_val_ts = r#"
+        namespace Foo {
+            export class Bar {}
+        }
+        export default Foo;
+        export interface Bar {}
+    "#;
+    let foo_type_ts = r#"
+        namespace Foo2 {
+            export interface Bar {}
+        }
+        export default Foo2;
+        export class Bar {}
+    "#;
+    let foo_plain_ts = r#"
+        export default class Plain {}
+        export class Bar {}
+    "#;
+    let angular_dts = r#"
+        declare var angular: angular.IAngularStatic;
+        export = angular;
+        declare namespace angular {
+            interface IAngularStatic {}
+        }
+    "#;
+    let angular_material_dts = r#"
+        export {};
+        declare module 'angular' {
+            namespace material {
+                interface IDialogService {}
+                class RealMaterialService {}
+            }
+        }
+    "#;
+    let foo_reexp_ts = r#"
+        import * as ang from 'angular';
+        export default ang;
+        export class material {}
+    "#;
+    let foo_reexp_default_ts = r#"
+        export { default } from './foo_type';
+        export class Bar {}
+    "#;
+    let foo_named_default_ts = r#"
+        namespace NamedDef {
+            export interface Bar {}
+        }
+        export { NamedDef as default };
+        export class Bar {}
+    "#;
+    let source = r#"
+        import { Injectable } from '@angular/core';
+        import Foo from './foo_val';
+        import Foo2 from './foo_type';
+        import * as fooTypeNs from './foo_type';
+        import Plain from './foo_plain';
+        import angDefault from './foo_reexp';
+        import ReexpDef from './foo_reexp_default';
+        import NamedDefImport from './foo_named_default';
+
+        @Injectable({ providedIn: 'root' })
+        export class ValueSvc {
+            constructor(
+                a: Foo.Bar,
+                b: angDefault.material.RealMaterialService,
+            ) {}
+        }
+
+        @Injectable({ providedIn: 'root' })
+        export class TypeOnlySvc {
+            constructor(
+                a: Foo2.Bar,
+                b: fooTypeNs.default.Bar,
+                c: angDefault.material.IDialogService,
+                d: ReexpDef.Bar,
+                e: NamedDefImport.Bar,
+            ) {}
+        }
+
+        @Injectable({ providedIn: 'root' })
+        export class UnresolvedSvc {
+            constructor(a: Plain.Bar) {}
+        }
+    "#;
+
+    let mut virtual_files = HashMap::new();
+    virtual_files.insert("/project/foo_val.ts".to_string(), foo_val_ts.to_string());
+    virtual_files.insert("/project/foo_type.ts".to_string(), foo_type_ts.to_string());
+    virtual_files.insert(
+        "/project/foo_plain.ts".to_string(),
+        foo_plain_ts.to_string(),
+    );
+    virtual_files.insert(
+        "/project/node_modules/angular/index.d.ts".to_string(),
+        angular_dts.to_string(),
+    );
+    virtual_files.insert(
+        "/project/typings/angular_material/index.d.ts".to_string(),
+        angular_material_dts.to_string(),
+    );
+    virtual_files.insert(
+        "/project/foo_reexp.ts".to_string(),
+        foo_reexp_ts.to_string(),
+    );
+    virtual_files.insert(
+        "/project/foo_reexp_default.ts".to_string(),
+        foo_reexp_default_ts.to_string(),
+    );
+    virtual_files.insert(
+        "/project/foo_named_default.ts".to_string(),
+        foo_named_default_ts.to_string(),
+    );
+    virtual_files.insert("/project/app.ts".to_string(), source.to_string());
+    virtual_files.insert(
+        "/project/tsconfig.json".to_string(),
+        r#"{
+            "files": [
+                "app.ts",
+                "foo_val.ts",
+                "foo_type.ts",
+                "foo_plain.ts",
+                "foo_reexp.ts",
+                "foo_reexp_default.ts",
+                "foo_named_default.ts",
+                "node_modules/angular/index.d.ts",
+                "typings/angular_material/index.d.ts"
+            ]
+        }"#
+        .to_string(),
+    );
+
+    let analyzer = Analyzer::new(AnalyzerOptions {
+        tsconfig_path: Some("/project/tsconfig.json".to_string()),
+        optimize: Some(true),
+        virtual_files: Some(virtual_files),
+        ..Default::default()
+    })
+    .unwrap();
+    let meta = analyzer
+        .get_metadata_for_file("/project/app.ts".to_string())
+        .expect("app.ts metadata");
+
+    let params_of = |class_name: &str| {
+        meta.classes
+            .iter()
+            .find(|c| c.class_name.as_deref() == Some(class_name))
+            .unwrap_or_else(|| panic!("{class_name} should exist"))
+            .constructor_params
+            .as_ref()
+            .unwrap()
+    };
+
+    for param in params_of("ValueSvc") {
+        assert!(
+            !param.is_type_only && param.is_value_verified,
+            "expected Value for {:?}, got is_type_only={} is_value_verified={}",
+            param.type_name,
+            param.is_type_only,
+            param.is_value_verified
+        );
+    }
+    for param in params_of("TypeOnlySvc") {
+        assert!(
+            param.is_type_only && !param.is_value_verified,
+            "expected TypeOnly for {:?}, got is_type_only={} is_value_verified={}",
+            param.type_name,
+            param.is_type_only,
+            param.is_value_verified
+        );
+    }
+    for param in params_of("UnresolvedSvc") {
+        assert!(
+            !param.is_type_only && !param.is_value_verified,
+            "expected Unresolved for {:?}, got is_type_only={} is_value_verified={}",
+            param.type_name,
+            param.is_type_only,
+            param.is_value_verified
+        );
+    }
+}
+
+#[test]
+fn test_explicit_exports_shadow_export_star_wildcards() {
+    let val_ns_ts = r#"
+        export namespace ns {
+            export class Foo {}
+            export class OnlyInWildcard {}
+        }
+    "#;
+    let type_ns_ts = r#"
+        export namespace ns {
+            export interface Foo {}
+        }
+    "#;
+    let local_shadow_barrel_ts = r#"
+        export namespace ns {
+            export interface Foo {}
+        }
+        export * from './val_ns';
+    "#;
+    let reexport_shadow_barrel_ts = r#"
+        export { ns } from './type_ns';
+        export * from './val_ns';
+    "#;
+    let type_reexport_shadow_barrel_ts = r#"
+        export type { ns } from './val_ns';
+        export * from './val_ns';
+    "#;
+    let dts_shadow_barrel_dts = r#"
+        export declare namespace ns {
+            export interface Foo {}
+        }
+        export * from './val_ns';
+    "#;
+    let source = r#"
+        import { Injectable } from '@angular/core';
+        import * as localShadow from './local_shadow_barrel';
+        import { ns as localNs } from './local_shadow_barrel';
+        import * as reexpShadow from './reexport_shadow_barrel';
+        import { ns as reexpNs } from './reexport_shadow_barrel';
+        import * as typeReexpShadow from './type_reexport_shadow_barrel';
+        import { ns as typeReexpNs } from './type_reexport_shadow_barrel';
+        import * as dtsShadow from './dts_shadow_barrel';
+        import { ns as dtsNs } from './dts_shadow_barrel';
+
+        @Injectable({ providedIn: 'root' })
+        export class TypeOnlyShadowedSvc {
+            constructor(
+                a: localShadow.ns.Foo,
+                b: localNs.Foo,
+                c: reexpShadow.ns.Foo,
+                d: reexpNs.Foo,
+                e: dtsShadow.ns.Foo,
+                f: dtsNs.Foo,
+            ) {}
+        }
+
+        @Injectable({ providedIn: 'root' })
+        export class UnresolvedShadowedSvc {
+            constructor(
+                a: localShadow.ns.OnlyInWildcard,
+                b: localNs.OnlyInWildcard,
+                c: typeReexpShadow.ns.Foo,
+                d: typeReexpNs.Foo,
+            ) {}
+        }
+    "#;
+
+    let mut virtual_files = HashMap::new();
+    virtual_files.insert("/project/val_ns.ts".to_string(), val_ns_ts.to_string());
+    virtual_files.insert("/project/type_ns.ts".to_string(), type_ns_ts.to_string());
+    virtual_files.insert(
+        "/project/local_shadow_barrel.ts".to_string(),
+        local_shadow_barrel_ts.to_string(),
+    );
+    virtual_files.insert(
+        "/project/reexport_shadow_barrel.ts".to_string(),
+        reexport_shadow_barrel_ts.to_string(),
+    );
+    virtual_files.insert(
+        "/project/type_reexport_shadow_barrel.ts".to_string(),
+        type_reexport_shadow_barrel_ts.to_string(),
+    );
+    virtual_files.insert(
+        "/project/dts_shadow_barrel.d.ts".to_string(),
+        dts_shadow_barrel_dts.to_string(),
+    );
+    virtual_files.insert("/project/app.ts".to_string(), source.to_string());
+    virtual_files.insert(
+        "/project/tsconfig.json".to_string(),
+        r#"{
+            "files": [
+                "app.ts",
+                "val_ns.ts",
+                "type_ns.ts",
+                "local_shadow_barrel.ts",
+                "reexport_shadow_barrel.ts",
+                "type_reexport_shadow_barrel.ts",
+                "dts_shadow_barrel.d.ts"
+            ]
+        }"#
+        .to_string(),
+    );
+
+    let analyzer = Analyzer::new(AnalyzerOptions {
+        tsconfig_path: Some("/project/tsconfig.json".to_string()),
+        optimize: Some(true),
+        virtual_files: Some(virtual_files),
+        ..Default::default()
+    })
+    .unwrap();
+    let meta = analyzer
+        .get_metadata_for_file("/project/app.ts".to_string())
+        .expect("app.ts metadata");
+
+    let params_of = |class_name: &str| {
+        meta.classes
+            .iter()
+            .find(|c| c.class_name.as_deref() == Some(class_name))
+            .unwrap_or_else(|| panic!("{class_name} should exist"))
+            .constructor_params
+            .as_ref()
+            .unwrap()
+    };
+
+    for param in params_of("TypeOnlyShadowedSvc") {
+        assert!(
+            param.is_type_only && !param.is_value_verified,
+            "expected TypeOnly for {:?}, got is_type_only={} is_value_verified={}",
+            param.type_name,
+            param.is_type_only,
+            param.is_value_verified
+        );
+    }
+    for param in params_of("UnresolvedShadowedSvc") {
+        assert!(
+            !param.is_type_only && !param.is_value_verified,
+            "expected Unresolved for {:?}, got is_type_only={} is_value_verified={}",
+            param.type_name,
+            param.is_type_only,
+            param.is_value_verified
+        );
+    }
+}
+
+#[test]
+fn test_ambient_module_named_export_specifiers() {
+    let ambient_rpc_dts = r#"
+        declare interface RpcOptions { timeout: number; }
+        declare class RpcClient {}
+        declare class LocalImpl {}
+        declare namespace LocalNs {
+            export interface NsIface {}
+            export class NsClass {}
+        }
+        declare class UnexportedTopLevel {}
+
+        declare module 'my-ambient-rpc' {
+            export { RpcOptions, RpcClient };
+            export { LocalImpl as ExportedImpl };
+            export { LocalNs as ExportedNs };
+            export type { LocalImpl as TypeOnlyImpl };
+        }
+    "#;
+    let source = r#"
+        import { Injectable } from '@angular/core';
+        import * as rpc from 'my-ambient-rpc';
+        import {
+            RpcOptions,
+            RpcClient,
+            ExportedImpl,
+            ExportedNs,
+            TypeOnlyImpl,
+            UnexportedTopLevel,
+        } from 'my-ambient-rpc';
+
+        @Injectable({ providedIn: 'root' })
+        export class TypeOnlySvc {
+            constructor(
+                a: RpcOptions,
+                b: ExportedNs.NsIface,
+                c: rpc.RpcOptions,
+                d: rpc.ExportedNs.NsIface,
+            ) {}
+        }
+
+        @Injectable({ providedIn: 'root' })
+        export class ValueSvc {
+            constructor(
+                a: RpcClient,
+                b: ExportedImpl,
+                c: ExportedNs.NsClass,
+                d: rpc.RpcClient,
+                e: rpc.ExportedImpl,
+                f: rpc.ExportedNs.NsClass,
+            ) {}
+        }
+
+        @Injectable({ providedIn: 'root' })
+        export class UnresolvedSvc {
+            constructor(
+                a: TypeOnlyImpl,
+                b: UnexportedTopLevel,
+                c: rpc.UnexportedTopLevel,
+            ) {}
+        }
+    "#;
+
+    let mut virtual_files = HashMap::new();
+    virtual_files.insert(
+        "/project/ambient_rpc.d.ts".to_string(),
+        ambient_rpc_dts.to_string(),
+    );
+    virtual_files.insert("/project/app.ts".to_string(), source.to_string());
+    virtual_files.insert(
+        "/project/tsconfig.json".to_string(),
+        r#"{"files": ["app.ts", "ambient_rpc.d.ts"]}"#.to_string(),
+    );
+
+    let analyzer = Analyzer::new(AnalyzerOptions {
+        tsconfig_path: Some("/project/tsconfig.json".to_string()),
+        optimize: Some(true),
+        virtual_files: Some(virtual_files),
+        ..Default::default()
+    })
+    .unwrap();
+    let meta = analyzer
+        .get_metadata_for_file("/project/app.ts".to_string())
+        .expect("app.ts metadata");
+
+    let params_of = |class_name: &str| {
+        meta.classes
+            .iter()
+            .find(|c| c.class_name.as_deref() == Some(class_name))
+            .unwrap_or_else(|| panic!("{class_name} should exist"))
+            .constructor_params
+            .as_ref()
+            .unwrap()
+    };
+
+    for param in params_of("TypeOnlySvc") {
+        assert!(
+            param.is_type_only && !param.is_value_verified,
+            "expected TypeOnly for {:?}, got is_type_only={} is_value_verified={}",
+            param.type_name,
+            param.is_type_only,
+            param.is_value_verified
+        );
+    }
+    for param in params_of("ValueSvc") {
+        assert!(
+            !param.is_type_only && param.is_value_verified,
+            "expected Value for {:?}, got is_type_only={} is_value_verified={}",
+            param.type_name,
+            param.is_type_only,
+            param.is_value_verified
+        );
+    }
+    for param in params_of("UnresolvedSvc") {
+        assert!(
+            !param.is_type_only && !param.is_value_verified,
+            "expected Unresolved for {:?}, got is_type_only={} is_value_verified={}",
+            param.type_name,
+            param.is_type_only,
+            param.is_value_verified
+        );
+    }
+}
+
+#[test]
+fn test_type_only_reexport_hops_preserved_for_augmented_and_renamed_symbols() {
+    let es_pkg_dts = r#"
+        export interface MergedWithAugValue {}
+        export interface PureIface {}
+    "#;
+    let es_pkg_aug_dts = r#"
+        export {};
+        declare module 'es-pkg' {
+            export const MergedWithAugValue: { new (): MergedWithAugValue };
+            export class AugOnlyClass {}
+        }
+    "#;
+    let type_barrel_ts = r#"
+        import { MergedWithAugValue, PureIface, AugOnlyClass } from 'es-pkg';
+        import type { AugOnlyClass as TypeImportedAugClass } from 'es-pkg';
+        export type { MergedWithAugValue };
+        export type { MergedWithAugValue as RenamedMerged };
+        export type { PureIface };
+        export type { AugOnlyClass as RenamedAugClass };
+        export { TypeImportedAugClass as ReexportedTypeImportedAugClass };
+        export type { MergedWithAugValue as DirectTypeReexpMerged } from 'es-pkg';
+        export * from 'es-pkg';
+    "#;
+    let source = r#"
+        import { Injectable } from '@angular/core';
+        import * as tb from './type_barrel';
+        import {
+            MergedWithAugValue,
+            RenamedMerged,
+            PureIface,
+            RenamedAugClass,
+            ReexportedTypeImportedAugClass,
+            DirectTypeReexpMerged,
+        } from './type_barrel';
+
+        @Injectable({ providedIn: 'root' })
+        export class UnresolvedTypeHopSvc {
+            constructor(
+                a: MergedWithAugValue,
+                b: RenamedMerged,
+                c: RenamedAugClass,
+                d: ReexportedTypeImportedAugClass,
+                e: DirectTypeReexpMerged,
+                f: tb.MergedWithAugValue,
+                g: tb.RenamedAugClass,
+            ) {}
+        }
+
+        @Injectable({ providedIn: 'root' })
+        export class PureIfaceSvc {
+            constructor(a: PureIface) {}
+        }
+    "#;
+
+    let mut virtual_files = HashMap::new();
+    virtual_files.insert(
+        "/project/node_modules/es-pkg/index.d.ts".to_string(),
+        es_pkg_dts.to_string(),
+    );
+    virtual_files.insert(
+        "/project/typings/es_pkg_aug.d.ts".to_string(),
+        es_pkg_aug_dts.to_string(),
+    );
+    virtual_files.insert(
+        "/project/type_barrel.ts".to_string(),
+        type_barrel_ts.to_string(),
+    );
+    virtual_files.insert("/project/app.ts".to_string(), source.to_string());
+    virtual_files.insert(
+        "/project/tsconfig.json".to_string(),
+        r#"{
+            "files": [
+                "app.ts",
+                "type_barrel.ts",
+                "node_modules/es-pkg/index.d.ts",
+                "typings/es_pkg_aug.d.ts"
+            ]
+        }"#
+        .to_string(),
+    );
+
+    let analyzer = Analyzer::new(AnalyzerOptions {
+        tsconfig_path: Some("/project/tsconfig.json".to_string()),
+        optimize: Some(true),
+        virtual_files: Some(virtual_files),
+        ..Default::default()
+    })
+    .unwrap();
+    let meta = analyzer
+        .get_metadata_for_file("/project/app.ts".to_string())
+        .expect("app.ts metadata");
+
+    let params_of = |class_name: &str| {
+        meta.classes
+            .iter()
+            .find(|c| c.class_name.as_deref() == Some(class_name))
+            .unwrap_or_else(|| panic!("{class_name} should exist"))
+            .constructor_params
+            .as_ref()
+            .unwrap()
+    };
+
+    for param in params_of("UnresolvedTypeHopSvc") {
+        assert!(
+            !param.is_type_only && !param.is_value_verified,
+            "expected Unresolved for {:?}, got is_type_only={} is_value_verified={}",
+            param.type_name,
+            param.is_type_only,
+            param.is_value_verified
+        );
+    }
+    for param in params_of("PureIfaceSvc") {
+        assert!(
+            param.is_type_only && !param.is_value_verified,
+            "expected TypeOnly for {:?}, got is_type_only={} is_value_verified={}",
+            param.type_name,
+            param.is_type_only,
+            param.is_value_verified
+        );
+    }
+}
+
+#[test]
+fn test_multifile_package_self_augmentation() {
+    let types_dts = r#"
+        export interface MySvc {}
+    "#;
+    let index_dts = r#"
+        export { MySvc } from './types';
+        declare module 'self-aug' {
+            export const MySvc: { new (): MySvc };
+        }
+    "#;
+    let barrel_ts = r#"
+        export { MySvc } from 'self-aug';
+    "#;
+    let source = r#"
+        import { Injectable } from '@angular/core';
+        import { MySvc } from 'self-aug';
+        import * as selfAugNs from 'self-aug';
+        import { MySvc as BarrelMySvc } from './barrel';
+        import * as barrelNs from './barrel';
+
+        @Injectable({ providedIn: 'root' })
+        export class ConsumerSvc {
+            constructor(
+                a: MySvc,
+                b: selfAugNs.MySvc,
+                c: BarrelMySvc,
+                d: barrelNs.MySvc,
+            ) {}
+        }
+    "#;
+
+    let mut virtual_files = HashMap::new();
+    virtual_files.insert(
+        "/project/node_modules/self-aug/types.d.ts".to_string(),
+        types_dts.to_string(),
+    );
+    virtual_files.insert(
+        "/project/node_modules/self-aug/index.d.ts".to_string(),
+        index_dts.to_string(),
+    );
+    virtual_files.insert("/project/barrel.ts".to_string(), barrel_ts.to_string());
+    virtual_files.insert("/project/app.ts".to_string(), source.to_string());
+    // Intentionally omit `node_modules/self-aug/*.d.ts` from tsconfig `files` to verify
+    // multi-file self-augmentation resolves through `owning`'s entry point (`index.d.ts`).
+    virtual_files.insert(
+        "/project/tsconfig.json".to_string(),
+        r#"{"files": ["app.ts", "barrel.ts"]}"#.to_string(),
+    );
+
+    let analyzer = Analyzer::new(AnalyzerOptions {
+        tsconfig_path: Some("/project/tsconfig.json".to_string()),
+        optimize: Some(true),
+        virtual_files: Some(virtual_files),
+        ..Default::default()
+    })
+    .unwrap();
+    let meta = analyzer
+        .get_metadata_for_file("/project/app.ts".to_string())
+        .expect("app.ts metadata");
+
+    let params = meta
+        .classes
+        .iter()
+        .find(|c| c.class_name.as_deref() == Some("ConsumerSvc"))
+        .expect("ConsumerSvc should exist")
+        .constructor_params
+        .as_ref()
+        .unwrap();
+    assert_eq!(params.len(), 4);
+    for param in params {
+        assert!(
+            !param.is_type_only && param.is_value_verified,
+            "expected Value for {:?}, got is_type_only={} is_value_verified={}",
+            param.type_name,
+            param.is_type_only,
+            param.is_value_verified
+        );
+    }
+}
+
+#[test]
+fn test_relative_and_cross_specifier_module_augmentations() {
+    let local_aug_ts = r#"
+        export interface LocalAugValue {}
+        export interface BaseLocalOnly {}
+    "#;
+    let aug_dts = r#"
+        export {};
+        declare module './local_aug' {
+            export const LocalAugValue: object;
+            export interface AugOnlyLocalIface {}
+        }
+    "#;
+    // Script `.d.ts` without `export {}` / `import` is invalid for relative augmentation (TS2436).
+    let script_invalid_aug_dts = r#"
+        declare module './local_aug' {
+            export const BaseLocalOnly: object;
+        }
+    "#;
+    // Unrelated directory's `./local_aug` does not resolve to `/project/local_aug.ts`.
+    let other_dir_aug_dts = r#"
+        export {};
+        declare module './local_aug' {
+            export const BaseLocalOnly: object;
+            export interface OtherDirOnly {}
+        }
+    "#;
+    let barrel_ts = r#"
+        export { LocalAugValue as RenamedLocalAug, AugOnlyLocalIface } from './local_aug';
+    "#;
+    let app_ts = r#"
+        import { Injectable } from '@angular/core';
+        import { LocalAugValue, BaseLocalOnly, AugOnlyLocalIface, OtherDirOnly } from './local_aug';
+        import * as localNs from './local_aug';
+        import { RenamedLocalAug, AugOnlyLocalIface as BarrelAugIface } from './barrel';
+
+        @Injectable({ providedIn: 'root' })
+        export class ValueSvc {
+            constructor(
+                a: LocalAugValue,
+                b: localNs.LocalAugValue,
+                c: RenamedLocalAug,
+            ) {}
+        }
+
+        @Injectable({ providedIn: 'root' })
+        export class TypeOnlySvc {
+            constructor(
+                a: AugOnlyLocalIface,
+                b: localNs.AugOnlyLocalIface,
+                c: BarrelAugIface,
+                d: BaseLocalOnly,
+            ) {}
+        }
+
+        @Injectable({ providedIn: 'root' })
+        export class UnresolvedSvc {
+            constructor(a: OtherDirOnly) {}
+        }
+    "#;
+    // Consumer in a subdirectory imports via `../local_aug` while `aug.d.ts` wrote `./local_aug`.
+    let sub_consumer_ts = r#"
+        import { Injectable } from '@angular/core';
+        import { LocalAugValue, AugOnlyLocalIface, BaseLocalOnly } from '../local_aug';
+
+        @Injectable({ providedIn: 'root' })
+        export class SubConsumerSvc {
+            constructor(
+                a: LocalAugValue,
+                b: AugOnlyLocalIface,
+                c: BaseLocalOnly,
+            ) {}
+        }
+    "#;
+
+    let mut virtual_files = HashMap::new();
+    virtual_files.insert(
+        "/project/local_aug.ts".to_string(),
+        local_aug_ts.to_string(),
+    );
+    virtual_files.insert("/project/aug.d.ts".to_string(), aug_dts.to_string());
+    virtual_files.insert(
+        "/project/script_invalid_aug.d.ts".to_string(),
+        script_invalid_aug_dts.to_string(),
+    );
+    virtual_files.insert(
+        "/project/other/aug.d.ts".to_string(),
+        other_dir_aug_dts.to_string(),
+    );
+    virtual_files.insert("/project/barrel.ts".to_string(), barrel_ts.to_string());
+    virtual_files.insert("/project/app.ts".to_string(), app_ts.to_string());
+    virtual_files.insert(
+        "/project/sub/consumer.ts".to_string(),
+        sub_consumer_ts.to_string(),
+    );
+    virtual_files.insert(
+        "/project/tsconfig.json".to_string(),
+        r#"{
+            "files": [
+                "app.ts",
+                "sub/consumer.ts",
+                "barrel.ts",
+                "local_aug.ts",
+                "aug.d.ts",
+                "script_invalid_aug.d.ts",
+                "other/aug.d.ts"
+            ]
+        }"#
+        .to_string(),
+    );
+
+    let analyzer = Analyzer::new(AnalyzerOptions {
+        tsconfig_path: Some("/project/tsconfig.json".to_string()),
+        optimize: Some(true),
+        virtual_files: Some(virtual_files),
+        ..Default::default()
+    })
+    .unwrap();
+
+    let app_meta = analyzer
+        .get_metadata_for_file("/project/app.ts".to_string())
+        .expect("app.ts metadata");
+    fn params_of<'a>(
+        meta: &'a crate::AnalysisResult,
+        class_name: &str,
+    ) -> &'a [crate::types::metadata::ConstructorParamMetadata] {
+        meta.classes
+            .iter()
+            .find(|c| c.class_name.as_deref() == Some(class_name))
+            .unwrap_or_else(|| panic!("{class_name} should exist"))
+            .constructor_params
+            .as_deref()
+            .unwrap()
+    }
+
+    for param in params_of(&app_meta, "ValueSvc") {
+        assert!(
+            !param.is_type_only && param.is_value_verified,
+            "expected Value for {:?}, got is_type_only={} is_value_verified={}",
+            param.type_name,
+            param.is_type_only,
+            param.is_value_verified
+        );
+    }
+    for param in params_of(&app_meta, "TypeOnlySvc") {
+        assert!(
+            param.is_type_only && !param.is_value_verified,
+            "expected TypeOnly for {:?}, got is_type_only={} is_value_verified={}",
+            param.type_name,
+            param.is_type_only,
+            param.is_value_verified
+        );
+    }
+    for param in params_of(&app_meta, "UnresolvedSvc") {
+        assert!(
+            !param.is_type_only && !param.is_value_verified,
+            "expected Unresolved for {:?}, got is_type_only={} is_value_verified={}",
+            param.type_name,
+            param.is_type_only,
+            param.is_value_verified
+        );
+    }
+
+    let sub_meta = analyzer
+        .get_metadata_for_file("/project/sub/consumer.ts".to_string())
+        .expect("sub/consumer.ts metadata");
+    let sub_params = params_of(&sub_meta, "SubConsumerSvc");
+    assert!(!sub_params[0].is_type_only && sub_params[0].is_value_verified);
+    assert!(sub_params[1].is_type_only && !sub_params[1].is_value_verified);
+    assert!(sub_params[2].is_type_only && !sub_params[2].is_value_verified);
+}
+
+#[test]
 fn test_input_transform_diagnostics() {
     let util = r#"
         interface InternalType { foo: boolean; }

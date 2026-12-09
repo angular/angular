@@ -226,4 +226,69 @@ describe('constructor DI tokens imported via named imports', () => {
       });
     });
   }
+
+  it('treats type-only symbols added via module augmentation on an on-disk module as type-only in optimize mode', async () => {
+    const angularDts: TestFile = {
+      path: '/node_modules/angular/index.d.ts',
+      content: `
+        declare var angular: angular.IAngularStatic;
+        export = angular;
+        declare namespace angular {
+          interface IAngularStatic {}
+        }
+      `,
+    };
+    const angularMaterialDts: TestFile = {
+      path: '/typings/angular_material/index.d.ts',
+      content: `
+        import * as angular from 'angular';
+        declare var _: string;
+        export = _;
+        declare module 'angular' {
+          namespace material {
+            interface IDialogService {}
+            class RealMaterialService {}
+          }
+        }
+      `,
+    };
+    const appFile: TestFile = {
+      path: '/app.ts',
+      content: `
+        import {Injectable} from '@angular/core';
+        import * as angular from 'angular';
+
+        @Injectable({providedIn: 'root'})
+        export class DialogConsumer {
+          constructor(private readonly dialog: angular.material.IDialogService) {}
+        }
+
+        @Injectable({providedIn: 'root'})
+        export class RealConsumer {
+          constructor(private readonly svc: angular.material.RealMaterialService) {}
+        }
+      `,
+    };
+
+    const out = await compile(
+      [
+        tsconfig([
+          'app.ts',
+          'node_modules/angular/index.d.ts',
+          'typings/angular_material/index.d.ts',
+        ]),
+        angularDts,
+        angularMaterialDts,
+        appFile,
+      ],
+      '/out/app.ts',
+      true,
+    );
+
+    expect(out).toContain('i0.ɵɵinvalidFactory()');
+    expect(out).not.toContain('i0.ɵɵinject(angular.material.IDialogService)');
+    expect(out).toContain('type: undefined');
+    expect(out).toContain('i0.ɵɵinject(angular.material.RealMaterialService)');
+    expect(out).toContain('type: angular.material.RealMaterialService');
+  });
 });
