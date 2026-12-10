@@ -9,7 +9,7 @@
 import {computeMsgId} from '@angular/compiler';
 import {clearTranslations, loadTranslations} from '@angular/localize';
 import {DomSanitizer} from '@angular/platform-browser';
-import {Component, Directive, HostBinding, Input, NO_ERRORS_SCHEMA} from '../../src/core';
+import {Component, Directive, HostBinding, Input, NO_ERRORS_SCHEMA, signal} from '../../src/core';
 import {ComponentFixture, getTestBed, TestBed} from '../../testing';
 
 @Component({
@@ -667,6 +667,140 @@ describe('security integration tests', function () {
       }).toThrowError(
         /For security reasons, the `attributeName` can be set on the <set> element as a static attribute only/i,
       );
+    });
+
+    it('should throw error on translated attributes of uppercase or custom-namespaced SVG animation elements', () => {
+      @Component({
+        schemas: [NO_ERRORS_SCHEMA],
+        template: `<SVG:animate attributeName="href" i18n-attributeName></SVG:animate>`,
+      })
+      class UppercaseSvgAnimateComp {}
+
+      expect(() => TestBed.createComponent(UppercaseSvgAnimateComp)).toThrowError(
+        /NG0910: Angular has detected that the `attributeName` was applied as a binding to the <animate> element/,
+      );
+
+      @Component({
+        schemas: [NO_ERRORS_SCHEMA],
+        template: `<foo:animate attributeName="href" values="x" i18n-values></foo:animate>`,
+      })
+      class CustomNsAnimateComp {}
+
+      expect(() => TestBed.createComponent(CustomNsAnimateComp)).toThrowError(
+        /NG0910: Angular has detected that the `values` was applied as a binding to the <animate> element/,
+      );
+    });
+
+    it('should throw error on interpolated translated values attribute when attributeName has a custom prefix targeting href', async () => {
+      @Component({
+        schemas: [NO_ERRORS_SCHEMA],
+        template: `<svg xmlns:foo="http://www.w3.org/1999/xlink">
+          <a><animate attributeName="foo:href" values="{{ val() }}" i18n-values></animate></a>
+        </svg>`,
+      })
+      class PrefixedAttrAnimateComp {
+        val = signal('javascript:alert(1)');
+      }
+
+      const fixture = TestBed.createComponent(PrefixedAttrAnimateComp);
+      await expectAsync(fixture.whenStable()).toBeRejectedWithError(
+        /NG0910: Angular has detected that the `values` was applied as a binding to the <animate> element[\s\S]*To fix this, switch the `values` binding to a static attribute/,
+      );
+    });
+
+    it('should sanitize translated static href attributes on uppercase SVG elements', async () => {
+      loadTranslations({[computeMsgId('/safe')]: 'javascript:alert(1)'});
+
+      @Component({
+        template: `<SVG:a href="/safe" i18n-href>Link</SVG:a>`,
+      })
+      class UppercaseSvgLinkComp {}
+
+      const fixture = TestBed.createComponent(UppercaseSvgLinkComp);
+      await fixture.whenStable();
+
+      const el = fixture.nativeElement.querySelector('a')!;
+      expect(el.namespaceURI).toBe('http://www.w3.org/2000/svg');
+      expect(el.getAttribute('href')).toBe('unsafe:javascript:alert(1)');
+    });
+
+    it('should sanitize translated static href attributes on uppercase MathML elements', async () => {
+      loadTranslations({[computeMsgId('/safe')]: 'javascript:alert(1)'});
+
+      @Component({
+        schemas: [NO_ERRORS_SCHEMA],
+        template: `<MATH:mi href="/safe" i18n-href>Link</MATH:mi>`,
+      })
+      class UppercaseMathComp {}
+
+      const fixture = TestBed.createComponent(UppercaseMathComp);
+      await fixture.whenStable();
+
+      const el = fixture.nativeElement.querySelector('mi')!;
+      expect(el.getAttribute('href')).toBe('unsafe:javascript:alert(1)');
+    });
+
+    it('should sanitize interpolated translated href attributes on uppercase MathML elements', async () => {
+      @Component({
+        schemas: [NO_ERRORS_SCHEMA],
+        template: `<math><MATH:mi href="{{ unsafeUrl() }}" i18n-href>Link</MATH:mi></math>`,
+      })
+      class UppercaseMathInterpolatedComp {
+        unsafeUrl = signal('javascript:alert(1)');
+      }
+
+      const fixture = TestBed.createComponent(UppercaseMathInterpolatedComp);
+      await fixture.whenStable();
+
+      const el = fixture.nativeElement.querySelector('mi')!;
+      expect(el.namespaceURI).toBe('http://www.w3.org/1998/Math/MathML');
+      expect((el as any).href).toBe('unsafe:javascript:alert(1)');
+    });
+
+    it('should sanitize interpolated translated href attributes on MathML elements inside an i18n block', async () => {
+      @Component({
+        schemas: [NO_ERRORS_SCHEMA],
+        template: `<div i18n>
+          <math><mi href="{{ unsafeUrl() }}" i18n-href>Link</mi></math>
+        </div>`,
+      })
+      class I18nBlockMathInterpolatedComp {
+        unsafeUrl = signal('javascript:alert(1)');
+      }
+
+      const fixture = TestBed.createComponent(I18nBlockMathInterpolatedComp);
+      await fixture.whenStable();
+
+      const el = fixture.nativeElement.querySelector('mi')!;
+      expect(el.namespaceURI).toBe('http://www.w3.org/1998/Math/MathML');
+      expect((el as any).href).toBe('unsafe:javascript:alert(1)');
+    });
+
+    it('should preserve MathML namespace and sanitize host [attr.href] inside an i18n block', async () => {
+      @Directive({
+        selector: '[bindHref]',
+        host: {
+          '[attr.href]': 'unsafeUrl()',
+        },
+      })
+      class BindHrefDir {
+        unsafeUrl = signal('javascript:alert(1)');
+      }
+
+      @Component({
+        imports: [BindHrefDir],
+        template: `<div i18n>
+          <math><mi bindHref>Link</mi></math>
+        </div>`,
+      })
+      class I18nBlockMathHostComp {}
+
+      const fixture = TestBed.createComponent(I18nBlockMathHostComp);
+      await fixture.whenStable();
+
+      const el = fixture.nativeElement.querySelector('mi')!;
+      expect(el.namespaceURI).toBe('http://www.w3.org/1998/Math/MathML');
+      expect(el.getAttribute('href')).toBe('unsafe:javascript:alert(1)');
     });
 
     it('should allow non-security sensitive attributes', () => {

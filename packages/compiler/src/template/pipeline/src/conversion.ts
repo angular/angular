@@ -51,27 +51,28 @@ export const UNARY_OPERATORS = new Map([
 ]);
 
 export function namespaceForKey(namespacePrefixKey: string | null): ir.Namespace {
-  const NAMESPACES = new Map([
-    ['svg', ir.Namespace.SVG],
-    ['math', ir.Namespace.Math],
-  ]);
   if (namespacePrefixKey === null) {
     return ir.Namespace.HTML;
   }
-  return NAMESPACES.get(namespacePrefixKey) ?? ir.Namespace.HTML;
+  switch (namespacePrefixKey.toLowerCase()) {
+    case 'svg':
+      return ir.Namespace.SVG;
+    case 'math':
+      return ir.Namespace.Math;
+    default:
+      return ir.Namespace.HTML;
+  }
 }
 
 function keyForNamespace(namespace: ir.Namespace): string | null {
-  const NAMESPACES = new Map([
-    ['svg', ir.Namespace.SVG],
-    ['math', ir.Namespace.Math],
-  ]);
-  for (const [k, n] of NAMESPACES.entries()) {
-    if (n === namespace) {
-      return k;
-    }
+  switch (namespace) {
+    case ir.Namespace.SVG:
+      return 'svg';
+    case ir.Namespace.Math:
+      return 'math';
+    default:
+      return null; // No namespace prefix for HTML
   }
-  return null; // No namespace prefix for HTML
 }
 
 export function prefixWithNamespace(strippedTag: string, namespace: ir.Namespace): string {

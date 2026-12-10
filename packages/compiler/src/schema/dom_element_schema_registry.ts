@@ -464,8 +464,7 @@ export class DomElementSchemaRegistry extends ElementSchemaRegistry {
       propName = this.getMappedPropName(propName);
     }
 
-    const [ns, name] = splitNsName(tagName, false);
-    return checkSecurityContext(name, propName, ns);
+    return checkSecurityContext(tagName, propName);
   }
 
   override getMappedPropName(propName: string): string {

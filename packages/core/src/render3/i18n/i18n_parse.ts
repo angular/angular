@@ -75,8 +75,7 @@ import {
   setTIcu,
   setTNodeInsertBeforeIndex,
 } from './i18n_util';
-import {splitNsName} from '../util/tags';
-import {NAMESPACE_URIS} from '../namespaces';
+import {getNamespaceFromURI} from '../namespaces';
 
 const BINDING_REGEXP = /�(\d+):?\d*�/gi;
 const ICU_REGEXP = /({\s*�\d+:?\d*�\s*,\s*\S{6}\s*,[\s\S]*})/i;
@@ -398,16 +397,13 @@ export function i18nAttributesFirstPass(tView: TView, index: number, values: str
         // the compiler treats static i18n attributes as regular attribute bindings.
         // Since this may not be the first i18n attribute on this element we need to pass in how
         // many previous bindings there have already been.
-        const tagName = previousElement.namespace
-          ? `:${previousElement.namespace}:${previousElement.value}`
-          : previousElement.value;
         generateBindingUpdateOpCodes(
           updateOpCodes,
           message,
           previousElementIndex,
           attrName,
           countBindings(updateOpCodes),
-          i18nResolveSanitizer(attrName, tagName),
+          i18nResolveSanitizer(attrName, previousElement.value, previousElement.namespace),
         );
       }
     }
@@ -823,6 +819,7 @@ function walkIcuTree(
           addCreateNodeAndAppend(create, ELEMENT_MARKER, tagName, parentIdx, newIndex);
           tView.data[newIndex] = tagName;
           const elAttrs = element.attributes;
+          const namespace = getNamespaceFromURI(element.namespaceURI);
           for (let i = 0; i < elAttrs.length; i++) {
             const attr = elAttrs.item(i)!;
             if (ngDevMode && isBindingLikeAttributeName(attr.name)) {
@@ -842,9 +839,6 @@ function walkIcuTree(
             }
             const lowerAttrName = attr.name.toLowerCase();
             const hasBinding = !!attr.value.match(BINDING_REGEXP);
-            const namespaceUri = element.namespaceURI;
-            const namespace = namespaceUri && NAMESPACE_URIS[namespaceUri];
-            const tagNameWithNamespace = namespace ? `:${namespace}:${tagName}` : tagName;
 
             if (hasBinding) {
               if (Object.hasOwn(VALID_ATTRS, lowerAttrName)) {
@@ -854,7 +848,7 @@ function walkIcuTree(
                   newIndex,
                   attr.name,
                   0,
-                  i18nResolveSanitizer(lowerAttrName, tagNameWithNamespace),
+                  i18nResolveSanitizer(lowerAttrName, tagName, namespace),
                 );
               } else {
                 ngDevMode &&
@@ -866,7 +860,7 @@ function walkIcuTree(
               }
             } else if (VALID_ATTRS[lowerAttrName]) {
               let val = attr.value;
-              const sanitizer = i18nResolveSanitizer(lowerAttrName, tagNameWithNamespace);
+              const sanitizer = i18nResolveSanitizer(lowerAttrName, tagName, namespace);
               if (sanitizer) {
                 if (typeof ngDevMode !== 'undefined' && ngDevMode) {
                   console.warn(
@@ -1009,15 +1003,12 @@ function addCreateAttribute(
   create.push((newIndex << IcuCreateOpCode.SHIFT_REF) | IcuCreateOpCode.Attr, attrName, attrValue);
 }
 
-function i18nResolveSanitizer(attrName: string, tagName?: string): SanitizerFn | null {
-  let schemaContext: SecurityContext;
-
-  if (tagName) {
-    const [ns, name] = splitNsName(tagName, false);
-    schemaContext = checkSecurityContext(name, attrName, ns);
-  } else {
-    schemaContext = checkSecurityContext('*', attrName);
-  }
+function i18nResolveSanitizer(
+  attrName: string,
+  tagName?: string | null,
+  namespace?: string | null,
+): SanitizerFn | null {
+  const schemaContext = checkSecurityContext(tagName || '*', attrName, namespace);
 
   switch (schemaContext) {
     case SecurityContext.HTML:
