@@ -686,6 +686,7 @@ export interface ResourceContext {
     params: Signal<Params>;
     queryParams: Signal<Params>;
     resources: Signal<ResourceResult>;
+    staticData: Signal<Record<string, any>>;
 }
 
 // @public

@@ -12,7 +12,6 @@ import {
   effect,
   EffectRef,
   EnvironmentInjector,
-  ɵisInParamsFunction as isInParamsFunction,
   Resource,
   ResourceParamsStatus,
   runInInjectionContext,
@@ -59,18 +58,9 @@ function initializeRouteResources(route: ActivatedRoute, parentRoute: ActivatedR
     const parentResources = parentContextSignal?.();
     const ownResources = ownRawResources();
     if (ownResources === undefined) {
-      if (isInParamsFunction()) {
-        // Throw LOADING while this route's async `resources` setup is still in flight so
-        // descendant resources reading `ctx.resources()` inside `params` stay in loading state.
-        throw ResourceParamsStatus.LOADING;
-      }
-
-      throw new RuntimeError(
-        RuntimeErrorCode.CANNOT_READ_RESOURCES_SYNCHRONOUSLY,
-        ngDevMode &&
-          `Router resources should be accessed inside a resource's 'params' ` +
-            `(e.g. 'resource({ params: ({chain}) => chain(ctx.resources()["name"]) })').`,
-      );
+      // Throw LOADING while this route's async `resources` setup is still in flight so
+      // descendant resources reading `ctx.resources()` inside `params` stay in loading state.
+      throw ResourceParamsStatus.LOADING;
     }
     return {
       ...parentResources,
@@ -185,14 +175,28 @@ async function setupNewRouterResources(
     params: route.paramsSignal,
     queryParams: route.queryParamsSignal,
     fragment: route.fragmentSignal,
-    // TODO(v23): Remove data from ResourceContext (or restrict to static data) in 3p.
-    data: route.dataSignal, // 3p-only
+    data: route.dataSignal,
+    staticData: route.staticDataSignal,
     resources: parentRoute?._resourceContextSignal ?? signal<ResourceResult>({}).asReadonly(),
   };
 
-  const resourceResultRaw = runInInjectionContext(childInjector, () => resourcesFn(context));
-  const resourceResult =
-    resourceResultRaw instanceof Promise ? await resourceResultRaw : resourceResultRaw;
+  let resourceResult: ResourceResult | undefined;
+  try {
+    const resourceResultRaw = runInInjectionContext(childInjector, () => resourcesFn(context));
+    resourceResult =
+      resourceResultRaw instanceof Promise ? await resourceResultRaw : resourceResultRaw;
+  } catch (error) {
+    if (error === ResourceParamsStatus.LOADING) {
+      throw new RuntimeError(
+        RuntimeErrorCode.CANNOT_READ_RESOURCE_CONTEXT_SYNCHRONOUSLY,
+        (typeof ngDevMode === 'undefined' || ngDevMode) &&
+          `Route data and ancestor resources cannot be accessed synchronously while they are ` +
+            `still loading. Read 'ctx.data()' and 'ctx.resources()' inside a resource's ` +
+            `'params' function instead.`,
+      );
+    }
+    throw error;
+  }
   if (abortSignal.aborted) return;
   if (!resourceResult) {
     route._ownRawResourcesSignal?.set({});

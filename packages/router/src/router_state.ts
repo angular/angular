@@ -9,6 +9,7 @@
 import {
   computed,
   EnvironmentInjector,
+  ResourceParamsStatus,
   signal,
   Signal,
   Type,
@@ -210,6 +211,8 @@ export class ActivatedRoute {
   readonly fragmentSignal!: Signal<string | null>;
   /** @internal */
   readonly dataSignal!: Signal<Data>;
+  /** @internal */
+  readonly staticDataSignal!: Signal<Data>;
 
   /** @internal */
   constructor(
@@ -404,6 +407,10 @@ export class ActivatedRouteSnapshot {
   /** @internal */
   _resolvedData?: Data;
   /** @internal */
+  _staticData: Data;
+  /** @internal */
+  _resolvingData?: WritableSignal<boolean>;
+  /** @internal */
   _routerState!: RouterStateSnapshot;
   /** @internal */
   _paramMap?: ParamMap;
@@ -466,6 +473,7 @@ export class ActivatedRouteSnapshot {
   ) {
     this.routeConfig = routeConfig;
     this._resolve = resolve;
+    this._staticData = data;
     this._environmentInjector = environmentInjector;
   }
 
@@ -622,8 +630,18 @@ export function initializeActivatedRoute(route: ActivatedRoute): void {
     pendingSignal() || !route.snapshot ? route._futureSnapshot.fragment : route.snapshot.fragment,
   );
 
-  writableRoute.dataSignal = computed(() =>
-    pendingSignal() || !route.snapshot ? route._futureSnapshot.data : route.snapshot.data,
+  writableRoute.dataSignal = computed(() => {
+    const snapshot = pendingSignal() || !route.snapshot ? route._futureSnapshot : route.snapshot;
+    if (snapshot._resolvingData?.()) {
+      throw ResourceParamsStatus.LOADING;
+    }
+    return snapshot.data;
+  });
+
+  writableRoute.staticDataSignal = computed(() =>
+    pendingSignal() || !route.snapshot
+      ? route._futureSnapshot._staticData
+      : route.snapshot._staticData,
   );
 
   writableRoute._setPending = (snapshot: ActivatedRouteSnapshot) => {

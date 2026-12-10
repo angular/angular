@@ -59,15 +59,27 @@ export interface ResourceContext {
    * @developerPreview 22.2
    */
   fragment: Signal<string | null>;
-  // TODO(v23): Remove data from ResourceContext (or restrict to static data) in 3p.
-  // 3p-only-start
   /**
-   * Data provided in the route configuration.
+   * Static and resolved data for this route (respecting `paramsInheritanceStrategy`).
+   *
+   * Read this signal inside a reactive context such as a resource's `params` function rather than
+   * synchronously in the `resources` function body, as route resolvers may still be running in
+   * parallel. To read only static `Route.data` without waiting for resolvers, use
+   * {@link ResourceContext#staticData}.
    *
    * @developerPreview 22.2
    */
   data: Signal<Record<string, any>>;
-  // 3p-only-end
+  /**
+   * Static data provided in the route configuration (including inherited static data, respecting
+   * `paramsInheritanceStrategy`), excluding data from `Route.resolve`.
+   *
+   * Because static data does not depend on route resolvers, this signal is always immediately
+   * available without waiting for resolvers to finish.
+   *
+   * @developerPreview 22.4
+   */
+  staticData: Signal<Record<string, any>>;
   /**
    * Resources inherited from ancestor routes, keyed by name.
    *

@@ -6,7 +6,7 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {EnvironmentInjector, ProviderToken, runInInjectionContext} from '@angular/core';
+import {EnvironmentInjector, ProviderToken, runInInjectionContext, signal} from '@angular/core';
 import {defer, EMPTY, from, MonoTypeOperatorFunction, Observable, of, throwError} from 'rxjs';
 import {catchError, concatMap, first, map, mergeMap, takeLast, tap} from 'rxjs/operators';
 
@@ -49,6 +49,7 @@ export function resolveData(
       // All children under the route with a resolver to run need to recompute inherited data.
       for (const newRoute of flattenRouteTree(route)) {
         routesNeedingDataUpdates.add(newRoute);
+        newRoute._resolvingData = signal(true);
       }
     }
     let routesProcessed = 0;
@@ -58,6 +59,7 @@ export function resolveData(
           return runResolve(route, targetSnapshot!, paramsInheritanceStrategy);
         } else {
           route.data = getInherited(route, route.parent, paramsInheritanceStrategy).resolve;
+          route._resolvingData?.set(false);
           return of(void 0);
         }
       }),
@@ -92,6 +94,7 @@ function runResolve(
       map((resolvedData: any) => {
         futureARS._resolvedData = resolvedData;
         futureARS.data = {...futureARS.data, ...resolvedData};
+        futureARS._resolvingData?.set(false);
         return null;
       }),
     );

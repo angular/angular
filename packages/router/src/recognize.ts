@@ -445,6 +445,7 @@ export class Recognizer {
     const inherited = getInherited(snapshot, parentRoute, this.paramsInheritanceStrategy);
     snapshot.params = inherited.params;
     snapshot.data = inherited.data;
+    snapshot._staticData = inherited.data;
     return snapshot;
   }
 
