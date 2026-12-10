@@ -23,7 +23,7 @@
     "selenium-webdriver": "3.6.0",
     "source-map": "0.8.0",
     "tslib": "2.9.1",
-    "yargs": "18.2.0",
+    "yargs": "18.2.1",
     "zone.js": "0.16.3"
   }
 }
