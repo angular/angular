@@ -6,8 +6,13 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {absoluteFrom} from '@angular/compiler-cli';
+import {absoluteFrom, getFileSystem} from '@angular/compiler-cli';
 import {initMockFileSystem} from '@angular/compiler-cli/private/testing';
+import {
+  applyTextUpdates,
+  groupReplacementsByFile,
+  ProjectRootRelativePath,
+} from '../../utils/tsurge';
 import {runTsurgeMigration} from '../../utils/tsurge/testing';
 import {diffText} from '../../utils/tsurge/testing/diff';
 import {OutputMigration} from './output-migration';
@@ -285,6 +290,374 @@ describe('outputs', () => {
                 @Output() someChange2 = new Subject();
               }
             `,
+        });
+      });
+    });
+
+    describe('untyped EventEmitter', () => {
+      it('should migrate to output<any>() when emitted with a value', async () => {
+        await verify({
+          before: `
+              import {Directive, Output, EventEmitter} from '@angular/core';
+
+              @Directive()
+              export class TestDir {
+                @Output() someChange = new EventEmitter();
+
+                someMethod(value: string): void {
+                  this.someChange.emit(value);
+                }
+              }
+            `,
+          after: `
+              import {Directive, output} from '@angular/core';
+
+              @Directive()
+              export class TestDir {
+                readonly someChange = output<any>();
+
+                someMethod(value: string): void {
+                  this.someChange.emit(value);
+                }
+              }
+            `,
+        });
+      });
+
+      it('should migrate to output<any>() when nexted with a value', async () => {
+        await verify({
+          before: `
+              import {Directive, Output, EventEmitter} from '@angular/core';
+
+              @Directive()
+              export class TestDir {
+                @Output() someChange = new EventEmitter();
+
+                someMethod(value: string): void {
+                  this.someChange.next(value);
+                }
+              }
+            `,
+          after: `
+              import {Directive, output} from '@angular/core';
+
+              @Directive()
+              export class TestDir {
+                readonly someChange = output<any>();
+
+                someMethod(value: string): void {
+                  this.someChange.emit(value);
+                }
+              }
+            `,
+        });
+      });
+
+      it('should migrate to output() when only emitted without a value', async () => {
+        await verify({
+          before: `
+              import {Directive, Output, EventEmitter} from '@angular/core';
+
+              @Directive()
+              export class TestDir {
+                @Output() someChange = new EventEmitter();
+
+                someMethod(): void {
+                  this.someChange.emit();
+                }
+              }
+            `,
+          after: `
+              import {Directive, output} from '@angular/core';
+
+              @Directive()
+              export class TestDir {
+                readonly someChange = output();
+
+                someMethod(): void {
+                  this.someChange.emit();
+                }
+              }
+            `,
+        });
+      });
+
+      it('should insert a TODO comment when emitted both with and without a value', async () => {
+        await verify({
+          before: `
+              import {Directive, Output, EventEmitter} from '@angular/core';
+
+              @Directive()
+              export class TestDir {
+                @Output() someChange = new EventEmitter();
+
+                someMethod(): void {
+                  this.someChange.emit();
+                  this.someChange.emit('hello');
+                }
+              }
+            `,
+          after: `
+              import {Directive, output} from '@angular/core';
+
+              @Directive()
+              export class TestDir {
+                readonly someChange = output<any>();
+
+                someMethod(): void {
+                  // TODO: The 'emit' function requires a mandatory any argument
+                  this.someChange.emit();
+                  this.someChange.emit('hello');
+                }
+              }
+            `,
+        });
+      });
+
+      it('should migrate to output<any>() when emitted with a value in a template', async () => {
+        await verify({
+          before: `
+              import {Component, Output, EventEmitter} from '@angular/core';
+
+              @Component({
+                template: '<button (click)="someChange.emit($event)">click me</button>',
+              })
+              export class TestCmp {
+                @Output() someChange = new EventEmitter();
+              }
+            `,
+          after: `
+              import {Component, output} from '@angular/core';
+
+              @Component({
+                template: '<button (click)="someChange.emit($event)">click me</button>',
+              })
+              export class TestCmp {
+                readonly someChange = output<any>();
+              }
+            `,
+        });
+      });
+
+      it('should migrate to output() when emitted without a value in a template', async () => {
+        await verify({
+          before: `
+              import {Component, Output, EventEmitter} from '@angular/core';
+
+              @Component({
+                template: '<button (click)="someChange.emit()">click me</button>',
+              })
+              export class TestCmp {
+                @Output() someChange = new EventEmitter();
+              }
+            `,
+          after: `
+              import {Component, output} from '@angular/core';
+
+              @Component({
+                template: '<button (click)="someChange.emit()">click me</button>',
+              })
+              export class TestCmp {
+                readonly someChange = output();
+              }
+            `,
+        });
+      });
+
+      it('should detect emits with a value using safe navigation in a template', async () => {
+        await verify({
+          before: `
+              import {Component, Output, EventEmitter} from '@angular/core';
+
+              @Component({
+                template: \`
+                  <button (click)="someChange?.emit(1)">click me</button>
+                  <button (click)="otherChange.emit?.(1)">click me</button>
+                \`,
+              })
+              export class TestCmp {
+                @Output() someChange = new EventEmitter();
+                @Output() otherChange = new EventEmitter();
+              }
+            `,
+          after: `
+              import {Component, output} from '@angular/core';
+
+              @Component({
+                template: \`
+                  <button (click)="someChange?.emit(1)">click me</button>
+                  <button (click)="otherChange.emit?.(1)">click me</button>
+                \`,
+              })
+              export class TestCmp {
+                readonly someChange = output<any>();
+                readonly otherChange = output<any>();
+              }
+            `,
+        });
+      });
+
+      it('should detect emits with a value in an assignment in a template', async () => {
+        await verify({
+          before: `
+              import {Component, Output, EventEmitter} from '@angular/core';
+
+              @Component({
+                template: '<button (click)="result = someChange.emit(1)">click me</button>',
+              })
+              export class TestCmp {
+                @Output() someChange = new EventEmitter();
+                result: unknown;
+              }
+            `,
+          after: `
+              import {Component, output} from '@angular/core';
+
+              @Component({
+                template: '<button (click)="result = someChange.emit(1)">click me</button>',
+              })
+              export class TestCmp {
+                readonly someChange = output<any>();
+                result: unknown;
+              }
+            `,
+        });
+      });
+
+      it('should migrate to output<any>() when emitted with a value in a host binding', async () => {
+        await verify({
+          before: `
+              import {Directive, Output, EventEmitter} from '@angular/core';
+
+              @Directive({
+                host: {
+                  '(click)': 'someChange.emit($event)',
+                  '(focus)': 'otherChange.emit()',
+                },
+              })
+              export class TestDir {
+                @Output() someChange = new EventEmitter();
+                @Output() otherChange = new EventEmitter();
+              }
+            `,
+          after: `
+              import {Directive, output} from '@angular/core';
+
+              @Directive({
+                host: {
+                  '(click)': 'someChange.emit($event)',
+                  '(focus)': 'otherChange.emit()',
+                },
+              })
+              export class TestDir {
+                readonly someChange = output<any>();
+                readonly otherChange = output();
+              }
+            `,
+        });
+      });
+
+      it('should migrate to output<any>() when emitted with a value from another file', async () => {
+        const {fs} = await runTsurgeMigration(new OutputMigration(), [
+          {
+            name: absoluteFrom('/dir.ts'),
+            isProgramRootFile: true,
+            contents: `
+              import {Directive, Output, EventEmitter} from '@angular/core';
+
+              @Directive()
+              export class TestDir {
+                @Output() someChange = new EventEmitter();
+              }
+            `,
+          },
+          {
+            name: absoluteFrom('/consumer.ts'),
+            isProgramRootFile: true,
+            contents: `
+              import {TestDir} from './dir';
+
+              export function trigger(dir: TestDir) {
+                dir.someChange.emit('hello');
+              }
+            `,
+          },
+        ]);
+
+        expect(fs.readFile(absoluteFrom('/dir.ts'))).toContain(
+          'readonly someChange = output<any>();',
+        );
+      });
+
+      describe('across compilation units', () => {
+        const dirContents = `
+          import {Directive, Output, EventEmitter} from '@angular/core';
+
+          @Directive()
+          export class TestDir {
+            @Output() someChange = new EventEmitter();
+
+            someMethod(): void {
+              this.someChange.emit();
+            }
+          }
+        `;
+
+        async function migrateTwoUnits(consumerContents: string): Promise<string> {
+          const fs = getFileSystem();
+          const dirFile = absoluteFrom('/dir.ts');
+          const consumerFile = absoluteFrom('/consumer.ts');
+          fs.ensureDir(absoluteFrom('/'));
+          fs.writeFile(dirFile, dirContents);
+          fs.writeFile(consumerFile, consumerContents);
+          fs.writeFile(
+            absoluteFrom('/tsconfig.app.json'),
+            JSON.stringify({compilerOptions: {rootDir: '/'}, files: [dirFile]}),
+          );
+          fs.writeFile(
+            absoluteFrom('/tsconfig.spec.json'),
+            JSON.stringify({compilerOptions: {rootDir: '/'}, files: [dirFile, consumerFile]}),
+          );
+
+          const migration = new OutputMigration();
+          const unitA = await migration.analyze(migration.createProgram('/tsconfig.app.json', fs));
+          const unitB = await migration.analyze(migration.createProgram('/tsconfig.spec.json', fs));
+          const globalMeta = await migration.globalMeta(await migration.combine(unitA, unitB));
+          const {replacements} = await migration.migrate(globalMeta);
+
+          const changes =
+            groupReplacementsByFile(replacements).get('dir.ts' as ProjectRootRelativePath) ?? [];
+          return applyTextUpdates(dirContents, changes);
+        }
+
+        it('should migrate to output() when no unit emits a value', async () => {
+          const actual = await migrateTwoUnits(`
+            import {TestDir} from './dir';
+
+            export function trigger(dir: TestDir) {
+              dir.someChange.emit();
+            }
+          `);
+
+          expect(actual).toContain('readonly someChange = output();');
+          expect(actual).not.toContain('TODO');
+        });
+
+        it('should migrate to output<any>() when another unit emits a value', async () => {
+          const actual = await migrateTwoUnits(`
+            import {TestDir} from './dir';
+
+            export function trigger(dir: TestDir) {
+              dir.someChange.emit('hello');
+            }
+          `);
+
+          expect(actual).toContain('readonly someChange = output<any>();');
+          // the TODO is added only once, although the file is part of both units
+          expect(actual.match(/TODO/g)?.length).toBe(1);
+          expect(actual).toMatch(
+            /\/\/ TODO: The 'emit' function requires a mandatory any argument\n\s*this\.someChange\.emit\(\);/,
+          );
         });
       });
     });
