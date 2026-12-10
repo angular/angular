@@ -25,10 +25,11 @@ import {ClassDeclaration, DeclarationNode, Decorator} from '../../../reflection'
 import {CompilationMode} from '../../../transform';
 import {SourceMapping} from '../../../typecheck/api';
 import {
+  assertLocalCompilationUnresolvedConst,
   createValueHasWrongTypeError,
+  isAngularDecorator,
   isStringArray,
   ResourceLoader,
-  assertLocalCompilationUnresolvedConst,
 } from '../../common';
 
 /**
@@ -587,8 +588,9 @@ export function transformDecoratorResources(
   component: Map<string, ts.Expression>,
   styles: string[],
   template: ParsedTemplateWithSource,
+  isCore: boolean,
 ): Decorator {
-  if (dec.name !== 'Component') {
+  if (!isAngularDecorator(dec, 'Component', isCore)) {
     return dec;
   }
 
