@@ -1,3 +1,15 @@
+## 22.3.0 (2026-12-10)
+
+- perf(vscode-extension): deduplicate in-flight isInAngularProject requests (#72380) ([39ab6471b6](https://github.com/angular/angular/commit/39ab6471b63c0b7adea4dec7b725b501d20bc075))
+- perf(vscode-extension): check position guards before isInAngularProject RPC (#72380) ([7ea2d66f0a](https://github.com/angular/angular/commit/7ea2d66f0a725af7ea3d2e06b5a19d4e3df894f8))
+- fix(language-service): iterate all attributes in selectorAttributes ([733a94a96c](https://github.com/angular/angular/commit/733a94a96c46ea37993ddea8af9c63b158657473))
+- fix(language-service): resolve symbols for inputs with restricted access ([1445af58e6](https://github.com/angular/angular/commit/1445af58e6d98c9366b8ff90872785e93131cd0a))
+- feat(language-service): add smart selection ranges for templates ([a7381e14b5](https://github.com/angular/angular/commit/a7381e14b5616b423be4b6a28257cc4b1a561db2))
+- fix(language-service): add missing options to angularCompilerOptions schema ([73858905a2](https://github.com/angular/angular/commit/73858905a277fe2938efff030a686a61c3a38fab))
+- fix(vscode-extension): allow Tailwind-style characters in property binding names ([6f7f66503d](https://github.com/angular/angular/commit/6f7f66503dcbeec8eb6cae0ccaffa7a210239d20))
+
+<!-- CHANGELOG SPLIT MARKER -->
+
 ## 22.2.0 (2026-09-25)
 
 - fix(vscode-extension): Support inlay hint in inline templates ([c11920da48](https://github.com/angular/angular/commit/c11920da485169419c372b9d38d4bd6f874959c1))
