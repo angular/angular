@@ -200,7 +200,7 @@ import {form, FormField, min, max} from '@angular/forms/signals';
   `,
 })
 export class AgeFormComponent {
-  ageModel = signal({
+  ageModel = signal<{age: number | null; rating: number | null}>({
     age: 0,
     rating: 0,
   });
