@@ -2597,6 +2597,85 @@ describe('platform-server partial hydration integration', () => {
       expect(appHostNode.outerHTML).not.toContain('Rendering primary block');
       expect(appHostNode.outerHTML).toContain('Rendering error block');
     });
+
+    it('should render the primary block after `$reset` when incremental hydration failed', async () => {
+      @Component({
+        selector: 'nested-cmp',
+        template: 'Rendering primary block.',
+      })
+      class NestedCmp {}
+
+      @Component({
+        selector: 'app',
+        imports: [NestedCmp],
+        template: `
+          <main>
+            @defer (on interaction; hydrate on interaction) {
+              <article id="item">
+                <nested-cmp />
+              </article>
+            } @placeholder {
+              <span>Outer block placeholder</span>
+            } @loading {
+              <span id="loading">Loading block</span>
+            } @error {
+              <button id="reset" (click)="$reset()">Try again</button>
+            }
+          </main>
+        `,
+      })
+      class SimpleComponent {}
+
+      let attempts = 0;
+      const deferDepsInterceptor = {
+        intercept() {
+          return () => [
+            attempts++ === 0
+              ? failedDynamicImport().then(() => NestedCmp)
+              : dynamicImportOf(NestedCmp),
+          ];
+        },
+      };
+
+      const appId = 'custom-app-id';
+      const providers = [{provide: APP_ID, useValue: appId}];
+      const hydrationFeatures = () => [withIncrementalHydration()];
+
+      const html = await ssr(SimpleComponent, {envProviders: providers, hydrationFeatures});
+      expect(getAppContents(html)).toContain('Rendering primary block');
+
+      resetTViewsFor(SimpleComponent);
+
+      const doc = getDocument();
+      const appRef = await prepareEnvironmentAndHydrate(doc, html, SimpleComponent, {
+        envProviders: [
+          ...providers,
+          {provide: PLATFORM_ID, useValue: 'browser'},
+          {provide: ɵDEFER_BLOCK_DEPENDENCY_INTERCEPTOR, useValue: deferDepsInterceptor},
+        ],
+        hydrationFeatures,
+      });
+      const compRef = getComponentRef<SimpleComponent>(appRef);
+      appRef.tick();
+      await appRef.whenStable();
+
+      const appHostNode = compRef.location.nativeElement;
+      doc.getElementById('item')!.dispatchEvent(new CustomEvent('click', {bubbles: true}));
+      await allPendingDynamicImports();
+      await appRef.whenStable();
+      expect(appHostNode.outerHTML).not.toContain('Rendering primary block');
+
+      doc.getElementById('reset')!.dispatchEvent(new CustomEvent('click'));
+      expect(doc.getElementById('loading')).not.toBeNull();
+
+      await allPendingDynamicImports();
+      await appRef.whenStable();
+
+      expect(attempts).toBe(2);
+      expect(appHostNode.outerHTML).toContain('Rendering primary block');
+      expect(doc.getElementById('reset')).toBeNull();
+      expect(doc.getElementById('loading')).toBeNull();
+    });
   });
 
   describe('cleanup', () => {

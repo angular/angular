@@ -148,6 +148,12 @@ export interface TDeferBlockDetails {
   flags: TDeferDetailsFlags;
 
   /**
+   * Creates the context of the `@error` view, with `$reset`. Installed by
+   * `ɵɵdeferEnableReset`, or `null` when the `@error` block doesn't use `$reset`.
+   */
+  errorContextFn: ((lView: LView, tNode: TNode) => unknown) | null;
+
+  /**
    * Tracks debugging information about the deferred block.
    */
   debug: {
