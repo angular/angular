@@ -102,7 +102,6 @@ connection.onDidChangeWatchedFiles((params: DidChangeWatchedFilesParams) => {
 
   for (const change of params.changes) {
     const filePath = fileURLToPath(change.uri);
-    console.error(`[SERVER DEBUG] change.uri: ${change.uri}, resolved filePath: ${filePath}`);
 
     if (filePath.endsWith('.ngtypecheck.ts')) {
       continue;
