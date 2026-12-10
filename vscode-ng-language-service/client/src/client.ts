@@ -282,7 +282,8 @@ export class AngularLanguageClient implements vscode.Disposable {
           next: lsp.ProvideSelectionRangeSignature,
         ) => {
           if (
-            positions.some((p) => isNotTypescriptOrSupportedDecoratorField(document, p)) &&
+            positions.length > 0 &&
+            positions.every((p) => isNotTypescriptOrSupportedDecoratorField(document, p)) &&
             (await this.isInAngularProject(document))
           ) {
             return next(document, positions, token);
