@@ -819,69 +819,40 @@ describe('getControlFlowBlocks > @boundary blocks', () => {
     expect(errored.hostNode).toBe(initial.hostNode);
   });
 
-  it('should expose the tag name of the single root element of the @boundary block', async () => {
+  it('should return the host node of a rendered empty @error block', async () => {
     @Component({
-      selector: 'throwing-cmp',
-      template: '',
+      template: `
+        @boundary {
+          <p>Content{{ maybeThrow() }}</p>
+        } @error {}
+      `,
     })
-    class ThrowingCmp {
-      constructor() {
-        throw new Error('Constructor error');
+    class App {
+      shouldThrow = signal(false);
+
+      maybeThrow(): string {
+        if (this.shouldThrow()) {
+          throw new Error('Boundary error');
+        }
+        return '';
       }
     }
 
-    @Component({
-      template: `
-        @boundary {
-          <throwing-cmp />
-        } @error {
-          <p>Fallback</p>
-        }
-      `,
-      imports: [ThrowingCmp],
-    })
-    class App {}
-
     const fixture = TestBed.createComponent(App);
     await fixture.whenStable();
 
-    const results = getBoundaryBlocks(fixture.nativeElement);
+    const [initial] = getBoundaryBlocks(fixture.nativeElement);
 
-    expect(results.length).toBe(1);
-    expect(results[0].componentName).toBe('throwing-cmp');
-    expect(results[0].error?.message).toBe('Constructor error');
-    expect(stringifyNodes(results[0].rootNodes)).toEqual(['Element(p, Fallback)']);
-  });
-
-  it('should not expose a tag name when the @boundary block does not have a single root element', async () => {
-    @Component({
-      template: `
-        @boundary {
-          <p>One</p>
-          <p>Two</p>
-        } @error {
-          <p>Fallback</p>
-        }
-
-        @boundary {
-          Text
-        } @error {
-          <p>Fallback</p>
-        }
-      `,
-    })
-    class App {}
-
-    const fixture = TestBed.createComponent(App);
+    fixture.componentInstance.shouldThrow.set(true);
     await fixture.whenStable();
 
-    const results = getBoundaryBlocks(fixture.nativeElement);
+    const [errored] = getBoundaryBlocks(fixture.nativeElement);
+    expect(errored.error?.message).toBe('Boundary error');
+    expect(errored.errorBranchesCount).toBe(1);
+    expect(errored.rootNodes).toEqual([]);
 
-    expect(results.length).toBe(2);
-    expect(results[0].componentName).toBeUndefined();
-    expect(stringifyNodes(results[0].rootNodes)).toEqual(['Element(p, One)', 'Element(p, Two)']);
-    expect(results[1].componentName).toBeUndefined();
-    expect(stringifyNodes(results[1].rootNodes)).toEqual(['Text(Text)']);
+    expect(errored.hostNode).not.toBe(initial.hostNode);
+    expect(stringifyNodes([errored.hostNode])).toEqual(['Comment(container)']);
   });
 
   it('should return @boundary blocks only under the specified DOM node', async () => {
