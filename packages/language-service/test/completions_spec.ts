@@ -688,6 +688,119 @@ describe('completions', () => {
         ['case'],
       );
     });
+
+    it('should provide loop item and context variables inside @for but not in @empty', () => {
+      const {templateFile} = setup(
+        `@for (route of routes; track $index) { {{rou}} } @empty { {{rou}} }`,
+        `routes!: string[];`,
+      );
+      templateFile.moveCursorToText('@for (route of routes; track $index) { {{rou¦}} }');
+      const inFor = templateFile.getCompletionsAtPosition();
+      expectContain(inFor, DisplayInfoKind.VARIABLE, [
+        'route',
+        '$index',
+        '$first',
+        '$last',
+        '$count',
+      ]);
+      expectContain(inFor, ts.ScriptElementKind.memberVariableElement, ['routes']);
+      expect(toText(templateFile.getCompletionEntryDetails('route')!.displayParts)).toEqual(
+        '(variable) route: string',
+      );
+      expect(toText(templateFile.getCompletionEntryDetails('$index')!.displayParts)).toEqual(
+        '(variable) $index: number',
+      );
+      expect(toText(templateFile.getCompletionEntryDetails('$first')!.displayParts)).toEqual(
+        '(variable) $first: boolean',
+      );
+      expect(toText(templateFile.getCompletionEntryDetails('$last')!.displayParts)).toEqual(
+        '(variable) $last: boolean',
+      );
+      expect(toText(templateFile.getCompletionEntryDetails('$count')!.displayParts)).toEqual(
+        '(variable) $count: number',
+      );
+
+      templateFile.moveCursorToText('@empty { {{rou¦}} }');
+      const inEmpty = templateFile.getCompletionsAtPosition();
+      expectDoesNotContain(inEmpty, DisplayInfoKind.VARIABLE, ['route', '$index']);
+      expectContain(inEmpty, ts.ScriptElementKind.memberVariableElement, ['routes']);
+    });
+
+    it('should restrict completions in @for track expressions to item, $index, and component members', () => {
+      const {templateFile} = setup(
+        `@let outer = 1; @for (route of routes; track rou; let idx = $index, first = $first) { {{route}} }`,
+        `routes!: string[];`,
+      );
+      templateFile.moveCursorToText('track rou¦;');
+      const completions = templateFile.getCompletionsAtPosition();
+      expectContain(completions, DisplayInfoKind.VARIABLE, ['route', '$index', 'idx']);
+      expectContain(completions, ts.ScriptElementKind.memberVariableElement, ['routes']);
+      expectDoesNotContain(completions, DisplayInfoKind.VARIABLE, [
+        '$first',
+        '$last',
+        '$even',
+        '$odd',
+        '$count',
+        'first',
+      ]);
+      expectDoesNotContain(completions, DisplayInfoKind.LET, ['outer']);
+    });
+
+    it('should provide alias variable with narrowed type inside @if block', () => {
+      const {templateFile} = setup(
+        `@if (userProfile; as user) { {{us}} }`,
+        `userProfile?: {name: string};`,
+      );
+      templateFile.moveCursorToText('{{us¦}}');
+      const completions = templateFile.getCompletionsAtPosition();
+      expectContain(completions, DisplayInfoKind.VARIABLE, ['user']);
+      expectContain(completions, ts.ScriptElementKind.memberVariableElement, ['userProfile']);
+      expect(toText(templateFile.getCompletionEntryDetails('user')!.displayParts)).toEqual(
+        '(variable) user: { name: string; } | undefined',
+      );
+    });
+
+    it('should shadow component properties with @for and @if block variables', () => {
+      const {templateFile} = setup(
+        `@for (title of titles; track $index) { {{ti}} } @if (user; as title) { {{ti}} }`,
+        `title!: number; titles!: string[]; user?: {name: string};`,
+      );
+      templateFile.moveCursorToText('@for (title of titles; track $index) { {{ti¦}} }');
+      const inFor = templateFile.getCompletionsAtPosition();
+      expectContain(inFor, DisplayInfoKind.VARIABLE, ['title']);
+      expectDoesNotContain(inFor, ts.ScriptElementKind.memberVariableElement, ['title']);
+      expect(toText(templateFile.getCompletionEntryDetails('title')!.displayParts)).toEqual(
+        '(variable) title: string',
+      );
+
+      templateFile.moveCursorToText('@if (user; as title) { {{ti¦}} }');
+      const inIf = templateFile.getCompletionsAtPosition();
+      expectContain(inIf, DisplayInfoKind.VARIABLE, ['title']);
+      expectDoesNotContain(inIf, ts.ScriptElementKind.memberVariableElement, ['title']);
+      expect(toText(templateFile.getCompletionEntryDetails('title')!.displayParts)).toEqual(
+        '(variable) title: { name: string; } | undefined',
+      );
+    });
+
+    it('should provide $error and $reset variables inside @boundary @error block', () => {
+      const {templateFile} = setup(`@boundary { ok } @error { {{$}} }`, ``);
+      templateFile.moveCursorToText('{{$¦}}');
+      const completions = templateFile.getCompletionsAtPosition();
+      expectContain(completions, DisplayInfoKind.VARIABLE, ['$error', '$reset']);
+      expect(toText(templateFile.getCompletionEntryDetails('$error')!.displayParts)).toEqual(
+        '(variable) $error: Error',
+      );
+      expect(toText(templateFile.getCompletionEntryDetails('$reset')!.displayParts)).toEqual(
+        '(variable) $reset: () => void',
+      );
+    });
+
+    it('should not offer shadowed template local inside an arrow function body', () => {
+      const {templateFile} = setup(`@let title = 'local'; {{ ((title) => ti)(123) }}`, ``);
+      templateFile.moveCursorToText('=> ti¦)');
+      const completions = templateFile.getCompletionsAtPosition();
+      expectDoesNotContain(completions, DisplayInfoKind.LET, ['title']);
+    });
   });
 
   describe('in an expression scope', () => {
