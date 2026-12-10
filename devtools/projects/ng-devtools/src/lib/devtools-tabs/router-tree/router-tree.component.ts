@@ -6,28 +6,36 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {Component, computed, inject, input, linkedSignal, signal, viewChild} from '@angular/core';
-import {TreeVisualizerComponent} from '../../shared/tree-visualizer/tree-visualizer.component';
+import {
+  Component,
+  computed,
+  effect,
+  inject,
+  input,
+  linkedSignal,
+  signal,
+  untracked,
+  viewChild,
+} from '@angular/core';
+import {KeyValuePipe} from '@angular/common';
 import {MatIconModule} from '@angular/material/icon';
 import {MatSnackBar, MatSnackBarModule} from '@angular/material/snack-bar';
+
 import {ApplicationOperations} from '../../application-operations/index';
 import {RouteDetailsRowComponent} from './router-details-row/route-details-row.component';
 import {FrameManager} from '../../application-services/frame_manager';
 import {Events, MessageBus, Route, RunGuardsAndResolvers} from '../../../../../protocol';
-import {SvgD3Node, TreeVisualizerConfig} from '../../shared/tree-visualizer/tree-visualizer';
-import {
-  RouterTreeD3Node,
-  transformRoutesIntoVisTree,
-  RouterTreeNode,
-  RouterTreeVisualizer,
-} from './router-tree-fns';
 import {ButtonComponent} from '../../shared/button/button.component';
 import {SplitComponent} from '../../shared/split/split.component';
 import {SplitAreaDirective} from '../../shared/split/splitArea.directive';
 import {FilterComponent, FilterFn} from '../../shared/filter/filter.component';
 import {AngieComponent} from '../../shared/angie/angie.component';
+import {Settings} from '../../application-services/settings';
+import {RouterTreeView} from './router-tree-view-modes';
+import {RouterTableVizComponent} from './router-table-viz/router-table-viz.component';
+import {RouterTreeVizComponent} from './router-tree-viz/router-tree-viz.component';
+import {findRoute, getRouteLabel} from './router-tree-fns';
 
-const NODE_SNAP_SCALE = 0.6;
 const RUN_GUARDS_AND_RESOLVERS_OPTIONS: RunGuardsAndResolvers[] = [
   'pathParamsChange',
   'pathParamsOrQueryParamsChange',
@@ -36,12 +44,16 @@ const RUN_GUARDS_AND_RESOLVERS_OPTIONS: RunGuardsAndResolvers[] = [
   'paramsOrQueryParamsChange',
 ];
 
+const ROUTER_TREE_VIEWS: {[key in RouterTreeView]: string} = {
+  [RouterTreeView.Table]: 'Table',
+  [RouterTreeView.Tree]: 'Tree',
+};
+
 @Component({
   selector: 'ng-router-tree',
   templateUrl: './router-tree.component.html',
   styleUrls: ['./router-tree.component.scss'],
   imports: [
-    TreeVisualizerComponent,
     SplitComponent,
     SplitAreaDirective,
     MatIconModule,
@@ -50,47 +62,65 @@ const RUN_GUARDS_AND_RESOLVERS_OPTIONS: RunGuardsAndResolvers[] = [
     ButtonComponent,
     FilterComponent,
     AngieComponent,
+    RouterTreeVizComponent,
+    RouterTableVizComponent,
+    KeyValuePipe,
   ],
 })
 export class RouterTreeComponent {
-  private readonly filter = viewChild.required<FilterComponent>('filter');
-  private readonly routerTree = viewChild.required<RouterTreeVisualizer>('routerTree');
+  protected readonly filter = viewChild.required<FilterComponent>('filterCmp');
 
   private readonly messageBus = inject(MessageBus) as MessageBus<Events>;
   private readonly appOperations = inject(ApplicationOperations);
   private readonly frameManager = inject(FrameManager);
   private readonly snackBar = inject(MatSnackBar);
+  private readonly settings = inject(Settings);
 
-  protected selectedRoute = signal<RouterTreeD3Node | null>(null);
-  protected routeData = computed<RouterTreeNode | undefined>(() => {
-    return this.selectedRoute()?.data;
+  protected selectedRouteId = this.createResettableSignal<string | null>(null);
+  protected selectedRoute = computed<Route | null>(() => {
+    const routeId = this.selectedRouteId();
+    const root = this.routes()[0];
+    if (!routeId || !root) {
+      return null;
+    }
+    return findRoute(root, (r: Route) => r.id === routeId);
   });
 
   protected hasStaticOptionRunGuardsAndResolvers = computed(() =>
     RUN_GUARDS_AND_RESOLVERS_OPTIONS.includes(
-      this.routeData()?.runGuardsAndResolvers as RunGuardsAndResolvers,
+      this.selectedRoute()?.runGuardsAndResolvers as RunGuardsAndResolvers,
     ),
   );
 
-  protected readonly currentSearchMatchIdx = signal<number>(-1);
-  protected readonly searchMatches = signal<RouterTreeNode[]>([]);
+  protected readonly currentSearchMatchIdx = this.createResettableSignal<number>(-1);
+  protected readonly currentSearchMatch = this.createResettableSignal<Route | null>(null);
+  protected readonly searchMatches = this.createResettableSignal<Route[]>([]);
+  protected readonly showFullPath = signal(false);
 
-  routes = input.required<Route[]>();
-  routerDebugApiSupport = input<boolean>(false);
+  protected readonly routes = input.required<Route[]>();
+  protected readonly routerDebugApiSupport = input<boolean>(false);
 
-  private readonly showFullPath = signal(false);
-  protected readonly d3RootNode = linkedSignal<RouterTreeNode | null>(() => {
-    const routes = this.routes();
-    if (routes.length) {
-      return transformRoutesIntoVisTree(routes[0], this.showFullPath());
-    }
-    return null;
-  });
+  protected readonly RouterTreeView = RouterTreeView;
+  protected readonly ROUTER_TREE_VIEWS = ROUTER_TREE_VIEWS;
+  private lastFilterFn: FilterFn | null = null;
 
-  protected readonly routerTreeConfig: Partial<TreeVisualizerConfig<RouterTreeNode>> = {
-    nodeSeparation: () => 1,
-    d3NodeModifier: (n) => this.d3NodeModifier(n),
-  };
+  constructor() {
+    // TODO(hawkgs): Consider whether storing the FilterFn
+    // as a signal and splitting `searchRoutes` into computed-s
+    // and linkedSignal-s might be better, instead of using an effect.
+    // It will definitely scatter the filtering logic.
+    effect(() => {
+      // Use `routes` as a dependency to trigger
+      // a new search with the updated data in order
+      // to avoid stale search results.
+      this.routes();
+      untracked(() => {
+        if (this.lastFilterFn) {
+          this.searchRoutes(this.lastFilterFn);
+        }
+      });
+    });
+  }
 
   togglePathSettings(): void {
     this.filter().clearFilter();
@@ -98,7 +128,7 @@ export class RouterTreeComponent {
   }
 
   viewSourceFromRouter(className: string, type: string): void {
-    const data = this.selectedRoute()?.data;
+    const data = this.selectedRoute();
     // Check if the selected route is a lazy loaded route or a redirecting route.
     // These routes have no component associated with them.
     if (data?.isLazy || data?.redirectTo) {
@@ -117,7 +147,7 @@ export class RouterTreeComponent {
   }
 
   viewComponentSource(component: string): void {
-    const data = this.selectedRoute()?.data;
+    const data = this.selectedRoute();
     // Check if the selected route is a lazy loaded route or a redirecting route.
     // These routes have no component associated with them.
     if (data?.isLazy || data?.redirectTo) {
@@ -147,19 +177,8 @@ export class RouterTreeComponent {
     this.appOperations.viewSourceFromRouter(functionName, type, this.frameManager.selectedFrame()!);
   }
 
-  navigateRoute(route: any): void {
-    this.messageBus.emit('navigateRoute', [route.data.path]);
-  }
-
-  onRouterTreeRender({initial}: {initial: boolean}) {
-    if (initial) {
-      this.routerTree().snapToRoot(NODE_SNAP_SCALE);
-    }
-  }
-
-  nodeClick(node: RouterTreeD3Node) {
-    this.selectedRoute.set(node);
-    this.routerTree().snapToNode(node.data, 0.7);
+  navigateRoute(route: Route): void {
+    this.messageBus.emit('navigateRoute', [route.path]);
   }
 
   navigateMatchedRoute(dir: 'prev' | 'next') {
@@ -167,34 +186,67 @@ export class RouterTreeComponent {
     const matches = Array.from(this.searchMatches());
 
     const newMatchedIdx = (this.currentSearchMatchIdx() + dirIdx + matches.length) % matches.length;
-    const newMatchedNode = matches[newMatchedIdx];
+    const newMatchedRoute = matches[newMatchedIdx];
 
-    this.routerTree().snapToNode(newMatchedNode, NODE_SNAP_SCALE);
-    this.routerTree().highlightNode(newMatchedNode);
     this.currentSearchMatchIdx.set(newMatchedIdx);
+    this.currentSearchMatch.set(newMatchedRoute);
   }
 
-  handleFilter(filterFn: FilterFn): void {
+  onSearch(filterFn: FilterFn): void {
+    this.searchRoutes(filterFn);
+    this.lastFilterFn = filterFn;
+  }
+
+  onViewChange(e: Event) {
+    const value = (e.target as HTMLSelectElement).value as RouterTreeView;
+    this.settings.routerTreeView.set(value);
+    this.filter().clearFilter();
+  }
+
+  /** Creates a signal that resets itself on router tree view change. */
+  private createResettableSignal<T>(initialValue: T) {
+    return linkedSignal<RouterTreeView, T>({
+      source: this.settings.routerTreeView,
+      computation: () => initialValue,
+    });
+  }
+
+  private getRoutePath(route: Route, parent: Route | null): string {
+    if (!parent) {
+      return route.path;
+    }
+    const showFullPath =
+      this.showFullPath() || this.settings.routerTreeView() === RouterTreeView.Table;
+    return getRouteLabel(route, parent, showFullPath);
+  }
+
+  private searchRoutes(filterFn: FilterFn): void {
     this.currentSearchMatchIdx.set(-1);
     this.searchMatches.set([]);
-    const d3RootNode = this.d3RootNode();
 
-    if (!d3RootNode) {
+    const matches: Route[] = [];
+
+    const root = this.routes()[0];
+    if (!root) {
       return;
     }
-    const matches: RouterTreeNode[] = [];
-    const traverse = (node: RouterTreeNode) => {
-      if (filterFn(node.label.toLowerCase()).length) {
-        matches.push(node);
+
+    const queue: {route: Route; parent: Route | null}[] = [{route: root, parent: null}];
+
+    while (queue.length) {
+      const {route, parent} = queue.pop()!;
+
+      const path = this.getRoutePath(route, parent).toLowerCase();
+      if (filterFn(path).length) {
+        matches.push(route);
       }
 
-      if (node.children) {
-        for (const child of node.children) {
-          traverse(child);
+      if (route?.children) {
+        for (let i = route.children.length - 1; i >= 0; i--) {
+          queue.push({route: route.children[i], parent: route});
         }
       }
-    };
-    traverse(d3RootNode);
+    }
 
     this.searchMatches.update((curr) => curr.concat(matches));
 
@@ -202,31 +254,8 @@ export class RouterTreeComponent {
     if (this.searchMatches().length) {
       this.navigateMatchedRoute('next');
     } else {
-      this.routerTree().highlightNode(null);
+      this.currentSearchMatch.set(null);
+      this.currentSearchMatchIdx.set(-1);
     }
-  }
-
-  private d3NodeModifier(d3Node: SvgD3Node<RouterTreeNode>) {
-    d3Node.attr('class', (node: RouterTreeD3Node) => {
-      // Drop all class labels and recompute them.
-      const classesToRemove = new Set([
-        'node-faded',
-        'node-element',
-        'node-lazy',
-        'node-search',
-        'node-environment',
-      ]);
-
-      const nodeClasses = d3Node
-        .attr('class')
-        .split(' ')
-        .filter((cls) => !classesToRemove.has(cls));
-
-      if (node.data.isActive) {
-        nodeClasses.push('node-element');
-      }
-
-      return nodeClasses.join(' ');
-    });
   }
 }

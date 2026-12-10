@@ -24,6 +24,10 @@ export type RouteGuard = 'canActivate' | 'canActivateChild' | 'canDeactivate' | 
 type Routes = any;
 type Router = any;
 
+// Keeps track of the internal framework routes and their DevTools IDs.
+const routeIds = new WeakMap<AngularRoute, string>();
+let nextRouteId = 0;
+
 /**
  * Recursively traverses the ActivatedRoute tree and collects all routeConfig objects.
  * @param activatedRoute - The ActivatedRoute to start traversal from
@@ -79,6 +83,7 @@ export function parseRoutes(router: Router): Route {
   const activeRouteConfigs = getActiveRouteConfigs(router);
 
   const root: Route = {
+    id: 'root',
     component: rootName,
     path: rootName,
     children: rootChildren ? assignChildrenToParent(null, rootChildren, activeRouteConfigs) : [],
@@ -125,6 +130,7 @@ function assignChildrenToParent(
     const isActive = activeRouteConfigs.has(child);
 
     const routeConfig: Route = {
+      id: getRouteId(child),
       pathMatch: child.pathMatch,
       component: childName,
       canActivateGuards: getGuardNames(child, 'canActivate'),
@@ -298,4 +304,16 @@ export function getRouterCallableConstructRef(
   }
 
   return null;
+}
+
+/** Returns a preexisting or assigns a new ID of a provided route. */
+function getRouteId(route: AngularRoute): string {
+  let id = routeIds.get(route);
+
+  if (id === undefined) {
+    id = String(nextRouteId++);
+    routeIds.set(route, id);
+  }
+
+  return id;
 }

@@ -1,0 +1,51 @@
+load("//devtools/tools:defaults.bzl", "ng_project", "sass_binary", "ts_test_library", "zoneless_web_test_suite")
+
+package(default_visibility = ["//devtools:__subpackages__"])
+
+sass_binary(
+    name = "router-table-viz_styles",
+    src = "router-table-viz.component.scss",
+    deps = [
+        "//devtools/projects/ng-devtools/src/styles:material_sass_deps",
+        "//devtools/projects/ng-devtools/src/styles:typography",
+    ],
+)
+
+ng_project(
+    name = "router-table-viz",
+    srcs = [
+        "router-table-viz.component.ts",
+    ],
+    angular_assets = [
+        ":router-table-viz.component.html",
+        ":router-table-viz_styles",
+    ],
+    deps = [
+        "//:node_modules/@angular/core",
+        "//:node_modules/@angular/material",
+        "//devtools/projects/protocol",
+    ],
+)
+
+ts_test_library(
+    name = "router_table_viz_test",
+    srcs = [
+        "router-table-viz.component.spec.ts",
+    ],
+    visibility = [
+        "//visibility:private",
+    ],
+    deps = [
+        ":router-table-viz",
+        "//:node_modules/@angular/core",
+        "//devtools/projects/ng-devtools/src/lib/devtools-tabs/router-tree:testing-utils",
+        "//devtools/projects/protocol",
+    ],
+)
+
+zoneless_web_test_suite(
+    name = "test",
+    deps = [
+        ":router_table_viz_test",
+    ],
+)

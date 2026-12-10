@@ -1,66 +1,98 @@
 @if (routerDebugApiSupport()) {
-  <div class="filter">
+  <div class="header">
     <ng-filter
-      #filter
-      (filter)="handleFilter($event)"
+      #filterCmp
+      (filter)="onSearch($event)"
       (nextMatched)="navigateMatchedRoute('next')"
       (prevMatched)="navigateMatchedRoute('prev')"
       [matchesCount]="searchMatches().length"
       [currentMatch]="currentSearchMatchIdx() + 1"
+      [hideMatchesCount]="settings.routerTreeView() === RouterTreeView.Table"
       placeholder="Search routes"
       [debounce]="250"
     />
-    <div class="show-full-path">
-      <input id="show-full-path" type="checkbox" (change)="togglePathSettings()" />
-      <label for="show-full-path">Show full path</label>
+    <div class="options">
+      @if (settings.routerTreeView() === RouterTreeView.Tree) {
+        <div class="show-full-path">
+          <input
+            id="show-full-path"
+            type="checkbox"
+            (change)="togglePathSettings()"
+            [checked]="showFullPath()"
+          />
+          <label for="show-full-path">Show full path</label>
+        </div>
+        <div class="ver-ruler"></div>
+      }
+      <select
+        class="ng-select size-mid view-selector"
+        (change)="onViewChange($event)"
+        title="Change view"
+      >
+        @for (entry of ROUTER_TREE_VIEWS | keyvalue; track entry.key) {
+          <option [value]="entry.key" [selected]="settings.routerTreeView() === entry.key">
+            {{ entry.value }}
+          </option>
+        }
+      </select>
     </div>
   </div>
 
   <as-split unit="percent" direction="horizontal" [gutterSize]="9" class="visualization">
-    <aside class="legend" aria-hidden="true">
-      <ul>
-        <li class="active">Active route</li>
-      </ul>
-    </aside>
+    @if (settings.routerTreeView() === RouterTreeView.Tree) {
+      <aside class="legend" aria-hidden="true">
+        <ul>
+          <li class="active">Active route</li>
+        </ul>
+      </aside>
+    }
     <as-split-area size="70">
       <as-split unit="percent" direction="vertical" [gutterSize]="9">
         <as-split-area size="100">
-          @if (d3RootNode(); as d3RootNode) {
-            <ng-tree-visualizer
-              #routerTree
-              a11yTitle="Router tree visualization"
-              [root]="d3RootNode"
-              [config]="routerTreeConfig"
-              (render)="onRouterTreeRender($event)"
-              (nodeClick)="nodeClick($event)"
-            />
+          @switch (settings.routerTreeView()) {
+            @case (RouterTreeView.Tree) {
+              <ng-router-tree-viz
+                [routes]="routes()"
+                [currentMatchedRoute]="currentSearchMatch()"
+                [showFullPath]="showFullPath()"
+                (routeSelect)="selectedRouteId.set($event.id)"
+              />
+            }
+            @case (RouterTreeView.Table) {
+              <ng-router-table-viz
+                [routes]="routes()"
+                [searchMatches]="searchMatches()"
+                [isFilterActive]="filter().hasFilterText()"
+                [selectedRoute]="selectedRoute()"
+                (routeSelect)="selectedRouteId.set($event.id)"
+              />
+            }
           }
         </as-split-area>
       </as-split>
     </as-split-area>
 
     @let route = selectedRoute();
-    @let data = routeData();
 
-    @if (route && data) {
+    @if (route) {
       <as-split-area size="30" minSize="20">
         <div class="side-pane">
           <h2 class="router-title">Routes Details</h2>
-          <button ng-button btnType="icon" class="close-btn" (click)="selectedRoute.set(null)">
+          <button ng-button btnType="icon" class="close-btn" (click)="selectedRouteId.set(null)">
             <mat-icon>close</mat-icon>
           </button>
 
           <!-- TODO: Convert to a description list (<dl>) -->
           <div class="scrollable-wrapper">
             <dl class="ng-dl">
-              @if (!data.matcher) {
+              @if (!route.matcher) {
                 <div
                   ng-route-details-row
                   label="Path"
                   dataKey="path"
-                  [data]="data"
+                  [data]="route"
                   actionBtnType="navigate"
-                  [actionBtnTooltip]="'Navigate to ' + data.path"
+                  [actionBtnTooltip]="'Navigate to ' + route.path"
                   (actionBtnClick)="navigateRoute(route)"
                 ></div>
               } @else {
@@ -68,146 +100,146 @@
                   ng-route-details-row
                   label="Matcher"
                   dataKey="matcher"
-                  [data]="data"
+                  [data]="route"
                   actionBtnType="view-source"
                   actionBtnTooltip="View source"
-                  (actionBtnClick)="viewFunctionSource(data.matcher, 'matcher')"
+                  (actionBtnClick)="viewFunctionSource(route.matcher, 'matcher')"
                 ></div>
               }
 
-              @if (!data.redirectTo) {
+              @if (!route.redirectTo) {
                 <div
                   ng-route-details-row
                   label="Component"
                   dataKey="component"
-                  [data]="data"
+                  [data]="route"
                   actionBtnType="view-source"
                   actionBtnTooltip="View source"
-                  [actionBtnDisabled]="!!data?.isLazy"
-                  (actionBtnClick)="viewComponentSource(data.component)"
+                  [actionBtnDisabled]="!!route?.isLazy"
+                  (actionBtnClick)="viewComponentSource(route.component)"
                 ></div>
               } @else {
                 <div
                   ng-route-details-row
                   label="Redirect to"
                   dataKey="redirectTo"
-                  [data]="data"
+                  [data]="route"
                   actionBtnType="view-source"
                   actionBtnTooltip="View source"
-                  (actionBtnClick)="viewFunctionSource(data.redirectTo, 'redirectTo')"
+                  (actionBtnClick)="viewFunctionSource(route.redirectTo, 'redirectTo')"
                 ></div>
               }
 
-              @if (data.pathMatch) {
+              @if (route.pathMatch) {
                 <div
                   ng-route-details-row
                   label="Path Match"
                   dataKey="pathMatch"
-                  [data]="data"
+                  [data]="route"
                 ></div>
               }
-              @if (data.data) {
+              @if (route.data) {
                 <div
                   ng-route-details-row
                   label="Data"
                   [renderValueAsJson]="true"
                   dataKey="data"
-                  [data]="data"
+                  [data]="route"
                 ></div>
               }
-              @if (data.resolvers) {
+              @if (route.resolvers) {
                 <div
                   ng-route-details-row
                   label="Resolvers"
                   [renderValueAsJson]="true"
                   dataKey="resolvers"
-                  [data]="data"
+                  [data]="route"
                   actionBtnType="view-source"
                   (actionBtnClick)="viewSourceFromRouter($event, 'resolvers')"
                 ></div>
               }
 
-              @if (data.canActivateGuards && data.canActivateGuards.length > 0) {
+              @if (route.canActivateGuards && route.canActivateGuards.length > 0) {
                 <div
                   ng-route-details-row
                   label="Can Activate Guards"
                   type="list"
                   dataKey="canActivateGuards"
-                  [data]="data"
+                  [data]="route"
                   actionBtnType="view-source"
                   actionBtnTooltip="View source"
                   (actionBtnClick)="viewSourceFromRouter($event, 'canActivate')"
                 ></div>
               }
-              @if (data.canActivateChildGuards && data.canActivateChildGuards.length > 0) {
+              @if (route.canActivateChildGuards && route.canActivateChildGuards.length > 0) {
                 <div
                   ng-route-details-row
                   label="Can Activate Child Guards"
                   type="list"
                   dataKey="canActivateChildGuards"
-                  [data]="data"
+                  [data]="route"
                   (actionBtnClick)="viewSourceFromRouter($event, 'canActivateChild')"
                 ></div>
               }
-              @if (data.canDeactivateGuards && data.canDeactivateGuards.length > 0) {
+              @if (route.canDeactivateGuards && route.canDeactivateGuards.length > 0) {
                 <div
                   ng-route-details-row
                   label="Can DeActivate Guards"
                   type="list"
                   dataKey="canDeactivateGuards"
-                  [data]="data"
+                  [data]="route"
                   actionBtnType="view-source"
                   actionBtnTooltip="View source"
                   (actionBtnClick)="viewSourceFromRouter($event, 'canDeactivate')"
                 ></div>
               }
-              @if (data.canMatchGuards && data.canMatchGuards.length > 0) {
+              @if (route.canMatchGuards && route.canMatchGuards.length > 0) {
                 <div
                   ng-route-details-row
                   label="Can Match Guards"
                   type="list"
                   dataKey="canMatchGuards"
-                  [data]="data"
+                  [data]="route"
                   actionBtnType="view-source"
                   actionBtnTooltip="View source"
                   (actionBtnClick)="viewSourceFromRouter($event, 'canMatch')"
                 ></div>
               }
 
-              @if (data.providers && data.providers.length > 0) {
+              @if (route.providers && route.providers.length > 0) {
                 <div
                   ng-route-details-row
                   label="Providers"
                   type="list"
                   dataKey="providers"
-                  [data]="data"
+                  [data]="route"
                   actionBtnType="view-source"
                   actionBtnTooltip="View source"
                   (actionBtnClick)="viewSourceFromRouter($event, 'providers')"
                 ></div>
               }
-              @if (data.title) {
+              @if (route.title) {
                 <div
                   ng-route-details-row
                   label="Title"
                   dataKey="title"
-                  [data]="data"
+                  [data]="route"
                   actionBtnType="view-source"
                   actionBtnTooltip="View source"
-                  (actionBtnClick)="viewFunctionSource(data.title, 'title')"
+                  (actionBtnClick)="viewFunctionSource(route.title, 'title')"
                 ></div>
               }
 
-              @if (data.runGuardsAndResolvers) {
+              @if (route.runGuardsAndResolvers) {
                 <div
                   ng-route-details-row
                   label="RunGuardsAndResolvers"
                   dataKey="runGuardsAndResolvers"
-                  [data]="data"
+                  [data]="route"
                   actionBtnTooltip="View source"
                   [actionBtnType]="hasStaticOptionRunGuardsAndResolvers() ? 'none' : 'view-source'"
                   (actionBtnClick)="
-                    viewFunctionSource(data.runGuardsAndResolvers, 'runGuardsAndResolvers')
+                    viewFunctionSource(route.runGuardsAndResolvers, 'runGuardsAndResolvers')
                   "
                 ></div>
               }
@@ -217,21 +249,21 @@
                 label="Active"
                 type="flag"
                 dataKey="isActive"
-                [data]="data"
+                [data]="route"
               ></div>
               <div
                 ng-route-details-row
                 label="Auxiliary"
                 type="flag"
                 dataKey="isAux"
-                [data]="data"
+                [data]="route"
               ></div>
               <div
                 ng-route-details-row
                 label="Lazy"
                 type="flag"
                 dataKey="isLazy"
-                [data]="data"
+                [data]="route"
               ></div>
             </dl>
           </div>

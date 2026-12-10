@@ -8,12 +8,14 @@
 
 import {
   Component,
+  computed,
   DestroyRef,
   effect,
   ElementRef,
   inject,
   input,
   output,
+  signal,
   viewChild,
 } from '@angular/core';
 import {MatIcon} from '@angular/material/icon';
@@ -30,6 +32,9 @@ export type FilterFn<T = string> = (source: T) => FilterMatch[];
 
 /** Describes the filtering strategy of the `ng-filter` by providing a generator for the `FilterFn`. */
 export type FilterFnGenerator<T = string> = (filter: string) => FilterFn<T>;
+
+/** Input icon type */
+type IconType = 'magnifier' | 'filter' | 'no-icon';
 
 /** Default `FilterFn` generator for a generic string search.  */
 const genericSearchGenerator: FilterFnGenerator = (filter: string) => {
@@ -53,6 +58,12 @@ const genericSearchGenerator: FilterFnGenerator = (filter: string) => {
 
 const NOOP = () => {};
 
+const MAT_ICON: {[key in IconType]: string | null} = {
+  'filter': 'filter_alt',
+  'magnifier': 'search',
+  'no-icon': null,
+};
+
 /**
  * Generic filter input.
  *
@@ -61,7 +72,6 @@ const NOOP = () => {};
  * --ng-filter-border-radius - Input border radius.
  * --ng-filter-width - Width of the input (Note: text area, excl. controls).
  * --ng-filter-height - Height of the input.
- * --ng-filter-icon-display – Use to change the display mode of the magnifier icon (e.g. `none` to hide).
  * --ng-filter-placeholder-color - Color of the input placeholder.
  * --ng-filter-outline - Input outline enabled when focused.
  */
@@ -95,13 +105,24 @@ export class FilterComponent {
   /** Filter input placeholder. */
   readonly placeholder = input('Search');
 
+  /** Select between a magnifier, a filter or no icon. Default: `magnifier` */
+  readonly iconType = input<IconType>('magnifier');
+
+  /** Hide the matches count and nav controls from the input. */
+  readonly hideMatchesCount = input<boolean>(false);
+
   /**
    * `FilterFn` generator. Use when you want to introduce instance-specific
    * filtering logic and syntax. Default: generic string matching.
    */
   readonly filterFnGenerator = input<FilterFnGenerator<any>>(genericSearchGenerator);
 
+  readonly hasFilterText = computed<boolean>(() => !!this.filterText().length);
+
+  readonly matIcon = computed(() => MAT_ICON[this.iconType()]);
+
   private searchDebouncer = new Debouncer();
+  private readonly filterText = signal<string>('');
 
   emitFilter: (s: string) => void = NOOP;
 
@@ -110,9 +131,8 @@ export class FilterComponent {
 
     effect(() => {
       this.searchDebouncer = new Debouncer();
-      this.emitFilter = this.searchDebouncer.debounce((filterStr: string) => {
-        const filterFn = this.filterFnGenerator()(filterStr);
-        this.filter.emit(filterFn);
+      this.emitFilter = this.searchDebouncer.debounce((filterText: string) => {
+        this.emitFilterText(filterText);
       }, this.debounce());
     });
   }
@@ -127,6 +147,14 @@ export class FilterComponent {
 
   clearFilter(): void {
     this.input().nativeElement.value = '';
-    this.emitFilter('');
+
+    // We emit directly without a debounce
+    this.emitFilterText('');
+  }
+
+  private emitFilterText(filterText: string) {
+    const filterFn = this.filterFnGenerator()(filterText);
+    this.filterText.set(filterText);
+    this.filter.emit(filterFn);
   }
 }

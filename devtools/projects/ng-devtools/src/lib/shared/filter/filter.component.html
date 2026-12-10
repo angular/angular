@@ -1,4 +1,6 @@
-<mat-icon class="search-icon" color="primary">search</mat-icon>
+@if (matIcon(); as matIcon) {
+  <mat-icon class="search-icon" color="primary">{{ matIcon }}</mat-icon>
+}
 <input
   #input
   (input)="emitFilter($event.target.value)"
@@ -7,7 +9,7 @@
   class="filter-input"
   [placeholder]="placeholder()"
 />
-@if (matchesCount()) {
+@if (matchesCount() && !hideMatchesCount()) {
   <div class="matches-count">
     @if (currentMatch(); as currentMatch) {
       {{ currentMatch }} of {{ matchesCount() }}
@@ -33,6 +35,8 @@
       <mat-icon> expand_more </mat-icon>
     </button>
   </div>
+}
+@if (hasFilterText()) {
   <button
     class="clear-btn"
     (click)="clearFilter()"

@@ -44,6 +44,7 @@ describe('applyMigrations', () => {
       'show_cd_in_explorer@components': undefined as any,
       'show_defer_blocks@components': undefined as any,
       'show_for_blocks@components': undefined as any,
+      'router_tree_view@router_tree': undefined as any,
     } satisfies SettingsDataV2);
   });
 });

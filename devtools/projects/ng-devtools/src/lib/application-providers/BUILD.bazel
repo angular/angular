@@ -27,6 +27,7 @@ ts_project(
     srcs = ["settings_versions.ts"],
     deps = [
         "//devtools/projects/ng-devtools/src/lib/application-services:theme_types_lib",
+        "//devtools/projects/ng-devtools/src/lib/devtools-tabs/router-tree:router-tree-view-modes",
     ],
 )
 
