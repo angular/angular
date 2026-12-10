@@ -525,6 +525,26 @@ runInEachFileSystem(() => {
       expect(getDiagnosticSourceCode(diags[0])).toBe('foo');
     });
 
+    it('should not type-check @HostBinding on regular methods', () => {
+      env.write(
+        'test.ts',
+        `
+          import {Component, HostBinding} from '@angular/core';
+
+          @Component({template: ''})
+          export class Comp {
+            @HostBinding('tabIndex')
+            getTabIndex(): number {
+              return 0;
+            }
+          }
+      `,
+      );
+
+      const diags = env.driveDiagnostics();
+      expect(diags.length).toBe(0);
+    });
+
     it('should check @HostBinding decorator with a string argument', () => {
       env.write(
         'test.ts',
