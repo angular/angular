@@ -796,6 +796,7 @@ fn resolve_named_export<'a, 's>(
                         aliases: decl.aliases,
                         is_default_export: decl.exported_as_default,
                         identifiers: Vec::new(),
+                        expressions: Vec::new(),
                     });
                 }
 

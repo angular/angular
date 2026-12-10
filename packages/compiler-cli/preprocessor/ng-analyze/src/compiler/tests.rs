@@ -6897,6 +6897,540 @@ fn test_same_file_ngmodule_after_component_only_marks_later_same_file_decls_forw
     );
 }
 
+/// Cross-file declarations with a local alias in the component file only count as forward
+/// references when the local identifier or namespace expression recorded by partial evaluation
+/// appears after the component's class name (`Reference.getExpressionIn` +
+/// `isExpressionForwardReference` in ngtsc), not merely when the declaring `@NgModule` appears
+/// after the component.
+#[test]
+fn test_ngmodule_local_expr_span_controls_forward_ref() {
+    let mut virtual_files = HashMap::new();
+    virtual_files.insert(
+        "/project/tsconfig.json".to_string(),
+        r#"{"files": ["app.ts", "reexport_mod.ts"]}"#.to_string(),
+    );
+    virtual_files.insert(
+        "/project/icon.d.ts".to_string(),
+        r#"
+            import * as i0 from '@angular/core';
+            export declare class EarlyConstIcon {
+                static ɵcmp: i0.ɵɵComponentDeclaration<EarlyConstIcon, 'early-const-icon', never, {}, {}, never, never, true, never>;
+            }
+            export declare class DirectIcon {
+                static ɵcmp: i0.ɵɵComponentDeclaration<DirectIcon, 'direct-icon', never, {}, {}, never, never, true, never>;
+            }
+            export declare class LateConstIcon {
+                static ɵcmp: i0.ɵɵComponentDeclaration<LateConstIcon, 'late-const-icon', never, {}, {}, never, never, true, never>;
+            }
+            export declare class EarlyNsIcon {
+                static ɵcmp: i0.ɵɵComponentDeclaration<EarlyNsIcon, 'early-ns-icon', never, {}, {}, never, never, true, never>;
+            }
+            export declare class DirectNsIcon {
+                static ɵcmp: i0.ɵɵComponentDeclaration<DirectNsIcon, 'direct-ns-icon', never, {}, {}, never, never, true, never>;
+            }
+            export declare class InnerModIcon {
+                static ɵcmp: i0.ɵɵComponentDeclaration<InnerModIcon, 'inner-mod-icon', never, {}, {}, never, never, true, never>;
+            }
+        "#
+        .to_string(),
+    );
+    virtual_files.insert(
+        "/project/reexport_mod.ts".to_string(),
+        r#"
+            import {Directive, NgModule} from '@angular/core';
+            @Directive({selector: '[reexportedDir]', standalone: false})
+            export class ReexportedDir {}
+            @NgModule({declarations: [ReexportedDir], exports: [ReexportedDir]})
+            export class ReexportModule {}
+        "#
+        .to_string(),
+    );
+    virtual_files.insert(
+        "/project/app.ts".to_string(),
+        r#"
+            import {Component, Directive, NgModule} from '@angular/core';
+            import {EarlyConstIcon, DirectIcon, LateConstIcon, InnerModIcon} from './icon';
+            import * as nsIcons from './icon';
+            import {ReexportModule} from './reexport_mod';
+
+            const EARLY_IMPORTS = [EarlyConstIcon, nsIcons.EarlyNsIcon];
+
+            @NgModule({imports: [InnerModIcon], exports: [InnerModIcon]})
+            export class EarlierInnerModule {}
+
+            const EARLY_DECLS = [LateSameFileDir];
+
+            @Component({
+                selector: 'app-cmp',
+                template: `
+                    <early-const-icon></early-const-icon>
+                    <direct-icon></direct-icon>
+                    <late-const-icon></late-const-icon>
+                    <early-ns-icon></early-ns-icon>
+                    <direct-ns-icon></direct-ns-icon>
+                    <inner-mod-icon></inner-mod-icon>
+                    <div reexportedDir lateSameFileDir></div>
+                `,
+                standalone: false,
+            })
+            export class AppCmp {}
+
+            @Directive({selector: '[lateSameFileDir]', standalone: false})
+            export class LateSameFileDir {}
+
+            const LATE_IMPORTS = [LateConstIcon];
+
+            @NgModule({
+                imports: [
+                    EARLY_IMPORTS,
+                    DirectIcon,
+                    nsIcons.DirectNsIcon,
+                    LATE_IMPORTS,
+                    EarlierInnerModule,
+                    ReexportModule,
+                ],
+                declarations: [AppCmp, EARLY_DECLS],
+            })
+            export class AppModule {}
+        "#
+        .to_string(),
+    );
+
+    let analyzer = Analyzer::new(AnalyzerOptions {
+        tsconfig_path: Some("/project/tsconfig.json".to_string()),
+        optimize: Some(true),
+        virtual_files: Some(virtual_files),
+        ..Default::default()
+    })
+    .unwrap();
+
+    let app_meta = analyzer
+        .get_metadata_for_file("/project/app.ts".to_string())
+        .expect("app.ts metadata");
+    let component = app_meta
+        .classes
+        .iter()
+        .find(|c| c.class_name.as_deref() == Some("AppCmp"))
+        .and_then(|c| c.component.as_ref())
+        .expect("AppCmp component");
+    let decls = component
+        .resolved_declarations
+        .as_ref()
+        .expect("resolved_declarations");
+
+    let is_fw = |name: &str| {
+        decls
+            .iter()
+            .find(|d| d.name == name)
+            .unwrap_or_else(|| panic!("missing {name} in scope"))
+            .is_forward_ref
+    };
+
+    assert!(
+        !is_fw("EarlyConstIcon"),
+        "cross-file standalone component in const array before @Component must not be forward ref"
+    );
+    assert!(
+        is_fw("DirectIcon"),
+        "cross-file standalone component referenced directly in later @NgModule must be forward ref"
+    );
+    assert!(
+        is_fw("LateConstIcon"),
+        "cross-file standalone component in const array after @Component must be forward ref"
+    );
+    assert!(
+        !is_fw("EarlyNsIcon"),
+        "namespace-imported component in const array before @Component must not be forward ref"
+    );
+    assert!(
+        is_fw("DirectNsIcon"),
+        "namespace-imported component referenced directly in later @NgModule must be forward ref"
+    );
+    assert!(
+        !is_fw("InnerModIcon"),
+        "cross-file standalone component exported by an earlier same-file NgModule must not be forward ref"
+    );
+    assert!(
+        is_fw("LateSameFileDir"),
+        "same-file directive declared after @Component must remain forward ref even when listed in an earlier const array"
+    );
+    assert!(
+        !is_fw("ReexportedDir"),
+        "re-exported directive from an imported NgModule without a local alias must not be forward ref"
+    );
+}
+
+#[test]
+fn test_standalone_imports_local_expr_span_controls_forward_ref() {
+    let mut virtual_files = HashMap::new();
+    virtual_files.insert(
+        "/project/tsconfig.json".to_string(),
+        r#"{"files": ["app.ts", "icon.ts"]}"#.to_string(),
+    );
+    virtual_files.insert(
+        "/project/icon.ts".to_string(),
+        r#"
+            import {Component} from '@angular/core';
+            @Component({selector: 'early-icon', template: '', standalone: true})
+            export class EarlyIcon {}
+            @Component({selector: 'direct-icon', template: '', standalone: true})
+            export class DirectIcon {}
+            @Component({selector: 'late-icon', template: '', standalone: true})
+            export class LateIcon {}
+        "#
+        .to_string(),
+    );
+    virtual_files.insert(
+        "/project/app.ts".to_string(),
+        r#"
+            import {Component} from '@angular/core';
+            import {EarlyIcon, DirectIcon, LateIcon} from './icon';
+
+            const EARLY = [EarlyIcon];
+
+            @Component({
+                selector: 'app-cmp',
+                standalone: true,
+                imports: [EARLY, DirectIcon, LATE],
+                template: '<early-icon></early-icon><direct-icon></direct-icon><late-icon></late-icon>',
+            })
+            class AppCmp {}
+
+            const LATE = [LateIcon];
+        "#
+        .to_string(),
+    );
+
+    let analyzer = Analyzer::new(AnalyzerOptions {
+        tsconfig_path: Some("/project/tsconfig.json".to_string()),
+        optimize: Some(true),
+        virtual_files: Some(virtual_files),
+        ..Default::default()
+    })
+    .unwrap();
+
+    let app_meta = analyzer
+        .get_metadata_for_file("/project/app.ts".to_string())
+        .expect("app.ts metadata");
+    let component = app_meta
+        .classes
+        .iter()
+        .find(|c| c.class_name.as_deref() == Some("AppCmp"))
+        .and_then(|c| c.component.as_ref())
+        .expect("AppCmp component");
+    let decls = component
+        .resolved_declarations
+        .as_ref()
+        .expect("resolved_declarations");
+
+    let is_fw = |name: &str| {
+        decls
+            .iter()
+            .find(|d| d.name == name)
+            .unwrap_or_else(|| panic!("missing {name} in scope"))
+            .is_forward_ref
+    };
+
+    assert!(
+        !component.has_forward_ref_import,
+        "positional late const imports without forwardRef(...) must not set has_forward_ref_import"
+    );
+    assert!(
+        !is_fw("EarlyIcon"),
+        "standalone import from const array before @Component must not be forward ref"
+    );
+    assert!(
+        !is_fw("DirectIcon"),
+        "direct standalone import on non-exported @Component class must not be forward ref"
+    );
+    assert!(
+        is_fw("LateIcon"),
+        "standalone import from const array declared after @Component must be forward ref"
+    );
+}
+
+#[test]
+fn test_has_forward_ref_import_tracks_only_explicit_forward_ref() {
+    let mut virtual_files = HashMap::new();
+    virtual_files.insert(
+        "/project/tsconfig.json".to_string(),
+        r#"{"files": ["app.ts", "icon.ts"]}"#.to_string(),
+    );
+    virtual_files.insert(
+        "/project/icon.ts".to_string(),
+        r#"
+            import {Component} from '@angular/core';
+            @Component({selector: 'used-icon', template: '', standalone: true})
+            export class UsedIcon {}
+            @Component({selector: 'unused-icon', template: '', standalone: true})
+            export class UnusedIcon {}
+        "#
+        .to_string(),
+    );
+    virtual_files.insert(
+        "/project/app.ts".to_string(),
+        r#"
+            import {Component, forwardRef} from '@angular/core';
+            import {UsedIcon, UnusedIcon} from './icon';
+
+            @Component({
+                selector: 'late-const-cmp',
+                standalone: true,
+                imports: [UsedIcon, LATE_UNUSED],
+                template: '<used-icon></used-icon>',
+            })
+            export class LateConstCmp {}
+
+            @Component({
+                selector: 'explicit-fw-cmp',
+                standalone: true,
+                imports: [UsedIcon, forwardRef(() => UnusedIcon)],
+                template: '<used-icon></used-icon>',
+            })
+            export class ExplicitForwardRefCmp {}
+
+            @Component({
+                selector: 'self-fw-cmp',
+                standalone: true,
+                imports: [forwardRef(() => SelfForwardRefCmp)],
+                template: '<self-fw-cmp></self-fw-cmp>',
+            })
+            export class SelfForwardRefCmp {}
+
+            const LATE_UNUSED = [UnusedIcon];
+        "#
+        .to_string(),
+    );
+
+    let analyzer = Analyzer::new(AnalyzerOptions {
+        tsconfig_path: Some("/project/tsconfig.json".to_string()),
+        optimize: Some(true),
+        virtual_files: Some(virtual_files),
+        ..Default::default()
+    })
+    .unwrap();
+
+    let app_meta = analyzer
+        .get_metadata_for_file("/project/app.ts".to_string())
+        .expect("app.ts metadata");
+
+    let comp_of = |name: &str| {
+        app_meta
+            .classes
+            .iter()
+            .find(|c| c.class_name.as_deref() == Some(name))
+            .and_then(|c| c.component.as_ref())
+            .unwrap_or_else(|| panic!("missing {name}"))
+    };
+
+    let late_const = comp_of("LateConstCmp");
+    assert!(
+        !late_const.has_forward_ref_import,
+        "late const array without forwardRef(...) must keep has_forward_ref_import false"
+    );
+    let late_decls = late_const
+        .resolved_declarations
+        .as_ref()
+        .expect("LateConstCmp resolved_declarations");
+    assert!(
+        !late_decls
+            .iter()
+            .find(|d| d.name == "UsedIcon")
+            .expect("UsedIcon")
+            .is_forward_ref
+    );
+    assert!(
+        late_decls
+            .iter()
+            .find(|d| d.name == "UnusedIcon")
+            .expect("UnusedIcon")
+            .is_forward_ref
+    );
+
+    assert!(
+        comp_of("ExplicitForwardRefCmp").has_forward_ref_import,
+        "explicit forwardRef(...) import must set has_forward_ref_import"
+    );
+    assert!(
+        comp_of("SelfForwardRefCmp").has_forward_ref_import,
+        "explicit forwardRef(() => Self) must set has_forward_ref_import"
+    );
+}
+
+#[test]
+fn test_namespace_member_wrapped_in_outer_expression_uses_inner_span() {
+    let mut virtual_files = HashMap::new();
+    virtual_files.insert(
+        "/project/tsconfig.json".to_string(),
+        r#"{"files": ["app.ts"]}"#.to_string(),
+    );
+    virtual_files.insert(
+        "/project/icon.d.ts".to_string(),
+        r#"
+            import * as i0 from '@angular/core';
+            export declare class EarlyObjIcon {
+                static ɵcmp: i0.ɵɵComponentDeclaration<EarlyObjIcon, 'early-obj-icon', never, {}, {}, never, never, true, never>;
+            }
+            export declare class LateIndexIcon {
+                static ɵcmp: i0.ɵɵComponentDeclaration<LateIndexIcon, 'late-index-icon', never, {}, {}, never, never, true, never>;
+            }
+        "#
+        .to_string(),
+    );
+    virtual_files.insert(
+        "/project/app.ts".to_string(),
+        r#"
+            import {Component, NgModule} from '@angular/core';
+            import * as icons from './icon';
+
+            const EARLY = {icon: icons.EarlyObjIcon};
+
+            @Component({
+                selector: 'early-obj-cmp',
+                template: '<early-obj-icon></early-obj-icon>',
+                standalone: false,
+            })
+            export class EarlyObjCmp {}
+
+            @Component({
+                selector: 'late-index-cmp',
+                standalone: true,
+                imports: [LATE[0]],
+                template: '<late-index-icon></late-index-icon>',
+            })
+            export class LateIndexCmp {}
+
+            @NgModule({
+                imports: [EARLY.icon],
+                declarations: [EarlyObjCmp],
+            })
+            export class AppMod {}
+
+            const LATE = [icons.LateIndexIcon];
+        "#
+        .to_string(),
+    );
+
+    let analyzer = Analyzer::new(AnalyzerOptions {
+        tsconfig_path: Some("/project/tsconfig.json".to_string()),
+        optimize: Some(true),
+        virtual_files: Some(virtual_files),
+        ..Default::default()
+    })
+    .unwrap();
+
+    let app_meta = analyzer
+        .get_metadata_for_file("/project/app.ts".to_string())
+        .expect("app.ts metadata");
+
+    let decl_is_fw = |comp_name: &str, decl_name: &str| {
+        app_meta
+            .classes
+            .iter()
+            .find(|c| c.class_name.as_deref() == Some(comp_name))
+            .and_then(|c| c.component.as_ref())
+            .and_then(|c| c.resolved_declarations.as_ref())
+            .and_then(|decls| decls.iter().find(|d| d.name == decl_name))
+            .unwrap_or_else(|| panic!("missing {decl_name} on {comp_name}"))
+            .is_forward_ref
+    };
+
+    assert!(
+        !decl_is_fw("EarlyObjCmp", "EarlyObjIcon"),
+        "EARLY.icon must use the inner icons.EarlyObjIcon span before EarlyObjCmp"
+    );
+    assert!(
+        decl_is_fw("LateIndexCmp", "LateIndexIcon"),
+        "LATE[0] must use the inner icons.LateIndexIcon span after LateIndexCmp"
+    );
+}
+
+#[test]
+fn test_standalone_importing_early_same_file_ngmodule_exporting_late_const() {
+    let mut virtual_files = HashMap::new();
+    virtual_files.insert(
+        "/project/tsconfig.json".to_string(),
+        r#"{"files": ["app.ts"]}"#.to_string(),
+    );
+    virtual_files.insert(
+        "/project/icon.d.ts".to_string(),
+        r#"
+            import * as i0 from '@angular/core';
+            export declare class ExtStandaloneComp {
+                static ɵcmp: i0.ɵɵComponentDeclaration<ExtStandaloneComp, 'ext-standalone', never, {}, {}, never, never, true, never>;
+            }
+        "#
+        .to_string(),
+    );
+    virtual_files.insert(
+        "/project/app.ts".to_string(),
+        r#"
+            import {Component, NgModule} from '@angular/core';
+            import {ExtStandaloneComp} from './icon';
+
+            @NgModule({
+                imports: [LATE],
+                exports: [LATE],
+            })
+            export class EarlyMod {}
+
+            @Component({
+                selector: 'app-cmp',
+                standalone: true,
+                imports: [EarlyMod],
+                template: '<ext-standalone></ext-standalone>',
+            })
+            export class AppCmp {}
+
+            const LATE = [ExtStandaloneComp];
+        "#
+        .to_string(),
+    );
+
+    let analyzer = Analyzer::new(AnalyzerOptions {
+        tsconfig_path: Some("/project/tsconfig.json".to_string()),
+        optimize: Some(true),
+        virtual_files: Some(virtual_files),
+        ..Default::default()
+    })
+    .unwrap();
+
+    let app_meta = analyzer
+        .get_metadata_for_file("/project/app.ts".to_string())
+        .expect("app.ts metadata");
+    let component = app_meta
+        .classes
+        .iter()
+        .find(|c| c.class_name.as_deref() == Some("AppCmp"))
+        .and_then(|c| c.component.as_ref())
+        .expect("AppCmp component");
+    let decls = component
+        .resolved_declarations
+        .as_ref()
+        .expect("resolved_declarations");
+
+    assert!(
+        !component.has_forward_ref_import,
+        "importing EarlyMod without forwardRef must not set has_forward_ref_import"
+    );
+    assert!(
+        !decls
+            .iter()
+            .find(|d| d.name == "EarlyMod")
+            .expect("EarlyMod")
+            .is_forward_ref,
+        "EarlyMod declared before AppCmp must not be a forward ref"
+    );
+    assert!(
+        decls
+            .iter()
+            .find(|d| d.name == "ExtStandaloneComp")
+            .expect("ExtStandaloneComp")
+            .is_forward_ref,
+        "ExtStandaloneComp exported from EarlyMod via late const after AppCmp must be a forward ref"
+    );
+}
+
 #[test]
 fn test_directive_metadata_shape_diagnostics() {
     let cases: Vec<(&str, &str, u32, &str, &str)> = vec![

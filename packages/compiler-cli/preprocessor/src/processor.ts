@@ -969,9 +969,7 @@ function compileClasses(file: FileCompilation): string | null | undefined {
       // `standaloneImportMayBeForwardDeclared` (`analysis.resolvedImports.some(ref => ref.synthetic)`):
       // https://github.com/angular/angular/blob/83622ee/packages/compiler-cli/src/ngtsc/annotations/component/src/handler.ts#L2040-L2041
       const standaloneImportMayBeForwardDeclared =
-        standalone &&
-        !skipPoisonedScope &&
-        (resolvedDeclarations ?? []).some((d) => !!d.isForwardRef);
+        standalone && !skipPoisonedScope && !!component.hasForwardRefImport;
 
       if (standalone && !skipPoisonedScope) {
         // Standalone components always have themselves at the head of their template scope:

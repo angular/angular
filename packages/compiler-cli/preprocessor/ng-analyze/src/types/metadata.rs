@@ -443,6 +443,11 @@ pub struct ComponentMetadata {
     pub is_jit: bool,
     #[serde(default)]
     pub is_poisoned: bool,
+    /// Whether any resolved `@Component.imports` entry of a standalone component was produced
+    /// synthetically (e.g. via `forwardRef(...)`), mirroring ngtsc's
+    /// `standaloneImportMayBeForwardDeclared` (`analysis.resolvedImports.some(ref => ref.synthetic)`).
+    #[serde(default)]
+    pub has_forward_ref_import: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub deferred_imports: Option<Vec<ReferenceMetadata>>,
     #[serde(skip_serializing_if = "Option::is_none")]

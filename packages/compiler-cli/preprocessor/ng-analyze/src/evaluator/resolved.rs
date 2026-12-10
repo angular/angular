@@ -432,6 +432,7 @@ fn reference_from_import_hole(
         ),
         name,
         aliases,
+        local_expr_spans: Vec::new(),
         is_default_export: matches!(target.symbol, crate::analyzer::ImportKind::Default),
     }
 }
@@ -695,6 +696,7 @@ fn local_host_directive_entry(
         name: text.clone(),
         owning_reference: None,
         aliases: std::collections::HashMap::from([(origin, text.clone())]),
+        local_expr_spans: Vec::new(),
         is_default_export: false,
     };
     Ok(entry(directive, false, Vec::new()))
@@ -977,6 +979,7 @@ mod tests {
                 aliases: Vec::new(),
                 is_default_export: false,
                 identifiers: Vec::new(),
+                expressions: Vec::new(),
             },
             name: member.to_string(),
             resolved,
@@ -1255,6 +1258,7 @@ mod tests {
             aliases: Vec::new(),
             is_default_export: false,
             identifiers: Vec::new(),
+            expressions: Vec::new(),
         })
     }
 

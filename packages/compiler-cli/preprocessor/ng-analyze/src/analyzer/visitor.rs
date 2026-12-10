@@ -1297,6 +1297,9 @@ pub fn resolve_local_imports(
                 source_text,
                 converter,
             ) {
+                if imp.is_forward_ref {
+                    component.has_forward_ref_import = true;
+                }
                 resolved_declarations.push(decl);
                 resolved_eager_count += 1;
             }

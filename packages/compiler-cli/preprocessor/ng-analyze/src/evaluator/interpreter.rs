@@ -368,6 +368,7 @@ impl<'a, 'e, 'i> Interpreter<'a, 'e, 'i> {
                 hole.transparent = false;
                 hole.spread = None;
                 hole.identifiers.clear();
+                hole.expressions.clear();
                 hole.span = span;
                 hole.node_id = self.current_node_id.get();
                 ResolvedValue::Incomplete(hole)
@@ -396,6 +397,25 @@ impl<'a, 'e, 'i> Interpreter<'a, 'e, 'i> {
                 let entry = (self.file(), span);
                 if !hole.identifiers.contains(&entry) {
                     hole.identifiers.push(entry);
+                }
+            }
+            _ => {}
+        }
+        value
+    }
+
+    fn record_expression(&self, mut value: ResolvedValue, span: Span) -> ResolvedValue {
+        match value.unwrap_named_mut() {
+            ResolvedValue::Reference(r) if !r.synthetic => {
+                let entry = (self.file(), span);
+                if !r.expressions.contains(&entry) {
+                    r.expressions.push(entry);
+                }
+            }
+            ResolvedValue::Incomplete(hole) if !hole.synthetic && hole.transparent => {
+                let entry = (self.file(), span);
+                if !hole.expressions.contains(&entry) {
+                    hole.expressions.push(entry);
                 }
             }
             _ => {}
@@ -1459,6 +1479,7 @@ impl<'a, 'e, 'i> Interpreter<'a, 'e, 'i> {
             aliases: Vec::new(),
             is_default_export: false,
             identifiers: Vec::new(),
+            expressions: Vec::new(),
         }
     }
 
@@ -1485,6 +1506,7 @@ impl<'a, 'e, 'i> Interpreter<'a, 'e, 'i> {
                                 .as_ref()
                                 .filter(|_| oxc_syntax::identifier::is_identifier_name(member))
                                 .map(|ns| format!("{ns}.{member}"));
+                            let has_local_name = local_name.is_some();
                             let refined = UnresolvedReference {
                                 importer: unresolved.importer,
                                 specifier: unresolved.specifier.clone(),
@@ -1492,7 +1514,12 @@ impl<'a, 'e, 'i> Interpreter<'a, 'e, 'i> {
                                 local_name,
                                 is_namespace_member: true,
                             };
-                            return self.import_hole(span, refined);
+                            let res = self.import_hole(span, refined);
+                            return if has_local_name {
+                                self.record_expression(res, span)
+                            } else {
+                                res
+                            };
                         }
                     }
                 }
