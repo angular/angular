@@ -1320,9 +1320,11 @@ import {Component, Input, input} from '@angular/core';
     <input [(ngModel)]="inputB.prop.prop" />
     <input (ngModelChange)="inputC = $event" />
     <input (ngModelChange)="inputD.prop = $event + inputF()" />
+    <input (ngModelChange)="inputG ??= $event" />
   `,
   host: {
     '(click)': 'inputE = true',
+    '(focus)': 'inputH += 1',
   },
 })
 class TwoWayBinding {
@@ -1342,6 +1344,12 @@ class TwoWayBinding {
   //  Your application code writes to the input. This prevents migration.
   @Input() inputE = false;
   readonly inputF = input('');
+  // TODO: Skipped for migration because:
+  //  Your application code writes to the input. This prevents migration.
+  @Input() inputG: string | null = null;
+  // TODO: Skipped for migration because:
+  //  Your application code writes to the input. This prevents migration.
+  @Input() inputH = 0;
 }
 @@@@@@ temporary_variables.ts @@@@@@
 
@@ -1550,6 +1558,21 @@ export class TestCmp {
   //  Your application code writes to the input. This prevents migration.
   @Input() testParenthesisInput = false;
   readonly notMutated = input(true);
+  // TODO: Skipped for migration because:
+  //  Your application code writes to the input. This prevents migration.
+  @Input() nullishAssigned: boolean | null = null;
+  // TODO: Skipped for migration because:
+  //  Your application code writes to the input. This prevents migration.
+  @Input() nullishAssignedInMethod: {foo?: string} | undefined;
+
+  testNullishAssignment() {
+    this.nullishAssigned ??= true;
+  }
+
+  testNullishAssignmentWithPropertyWrite() {
+    this.nullishAssignedInMethod ??= {};
+    this.nullishAssignedInMethod.foo ??= 'x';
+  }
 
   testParenthesis() {
     // prettier-ignore

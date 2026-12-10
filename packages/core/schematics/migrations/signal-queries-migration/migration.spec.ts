@@ -287,6 +287,31 @@ describe('signal queries migration', () => {
     expect(actual).toContain(`@ViewChild('labelRef') label?: ElementRef;`);
   });
 
+  it('should not migrate if there is a nullish coalescing assignment to a query', async () => {
+    const {fs} = await runTsurgeMigration(new SignalQueriesMigration(), [
+      {
+        name: absoluteFrom('/app.component.ts'),
+        isProgramRootFile: true,
+        contents: `
+          import {ViewChild, ElementRef, Directive} from '@angular/core';
+
+          @Directive()
+          class MyComp {
+            @ViewChild('labelRef') label?: ElementRef;
+
+            click(fallback: ElementRef) {
+              this.label ??= fallback;
+            }
+          }
+        `,
+      },
+    ]);
+
+    const actual = fs.readFile(absoluteFrom('/app.component.ts'));
+    expect(actual).not.toContain(`viewChild`);
+    expect(actual).toContain(`@ViewChild('labelRef') label?: ElementRef;`);
+  });
+
   it('should update imports when migrating', async () => {
     const {fs} = await runTsurgeMigration(new SignalQueriesMigration(), [
       {
