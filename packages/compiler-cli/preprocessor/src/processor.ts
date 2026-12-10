@@ -2280,23 +2280,27 @@ function appendCompiledClass(
     const compiledFac = compileFactoryField(ngModule.factory, printer, ctx);
     const modIsPure =
       ngModule.mod.expression instanceof o.InvokeFunctionExpr && ngModule.mod.expression.pure;
-    const compiledMod = createStaticField(
-      'ɵmod',
-      printer.print(ngModule.mod.expression),
-      printer.emitTypes ? printer.printType(ngModule.mod.type) : null,
-      modIsPure,
-      ctx.isClosureCompilerEnabled,
-    );
+    // Print every value before any type, so that modules referenced only from types are numbered
+    // after the modules the emitted JavaScript imports (ngtsc numbers the two independently).
+    const modExpression = printer.print(ngModule.mod.expression);
     if (ngModule.statements.length > 0) {
       ngModuleStatements = ngModule.statements
         .map((stmt) => printer.printStatement(stmt, 0))
         .join('\n');
     }
+    const injExpression = printer.print(ngModule.inj.expression);
+    const compiledMod = createStaticField(
+      'ɵmod',
+      modExpression,
+      printer.emitTypes ? printer.printType(ngModule.mod.type) : null,
+      modIsPure,
+      ctx.isClosureCompilerEnabled,
+    );
     const injIsPure =
       ngModule.inj.expression instanceof o.InvokeFunctionExpr && ngModule.inj.expression.pure;
     const compiledInj = createStaticField(
       'ɵinj',
-      printer.print(ngModule.inj.expression),
+      injExpression,
       printer.emitTypes ? printer.printType(ngModule.inj.type) : null,
       injIsPure,
       ctx.isClosureCompilerEnabled,
@@ -3148,12 +3152,20 @@ function compileNgModuleDef(
     names ? o.literalArr(names.map((d) => refToExpression(d))) : null;
 
   const mapToRefs = (names: nga.ReferenceMetadata[] | undefined) =>
-    names
-      ? names.map((ref) => ({
-          value: refToExpression(ref),
-          type: refToTypeExpression(ref),
-        }))
-      : [];
+    (names ?? []).flatMap((ref) => {
+      // A class this file can neither name nor import, e.g. one its declaring file does not export.
+      if (!ref.localAlias && !ref.consumerImport && !ref.typecheckImport) {
+        diagnostics?.push({
+          category: 1,
+          code: ErrorCode.IMPORT_GENERATION_FAILURE,
+          messageText: `Unable to import a class referenced by ${className}. ${ref.invalidReason ?? ''}`,
+          filePath: filePath ?? '',
+          span: classMeta?.nameSpan ?? classMeta?.span,
+        });
+        return [];
+      }
+      return [{value: refToExpression(ref), type: refToTypeExpression(ref)}];
+    });
 
   // LOCAL compilation mode emits NgModule imports/exports/declarations/bootstrap VERBATIM,
   // as `WrappedNodeExpr` of the raw AST node — no resolution/filtering/flattening — matching

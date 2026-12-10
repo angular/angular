@@ -26,6 +26,8 @@ import { FocusRing } from './focus';
 import { Menu } from './menu';
 // @ts-ignore
 import * as i0 from '@angular/core';
+// @ts-ignore
+import * as i1 from './focus';
 
 export class App {
   label = 'hello';
@@ -45,7 +47,7 @@ export class App {
     never,
     never,
     true,
-    [{ directive: typeof FocusRing; inputs: {}; outputs: {} }]
+    [{ directive: typeof i1.FocusRing; inputs: {}; outputs: {} }]
   > =
     // @ts-ignore
     /*@__PURE__*/ i0.ɵɵdefineComponent({
@@ -156,6 +158,10 @@ import { LegacyApp } from './legacy';
 import { Menu } from './menu';
 // @ts-ignore
 import * as i0 from '@angular/core';
+// @ts-ignore
+import * as i1 from './legacy';
+// @ts-ignore
+import * as i2 from './menu';
 
 export class LegacyModule {
   // @ts-ignore
@@ -165,7 +171,12 @@ export class LegacyModule {
     return new (__ngFactoryType__ || LegacyModule)();
   };
   // @ts-ignore
-  static ɵmod: i0.ɵɵNgModuleDeclaration<LegacyModule, [typeof LegacyApp], [typeof Menu], never> =
+  static ɵmod: i0.ɵɵNgModuleDeclaration<
+    LegacyModule,
+    [typeof i1.LegacyApp],
+    [typeof i2.Menu],
+    never
+  > =
     // @ts-ignore
     /*@__PURE__*/ i0.ɵɵdefineNgModule({ type: LegacyModule });
   // @ts-ignore
@@ -322,6 +333,8 @@ import { Component } from '@angular/core';
 import { Tooltip } from './tooltip';
 // @ts-ignore
 import * as i0 from '@angular/core';
+// @ts-ignore
+import * as i1 from './tooltip';
 
 const _c0 = ['*'];
 
@@ -342,7 +355,7 @@ export class Menu {
     never,
     ['*'],
     true,
-    [{ directive: typeof Tooltip; inputs: { 'tooltip': 'tip' }; outputs: {} }]
+    [{ directive: typeof i1.Tooltip; inputs: { 'tooltip': 'tip' }; outputs: {} }]
   > =
     // @ts-ignore
     /*@__PURE__*/ i0.ɵɵdefineComponent({
@@ -448,6 +461,8 @@ import { Directive, Input } from '@angular/core';
 import { Ripple } from './ripple';
 // @ts-ignore
 import * as i0 from '@angular/core';
+// @ts-ignore
+import * as i1 from './ripple';
 
 export class Tooltip {
   tooltip: string = '';
@@ -467,7 +482,7 @@ export class Tooltip {
     never,
     never,
     true,
-    [{ directive: typeof Ripple; inputs: { 'rippleColor': 'rippleColor' }; outputs: {} }]
+    [{ directive: typeof i1.Ripple; inputs: { 'rippleColor': 'rippleColor' }; outputs: {} }]
   > =
     // @ts-ignore
     /*@__PURE__*/ i0.ɵɵdefineDirective({
