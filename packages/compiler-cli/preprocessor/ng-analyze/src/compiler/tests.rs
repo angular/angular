@@ -4421,6 +4421,43 @@ fn test_workspace_name_without_use_host_flag_emits_relative_specifiers() {
     }
 }
 
+/// A `paths` import keeps a doubled separator in the path it resolves to under
+/// `preserveSymlinks`, and `lib/dir.ts` is not a root file, so that is the only spelling of its
+/// path the analyzer sees. ngtsc names the module after the file name TypeScript normalized, so
+/// the generated specifier does not repeat the separator.
+#[test]
+fn test_use_host_for_import_generation_collapses_repeated_separators() {
+    let mut virtual_files = cross_file_import_project("");
+    virtual_files.insert(
+        "/project/tsconfig.json".to_string(),
+        r#"{"compilerOptions": {"rootDirs": ["/project"], "paths": {"google3/*": ["./*"]},
+                "preserveSymlinks": true},
+            "angularCompilerOptions": {"workspaceName": "google3"},
+            "files": ["app.module.ts", "cmp.ts"]}"#
+            .to_string(),
+    );
+    let dir = virtual_files.remove("/project/dir.ts").unwrap();
+    virtual_files.insert("/project/lib/dir.ts".to_string(), dir);
+    virtual_files.insert(
+        "/project/app.module.ts".to_string(),
+        "import {NgModule} from '@angular/core';\n\
+         import {Cmp} from './cmp';\n\
+         import {TestDir} from 'google3/lib//dir';\n\
+         @NgModule({declarations: [Cmp, TestDir]})\n\
+         export class AppModule {}\n"
+            .to_string(),
+    );
+
+    let specifier = test_dir_import_specifier(AnalyzerOptions {
+        tsconfig_path: Some("/project/tsconfig.json".to_string()),
+        optimize: Some(true),
+        virtual_files: Some(virtual_files),
+        use_host_for_import_generation: Some(true),
+        ..Default::default()
+    });
+    assert_eq!(specifier, "google3/lib/dir");
+}
+
 #[test]
 fn test_compilation_chunk_with_tsconfig_paths() {
     let mut virtual_files = HashMap::new();
