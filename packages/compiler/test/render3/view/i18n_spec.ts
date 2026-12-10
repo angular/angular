@@ -9,7 +9,10 @@ import * as i18n from '../../../src/i18n/i18n_ast';
 import * as o from '../../../src/output/output_ast';
 import {ParseSourceSpan} from '../../../src/parse_util';
 import * as t from '../../../src/render3/r3_ast';
-import {serializeI18nMessageForGetMsg} from '../../../src/render3/view/i18n/get_msg_utils';
+import {
+  createGoogleGetMsgStatements,
+  serializeI18nMessageForGetMsg,
+} from '../../../src/render3/view/i18n/get_msg_utils';
 import {serializeIcuNode} from '../../../src/render3/view/i18n/icu_serializer';
 import {serializeI18nMessageForLocalize} from '../../../src/render3/view/i18n/localize_utils';
 import {I18nMeta, i18nMetaToJSDoc, parseI18nMeta} from '../../../src/render3/view/i18n/meta';
@@ -287,6 +290,42 @@ describe('serializeI18nMessageForGetMsg', () => {
         '{gender, select, male {male} female {female} other {other}}<div>{gender, select, male {male} female {female} other {other}}</div>',
       ),
     ).toEqual('{$icu}{$startTagDiv}{$icu}{$closeTagDiv}');
+  });
+});
+
+describe('createGoogleGetMsgStatements', () => {
+  it('should attach the message source span to the DeclareVarStmt and goog.getMsg call', () => {
+    const tree = parse('<div i18n>Some <b>bold</b> text</div>', {
+      leadingTriviaChars: LEADING_TRIVIA_CHARS,
+    });
+    const root = tree.nodes[0] as t.Element;
+    const message = root.i18n as i18n.Message;
+    const [googGetMsgStmt] = createGoogleGetMsgStatements(
+      o.variable('i18n_0'),
+      message,
+      o.variable('MSG_0'),
+      {START_BOLD_TEXT: o.literal('\uFFFD#2\uFFFD'), CLOSE_BOLD_TEXT: o.literal('\uFFFD/#2\uFFFD')},
+    );
+
+    expect(googGetMsgStmt).toBeInstanceOf(o.DeclareVarStmt);
+    expect(googGetMsgStmt.sourceSpan?.toString()).toBe('Some <b>bold</b> text');
+    expect((googGetMsgStmt as o.DeclareVarStmt).value?.sourceSpan?.toString()).toBe(
+      'Some <b>bold</b> text',
+    );
+  });
+
+  it('should handle empty messages without throwing', () => {
+    const emptyMessage = new i18n.Message([], {}, {}, '', '', '');
+    const [googGetMsgStmt] = createGoogleGetMsgStatements(
+      o.variable('i18n_0'),
+      emptyMessage,
+      o.variable('MSG_0'),
+      {},
+    );
+
+    expect(googGetMsgStmt).toBeInstanceOf(o.DeclareVarStmt);
+    expect(googGetMsgStmt.sourceSpan).toBeNull();
+    expect((googGetMsgStmt as o.DeclareVarStmt).value?.sourceSpan).toBeNull();
   });
 });
 

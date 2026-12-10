@@ -8,6 +8,7 @@
 
 /// <reference types="node" />
 import {inspect} from 'node:util';
+import {RawSourceMap, SourceMapConsumer} from 'source-map';
 
 import {runInEachFileSystem} from '../../src/ngtsc/file_system/testing';
 import {
@@ -635,6 +636,24 @@ runInEachFileSystem((os) => {
         });
       });
 
+      describe('goog.getMsg', () => {
+        it('should map goog.getMsg variable declarations and calls to the message source span', async () => {
+          const mappings = await compileAndMap(`<div i18n>Hello, World!</div>`);
+          expectMapping(mappings, {
+            generated: 'goog.getMsg("Hello, World!")',
+            source: 'Hello, World!',
+            sourceUrl: '../test.ts',
+          });
+          const testTs = env.getContents('../test.ts');
+          const msgOffset = testTs.indexOf('Hello, World!');
+          const expectedPos = offsetToLineAndColumn(testTs, msgOffset);
+          await expectGetMsgPositions('Hello, World!', {
+            source: '../test.ts',
+            ...expectedPos,
+          });
+        });
+      });
+
       it('should create (simple string) inline template source-mapping', async () => {
         const mappings = await compileAndMap('<div>this is a test</div><div>{{ 1 + 2 }}</div>');
 
@@ -788,6 +807,29 @@ runInEachFileSystem((os) => {
           sourceUrl: '../extraRootDir/test.html',
         });
       });
+
+      it('should map goog.getMsg variable declarations and calls to their external template spans', async () => {
+        const template =
+          '<div i18n>First message</div>\n' +
+          '<div i18n-title title="Greeting">Second message</div>\n' +
+          '<div i18n>Third <b>bold</b> message</div>';
+        await compileAndMap(template, './dir/test.html');
+        await expectGetMsgPositions('First message', {
+          source: '../dir/test.html',
+          line: 1,
+          column: 10,
+        });
+        await expectGetMsgPositions('Greeting', {
+          source: '../dir/test.html',
+          line: 2,
+          column: 23,
+        });
+        await expectGetMsgPositions('Third {$startBoldText}bold{$closeBoldText} message', {
+          source: '../dir/test.html',
+          line: 3,
+          column: 10,
+        });
+      });
     });
 
     async function compileAndMap(template: string, templateUrl: string | null = null) {
@@ -914,6 +956,63 @@ runInEachFileSystem((os) => {
         `  sourceUrl: ${JSON.stringify(mapping.sourceUrl)}`,
         '}',
       ].join('\n');
+    }
+
+    function offsetToLineAndColumn(
+      content: string,
+      offset: number,
+    ): {line: number; column: number} {
+      const before = content.slice(0, offset);
+      const lastNewline = before.lastIndexOf('\n');
+      if (lastNewline === -1) {
+        return {line: 1, column: offset};
+      }
+      let line = 1;
+      for (let i = 0; i < before.length; i++) {
+        if (before.charCodeAt(i) === 10 /* \n */) {
+          line++;
+        }
+      }
+      return {line, column: offset - lastNewline - 1};
+    }
+
+    async function expectGetMsgPositions(
+      messageText: string,
+      expected: {source: string; line: number; column: number},
+    ): Promise<void> {
+      const generated = env.getRawContents('test.js');
+      const map = JSON.parse(env.getContents('test.js.map')) as RawSourceMap;
+      const escaped = messageText.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const pattern = new RegExp(
+        `const (MSG_\\S+) = /\\* @ts-ignore \\*/\\s*(goog\\.getMsg\\(["']${escaped}["'])`,
+      );
+      const match = pattern.exec(generated);
+      expect(match)
+        .withContext(
+          `Expected generated goog.getMsg declaration for ${JSON.stringify(messageText)}`,
+        )
+        .not.toBeNull();
+      if (!match) {
+        return;
+      }
+
+      const varNameOffset = match.index + 'const '.length;
+      const callOffset = match.index + match[0].indexOf(match[2]);
+      const varNamePos = offsetToLineAndColumn(generated, varNameOffset);
+      const callPos = offsetToLineAndColumn(generated, callOffset);
+
+      await SourceMapConsumer.with(map, null, (consumer) => {
+        expect(consumer.originalPositionFor(varNamePos))
+          .withContext(
+            `Expected ${match[1]} to map to ${expected.source}:${expected.line}:${expected.column}`,
+          )
+          .toEqual(jasmine.objectContaining(expected));
+        expect(consumer.originalPositionFor(callPos))
+          .withContext(
+            `Expected ${match[2]} to map to ${expected.source}:${expected.line}:${expected.column}`,
+          )
+          .toEqual(jasmine.objectContaining(expected));
+      });
     }
   });
 });

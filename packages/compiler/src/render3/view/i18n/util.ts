@@ -9,6 +9,7 @@ import * as i18n from '../../../i18n/i18n_ast';
 import {toPublicName} from '../../../i18n/serializers/xmb';
 import * as html from '../../../ml_parser/ast';
 import * as o from '../../../output/output_ast';
+import {ParseSourceSpan} from '../../../parse_util';
 
 /** Name of the i18n attributes **/
 export const I18N_ATTR = 'i18n';
@@ -27,6 +28,23 @@ export function hasI18nAttrs(node: html.Element): boolean {
 
 export function icuFromI18nMessage(message: i18n.Message) {
   return message.nodes[0] as i18n.IcuPlaceholder;
+}
+
+/**
+ * Computes the combined source span covering all AST nodes in an i18n message.
+ */
+export function getMessageSourceSpan(message: i18n.Message): ParseSourceSpan | null {
+  if (message.nodes.length === 0) {
+    return null;
+  }
+  const startNode = message.nodes[0];
+  const endNode = message.nodes[message.nodes.length - 1];
+  return new ParseSourceSpan(
+    startNode.sourceSpan.fullStart,
+    endNode.sourceSpan.end,
+    startNode.sourceSpan.fullStart,
+    startNode.sourceSpan.details,
+  );
 }
 
 export function placeholdersToParams(placeholders: Map<string, string[]>): {

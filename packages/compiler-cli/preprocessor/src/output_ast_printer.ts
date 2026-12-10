@@ -561,7 +561,20 @@ class EmitterVisitor extends AbstractEmitterVisitor {
   }
 
   override visitDeclareVarStmt(stmt: o.DeclareVarStmt, ctx: EmitterVisitorContext): void {
-    super.visitDeclareVarStmt(stmt, ctx);
+    // Emit the trailing `;` outside `withSpan` (matching `visitExpressionStmt`) so the closing
+    // newline does not push the end mapping point onto the following statement's line.
+    withSpan(ctx, stmt.sourceSpan, () => {
+      const varKind = stmt.hasModifier(o.StmtModifier.Final) ? 'const' : 'let';
+      this.printLeadingComments(stmt, ctx);
+      ctx.print(stmt, `${varKind} ${stmt.name}`);
+      stmt.type?.visitType(this, ctx);
+
+      if (stmt.value) {
+        ctx.print(stmt, ' = ');
+        stmt.value.visitExpression(this, ctx);
+      }
+    });
+    ctx.println(stmt, ';');
 
     if (stmt.hasModifier(o.StmtModifier.Final)) {
       this.constVariableNames.add(stmt.name);

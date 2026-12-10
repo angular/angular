@@ -6,7 +6,7 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {outputAst as o} from '@angular/compiler';
+import {outputAst as o, ParseLocation, ParseSourceFile, ParseSourceSpan} from '@angular/compiler';
 import {ExpressionPrinter} from '../src/output_ast_printer.js';
 import {TcbImportManager} from '../src/tcb.js';
 import {stripIife} from '../src/compiler-utils.js';
@@ -226,6 +226,115 @@ describe('ExpressionPrinter.print - LocalizedString', () => {
     expect(printer.print(localized)).toBe(
       '$localize `Count: ${curr}:CURRENT: of ${total}:TOTAL: items`',
     );
+  });
+});
+
+describe('ExpressionPrinter.printStatement - DeclareVarStmt source maps', () => {
+  const file = new ParseSourceFile('<div i18n>Hello</div>', 'template.html');
+  const span = new ParseSourceSpan(
+    new ParseLocation(file, 10, 0, 10),
+    new ParseLocation(file, 15, 0, 15),
+  );
+
+  it('records start and end mappings after leading comments without leaking to the next statement', () => {
+    const printer = new ExpressionPrinter('test.ts');
+    const declStmt = new o.DeclareVarStmt(
+      'MSG_0',
+      o
+        .variable('goog')
+        .prop('getMsg')
+        .callFn([o.literal('Hello')], span, undefined, [
+          o.leadingComment('@ts-ignore', true, true),
+        ]),
+      o.INFERRED_TYPE,
+      o.StmtModifier.Final,
+      span,
+    );
+    declStmt.addLeadingComment(o.jsDocComment([{tagName: o.JSDocTagName.Desc, text: 'greeting'}]));
+    const assignStmt = new o.ExpressionStatement(o.variable('i18n_0').set(o.variable('MSG_0')));
+    const ifStmt = new o.IfStmt(o.variable('ngDevMode'), [declStmt, assignStmt]);
+
+    const text = printer.printStatement(ifStmt, 0);
+    const snippets = printer.takePendingSnippets();
+
+    expect(snippets.length).toBe(1);
+    expect(snippets[0].text).toBe(text);
+    const constOffset = text.indexOf('const MSG_0');
+    const callOffset = text.indexOf("goog.getMsg('Hello')");
+    const semicolonOffset = callOffset + "goog.getMsg('Hello')".length;
+    expect(text[semicolonOffset]).toBe(';');
+    expect(snippets[0].mappings).toEqual([
+      {
+        offset: constOffset,
+        source: 'template.html',
+        sourceContent: '<div i18n>Hello</div>',
+        sourceOffset: 10,
+        line: 0,
+        column: 10,
+      },
+      {
+        offset: callOffset,
+        source: 'template.html',
+        sourceContent: '<div i18n>Hello</div>',
+        sourceOffset: 10,
+        line: 0,
+        column: 10,
+      },
+      {
+        offset: semicolonOffset,
+        source: 'template.html',
+        sourceContent: '<div i18n>Hello</div>',
+        sourceOffset: 15,
+        line: 0,
+        column: 15,
+      },
+    ]);
+  });
+
+  it('keeps the end mapping on the declaration semicolon when only DeclareVarStmt has a sourceSpan', () => {
+    const printer = new ExpressionPrinter('test.ts');
+    const declStmt = new o.DeclareVarStmt(
+      'x',
+      o.literal(1),
+      o.INFERRED_TYPE,
+      o.StmtModifier.Final,
+      span,
+    );
+    const followUp = new o.ExpressionStatement(o.variable('y').set(o.variable('x')));
+    const ifStmt = new o.IfStmt(o.variable('cond'), [declStmt, followUp]);
+
+    const text = printer.printStatement(ifStmt, 0);
+    const snippets = printer.takePendingSnippets();
+
+    expect(snippets.length).toBe(1);
+    const constOffset = text.indexOf('const x = 1;');
+    const semicolonOffset = constOffset + 'const x = 1'.length;
+    expect(snippets[0].mappings).toEqual([
+      {
+        offset: constOffset,
+        source: 'template.html',
+        sourceContent: '<div i18n>Hello</div>',
+        sourceOffset: 10,
+        line: 0,
+        column: 10,
+      },
+      {
+        offset: semicolonOffset,
+        source: 'template.html',
+        sourceContent: '<div i18n>Hello</div>',
+        sourceOffset: 15,
+        line: 0,
+        column: 15,
+      },
+    ]);
+  });
+
+  it('records no mappings when DeclareVarStmt has no sourceSpan', () => {
+    const printer = new ExpressionPrinter('test.ts');
+    const stmt = new o.DeclareVarStmt('x', o.literal(1), o.INFERRED_TYPE, o.StmtModifier.Final);
+
+    printer.printStatement(stmt, 0);
+    expect(printer.takePendingSnippets()).toEqual([]);
   });
 });
 
