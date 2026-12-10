@@ -15,7 +15,12 @@ import {MatTooltip} from '@angular/material/tooltip';
 import {NodeTextMatch, TreeNodeComponent} from './tree-node.component';
 import {FlatNode} from '../component-data-source';
 import {APP_DATA, AppData} from '../../../../application-providers/app_data';
-import {CdElementData, ChangeDetection} from '../../../../../../../protocol';
+import {
+  BoundaryBlock,
+  CdElementData,
+  ChangeDetection,
+  ControlFlowBlockType,
+} from '../../../../../../../protocol';
 import {ExpansionModel} from '../expansion-model';
 
 type DeepPartial<T> = T extends object ? {[P in keyof T]?: DeepPartial<T[P]>} : T;
@@ -273,6 +278,43 @@ describe('TreeNodeComponent', () => {
 
     it('should render "Eager" label, if Angular v0 (dev)', async () => {
       expect(await getCdLabel('ng-eager', 0)).toBe('Eager');
+    });
+  });
+
+  describe('@boundary blocks', () => {
+    function setBoundaryNode(boundary: Partial<BoundaryBlock>) {
+      fixture.componentRef.setInput('node', {
+        ...srcNode,
+        name: '@boundary',
+        original: {component: null},
+        controlFlowBlock: {
+          id: 'boundaryId-0-1',
+          type: ControlFlowBlockType.Boundary,
+          errored: false,
+          errorBranchesCount: 1,
+          ...boundary,
+        } satisfies BoundaryBlock,
+      });
+      return fixture.whenStable();
+    }
+
+    it('should render an "@error" trait, if the boundary is errored', async () => {
+      await setBoundaryNode({errored: true, printableError: 'Error: Boom'});
+
+      const errorTrait = fixture.debugElement.query(By.css('.trait.error'));
+      expect(errorTrait.nativeElement.textContent).toBe('(@error)');
+    });
+
+    it('should NOT render an "@error" trait, if the boundary is not errored', async () => {
+      await setBoundaryNode({errored: false});
+
+      expect(fixture.debugElement.query(By.css('.trait.error'))).toBeFalsy();
+    });
+
+    it('should NOT render a console reference for a boundary node', async () => {
+      await setBoundaryNode({errored: false});
+
+      expect(fixture.debugElement.query(By.css('.console-reference'))).toBeFalsy();
     });
   });
 

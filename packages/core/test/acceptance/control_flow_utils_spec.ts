@@ -5,11 +5,12 @@
  * Use of this source code is governed by an MIT-style license that can be
  * found in the LICENSE file at https://angular.dev/license
  */
-import {Component} from '../../src/core';
+import {Component, ErrorHandler, signal} from '../../src/core';
 import {DeferBlockBehavior, DeferBlockState, TestBed} from '../../testing';
 
 import {getControlFlowBlocks} from '../../src/render3/util/control_flow';
 import {
+  BoundaryBlockData,
   ControlFlowBlockType,
   DeferBlockData,
   ForLoopBlockData,
@@ -30,6 +31,11 @@ describe('getControlFlowBlocks', () => {
           @for (item of list; track $index) {
             <p>{{ item }}</p>
           }
+          @boundary {
+            <p>Content</p>
+          } @error {
+            <p>Fallback</p>
+          }
         </section>
       `,
     })
@@ -41,10 +47,11 @@ describe('getControlFlowBlocks', () => {
     fixture.detectChanges();
 
     const results = getControlFlowBlocks(fixture.nativeElement);
-    expect(results.length).toBe(2);
+    expect(results.length).toBe(3);
     expect(results.map((block) => block.type)).toEqual([
       ControlFlowBlockType.Defer,
       ControlFlowBlockType.For,
+      ControlFlowBlockType.Boundary,
     ]);
   });
 });
@@ -376,21 +383,6 @@ describe('getControlFlowBlocks > @defer blocks', () => {
     expect(results[0].hostNode).toBeTruthy();
     expect(stringifyNodes([results[0].hostNode])).toEqual(['Comment(container)']);
   });
-
-  function stringifyNodes(nodes: Node[]): string[] {
-    return nodes.map((node) => {
-      switch (node.nodeType) {
-        case document.COMMENT_NODE:
-          return `Comment(${node.textContent?.trim()})`;
-        case document.ELEMENT_NODE:
-          return `Element(${node.nodeName.toLowerCase()}, ${node.textContent?.trim()})`;
-        case document.TEXT_NODE:
-          return `Text(${node.textContent?.trim()})`;
-        default:
-          throw new Error('Unsupported node. Function may need to be updated.');
-      }
-    });
-  }
 });
 
 describe('getControlFlowBlocks > @for blocks', () => {
@@ -589,3 +581,457 @@ describe('getControlFlowBlocks > @for blocks', () => {
     ]);
   });
 });
+
+describe('getControlFlowBlocks > @boundary blocks', () => {
+  // Use to narrow down type to `BoundaryBlockData` for `@boundary`-specific tests.
+  function getBoundaryBlocks(node: Node): BoundaryBlockData[] {
+    return getControlFlowBlocks(node) as BoundaryBlockData[];
+  }
+
+  beforeEach(() => {
+    // Intercepted errors are reported to the `ErrorHandler`.
+    // Use a no-op one in order to keep the test output clean.
+    TestBed.configureTestingModule({
+      providers: [{provide: ErrorHandler, useValue: {handleError: () => {}}}],
+    });
+  });
+
+  it('should get a @boundary block', async () => {
+    @Component({
+      template: `
+        <section>
+          @boundary {
+            <p>Content</p>
+          } @error {
+            <p>Fallback</p>
+          }
+        </section>
+      `,
+    })
+    class App {}
+
+    const fixture = TestBed.createComponent(App);
+    await fixture.whenStable();
+
+    const results = getBoundaryBlocks(fixture.nativeElement);
+
+    expect(results.length).toBe(1);
+    expect(results[0]).toEqual(
+      jasmine.objectContaining({
+        type: ControlFlowBlockType.Boundary,
+        error: null,
+        errorBranchesCount: 1,
+      } satisfies Partial<BoundaryBlockData>),
+    );
+    expect(stringifyNodes(results[0].rootNodes)).toEqual(['Element(p, Content)']);
+    expect(stringifyNodes([results[0].hostNode])).toEqual(['Comment(container)']);
+  });
+
+  it('should get a @boundary block without @error blocks', async () => {
+    @Component({
+      template: `
+        @boundary {
+          <p>Content</p>
+        }
+      `,
+    })
+    class App {}
+
+    const fixture = TestBed.createComponent(App);
+    await fixture.whenStable();
+
+    const results = getBoundaryBlocks(fixture.nativeElement);
+
+    expect(results.length).toBe(1);
+    expect(results[0]).toEqual(
+      jasmine.objectContaining({
+        type: ControlFlowBlockType.Boundary,
+        error: null,
+        errorBranchesCount: 0,
+      } satisfies Partial<BoundaryBlockData>),
+    );
+    expect(stringifyNodes(results[0].rootNodes)).toEqual(['Element(p, Content)']);
+  });
+
+  it('should expose the intercepted error and the nodes of the rendered @error block', async () => {
+    @Component({
+      template: `
+        @boundary {
+          <p>Content {{ maybeThrow() }}</p>
+        } @error {
+          <p>Fallback: {{ $error.message }}</p>
+        }
+      `,
+    })
+    class App {
+      shouldThrow = signal(false);
+
+      maybeThrow(): string {
+        if (this.shouldThrow()) {
+          throw new Error('Boundary error');
+        }
+        return '';
+      }
+    }
+
+    const fixture = TestBed.createComponent(App);
+    await fixture.whenStable();
+
+    const [initial] = getBoundaryBlocks(fixture.nativeElement);
+    expect(initial).toEqual(
+      jasmine.objectContaining({
+        type: ControlFlowBlockType.Boundary,
+        error: null,
+        errorBranchesCount: 1,
+      } satisfies Partial<BoundaryBlockData>),
+    );
+    expect(stringifyNodes(initial.rootNodes)).toEqual(['Element(p, Content)']);
+
+    fixture.componentInstance.shouldThrow.set(true);
+    await fixture.whenStable();
+
+    const [errored] = getBoundaryBlocks(fixture.nativeElement);
+    expect(errored.type).toBe(ControlFlowBlockType.Boundary);
+    expect(errored.error).toEqual(jasmine.any(Error));
+    expect(errored.error.message).toBe('Boundary error');
+    expect(stringifyNodes(errored.rootNodes)).toEqual(['Element(p, Fallback: Boundary error)']);
+
+    // The host node should be the one of the rendered `@error` block.
+    expect(errored.hostNode).not.toBe(initial.hostNode);
+  });
+
+  it('should return the nodes of the @boundary block after a reset', async () => {
+    @Component({
+      template: `
+        @boundary {
+          <p>Content{{ maybeThrow() }}</p>
+        } @error {
+          <button (click)="$reset()">Reset</button>
+        }
+      `,
+    })
+    class App {
+      shouldThrow = signal(true);
+
+      maybeThrow(): string {
+        if (this.shouldThrow()) {
+          throw new Error('Boundary error');
+        }
+        return '';
+      }
+    }
+
+    const fixture = TestBed.createComponent(App);
+    await fixture.whenStable();
+
+    const [errored] = getBoundaryBlocks(fixture.nativeElement);
+    expect(errored.error?.message).toBe('Boundary error');
+    expect(stringifyNodes(errored.rootNodes)).toEqual(['Element(button, Reset)']);
+
+    fixture.componentInstance.shouldThrow.set(false);
+    fixture.nativeElement.querySelector('button').click();
+    await fixture.whenStable();
+
+    const [reset] = getBoundaryBlocks(fixture.nativeElement);
+    expect(reset.error).toBeNull();
+    expect(stringifyNodes(reset.rootNodes)).toEqual(['Element(p, Content)']);
+    expect(reset.hostNode).not.toBe(errored.hostNode);
+  });
+
+  it('should count all @error blocks and return the nodes of the matching one', async () => {
+    @Component({
+      template: `
+        @boundary {
+          <p>Content{{ throwError() }}</p>
+        } @error (let err; when isTypeError(err)) {
+          <p>Type error</p>
+        } @error (let err; when isRangeError(err)) {
+          <p>Range error</p>
+        } @error {
+          <p>Generic error</p>
+        }
+      `,
+    })
+    class App {
+      throwError(): string {
+        throw new RangeError('Out of range');
+      }
+
+      isTypeError(e: unknown): boolean {
+        return e instanceof TypeError;
+      }
+
+      isRangeError(e: unknown): boolean {
+        return e instanceof RangeError;
+      }
+    }
+
+    const fixture = TestBed.createComponent(App);
+    await fixture.whenStable();
+
+    const results = getBoundaryBlocks(fixture.nativeElement);
+
+    expect(results.length).toBe(1);
+    expect(results[0].errorBranchesCount).toBe(3);
+    expect(results[0].error).toEqual(jasmine.any(RangeError));
+    expect(stringifyNodes(results[0].rootNodes)).toEqual(['Element(p, Range error)']);
+  });
+
+  it('should fall back to the host node of the @boundary block when no @error block matches', async () => {
+    @Component({
+      template: `
+        @boundary {
+          <p>Content{{ maybeThrow() }}</p>
+        } @error (let err; when isTypeError(err)) {
+          <p>Type error</p>
+        }
+      `,
+    })
+    class App {
+      shouldThrow = signal(false);
+
+      maybeThrow(): string {
+        if (this.shouldThrow()) {
+          throw new Error('Boundary error');
+        }
+        return '';
+      }
+
+      isTypeError(e: unknown): boolean {
+        return e instanceof TypeError;
+      }
+    }
+
+    const fixture = TestBed.createComponent(App);
+    await fixture.whenStable();
+
+    const [initial] = getBoundaryBlocks(fixture.nativeElement);
+
+    fixture.componentInstance.shouldThrow.set(true);
+    await expectAsync(fixture.whenStable()).toBeRejectedWithError(
+      /Unhandled error in @boundary fell through/,
+    );
+
+    const [errored] = getBoundaryBlocks(fixture.nativeElement);
+    expect(errored.error?.message).toBe('Boundary error');
+    expect(errored.errorBranchesCount).toBe(1);
+    expect(errored.rootNodes).toEqual([]);
+    expect(errored.hostNode).toBe(initial.hostNode);
+  });
+
+  it('should expose the tag name of the single root element of the @boundary block', async () => {
+    @Component({
+      selector: 'throwing-cmp',
+      template: '',
+    })
+    class ThrowingCmp {
+      constructor() {
+        throw new Error('Constructor error');
+      }
+    }
+
+    @Component({
+      template: `
+        @boundary {
+          <throwing-cmp />
+        } @error {
+          <p>Fallback</p>
+        }
+      `,
+      imports: [ThrowingCmp],
+    })
+    class App {}
+
+    const fixture = TestBed.createComponent(App);
+    await fixture.whenStable();
+
+    const results = getBoundaryBlocks(fixture.nativeElement);
+
+    expect(results.length).toBe(1);
+    expect(results[0].componentTag).toBe('throwing-cmp');
+    expect(results[0].error?.message).toBe('Constructor error');
+    expect(stringifyNodes(results[0].rootNodes)).toEqual(['Element(p, Fallback)']);
+  });
+
+  it('should not expose a tag name when the @boundary block does not have a single root element', async () => {
+    @Component({
+      template: `
+        @boundary {
+          <p>One</p>
+          <p>Two</p>
+        } @error {
+          <p>Fallback</p>
+        }
+
+        @boundary {
+          Text
+        } @error {
+          <p>Fallback</p>
+        }
+      `,
+    })
+    class App {}
+
+    const fixture = TestBed.createComponent(App);
+    await fixture.whenStable();
+
+    const results = getBoundaryBlocks(fixture.nativeElement);
+
+    expect(results.length).toBe(2);
+    expect(results[0].componentTag).toBeUndefined();
+    expect(stringifyNodes(results[0].rootNodes)).toEqual(['Element(p, One)', 'Element(p, Two)']);
+    expect(results[1].componentTag).toBeUndefined();
+    expect(stringifyNodes(results[1].rootNodes)).toEqual(['Text(Text)']);
+  });
+
+  it('should return @boundary blocks only under the specified DOM node', async () => {
+    @Component({
+      template: `
+        <section>
+          <div>
+            <header>
+              @boundary {
+                <p>Header{{ throwError() }}</p>
+              } @error {
+                <p>Header fallback</p>
+              }
+            </header>
+          </div>
+
+          @boundary {
+            <p>Section</p>
+          } @error {
+            <p>Section fallback</p>
+          }
+        </section>
+      `,
+    })
+    class App {
+      throwError(): string {
+        throw new Error('Header error');
+      }
+    }
+
+    const fixture = TestBed.createComponent(App);
+    await fixture.whenStable();
+
+    const section = fixture.nativeElement.querySelector('section');
+    const header = section.querySelector('header');
+
+    const stringifyBlocks = (blocks: BoundaryBlockData[]) =>
+      blocks.map((b) => [b.type, stringifyNodes(b.rootNodes)]);
+
+    expect(stringifyBlocks(getBoundaryBlocks(section))).toEqual([
+      [ControlFlowBlockType.Boundary, ['Element(p, Header fallback)']],
+      [ControlFlowBlockType.Boundary, ['Element(p, Section)']],
+    ]);
+    expect(stringifyBlocks(getBoundaryBlocks(header))).toEqual([
+      [ControlFlowBlockType.Boundary, ['Element(p, Header fallback)']],
+    ]);
+  });
+
+  it('should get nested @boundary blocks', async () => {
+    @Component({
+      template: `
+        @boundary {
+          <section>
+            @boundary {
+              <p>Inner{{ throwError() }}</p>
+            } @error {
+              <p>Inner fallback</p>
+            }
+          </section>
+        } @error (let err; when isTypeError(err)) {
+          <p>Outer type error</p>
+        } @error {
+          <p>Outer fallback</p>
+        }
+      `,
+    })
+    class App {
+      throwError(): string {
+        throw new Error('Inner error');
+      }
+
+      isTypeError(e: unknown): boolean {
+        return e instanceof TypeError;
+      }
+    }
+
+    const fixture = TestBed.createComponent(App);
+    await fixture.whenStable();
+
+    const [outer, inner] = getBoundaryBlocks(fixture.nativeElement);
+
+    expect(outer).toEqual(
+      jasmine.objectContaining({
+        type: ControlFlowBlockType.Boundary,
+        error: null,
+        errorBranchesCount: 2,
+      } satisfies Partial<BoundaryBlockData>),
+    );
+    expect(stringifyNodes(outer.rootNodes)).toEqual(['Element(section, Inner fallback)']);
+
+    expect(inner.type).toBe(ControlFlowBlockType.Boundary);
+    expect(inner.error?.message).toBe('Inner error');
+    expect(inner.errorBranchesCount).toBe(1);
+    expect(stringifyNodes(inner.rootNodes)).toEqual(['Element(p, Inner fallback)']);
+  });
+
+  it('should get @boundary blocks inside embedded views and child components', async () => {
+    @Component({
+      selector: 'child-cmp',
+      template: `
+        @boundary {
+          <p>Child</p>
+        } @error {
+          <p>Child fallback</p>
+        }
+      `,
+    })
+    class Child {}
+
+    @Component({
+      template: `
+        @if (true) {
+          <div>
+            @boundary {
+              <p>Embedded</p>
+            } @error {
+              <p>Embedded fallback</p>
+            }
+          </div>
+        }
+        <child-cmp />
+      `,
+      imports: [Child],
+    })
+    class App {}
+
+    const fixture = TestBed.createComponent(App);
+    await fixture.whenStable();
+
+    const results = getBoundaryBlocks(fixture.nativeElement);
+
+    expect(results.length).toBe(2);
+    expect(results.map((b) => [b.type, stringifyNodes(b.rootNodes)])).toEqual([
+      [ControlFlowBlockType.Boundary, ['Element(p, Embedded)']],
+      [ControlFlowBlockType.Boundary, ['Element(p, Child)']],
+    ]);
+  });
+});
+
+function stringifyNodes(nodes: Node[]): string[] {
+  return nodes.map((node) => {
+    switch (node.nodeType) {
+      case document.COMMENT_NODE:
+        return `Comment(${node.textContent?.trim()})`;
+      case document.ELEMENT_NODE:
+        return `Element(${node.nodeName.toLowerCase()}, ${node.textContent?.trim()})`;
+      case document.TEXT_NODE:
+        return `Text(${node.textContent?.trim()})`;
+      default:
+        throw new Error('Unsupported node. Function may need to be updated.');
+    }
+  });
+}

@@ -1,0 +1,22 @@
+@let boundary = this.boundary();
+
+<mat-toolbar class="section-heading">Error handlers count</mat-toolbar>
+<div class="details">{{ boundary.errorBranchesCount }}</div>
+
+@if (boundary.errored) {
+  <mat-toolbar class="section-heading">Errored component tag</mat-toolbar>
+  <div class="details">
+    @if (boundary.componentTag) {
+      <span class="pill">{{ boundary.componentTag }}</span>
+    } @else {
+      <span>unavailable</span>
+    }
+  </div>
+}
+
+@if (boundary.printableError) {
+  <mat-toolbar class="section-heading">Error</mat-toolbar>
+  <div class="details">
+    <pre>{{ boundary.printableError }}</pre>
+  </div>
+}

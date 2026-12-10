@@ -18,6 +18,7 @@ import {
   DeferBlock,
   RenderedDeferBlock,
   DevtoolsConfig,
+  BoundaryBlock,
 } from '../../../../../protocol';
 import {ComponentTreeNode} from '../../shared/interfaces';
 import {serializeValue} from '../../shared/state-serializer/state-serializer';
@@ -25,6 +26,7 @@ import {serializeValue} from '../../shared/state-serializer/state-serializer';
 const ELEMENT_NAME_MAP: {[key in ControlFlowBlockType]: string} = {
   [ControlFlowBlockType.Defer]: '@defer',
   [ControlFlowBlockType.For]: '@for',
+  [ControlFlowBlockType.Boundary]: '@boundary',
 };
 
 export function isControlFlowBlock(node: Node, iterator: ControlFlowBlocksIterator) {
@@ -65,6 +67,18 @@ export function mapToDevtoolsControlFlowModel(
           loadingBlock: block.loadingBlock,
         },
       } satisfies DeferBlock as DeferBlock;
+
+    case ControlFlowBlockTypeInternal.Boundary:
+      return {
+        id: `boundaryId-${rootId}-${iteratorCurrentIdx}`,
+        type: ControlFlowBlockType.Boundary,
+        // Check boundary_conditions.ts > generateBoundaryConditions.
+        // Only blocks with `null` errors are considered non-errored.
+        errored: block.error !== null,
+        printableError: serializeBoundaryError(block.error),
+        errorBranchesCount: block.errorBranchesCount,
+        componentTag: block.componentTag,
+      } satisfies BoundaryBlock as BoundaryBlock;
   }
 }
 
@@ -116,6 +130,10 @@ export function blocksFilter(block: ControlFlowBlockInternal, config: DevtoolsCo
     return false;
   }
 
+  if (!config.boundaryBlocks && block.type === ControlFlowBlockTypeInternal.Boundary) {
+    return false;
+  }
+
   return true;
 }
 
@@ -144,4 +162,25 @@ function getRenderedBlock(deferBlock: DeferBlockDataInternal): RenderedDeferBloc
     return 'defer';
   }
   return null;
+}
+
+function serializeBoundaryError(error: any): string | undefined {
+  if (error == null) {
+    return undefined;
+  }
+  if (error instanceof Error) {
+    if (!error.stack) {
+      return error.message;
+    }
+    const header = String(error);
+
+    // This should cover the case where Firefox won't include the header in the stack.
+    return error.stack.startsWith(header) ? error.stack : `${header}\n${error.stack}`;
+  }
+
+  try {
+    return String(error);
+  } catch {
+    return '[unprintable]';
+  }
 }
