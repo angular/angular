@@ -1381,6 +1381,46 @@ runInEachFileSystem((os: string) => {
       expect(jsContents).toContain('outputs: { output: "output" }');
     });
 
+    it('should inline external resources in class metadata for aliased and namespaced @Component decorators', () => {
+      env.write('aliased.html', '<p>aliased</p>');
+      env.write('aliased.css', ':host { color: red; }');
+      env.write('ns.html', '<p>namespaced</p>');
+      env.write('ns.css', ':host { color: blue; }');
+      env.write(
+        'test.ts',
+        `
+        import {Component as AngularComponent} from '@angular/core';
+        import * as ng from '@angular/core';
+
+        @AngularComponent({
+          selector: 'aliased-comp',
+          templateUrl: './aliased.html',
+          styleUrls: ['./aliased.css'],
+        })
+        export class AliasedComp {}
+
+        @ng.Component({
+          selector: 'ns-comp',
+          templateUrl: './ns.html',
+          styleUrls: ['./ns.css'],
+        })
+        export class NsComp {}
+      `,
+      );
+
+      env.driveMain();
+
+      const jsContents = env.getContents('test.js');
+      expect(jsContents).toContain('type: AngularComponent');
+      expect(jsContents).toContain('type: ng.Component');
+      expect(jsContents).toContain('template: "<p>aliased</p>"');
+      expect(jsContents).toContain('template: "<p>namespaced</p>"');
+      expect(jsContents).toContain('styles: [":host { color: red; }"]');
+      expect(jsContents).toContain('styles: [":host { color: blue; }"]');
+      expect(jsContents).not.toContain('templateUrl');
+      expect(jsContents).not.toContain('styleUrls');
+    });
+
     it('should pick a Pipe defined in `declarations` over imported Pipes', () => {
       env.write(
         'test.ts',
