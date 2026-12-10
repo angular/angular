@@ -1491,6 +1491,24 @@ describe('code fixes', () => {
       });
     });
   });
+
+  it('should bail out without initializing the compiler for unhandled error codes', () => {
+    const project = createModuleAndProjectWithDeclarations(env, 'test', {
+      'app.ts': `export class Foo { x: UnknownType; }`,
+    });
+    const appFile = project.openFile('app.ts');
+    appFile.moveCursorToText('Unknown¦Type');
+
+    // TS2304 ("Cannot find name") has no Angular code fixes.
+    const actions = project.getCodeFixesAtPosition(
+      'app.ts',
+      appFile.cursor,
+      appFile.cursor,
+      [2304],
+    );
+    expect(actions).toEqual([]);
+    expect(project.ngLS.compilerFactory['compiler']).toBeNull();
+  });
 });
 
 type ActionChanges = {
