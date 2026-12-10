@@ -15,10 +15,12 @@ ts_project(
         ":node_modules/vscode-languageserver-textdocument",
         ":node_modules/vscode-uri",
         "//:node_modules/@types/node",
+        "//:node_modules/typescript",
         "//ngp-vscode-ng-language-service:node_modules/vscode-jsonrpc",
         "//packages/compiler-cli",
         "//packages/compiler-cli/preprocessor",
         "//packages/compiler-cli/preprocessor/language-service",
+        "//vscode-ng-language-service/server/src:shared_lsp",
     ],
 )
 

@@ -11,6 +11,9 @@ export default {
   define: {
     'import.meta.url': '__ngp_import_meta_url',
   },
+  // Prefer ESM entry points (e.g. vscode-html-languageservice / vscode-css-languageservice ship
+  // UMD in `main` whose relative requires esbuild cannot statically bundle).
+  mainFields: ['module', 'main'],
   // Workaround for https://github.com/aspect-build/rules_esbuild/issues/58
   resolveExtensions: ['.js'],
 };
