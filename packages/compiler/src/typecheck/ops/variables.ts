@@ -7,10 +7,24 @@
  */
 
 import {Template, Variable} from '../../render3/r3_ast';
+import {ExpressionIdentifier} from '../comments';
 import {TcbOp} from './base';
 import type {Context} from './context';
 import type {Scope} from './scope';
 import {declareVariable, TcbExpr} from './codegen';
+
+/**
+ * Tags an ambient (zero-width span) block variable's TCB identifier with its template variable
+ * name so `SymbolBuilder` can disambiguate declarations that share the same empty source span.
+ */
+function tagAmbientVariableId(tcb: Context, id: TcbExpr, variable: Variable): void {
+  if (
+    tcb.env.config.enableTemplateTypeChecker &&
+    variable.sourceSpan.start.offset === variable.sourceSpan.end.offset
+  ) {
+    id.addExpressionIdentifier(ExpressionIdentifier.IMPLICIT_VARIABLE, variable.name);
+  }
+}
 
 /**
  * A `TcbOp` which renders a variable that is implicitly available within a block (e.g. `$count`
@@ -32,6 +46,7 @@ export class TcbBlockImplicitVariableOp extends TcbOp {
 
   override execute(): TcbExpr {
     const id = new TcbExpr(this.tcb.allocateId());
+    tagAmbientVariableId(this.tcb, id, this.variable);
     id.addParseSpanInfo(this.variable.keySpan);
     const variable = declareVariable(id, this.type);
     variable.addParseSpanInfo(this.variable.sourceSpan);
@@ -103,6 +118,7 @@ export class TcbBlockVariableOp extends TcbOp {
 
   override execute(): TcbExpr {
     const id = new TcbExpr(this.tcb.allocateId());
+    tagAmbientVariableId(this.tcb, id, this.variable);
     id.addParseSpanInfo(this.variable.keySpan);
     this.initializer.wrapForTypeChecker();
     const variable = new TcbExpr(`var ${id.print()} = ${this.initializer.print()}`);

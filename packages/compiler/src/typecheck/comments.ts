@@ -19,4 +19,5 @@ export enum ExpressionIdentifier {
   COMPONENT_COMPLETION = 'COMPCOMP',
   EVENT_PARAMETER = 'EP',
   VARIABLE_AS_EXPRESSION = 'VAE',
+  IMPLICIT_VARIABLE = 'IV',
 }

@@ -14,6 +14,7 @@ import {
   ParseSourceSpan,
   PropertyRead,
   SafePropertyRead,
+  ScopedNode,
   TemplateEntity,
   TmplAstElement,
   TmplAstHostElement,
@@ -191,7 +192,7 @@ export interface TemplateTypeChecker {
    * template variables which are in scope for that expression.
    */
   getGlobalCompletions(
-    context: TmplAstTemplate | null,
+    context: ScopedNode | null,
     component: ts.ClassDeclaration,
     node: AST | TmplAstNode,
   ): GlobalCompletion | null;

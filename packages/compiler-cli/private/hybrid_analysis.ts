@@ -7,11 +7,19 @@
  */
 
 export {
+  CompletionKind,
+  type GlobalCompletion,
+  type LetDeclarationCompletion,
+  type ReferenceCompletion,
+  type TcbLocation,
   type TemplateDiagnostic,
   type SourceMapping,
   type SymbolReference,
   SymbolKind,
+  type VariableCompletion,
 } from '../src/ngtsc/typecheck/api';
+export type {AbsoluteFsPath} from '../src/ngtsc/file_system';
+export {type CompletionBoundTarget, CompletionEngine} from '../src/ngtsc/typecheck/src/completion';
 export {RegistryDomSchemaChecker} from '../src/ngtsc/typecheck/src/dom';
 export {Environment} from '../src/ngtsc/typecheck/src/environment';
 export {ImportManager} from '../src/ngtsc/translator';

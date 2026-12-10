@@ -19,6 +19,7 @@ import {
   PropertyRead,
   ReferenceTarget,
   SafePropertyRead,
+  ScopedNode,
   TemplateEntity,
   TmplAstBoundAttribute,
   TmplAstBoundEvent,
@@ -830,7 +831,7 @@ export class TemplateTypeCheckerImpl implements TemplateTypeChecker {
   }
 
   getGlobalCompletions(
-    context: TmplAstTemplate | null,
+    context: ScopedNode | null,
     component: ts.ClassDeclaration,
     node: AST | TmplAstNode,
   ): GlobalCompletion | null {
@@ -939,7 +940,7 @@ export class TemplateTypeCheckerImpl implements TemplateTypeChecker {
       return null;
     }
 
-    const engine = new CompletionEngine(tcb, data, tcbPath, tcbIsShim);
+    const engine = new CompletionEngine(tcb, data.boundTarget, tcbPath, tcbIsShim);
     this.completionCache.set(component, engine);
     return engine;
   }
