@@ -319,7 +319,8 @@ function parseNumberFormat(format: string, minusSign = '-'): ParsedNumberFormat 
 
   const patternParts = format.split(PATTERN_SEP);
   const positive = patternParts[0];
-  const negative = patternParts[1];
+  // The `-` in a pattern is a placeholder for the minus sign symbol of the locale.
+  const negative = patternParts[1]?.replace('-', minusSign);
 
   const positiveParts =
       positive.indexOf(DECIMAL_SEP) !== -1
