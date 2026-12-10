@@ -12,6 +12,8 @@ import localeAr from '../../locales/ar';
 import localeEn from '../../locales/en';
 import localeEsUS from '../../locales/es-US';
 import localeFr from '../../locales/fr';
+import localeHe from '../../locales/he';
+import localeNb from '../../locales/nb';
 
 describe('Format number', () => {
   beforeAll(() => {
@@ -19,6 +21,8 @@ describe('Format number', () => {
     ɵregisterLocaleData(localeEsUS);
     ɵregisterLocaleData(localeFr);
     ɵregisterLocaleData(localeAr);
+    ɵregisterLocaleData(localeHe);
+    ɵregisterLocaleData(localeNb);
   });
 
   afterAll(() => ɵunregisterLocaleData());
@@ -175,6 +179,14 @@ describe('Format number', () => {
         // BHD has a default number of digits of 3
         expect(formatCurrency(5.1234, ɵDEFAULT_LOCALE_ID, 'BHD', 'BHD')).toEqual('BHD5.123');
         expect(formatCurrency(5.1234, ɵDEFAULT_LOCALE_ID, 'BHD', 'BHD', '.1-2')).toEqual('BHD5.12');
+      });
+
+      it('should use the locale minus sign when the locale has a negative currency pattern', () => {
+        expect(formatCurrency(-5.12, 'nb', 'kr')).toEqual('\u22125,12\u00a0kr');
+        // In RTL locales the minus sign symbol carries a left-to-right mark, which keeps the sign in
+        // front of the number.
+        expect(formatCurrency(-5.12, 'ar', '$')).toEqual('\u200f\u200e-5.12\u00a0$');
+        expect(formatCurrency(-5.12, 'he', '$')).toEqual('\u200f\u200e-5.12\u00a0\u200f$');
       });
 
       it('should support non-normalized locales', () => {
