@@ -1009,7 +1009,7 @@ export class ComponentDecoratorHandler implements DecoratorHandler<
               this.reflector,
               this.isCore,
               this.annotateForClosureCompiler,
-              (dec) => transformDecoratorResources(dec, component, styles, template),
+              (dec) => transformDecoratorResources(dec, component, styles, template, this.isCore),
               this.undecoratedMetadataExtractor,
             )
           : null,
