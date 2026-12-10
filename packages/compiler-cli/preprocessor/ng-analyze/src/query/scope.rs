@@ -101,6 +101,18 @@ async fn build_scope_declaration(
     DeclarationData::from_class_info(decl_ref, info, &flattened, false)
 }
 
+/// Cycle and memoization state for a single NgModule `exports` walk.
+///
+/// Only active ancestors sit in `on_stack`, so repeated or diamond re-exports of the same
+/// NgModule are still visited in order (matching `ngtsc`'s `LocalModuleScopeRegistry` and
+/// `MetadataDtsModuleScopeResolver`) rather than skipped after the first branch.
+#[derive(Default)]
+struct ExportsScopeWalk {
+    memo: HashMap<ReferenceId, Vec<DeclarationData>>,
+    on_stack: HashSet<ReferenceId>,
+    cuts: u32,
+}
+
 impl QueryEngine {
     /// All declarations (components/directives/pipes) transitively exported by an NgModule.
     pub(crate) async fn exports_scope_body(
@@ -108,10 +120,9 @@ impl QueryEngine {
         reference_id: ReferenceId,
         ctx: &QueryContext,
     ) -> Arc<Vec<DeclarationData>> {
-        let mut visited = HashSet::new();
-        visited.insert(reference_id);
+        let mut walk = ExportsScopeWalk::default();
         Arc::new(
-            self.exports_scope_internal(reference_id, ctx, &mut visited, ScopeFileFilter::All)
+            self.exports_scope_internal(reference_id, ctx, &mut walk, ScopeFileFilter::All)
                 .await,
         )
     }
@@ -120,17 +131,26 @@ impl QueryEngine {
         self: &'a Arc<Self>,
         reference_id: ReferenceId,
         ctx: &'a QueryContext,
-        visited: &'a mut HashSet<ReferenceId>,
+        walk: &'a mut ExportsScopeWalk,
         filter: ScopeFileFilter<'a>,
     ) -> BoxFuture<'a, Vec<DeclarationData>> {
         async move {
             if !filter.allows(reference_id.file) {
                 return Vec::new();
             }
+            if let Some(cached) = walk.memo.get(&reference_id) {
+                return cached.clone();
+            }
+            if !walk.on_stack.insert(reference_id) {
+                walk.cuts += 1;
+                return Vec::new();
+            }
+            let cuts_before = walk.cuts;
 
             let local_result = ctx.analyze_file_syntax(reference_id.file).await;
 
             let Some(ng_module) = find_ng_module(reference_id, &local_result) else {
+                walk.on_stack.remove(&reference_id);
                 return Vec::new();
             };
 
@@ -158,12 +178,8 @@ impl QueryEngine {
                         }
 
                         if info.class_type == ClassType::NgModule {
-                            if !visited.insert(info.reference_id) {
-                                continue;
-                            }
-
                             let sub_scope = self
-                                .exports_scope_internal(info.reference_id, ctx, visited, filter)
+                                .exports_scope_internal(info.reference_id, ctx, walk, filter)
                                 .await;
                             if filter.is_bounded() {
                                 // In-unit source NgModules never propagate package owning
@@ -199,7 +215,20 @@ impl QueryEngine {
                 }
             }
 
-            deduplicate_ngmodule_scope(resolved_declarations)
+            walk.on_stack.remove(&reference_id);
+            // Source NgModules deduplicate exports with Map::set semantics
+            // (`LocalModuleScopeRegistry`), whereas `.d.ts` NgModules keep all entries in order
+            // (`MetadataDtsModuleScopeResolver`) so standalone consumers keep the first entry while
+            // NgModule consumers overwrite with the last.
+            let result = if self.is_dts_file(reference_id.file) {
+                resolved_declarations
+            } else {
+                deduplicate_ngmodule_scope(resolved_declarations)
+            };
+            if walk.cuts == cuts_before {
+                walk.memo.insert(reference_id, result.clone());
+            }
+            result
         }
         .boxed()
     }
@@ -269,11 +298,10 @@ impl QueryEngine {
         // Imported NgModules' exports are expanded before local declarations (matching ngtsc).
         if let Some(ref imports_resolved) = ng_module.imports {
             if let Some(references) = scope_references(imports_resolved, ctx, filter).await {
-                let mut visited_modules = HashSet::new();
                 let all_resolved = self
                     .expand_ngmodule_scope_async(
+                        reference_id,
                         &references,
-                        &mut visited_modules,
                         &mut resolved_declarations,
                         ctx,
                         filter,
@@ -338,84 +366,80 @@ impl QueryEngine {
         Arc::new(export_names_by_decl(&table))
     }
 
-    /// Recursively and concurrently expands the imports graph of an NgModule.
-    fn expand_ngmodule_scope_async<'a>(
-        self: &'a Arc<Self>,
-        references: &'a [crate::types::analysis::Reference],
-        visited_modules: &'a mut HashSet<ReferenceId>,
-        out_declarations: &'a mut Vec<DeclarationData>,
-        ctx: &'a QueryContext,
-        filter: ScopeFileFilter<'a>,
-    ) -> BoxFuture<'a, bool> {
-        async move {
-            let mut all_resolved = true;
-            let mut resolve_futures = Vec::new();
-            for r in references {
-                if !filter.allows(r.file) {
-                    continue;
-                }
-                resolve_futures.push((r, resolve_scope_reference(r, ctx, filter)));
+    /// Expands the `imports` list of an NgModule, resolving each entry concurrently and preserving
+    /// repeated module imports so `deduplicate_ngmodule_scope` applies `Map::set` overwrite
+    /// semantics (`LocalModuleScopeRegistry`).
+    async fn expand_ngmodule_scope_async(
+        self: &Arc<Self>,
+        ng_module_id: ReferenceId,
+        references: &[crate::types::analysis::Reference],
+        out_declarations: &mut Vec<DeclarationData>,
+        ctx: &QueryContext,
+        filter: ScopeFileFilter<'_>,
+    ) -> bool {
+        let mut all_resolved = true;
+        let mut resolve_futures = Vec::new();
+        for r in references {
+            if !filter.allows(r.file) {
+                continue;
             }
-
-            let (items, futures): (Vec<_>, Vec<_>) = resolve_futures.into_iter().unzip();
-            let results = futures::future::join_all(futures).await;
-
-            for (r, resolved_info) in items.into_iter().zip(results) {
-                let Some(info) = resolved_info else {
-                    all_resolved = false;
-                    continue;
-                };
-                if !filter.allows(info.reference_id.file) {
-                    continue;
-                }
-
-                if info.class_type == ClassType::NgModule {
-                    if !visited_modules.insert(info.reference_id) {
-                        continue;
-                    }
-
-                    if filter.is_bounded() {
-                        // Cannot call `ctx.ngmodule_exports_scope`, which is unbounded and would
-                        // parse external `.d.ts` exports. In-unit NgModule graphs are small and
-                        // cached at the declaring module via `LocalNgModuleImportsScope`, and
-                        // in-unit source modules never propagate owning references.
-                        let mut visited_exports = HashSet::new();
-                        visited_exports.insert(info.reference_id);
-                        let sub_scope = self
-                            .exports_scope_internal(
-                                info.reference_id,
-                                ctx,
-                                &mut visited_exports,
-                                filter,
-                            )
-                            .await;
-                        out_declarations.extend(sub_scope);
-                    } else {
-                        let sub_scope = ctx.ngmodule_exports_scope(info.reference_id).await;
-                        let mapped = propagate_owning_reference_validated(
-                            ctx,
-                            &sub_scope,
-                            &r.owning_reference,
-                            info.reference_id.file,
-                        )
-                        .await;
-                        out_declarations.extend(mapped);
-                    }
-                } else if info.class_type == ClassType::Component
-                    || info.class_type == ClassType::Directive
-                    || info.class_type == ClassType::Pipe
-                {
-                    let decl_ref = self.ngmodule_imported_declaration_ref(r, &info);
-                    if let Some(resolved) =
-                        build_scope_declaration(decl_ref, &info, ctx, filter).await
-                    {
-                        out_declarations.push(resolved);
-                    }
-                }
-            }
-            all_resolved
+            resolve_futures.push((r, resolve_scope_reference(r, ctx, filter)));
         }
-        .boxed()
+
+        let (items, futures): (Vec<_>, Vec<_>) = resolve_futures.into_iter().unzip();
+        let results = futures::future::join_all(futures).await;
+        let mut bounded_walk = filter.is_bounded().then(ExportsScopeWalk::default);
+
+        for (r, resolved_info) in items.into_iter().zip(results) {
+            let Some(info) = resolved_info else {
+                all_resolved = false;
+                continue;
+            };
+            if !filter.allows(info.reference_id.file) {
+                continue;
+            }
+
+            if info.class_type == ClassType::NgModule {
+                // `LocalModuleScopeRegistry` returns `'cycle'` and skips an NgModule importing
+                // itself. Repeated imports of other NgModules are NOT skipped because later entries
+                // overwrite earlier references in `compilationDirectives`/`compilationPipes`.
+                if info.reference_id == ng_module_id {
+                    continue;
+                }
+
+                if let Some(walk) = bounded_walk.as_mut() {
+                    // Cannot call `ctx.ngmodule_exports_scope`, which is unbounded and would parse
+                    // external `.d.ts` exports. In-unit NgModule graphs are small and cached at the
+                    // declaring module via `LocalNgModuleImportsScope`, and in-unit source modules
+                    // never propagate owning references.
+                    let sub_scope = self
+                        .exports_scope_internal(info.reference_id, ctx, walk, filter)
+                        .await;
+                    out_declarations.extend(sub_scope);
+                } else {
+                    let sub_scope = ctx.ngmodule_exports_scope(info.reference_id).await;
+                    let mapped = propagate_owning_reference_validated(
+                        ctx,
+                        &sub_scope,
+                        &r.owning_reference,
+                        info.reference_id.file,
+                    )
+                    .await;
+                    out_declarations.extend(mapped);
+                }
+            } else if info.class_type == ClassType::Component
+                || info.class_type == ClassType::Directive
+                || info.class_type == ClassType::Pipe
+            {
+                let decl_ref = self.ngmodule_imported_declaration_ref(r, &info);
+                if let Some(resolved) =
+                    build_scope_declaration(decl_ref, &info, ctx, filter).await
+                {
+                    out_declarations.push(resolved);
+                }
+            }
+        }
+        all_resolved
     }
 
     /// Reference carried by a standalone directive/component/pipe imported into an `@NgModule`.
@@ -1289,5 +1313,214 @@ mod tests {
             "./star".to_owned(),
             ImportKind::ReExport
         )));
+    }
+
+    #[test]
+    fn repeated_ngmodule_import_overwrites_earlier_direct_and_module_entries() {
+        let engine = engine_for(
+            &[
+                (
+                    "/node_modules/dep/src/dep.d.ts",
+                    "import * as i0 from '@angular/core';\n\
+                     export declare class Dep {\n\
+                       static ɵcmp: i0.ɵɵComponentDeclaration<Dep, 'dep-cmp', never, {}, {}, never, never, true, never>;\n\
+                     }\n\
+                     export declare class DepPipe {\n\
+                       static ɵpipe: i0.ɵɵPipeDeclaration<DepPipe, 'dep', true>;\n\
+                     }\n",
+                ),
+                (
+                    "/node_modules/dep/index.d.ts",
+                    "import * as i0 from '@angular/core';\n\
+                     import * as i1 from './src/dep';\n\
+                     export * from './src/dep';\n\
+                     export declare class DepModule {\n\
+                       static ɵmod: i0.ɵɵNgModuleDeclaration<DepModule, never, [typeof i1.Dep, typeof i1.DepPipe], [typeof i1.Dep, typeof i1.DepPipe]>;\n\
+                     }\n",
+                ),
+                (
+                    "/node_modules/dep/secondary/index.d.ts",
+                    "import * as i0 from '@angular/core';\n\
+                     import * as i1 from '../src/dep';\n\
+                     export * from '../src/dep';\n\
+                     export declare class OtherModule {\n\
+                       static ɵmod: i0.ɵɵNgModuleDeclaration<OtherModule, never, [typeof i1.Dep, typeof i1.DepPipe], [typeof i1.Dep, typeof i1.DepPipe]>;\n\
+                     }\n",
+                ),
+                (
+                    "/host.ts",
+                    "import { Component, NgModule } from '@angular/core';\n\
+                     import { Dep, DepModule, DepPipe } from 'dep';\n\
+                     import { OtherModule } from 'dep/secondary';\n\
+                     @Component({ selector: 'h1', standalone: false, template: '' })\n\
+                     export class H1 {}\n\
+                     @NgModule({ declarations: [H1], imports: [DepModule, Dep, DepPipe, DepModule] })\n\
+                     export class ModRepeatedAfterDirect {}\n\
+                     @NgModule({ declarations: [H1], imports: [DepModule, OtherModule, DepModule] })\n\
+                     export class ModRepeatedAfterOther {}\n",
+                ),
+            ],
+            "/host.ts",
+        );
+        let ctx = QueryContext::new(engine.clone());
+        let host_id = engine.intern_path("/host.ts");
+
+        futures::executor::block_on(async {
+            let syntax = ctx.analyze_file_syntax(host_id).await;
+
+            let m1 = syntax
+                .class_index
+                .get("ModRepeatedAfterDirect")
+                .expect("ModRepeatedAfterDirect indexed");
+            let s1 = ctx.ngmodule_imports_scope(m1.reference_id).await;
+            let dep_after_direct = s1
+                .declarations
+                .iter()
+                .find(|d| d.reference.name == "Dep")
+                .expect("Dep in scope");
+            assert!(
+                !dep_after_direct.reference.aliases.contains_key(&host_id),
+                "later DepModule should overwrite direct Dep's local alias"
+            );
+            let pipe_after_direct = s1
+                .declarations
+                .iter()
+                .find(|d| d.reference.name == "DepPipe")
+                .expect("DepPipe in scope");
+            assert!(
+                !pipe_after_direct.reference.aliases.contains_key(&host_id),
+                "later DepModule should overwrite direct DepPipe's local alias"
+            );
+
+            let m2 = syntax
+                .class_index
+                .get("ModRepeatedAfterOther")
+                .expect("ModRepeatedAfterOther indexed");
+            let s2 = ctx.ngmodule_imports_scope(m2.reference_id).await;
+            let dep_after_other = s2
+                .declarations
+                .iter()
+                .find(|d| d.reference.name == "Dep")
+                .expect("Dep in scope");
+            assert_eq!(
+                dep_after_other
+                    .reference
+                    .owning_reference
+                    .as_ref()
+                    .map(|o| o.specifier()),
+                Some("dep")
+            );
+        });
+    }
+
+    #[test]
+    fn dts_diamond_and_source_repeated_exports_and_cycles() {
+        let engine = engine_for(
+            &[
+                (
+                    "/node_modules/dep/src/dep.d.ts",
+                    "import * as i0 from '@angular/core';\n\
+                     export declare class Dep {\n\
+                       static ɵcmp: i0.ɵɵComponentDeclaration<Dep, 'dep-cmp', never, {}, {}, never, never, true, never>;\n\
+                     }\n",
+                ),
+                (
+                    "/node_modules/dep/index.d.ts",
+                    "import * as i0 from '@angular/core';\n\
+                     import * as i1 from './src/dep';\n\
+                     export * from './src/dep';\n\
+                     export declare class DepModule {\n\
+                       static ɵmod: i0.ɵɵNgModuleDeclaration<DepModule, never, [typeof i1.Dep], [typeof i1.Dep]>;\n\
+                     }\n",
+                ),
+                (
+                    "/node_modules/dep/secondary/index.d.ts",
+                    "import * as i0 from '@angular/core';\n\
+                     import * as i1 from '../src/dep';\n\
+                     export * from '../src/dep';\n\
+                     export declare class OtherModule {\n\
+                       static ɵmod: i0.ɵɵNgModuleDeclaration<OtherModule, never, [typeof i1.Dep], [typeof i1.Dep]>;\n\
+                     }\n",
+                ),
+                (
+                    "/node_modules/diamond/index.d.ts",
+                    "import * as i0 from '@angular/core';\n\
+                     import * as a from 'dep';\n\
+                     import * as b from 'dep/secondary';\n\
+                     export declare class SameA { static ɵmod: i0.ɵɵNgModuleDeclaration<SameA, never, [typeof a.DepModule], [typeof a.DepModule]>; }\n\
+                     export declare class Mid { static ɵmod: i0.ɵɵNgModuleDeclaration<Mid, never, [typeof b.OtherModule], [typeof b.OtherModule]>; }\n\
+                     export declare class SameB { static ɵmod: i0.ɵɵNgModuleDeclaration<SameB, never, [typeof a.DepModule], [typeof a.DepModule]>; }\n\
+                     export declare class DiamondPS { static ɵmod: i0.ɵɵNgModuleDeclaration<DiamondPS, never, [typeof SameA, typeof Mid], [typeof SameA, typeof Mid]>; }\n\
+                     export declare class DiamondSame { static ɵmod: i0.ɵɵNgModuleDeclaration<DiamondSame, never, [typeof SameA, typeof Mid, typeof SameB], [typeof SameA, typeof Mid, typeof SameB]>; }\n",
+                ),
+                (
+                    "/mid.ts",
+                    "import { NgModule } from '@angular/core';\n\
+                     import { DepModule } from 'dep';\n\
+                     import { OtherModule } from 'dep/secondary';\n\
+                     @NgModule({ imports: [DepModule, OtherModule, DepModule], exports: [DepModule, OtherModule, DepModule] })\n\
+                     export class MidSourceModule {}\n\
+                     @NgModule({ exports: [CyclicB] })\n\
+                     export class CyclicA {}\n\
+                     @NgModule({ imports: [CyclicB], exports: [CyclicA, DepModule] })\n\
+                     export class CyclicB {}\n",
+                ),
+            ],
+            "/mid.ts",
+        );
+        let ctx = QueryContext::new(engine.clone());
+        let diamond_id = engine.intern_path("/node_modules/diamond/index.d.ts");
+        let mid_id = engine.intern_path("/mid.ts");
+
+        futures::executor::block_on(async {
+            let d_syntax = ctx.analyze_file_syntax(diamond_id).await;
+            let diamond_ps = d_syntax
+                .class_index
+                .get("DiamondPS")
+                .expect("DiamondPS indexed");
+            let ps_exports = ctx.ngmodule_exports_scope(diamond_ps.reference_id).await;
+            let ps_specs: Vec<Option<&str>> = ps_exports
+                .iter()
+                .map(|d| d.reference.owning_reference.as_ref().map(|o| o.specifier()))
+                .collect();
+            assert_eq!(ps_specs, vec![Some("dep"), Some("dep/secondary")]);
+
+            let diamond_same = d_syntax
+                .class_index
+                .get("DiamondSame")
+                .expect("DiamondSame indexed");
+            let same_exports = ctx.ngmodule_exports_scope(diamond_same.reference_id).await;
+            let same_specs: Vec<Option<&str>> = same_exports
+                .iter()
+                .map(|d| d.reference.owning_reference.as_ref().map(|o| o.specifier()))
+                .collect();
+            assert_eq!(
+                same_specs,
+                vec![Some("dep"), Some("dep/secondary"), Some("dep")]
+            );
+
+            let m_syntax = ctx.analyze_file_syntax(mid_id).await;
+            let mid_src = m_syntax
+                .class_index
+                .get("MidSourceModule")
+                .expect("MidSourceModule indexed");
+            let mid_exports = ctx.ngmodule_exports_scope(mid_src.reference_id).await;
+            assert_eq!(mid_exports.len(), 1);
+            assert_eq!(
+                mid_exports[0]
+                    .reference
+                    .owning_reference
+                    .as_ref()
+                    .map(|o| o.specifier()),
+                Some("dep")
+            );
+
+            // Cyclic exports + self-import terminate cleanly and still yield DepModule's export.
+            let cyclic_b = m_syntax.class_index.get("CyclicB").expect("CyclicB indexed");
+            let cyclic_exports = ctx.ngmodule_exports_scope(cyclic_b.reference_id).await;
+            assert_eq!(cyclic_exports.len(), 1);
+            let cyclic_imports = ctx.ngmodule_imports_scope(cyclic_b.reference_id).await;
+            assert!(cyclic_imports.is_complete);
+        });
     }
 }
