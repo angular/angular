@@ -6,7 +6,7 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {Component, computed, input} from '@angular/core';
+import {Component, input} from '@angular/core';
 import {MatToolbar} from '@angular/material/toolbar';
 import {BoundaryBlock} from '../../../../../../../protocol';
 
@@ -18,20 +18,4 @@ import {BoundaryBlock} from '../../../../../../../protocol';
 })
 export class BoundaryViewComponent {
   protected readonly boundary = input.required<NonNullable<BoundaryBlock>>();
-
-  protected readonly printableError = computed<string | null>(() => {
-    const error = this.boundary().error;
-    if (error == null) {
-      return null;
-    }
-    if (error instanceof Error) {
-      return error.stack ?? null;
-    }
-
-    try {
-      return String(error);
-    } catch {
-      return '[unprintable]';
-    }
-  });
 }

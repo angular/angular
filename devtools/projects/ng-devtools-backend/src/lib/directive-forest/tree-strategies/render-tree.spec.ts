@@ -31,7 +31,7 @@ describe('render tree extraction', () => {
     controlFlowBlocksMap = new Map();
 
     // Control flow blocks are filtered out by default.
-    getConfig().set({deferBlocks: true, forBlocks: true});
+    getConfig().set({deferBlocks: true, forBlocks: true, boundaryBlocks: true});
 
     (window as any).ng = {
       getDirectiveMetadata(dir: any): DirectiveDebugMetadata | null {
@@ -51,7 +51,7 @@ describe('render tree extraction', () => {
 
   afterEach(() => {
     delete (window as any).ng;
-    getConfig().set({deferBlocks: false, forBlocks: false});
+    getConfig().set({deferBlocks: false, forBlocks: false, boundaryBlocks: false});
   });
 
   it('should detect Angular Ivy apps', () => {
@@ -196,6 +196,68 @@ describe('render tree extraction', () => {
       jasmine.objectContaining({
         tagName: 'nested-defer-child',
         nativeElement: nestedDeferChildNode,
+      }),
+    );
+  });
+
+  it('should extract an errored @boundary block', () => {
+    // Represent:
+    //
+    // <app>
+    //   @boundary {
+    //     <broken-child />
+    //   } @error {
+    //     <error-fallback />
+    //   }
+    //   <child />
+    // </app>
+    //
+    // Since the boundary is in an errored state, only
+    // the content of the `@error` branch is rendered.
+
+    const appNode = document.createElement('app');
+    const boundaryHostNode = document.createElement('comment');
+    const errorFallbackNode = document.createElement('error-fallback');
+    const childNode = document.createElement('child');
+
+    appNode.appendChild(boundaryHostNode);
+    appNode.appendChild(errorFallbackNode);
+    appNode.appendChild(childNode);
+
+    componentMap.set(appNode, {});
+    componentMap.set(errorFallbackNode, {});
+    componentMap.set(childNode, {});
+
+    controlFlowBlocksMap.set(appNode, [
+      {
+        type: ControlFlowBlockType.Boundary,
+        hostNode: boundaryHostNode,
+        rootNodes: [errorFallbackNode],
+        error: new Error('Boom'),
+        errorBranchesCount: 1,
+        componentTag: 'broken-child',
+      },
+    ]);
+
+    const rtree = treeStrategy.build(appNode);
+
+    expect(rtree.length).toBe(1);
+    expect(rtree[0].children.map((c) => c.tagName)).toEqual(['@boundary', 'child']);
+
+    const boundaryNode = rtree[0].children[0];
+    expect(boundaryNode.controlFlowBlock).toEqual(
+      jasmine.objectContaining({
+        type: ControlFlowBlockType.Boundary,
+        errored: true,
+        errorBranchesCount: 1,
+        componentTag: 'broken-child',
+      }),
+    );
+    expect(boundaryNode.children.length).toBe(1);
+    expect(boundaryNode.children[0]).toEqual(
+      jasmine.objectContaining({
+        tagName: 'error-fallback',
+        nativeElement: errorFallbackNode,
       }),
     );
   });

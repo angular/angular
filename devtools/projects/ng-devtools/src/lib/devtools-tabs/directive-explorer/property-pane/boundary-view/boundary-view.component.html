@@ -3,20 +3,20 @@
 <mat-toolbar class="section-heading">Error handlers count</mat-toolbar>
 <div class="details">{{ boundary.errorBranchesCount }}</div>
 
-@if (boundary.error) {
-  <mat-toolbar class="section-heading">Errored component name</mat-toolbar>
+@if (boundary.errored) {
+  <mat-toolbar class="section-heading">Errored component tag</mat-toolbar>
   <div class="details">
-    @if (boundary.componentName) {
-      <span class="pill">{{ boundary.componentName }}</span>
+    @if (boundary.componentTag) {
+      <span class="pill">{{ boundary.componentTag }}</span>
     } @else {
       <span>unavailable</span>
     }
   </div>
 }
 
-@if (printableError(); as error) {
+@if (boundary.printableError) {
   <mat-toolbar class="section-heading">Error</mat-toolbar>
   <div class="details">
-    <pre>{{ error }}</pre>
+    <pre>{{ boundary.printableError }}</pre>
   </div>
 }

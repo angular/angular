@@ -72,9 +72,12 @@ export function mapToDevtoolsControlFlowModel(
       return {
         id: `boundaryId-${rootId}-${iteratorCurrentIdx}`,
         type: ControlFlowBlockType.Boundary,
-        error: block.error,
+        // Check boundary_conditions.ts > generateBoundaryConditions.
+        // Only blocks with `null` errors are considered non-errored.
+        errored: block.error !== null,
+        printableError: serializeBoundaryError(block.error),
         errorBranchesCount: block.errorBranchesCount,
-        componentName: block.componentName,
+        componentTag: block.componentTag,
       } satisfies BoundaryBlock as BoundaryBlock;
   }
 }
@@ -159,4 +162,25 @@ function getRenderedBlock(deferBlock: DeferBlockDataInternal): RenderedDeferBloc
     return 'defer';
   }
   return null;
+}
+
+function serializeBoundaryError(error: any): string | undefined {
+  if (error == null) {
+    return undefined;
+  }
+  if (error instanceof Error) {
+    if (!error.stack) {
+      return error.message;
+    }
+    const header = String(error);
+
+    // This should cover the case where Firefox won't include the header in the stack.
+    return error.stack.startsWith(header) ? error.stack : `${header}\n${error.stack}`;
+  }
+
+  try {
+    return String(error);
+  } catch {
+    return '[unprintable]';
+  }
 }
