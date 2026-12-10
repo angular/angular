@@ -32,25 +32,25 @@ export class ForeignParamDirective {
       type: ForeignParamDirective,
       selectors: [['', 'appForeignParam', '']],
     });
-  static {
-    (typeof ngDevMode === 'undefined' || ngDevMode) &&
-      i0.ɵsetClassMetadata(
-        ForeignParamDirective,
-        [
-          {
-            type: Directive,
-            args: [
-              {
-                selector: '[appForeignParam]',
-              },
-            ],
-          },
-        ],
-        (): any => [{ type: Dep, decorators: [] }],
-        null,
-      );
-  }
 }
+((): any => {
+  (typeof ngDevMode === 'undefined' || ngDevMode) &&
+    i0.ɵsetClassMetadata(
+      ForeignParamDirective,
+      [
+        {
+          type: Directive,
+          args: [
+            {
+              selector: '[appForeignParam]',
+            },
+          ],
+        },
+      ],
+      (): any => [{ type: Dep, decorators: [] }],
+      null,
+    );
+})();
 
 ```
 
@@ -118,26 +118,26 @@ export class UnexpectedCoreComponent {
       },
       encapsulation: 2,
     });
-  static {
-    (typeof ngDevMode === 'undefined' || ngDevMode) &&
-      i0.ɵsetClassMetadata(
-        UnexpectedCoreComponent,
-        [
-          {
-            type: Component,
-            args: [
-              {
-                selector: 'unexpected-core',
-                template: '<div>Unexpected</div>',
-              },
-            ],
-          },
-        ],
-        (): any => [{ type: Dep }, { type: Dep, decorators: [{ type: Injectable }] }],
-        null,
-      );
-  }
 }
+((): any => {
+  (typeof ngDevMode === 'undefined' || ngDevMode) &&
+    i0.ɵsetClassMetadata(
+      UnexpectedCoreComponent,
+      [
+        {
+          type: Component,
+          args: [
+            {
+              selector: 'unexpected-core',
+              template: '<div>Unexpected</div>',
+            },
+          ],
+        },
+      ],
+      (): any => [{ type: Dep }, { type: Dep, decorators: [{ type: Injectable }] }],
+      null,
+    );
+})();
 ((): any => {
   (typeof ngDevMode === 'undefined' || ngDevMode) &&
     i0.ɵsetClassDebugInfo(UnexpectedCoreComponent, {

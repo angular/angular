@@ -2308,7 +2308,7 @@ function appendCompiledClass(
     const emitOutsideClass =
       ctx.compilationMode === 'partial' ||
       !!ctx.complianceMode ||
-      !!compiled.classMeta.hasNonAngularClassDecorators;
+      !!compiled.classMeta.hasNonAngularDecorators;
     const metadata = printSetClassMetadata(classMetadataStmt, printer, emitOutsideClass);
     if (emitOutsideClass) {
       out.appendRight(span.end, '\n' + metadata);
@@ -2901,8 +2901,8 @@ function buildSetClassMetadata(
 
 /**
  * Prints a `ɵsetClassMetadata` statement: as a trailing statement after the class declaration
- * (in compliance mode or when non-Angular class decorators are present), or as a static block
- * inside the class otherwise.
+ * (in compliance mode, partial compilation, or when non-Angular decorators are present), or as a
+ * static block inside the class otherwise.
  */
 function printSetClassMetadata(
   statement: o.Statement,

@@ -1121,6 +1121,8 @@ pub struct ClassMetadata {
     pub control_create: Option<ControlCreateMetadata>,
     pub is_exported: bool,
     pub has_non_exported_bounds: bool,
+    /// Whether the class has any non-Angular (or otherwise unstripped) class, member, or
+    /// parameter decorators that cause TypeScript to emit `__decorate(...)` after the class.
     #[serde(default)]
-    pub has_non_angular_class_decorators: bool,
+    pub has_non_angular_decorators: bool,
 }

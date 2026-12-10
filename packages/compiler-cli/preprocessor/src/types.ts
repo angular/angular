@@ -281,7 +281,11 @@ export interface ClassMetadata {
   controlCreate?: ControlCreateMetadata;
   isExported: boolean;
   hasNonExportedBounds: boolean;
-  hasNonAngularClassDecorators: boolean;
+  /**
+   * Whether the class retains any non-Angular (or otherwise unstripped) class, member, or
+   * parameter decorators that cause TypeScript to emit `__decorate(...)` after the class.
+   */
+  hasNonAngularDecorators: boolean;
 }
 
 export interface CompilationChunk {
