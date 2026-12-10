@@ -6,11 +6,11 @@ use crate::analyzer::class_data::{
 };
 use crate::analyzer::imports::AngularImports;
 
-use super::utils::{extract_literal_string, extract_property_key, is_angular_decorator_named};
+use super::utils::{extract_literal_string, is_angular_decorator_named};
 use crate::evaluator::{EvalInput, Resolved};
 use oxc_span::GetSpan;
 
-/// Parse @HostBinding() decorator on a property or accessor
+/// Parse @HostBinding() decorator on a property, accessor, or method
 pub fn parse_host_binding_decorator<'a>(
     decorator: &Decorator<'a>,
     member_name: ExpressionValueData,
@@ -316,23 +316,45 @@ fn classify_property_key_node(
     }
 }
 
-fn extract_property_host_bindings_listeners<'a>(
+fn extract_host_member_name(key: &oxc_ast::ast::PropertyKey, computed: bool) -> Option<String> {
+    if computed {
+        return None;
+    }
+    match key {
+        oxc_ast::ast::PropertyKey::StaticIdentifier(ident) => Some(ident.name.to_string()),
+        oxc_ast::ast::PropertyKey::StringLiteral(s) => Some(s.value.to_string()),
+        _ => None,
+    }
+}
+
+fn extract_member_host_bindings_listeners<'a>(
     decorators: &[oxc_ast::ast::Decorator<'a>],
     key: &oxc_ast::ast::PropertyKey,
+    computed: bool,
     span: oxc_span::Span,
+    is_accessor: bool,
     eval: &EvalInput<'a, '_>,
     angular_imports: &AngularImports,
 ) -> (Vec<HostBindingData>, Vec<HostListenerData>) {
     let mut host_bindings = Vec::new();
     let mut host_listeners = Vec::new();
-    let Some(prop_name) = extract_property_key(key).map(|n| n.into_owned()) else {
+    let Some(member_name) = extract_host_member_name(key, computed) else {
         return (host_bindings, host_listeners);
     };
-    let name_node = classify_property_key_node(key, prop_name);
-
     let member_span = get_member_span_excluding_decorators(span, decorators);
+    let name_node = classify_property_key_node(key, member_name);
 
     for decorator in decorators {
+        if let Some(listener) = parse_host_listener_decorator(
+            decorator,
+            name_node.clone(),
+            member_span,
+            eval,
+            angular_imports,
+        ) {
+            host_listeners.push(listener);
+        }
+
         if let Some(binding) = parse_host_binding_decorator(
             decorator,
             name_node.clone(),
@@ -340,64 +362,14 @@ fn extract_property_host_bindings_listeners<'a>(
             eval,
             angular_imports,
         ) {
-            host_bindings.push(binding);
-        }
-        if let Some(listener) = parse_host_listener_decorator(
-            decorator,
-            name_node.clone(),
-            member_span,
-            eval,
-            angular_imports,
-        ) {
-            host_listeners.push(listener);
-        }
-    }
-    (host_bindings, host_listeners)
-}
-
-fn extract_method_host_bindings_listeners<'a>(
-    method: &oxc_ast::ast::MethodDefinition<'a>,
-    eval: &EvalInput<'a, '_>,
-    angular_imports: &AngularImports,
-) -> (Vec<HostBindingData>, Vec<HostListenerData>) {
-    let mut host_bindings = Vec::new();
-    let mut host_listeners = Vec::new();
-    let Some(method_name) = extract_property_key(&method.key).map(|n| n.into_owned()) else {
-        return (host_bindings, host_listeners);
-    };
-    let member_span = get_member_span_excluding_decorators(method.span, &method.decorators);
-    let name_node = classify_property_key_node(&method.key, method_name);
-
-    for decorator in &method.decorators {
-        if let Some(listener) = parse_host_listener_decorator(
-            decorator,
-            name_node.clone(),
-            member_span,
-            eval,
-            angular_imports,
-        ) {
-            host_listeners.push(listener);
-        }
-
-        if matches!(
-            method.kind,
-            oxc_ast::ast::MethodDefinitionKind::Get | oxc_ast::ast::MethodDefinitionKind::Set
-        ) {
-            if let Some(binding) = parse_host_binding_decorator(
-                decorator,
-                name_node.clone(),
-                member_span,
-                eval,
-                angular_imports,
-            ) {
-                // Accessor bindings are emitted, but ngtsc only type-checks `@HostBinding`s on
-                // property declarations, so they are tagged for the TCB to skip.
-                // https://github.com/angular/angular/blob/cda8962/packages/compiler-cli/src/ngtsc/annotations/directive/src/shared.ts#L681-L682
-                host_bindings.push(HostBindingData {
-                    is_accessor: true,
-                    ..binding
-                });
-            }
+            // Method and accessor bindings are emitted, but ngtsc only type-checks `@HostBinding`s
+            // on property declarations (`ts.isPropertyDeclaration`), so non-property bindings are
+            // tagged for the TCB to skip.
+            // https://github.com/angular/angular/blob/cda8962/packages/compiler-cli/src/ngtsc/annotations/directive/src/shared.ts#L681-L682
+            host_bindings.push(HostBindingData {
+                is_accessor,
+                ..binding
+            });
         }
     }
     (host_bindings, host_listeners)
@@ -412,49 +384,42 @@ pub fn extract_host_bindings_listeners<'a>(
     let mut host_listeners = Vec::new();
 
     for element in &class.body.body {
-        match element {
-            ClassElement::PropertyDefinition(prop) => {
-                if prop.r#static {
-                    continue;
-                }
-                let (bindings, listeners) = extract_property_host_bindings_listeners(
-                    &prop.decorators,
-                    &prop.key,
-                    prop.span,
-                    eval,
-                    angular_imports,
-                );
-                host_bindings.extend(bindings);
-                host_listeners.extend(listeners);
+        let (decorators, key, computed, span, is_accessor) = match element {
+            ClassElement::PropertyDefinition(prop) if !prop.r#static => (
+                &prop.decorators,
+                &prop.key,
+                prop.computed,
+                prop.span,
+                false,
+            ),
+            ClassElement::AccessorProperty(acc) if !acc.r#static => {
+                (&acc.decorators, &acc.key, acc.computed, acc.span, true)
             }
-
-            ClassElement::AccessorProperty(acc) => {
-                if acc.r#static {
-                    continue;
-                }
-                let (bindings, listeners) = extract_property_host_bindings_listeners(
-                    &acc.decorators,
-                    &acc.key,
-                    acc.span,
-                    eval,
-                    angular_imports,
-                );
-                host_bindings.extend(bindings);
-                host_listeners.extend(listeners);
+            ClassElement::MethodDefinition(method)
+                if !method.r#static
+                    && method.kind != oxc_ast::ast::MethodDefinitionKind::Constructor =>
+            {
+                (
+                    &method.decorators,
+                    &method.key,
+                    method.computed,
+                    method.span,
+                    true,
+                )
             }
-
-            ClassElement::MethodDefinition(method) => {
-                if method.r#static {
-                    continue;
-                }
-                let (bindings, listeners) =
-                    extract_method_host_bindings_listeners(method, eval, angular_imports);
-                host_bindings.extend(bindings);
-                host_listeners.extend(listeners);
-            }
-
-            _ => {}
-        }
+            _ => continue,
+        };
+        let (bindings, listeners) = extract_member_host_bindings_listeners(
+            decorators,
+            key,
+            computed,
+            span,
+            is_accessor,
+            eval,
+            angular_imports,
+        );
+        host_bindings.extend(bindings);
+        host_listeners.extend(listeners);
     }
 
     (host_bindings, host_listeners)
@@ -1089,6 +1054,93 @@ mod tests {
                 .as_ref()
                 .and_then(|n| n.get_optional()),
             Some("attr.title".to_string())
+        );
+    }
+
+    #[test]
+    fn test_extract_host_binding_on_method_and_edge_cases() {
+        let source_text = r#"import {HostBinding, HostListener} from '@angular/core';
+        const SYM = Symbol('sym');
+        class TestComponent {
+            @HostBinding('class.is-highlighted')
+            getHighlighted() { return true; }
+
+            @HostBinding()
+            title() { return 'hi'; }
+
+            @HostBinding('class.a')
+            @HostBinding('class.b')
+            @HostListener('click')
+            multiDecorated() {}
+
+            @HostBinding('attr.data-str')
+            'kebab-method'() {}
+
+            @HostBinding('class.static')
+            static staticMethod() {}
+
+            @HostBinding('class.computed-sym')
+            [SYM]() {}
+
+            @HostBinding('class.computed-lit')
+            ['computed']() {}
+
+            @HostBinding('class.priv')
+            #privateMethod() {}
+
+            @HostBinding('class.numeric')
+            0() {}
+        }
+        "#;
+
+        let (bindings, listeners) = parse_class(source_text);
+
+        assert_eq!(bindings.len(), 5);
+        assert!(bindings.iter().all(|b| b.is_accessor));
+
+        let summary: Vec<_> = bindings
+            .iter()
+            .map(|b| {
+                (
+                    b.member_name.kind.clone(),
+                    b.member_name.text.as_deref(),
+                    b.host_property_name
+                        .as_ref()
+                        .and_then(|n| n.get_optional()),
+                )
+            })
+            .collect();
+        assert_eq!(
+            summary,
+            vec![
+                (
+                    ExpressionValueKind::Identifier,
+                    Some("getHighlighted"),
+                    Some("class.is-highlighted".to_string()),
+                ),
+                (ExpressionValueKind::Identifier, Some("title"), None),
+                (
+                    ExpressionValueKind::Identifier,
+                    Some("multiDecorated"),
+                    Some("class.a".to_string()),
+                ),
+                (
+                    ExpressionValueKind::Identifier,
+                    Some("multiDecorated"),
+                    Some("class.b".to_string()),
+                ),
+                (
+                    ExpressionValueKind::String,
+                    Some("kebab-method"),
+                    Some("attr.data-str".to_string()),
+                ),
+            ]
+        );
+
+        assert_eq!(listeners.len(), 1);
+        assert_eq!(
+            listeners[0].method_name.text.as_deref(),
+            Some("multiDecorated")
         );
     }
 

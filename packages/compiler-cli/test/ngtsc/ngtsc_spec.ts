@@ -5698,6 +5698,48 @@ runInEachFileSystem((os: string) => {
       expect(trim(jsContents)).toContain(trim(hostBindingsFn));
     });
 
+    it('should support @HostBinding on regular methods and string-literal members', () => {
+      env.write(
+        'test.ts',
+        `
+        import {Component, HostBinding, HostListener} from '@angular/core';
+
+        @Component({
+          selector: 'test',
+          template: 'Test',
+        })
+        class FooCmp {
+          @HostBinding('class.is-highlighted')
+          getHighlighted() { return true; }
+
+          @HostBinding()
+          @HostListener('click')
+          title() { return 'hi'; }
+
+          @HostBinding('attr.data-kebab')
+          'kebab-method'() { return 'ok'; }
+        }
+      `,
+      );
+
+      env.driveMain();
+      const jsContents = env.getContents('test.js');
+      const hostBindingsFn = `
+      hostVars: 4,
+      hostBindings: function FooCmp_HostBindings(rf, ctx) {
+        if (rf & 1) {
+          i0.ɵɵlistener("click", function FooCmp_click_HostBindingHandler() { return ctx.title(); });
+        }
+        if (rf & 2) {
+          i0.ɵɵdomProperty("title", ctx.title);
+          i0.ɵɵattribute("data-kebab", ctx["kebab-method"]);
+          i0.ɵɵclassProp("is-highlighted", ctx.getHighlighted);
+        }
+      }
+    `;
+      expect(trim(jsContents)).toContain(trim(hostBindingsFn));
+    });
+
     // https://github.com/angular/angular/issues/46936
     it('should support bindings with Object builtin names', () => {
       env.write(
