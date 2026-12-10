@@ -91,7 +91,7 @@ export class TcbExpr {
    * Tags the expression with an identifier.
    * @param identifier Identifier to apply to the expression.
    */
-  addExpressionIdentifier(identifier: ExpressionIdentifier, id?: number): this {
+  addExpressionIdentifier(identifier: ExpressionIdentifier, id?: number | string): this {
     this.identifierComment = `${CommentTriviaType.EXPRESSION_TYPE_IDENTIFIER}:${identifier}${id !== undefined ? `:${id}` : ''}`;
     return this;
   }

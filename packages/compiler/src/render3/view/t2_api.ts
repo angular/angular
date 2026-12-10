@@ -14,6 +14,8 @@ import {
 } from '../../expression_parser/ast';
 import {ClassPropertyMapping} from '../../property_mapping';
 import {
+  BoundaryBlock,
+  BoundaryErrorBlock,
   BoundAttribute,
   BoundEvent,
   Content,
@@ -51,6 +53,8 @@ export type ScopedNode =
   | Content
   | ContentBlock
   | HostElement
+  | BoundaryBlock
+  | BoundaryErrorBlock
   | ArrowFunction;
 
 /** Possible values that a reference can be resolved to. */

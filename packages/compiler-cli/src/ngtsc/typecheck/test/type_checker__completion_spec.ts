@@ -6,7 +6,12 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {ParseTemplateOptions, TmplAstTemplate} from '@angular/compiler';
+import {
+  ParseTemplateOptions,
+  TmplAstForLoopBlock,
+  TmplAstIfBlock,
+  TmplAstTemplate,
+} from '@angular/compiler';
 import ts from 'typescript';
 
 import {absoluteFrom, getSourceFileOrError} from '../../file_system';
@@ -97,6 +102,90 @@ runInEachFileSystem(() => {
       expect(innerContext.get('one')?.kind).toBe(CompletionKind.LetDeclaration);
       expect(innerContext.get('three')?.kind).toBe(CompletionKind.LetDeclaration);
       expect(innerContext.get('two')?.kind).toBe(CompletionKind.LetDeclaration);
+    });
+
+    it('should return scoped completions for @for, @empty, and @if alias blocks', () => {
+      const template = `
+        @let outer = 1;
+        @for (item of items; track $index) {
+          {{item}}
+        } @empty {
+          @let emptyLocal = 2;
+          {{emptyLocal}}
+        }
+        @if (user; as alias) {
+          @let ifLocal = 3;
+          {{alias}}
+        }
+      `;
+      const {templateTypeChecker, component} = setupCompletions(
+        template,
+        `items: string[] = []; user?: {name: string};`,
+      );
+      const nodes = templateTypeChecker.getTemplate(component)!;
+      const forBlock = nodes.find(
+        (n): n is TmplAstForLoopBlock => n instanceof TmplAstForLoopBlock,
+      )!;
+      const ifBlock = nodes.find((n): n is TmplAstIfBlock => n instanceof TmplAstIfBlock)!;
+
+      const forCtx = templateTypeChecker.getGlobalCompletions(
+        forBlock,
+        component,
+        null!,
+      )!.templateContext;
+      expect(forCtx.get('item')?.kind).toBe(CompletionKind.Variable);
+      expect(forCtx.get('$index')?.kind).toBe(CompletionKind.Variable);
+      expect(forCtx.get('outer')?.kind).toBe(CompletionKind.LetDeclaration);
+      expect(forCtx.has('emptyLocal')).toBeFalse();
+
+      const emptyCtx = templateTypeChecker.getGlobalCompletions(
+        forBlock.empty!,
+        component,
+        null!,
+      )!.templateContext;
+      expect(emptyCtx.has('item')).toBeFalse();
+      expect(emptyCtx.has('$index')).toBeFalse();
+      expect(emptyCtx.get('emptyLocal')?.kind).toBe(CompletionKind.LetDeclaration);
+      expect(emptyCtx.get('outer')?.kind).toBe(CompletionKind.LetDeclaration);
+
+      const ifCtx = templateTypeChecker.getGlobalCompletions(
+        ifBlock.branches[0],
+        component,
+        null!,
+      )!.templateContext;
+      expect(ifCtx.get('alias')?.kind).toBe(CompletionKind.Variable);
+      expect(ifCtx.get('ifLocal')?.kind).toBe(CompletionKind.LetDeclaration);
+      expect(ifCtx.get('outer')?.kind).toBe(CompletionKind.LetDeclaration);
+    });
+
+    it('should restrict @for track expression completions to item and $index variables', () => {
+      const template = `
+        @let outer = 1;
+        @for (item of items; track $index; let idx = $index, first = $first) {
+          {{item}}
+        }
+      `;
+      const {templateTypeChecker, component} = setupCompletions(template, `items: string[] = [];`);
+      const nodes = templateTypeChecker.getTemplate(component)!;
+      const forBlock = nodes.find(
+        (n): n is TmplAstForLoopBlock => n instanceof TmplAstForLoopBlock,
+      )!;
+
+      const trackCtx = templateTypeChecker.getGlobalCompletions(
+        forBlock,
+        component,
+        forBlock.trackBy!.ast,
+      )!.templateContext;
+      expect(new Set(trackCtx.keys())).toEqual(new Set(['item', '$index', 'idx']));
+
+      const bodyCtx = templateTypeChecker.getGlobalCompletions(
+        forBlock,
+        component,
+        forBlock.children[0],
+      )!.templateContext;
+      expect(bodyCtx.has('$first')).toBeTrue();
+      expect(bodyCtx.has('first')).toBeTrue();
+      expect(bodyCtx.has('outer')).toBeTrue();
     });
   });
 });

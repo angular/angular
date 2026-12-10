@@ -8,6 +8,7 @@
 
 import {
   AbsoluteSourceSpan,
+  ArrowFunction,
   AST,
   ASTWithSource,
   Call,
@@ -15,6 +16,7 @@ import {
   ParseSpan,
   RecursiveAstVisitor,
   SafeCall,
+  ScopedNode,
   ThisReceiver,
   TmplAstBoundaryBlock,
   TmplAstBoundaryErrorBlock,
@@ -79,6 +81,13 @@ export interface TemplateTarget {
    * template).
    */
   template: TmplAstTemplate | null;
+
+  /**
+   * The innermost `ScopedNode` (such as a `TmplAstTemplate`, `@for` loop, `@if` branch, `@defer`
+   * block, etc.) whose scope contains the found node or expression, or `null` if in the root
+   * template scope.
+   */
+  scopedNode: ScopedNode | null;
 
   /**
    * The immediate parent node of the targeted node.
@@ -215,6 +224,91 @@ const OUTSIDE_K_V_MARKER = new OutsideKeyValueMarkerAst(
 );
 
 /**
+ * Returns whether `node` is a `ScopedNode` that introduces a template binding scope.
+ */
+function isScopedNode(node: TmplAstNode | AST): node is ScopedNode {
+  return (
+    node instanceof TmplAstTemplate ||
+    node instanceof TmplAstSwitchBlockCaseGroup ||
+    node instanceof TmplAstIfBlockBranch ||
+    node instanceof TmplAstForLoopBlock ||
+    node instanceof TmplAstForLoopBlockEmpty ||
+    node instanceof TmplAstDeferredBlock ||
+    node instanceof TmplAstDeferredBlockError ||
+    node instanceof TmplAstDeferredBlockLoading ||
+    node instanceof TmplAstDeferredBlockPlaceholder ||
+    node instanceof TmplAstContent ||
+    node instanceof TmplAstContentBlock ||
+    node instanceof TmplAstHostElement ||
+    node instanceof TmplAstBoundaryBlock ||
+    node instanceof TmplAstBoundaryErrorBlock ||
+    node instanceof ArrowFunction
+  );
+}
+
+/**
+ * Returns whether `next` (the immediate child of `node` along the target path) is evaluated inside
+ * `node`'s inner scope rather than its enclosing scope, matching `TemplateBinder` in the compiler.
+ */
+function isWithinScopedNodeScope(
+  node: ScopedNode,
+  path: Array<TmplAstNode | AST>,
+  nodeIndex: number,
+): boolean {
+  const next = path[nodeIndex + 1];
+  if (node instanceof ArrowFunction) {
+    return next === node.body;
+  }
+  if (node instanceof TmplAstTemplate) {
+    // Inputs, outputs, directives, templateAttrs, and references on a template are evaluated in
+    // the outer scope; only variables and children are within the template's inner scope.
+    return (
+      !(next instanceof AST) &&
+      (node.children.includes(next) || node.variables.includes(next as TmplAstVariable))
+    );
+  }
+  if (node instanceof TmplAstForLoopBlock) {
+    if (next === node.empty) {
+      return false;
+    }
+    const exprAst =
+      node.expression instanceof ASTWithSource ? node.expression.ast : node.expression;
+    return next !== exprAst;
+  }
+  if (node instanceof TmplAstIfBlockBranch) {
+    if (node.expression !== null) {
+      const exprAst =
+        node.expression instanceof ASTWithSource ? node.expression.ast : node.expression;
+      if (next === exprAst) {
+        return false;
+      }
+    }
+    return true;
+  }
+  if (node instanceof TmplAstSwitchBlockCaseGroup) {
+    // `SwitchBlockCase.sourceSpan` covers the entire `@case (...) { ... }` block including its
+    // body, so `path` includes the `SwitchBlockCase` even when targeting the group's children.
+    // The cursor is inside the group's scope iff one of its children was visited in `path`.
+    return (
+      !(next instanceof TmplAstSwitchBlockCase) ||
+      node.children.some((child) => path.includes(child))
+    );
+  }
+  if (node instanceof TmplAstDeferredBlock) {
+    return (
+      !(next instanceof TmplAstDeferredTrigger) &&
+      next !== node.placeholder &&
+      next !== node.loading &&
+      next !== node.error
+    );
+  }
+  if (node instanceof TmplAstBoundaryBlock) {
+    return !(next instanceof TmplAstBoundaryErrorBlock);
+  }
+  return true;
+}
+
+/**
  * Return the template AST node or expression AST node that most accurately
  * represents the node at the specified cursor `position`.
  *
@@ -232,13 +326,19 @@ export function getTargetAtPosition(
 
   const candidate = path[path.length - 1];
 
-  // Walk up the result nodes to find the nearest `TmplAstTemplate` which contains the targeted
-  // node.
+  // Walk up the result nodes to find the nearest `TmplAstTemplate` and innermost `ScopedNode`
+  // whose scope contains the targeted node.
   let context: TmplAstTemplate | null = null;
+  let scopedNode: ScopedNode | null = null;
   for (let i = path.length - 2; i >= 0; i--) {
     const node = path[i];
-    if (node instanceof TmplAstTemplate) {
+    if (context === null && node instanceof TmplAstTemplate) {
       context = node;
+    }
+    if (scopedNode === null && isScopedNode(node) && isWithinScopedNodeScope(node, path, i)) {
+      scopedNode = node;
+    }
+    if (context !== null && scopedNode !== null) {
       break;
     }
   }
@@ -315,7 +415,7 @@ export function getTargetAtPosition(
     parent = path[path.length - 2];
   }
 
-  return {position, context: nodeInContext, template: context, parent};
+  return {position, context: nodeInContext, template: context, scopedNode, parent};
 }
 
 /**
