@@ -109,11 +109,14 @@ export class ExpressionTranslatorVisitor<TFile, TStatement, TExpression, TType>
         ? 'const'
         : 'let';
     return this.attachComments(
-      this.factory.createVariableDeclaration(
-        stmt.name,
-        stmt.value?.visitExpression(this, context.withExpressionMode),
-        varType,
-        stmt.type?.visitType(this, context),
+      this.setSourceMapRange(
+        this.factory.createVariableDeclaration(
+          stmt.name,
+          stmt.value?.visitExpression(this, context.withExpressionMode),
+          varType,
+          stmt.type?.visitType(this, context),
+        ),
+        stmt.sourceSpan,
       ),
       stmt.leadingComments,
     );
