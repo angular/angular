@@ -8,6 +8,7 @@
 import * as lsp from 'vscode-languageserver';
 
 import {Session} from '../session';
+import {linkedEditingRangeToLsp} from '../shared/lsp_converters';
 import {lspPositionToTsPosition, tsTextSpanToLspRange} from '../utils';
 
 /**
@@ -32,16 +33,7 @@ export function onLinkedEditingRange(
     offset,
   );
 
-  if (!linkedEditingRanges || linkedEditingRanges.ranges.length === 0) {
-    return null;
-  }
-
-  const ranges: lsp.Range[] = linkedEditingRanges.ranges.map((span) =>
+  return linkedEditingRangeToLsp(linkedEditingRanges, (span) =>
     tsTextSpanToLspRange(scriptInfo, span),
   );
-
-  return {
-    ranges,
-    wordPattern: linkedEditingRanges.wordPattern,
-  };
 }
