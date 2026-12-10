@@ -1,4 +1,4 @@
-use crate::analyzer::utils::unwrap_forward_ref_evaluated;
+use crate::analyzer::utils::{js_str_to_string_lossy, unwrap_forward_ref_evaluated};
 use oxc_ast::ast::{
     ArrayExpression, ArrayExpressionElement, BindingPattern, Declaration, Expression,
     ImportDeclaration, ImportDeclarationSpecifier, Program, Statement,
@@ -9,6 +9,7 @@ use oxc_span::Span;
 use oxc_syntax::module_record::ModuleRecord;
 use oxc_syntax::reference::ReferenceId as SemanticReferenceId;
 use oxc_syntax::symbol::SymbolFlags;
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 
 /// Import info extracted during semantic analysis. Carried (unresolved) on the owning class's
@@ -151,23 +152,23 @@ pub fn extract_imports(
         .keys()
         .map(|atom| atom.as_str())
         .collect();
-    let mut ordered_specifiers = Vec::with_capacity(requested.len());
-    let mut seen_specifiers = HashSet::with_capacity(requested.len());
-    let mut runtime_imports = HashSet::new();
-    let mut runtime_reexports = HashSet::new();
-    let mut type_only_imports = HashSet::new();
-    let mut type_only_reexports = HashSet::new();
+    let mut ordered_specifiers: Vec<Cow<'_, str>> = Vec::with_capacity(requested.len());
+    let mut seen_specifiers: HashSet<Cow<'_, str>> = HashSet::with_capacity(requested.len());
+    let mut runtime_imports: HashSet<Cow<'_, str>> = HashSet::new();
+    let mut runtime_reexports: HashSet<Cow<'_, str>> = HashSet::new();
+    let mut type_only_imports: HashSet<Cow<'_, str>> = HashSet::new();
+    let mut type_only_reexports: HashSet<Cow<'_, str>> = HashSet::new();
     // Specifiers with an import that binds at runtime, whichever way the graph classifies it.
-    let mut runtime_bound_imports = HashSet::new();
+    let mut runtime_bound_imports: HashSet<Cow<'_, str>> = HashSet::new();
     for stmt in &program.body {
         match stmt {
             Statement::ImportDeclaration(decl) => {
-                let spec = decl.source.value.as_str();
-                if requested.contains(spec) && seen_specifiers.insert(spec) {
-                    ordered_specifiers.push(spec);
+                let spec = js_str_to_string_lossy(decl.source.value);
+                if requested.contains(spec.as_ref()) && seen_specifiers.insert(spec.clone()) {
+                    ordered_specifiers.push(spec.clone());
                 }
                 if import_declaration_binds_at_runtime(decl) {
-                    runtime_bound_imports.insert(spec);
+                    runtime_bound_imports.insert(spec.clone());
                 }
                 if is_type_only_import_declaration(decl) {
                     type_only_imports.insert(spec);
@@ -176,9 +177,9 @@ pub fn extract_imports(
                 }
             }
             Statement::ExportFromDeclaration(decl) => {
-                let spec = decl.source.value.as_str();
-                if requested.contains(spec) && seen_specifiers.insert(spec) {
-                    ordered_specifiers.push(spec);
+                let spec = js_str_to_string_lossy(decl.source.value);
+                if requested.contains(spec.as_ref()) && seen_specifiers.insert(spec.clone()) {
+                    ordered_specifiers.push(spec.clone());
                 }
                 let has_runtime_export = !decl.export_kind.is_type()
                     && (decl.specifiers.is_empty()
@@ -190,9 +191,9 @@ pub fn extract_imports(
                 }
             }
             Statement::ExportAllDeclaration(decl) => {
-                let spec = decl.source.value.as_str();
-                if requested.contains(spec) && seen_specifiers.insert(spec) {
-                    ordered_specifiers.push(spec);
+                let spec = js_str_to_string_lossy(decl.source.value);
+                if requested.contains(spec.as_ref()) && seen_specifiers.insert(spec.clone()) {
+                    ordered_specifiers.push(spec.clone());
                 }
                 if decl.export_kind.is_type() {
                     type_only_reexports.insert(spec);
@@ -204,10 +205,11 @@ pub fn extract_imports(
         }
     }
     if seen_specifiers.len() < requested.len() {
-        let mut remaining: Vec<&str> = requested
+        let mut remaining: Vec<Cow<'_, str>> = requested
             .iter()
             .copied()
-            .filter(|s| !seen_specifiers.contains(s))
+            .filter(|s| !seen_specifiers.contains(*s))
+            .map(Cow::Borrowed)
             .collect();
         remaining.sort_unstable();
         ordered_specifiers.extend(remaining);
@@ -216,27 +218,28 @@ pub fn extract_imports(
     let mut static_imports = Vec::new();
     let mut type_only_static = Vec::new();
     for s in ordered_specifiers {
-        if runtime_imports.contains(s) || runtime_reexports.contains(s) {
-            let kind = if runtime_imports.contains(s) {
+        if runtime_imports.contains(&s) || runtime_reexports.contains(&s) {
+            let kind = if runtime_imports.contains(&s) {
                 crate::host::ImportKind::Static
             } else {
                 crate::host::ImportKind::ReExport
             };
             static_imports.push(ExtractedDependency {
-                specifier: s.to_string(),
+                specifier: s.into_owned(),
                 kind,
                 type_only: false,
             });
         } else {
-            let kind = if !type_only_imports.contains(s) && type_only_reexports.contains(s) {
+            let kind = if !type_only_imports.contains(&s) && type_only_reexports.contains(&s) {
                 crate::host::ImportKind::ReExport
             } else {
                 crate::host::ImportKind::Static
             };
+            let type_only = !runtime_bound_imports.contains(&s);
             type_only_static.push(ExtractedDependency {
-                specifier: s.to_string(),
+                specifier: s.into_owned(),
                 kind,
-                type_only: !runtime_bound_imports.contains(s),
+                type_only,
             });
         }
     }
@@ -271,7 +274,7 @@ pub fn extract_dynamic_imports(semantic: &Semantic<'_>) -> Vec<ExtractedDependen
                 })
             }
             AstKind::TSImportType(import_type) => Some(ExtractedDependency {
-                specifier: import_type.source.value.to_string(),
+                specifier: js_str_to_string_lossy(import_type.source.value).into_owned(),
                 kind: crate::host::ImportKind::TypeImport,
                 type_only: true,
             }),
@@ -576,7 +579,7 @@ pub fn collect_import_declarations(
                 decl.span.start,
                 extend_past_line_end(source_text, decl.span.end),
             ),
-            specifier: decl.source.value.to_string(),
+            specifier: js_str_to_string_lossy(decl.source.value).into_owned(),
             bindings: collect_import_bindings(decl, semantic, dependency_refs),
         })
         .collect()

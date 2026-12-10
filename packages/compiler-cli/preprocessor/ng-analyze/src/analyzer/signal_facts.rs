@@ -9,7 +9,9 @@ use oxc_ast::ast::{
 use oxc_semantic::{Semantic, SymbolFlags};
 
 use super::imports::{ImportKind, ImportedSymbol};
-use super::utils::extract_property_key;
+use super::utils::{
+    extract_property_key, js_str_to_string_lossy, static_property_name_to_string_lossy,
+};
 use crate::evaluator::strip_dts_alias_suffix;
 use crate::query::{QueryCtx, ReferenceId};
 use crate::utils::ANGULAR_CORE;
@@ -649,11 +651,11 @@ fn extract_this_member_path(expr: &Expression<'_>) -> Option<(String, bool)> {
                 else {
                     return None;
                 };
-                let seg = str_lit.value.as_str();
-                if !is_valid_segment(seg) {
+                let seg = js_str_to_string_lossy(str_lit.value);
+                if !is_valid_segment(&seg) {
                     return None;
                 }
-                segments.push(seg.to_string());
+                segments.push(seg.into_owned());
                 current = member.object.get_inner_expression();
                 if matches!(current, Expression::ThisExpression(_)) {
                     segments.reverse();
@@ -704,7 +706,7 @@ fn static_property_name<'a>(
         return None;
     }
     if computed {
-        return key.static_name();
+        return key.static_name().map(static_property_name_to_string_lossy);
     }
     extract_property_key(key)
 }
