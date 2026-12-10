@@ -18,6 +18,7 @@ export {ImportManager} from '../src/ngtsc/translator';
 export {type ReferenceEmitter} from '../src/ngtsc/imports';
 export * from './hybrid_preprocessor';
 export type {ReflectionHost, ClassDeclaration} from '../src/ngtsc/reflection';
+export {shouldReportTemplateDiagnostic} from '../src/ngtsc/typecheck/src/diagnostics';
 export {
   findSourceLocation,
   findTypeCheckBlock,
