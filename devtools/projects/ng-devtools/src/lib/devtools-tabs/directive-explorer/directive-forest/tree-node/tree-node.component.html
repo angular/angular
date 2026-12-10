@@ -51,10 +51,10 @@
         ({{ forLoop.items.length }} {{ forLoop.items.length === 1 ? 'item' : 'items' }})
       </span>
     }
-  } @else if (BlockType.isBoundaryView(block)) {
+  } @else if (BlockType.isBoundaryBlock(block)) {
     @let boundary = block;
 
-    @if (boundary.error) {
+    @if (boundary.errored) {
       <span class="trait error">(&#64;error)</span>
     }
   } @else if (!hydration || hydration.status !== 'dehydrated') {

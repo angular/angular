@@ -23,7 +23,7 @@ export const BlockType = {
     return !!node && node.type === ControlFlowBlockType.For;
   },
 
-  isBoundaryView(node: ControlFlowBlock | null): node is BoundaryBlock {
+  isBoundaryBlock(node: ControlFlowBlock | null): node is BoundaryBlock {
     return !!node && node.type === ControlFlowBlockType.Boundary;
   },
 };

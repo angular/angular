@@ -128,9 +128,9 @@ export interface ForLoopBlock extends ControlFlowBlock {
 
 export interface BoundaryBlock extends ControlFlowBlock {
   type: ControlFlowBlockType.Boundary;
-  error: any;
   errorBranchesCount: number;
-  componentName?: string;
+  errored: boolean;
+  printableError?: string;
 }
 
 export type ChangeDetection = 'ng-on-push' | 'ng-eager' | 'acx-on-push' | 'acx-default';

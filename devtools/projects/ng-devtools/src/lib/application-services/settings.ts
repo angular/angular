@@ -43,7 +43,7 @@ export class Settings {
   readonly showBoundaryBlocks = this.settingsStore.create({
     key: 'show_boundary_blocks',
     category: 'components',
-    initialValue: true,
+    initialValue: false,
   });
 
   readonly performanceTrack = this.settingsStore.create({
