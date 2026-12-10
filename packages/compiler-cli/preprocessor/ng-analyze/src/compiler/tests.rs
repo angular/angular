@@ -3848,8 +3848,10 @@ fn test_foreign_imports_shape_diagnostics_ng1010() {
         ]
     );
 
-    // The well-formed trailing entry is still extracted.
+    // The well-formed trailing entry is still extracted, and the malformed entries poison the
+    // component so follow-on template type-checking errors are suppressed (matching ngtsc).
     let component = meta.classes[0].component.as_ref().unwrap();
+    assert!(component.is_poisoned);
     let foreign = component.foreign_imports.as_ref().unwrap();
     assert_eq!(foreign.len(), 1);
     assert_eq!(foreign[0].name, "Kept");
@@ -3897,6 +3899,165 @@ fn test_foreign_imports_non_array_diagnostic_ng1010() {
         diag.message_text,
         "'foreignImports' must be an array of foreign imports, e.g. 'foreignImports: [myImport(MyComponent)]'."
     );
+    assert!(meta.classes[0].component.as_ref().unwrap().is_poisoned);
+}
+
+#[test]
+fn test_malformed_foreign_imports_poison_respects_use_poisoned_data() {
+    let source = r#"
+        import { CUSTOM_ELEMENTS_SCHEMA, Component, Directive } from '@angular/core';
+
+        declare const bad: unknown;
+        declare function ok(x: unknown): unknown;
+        declare class Kept {}
+
+        @Directive({ selector: '[validDir]' })
+        export class ValidDir {}
+
+        @Directive({ selector: '[deferredDir]' })
+        export class DeferredDir {}
+
+        @Component({
+            selector: 'app-cmp',
+            imports: [ValidDir],
+            deferredImports: { main: [DeferredDir] },
+            schemas: [CUSTOM_ELEMENTS_SCHEMA],
+            foreignImports: [bad, ok(Kept)],
+            template: '',
+        })
+        export class AppCmp {}
+    "#;
+    let names = |decls: &[crate::DeclarationMetadata]| {
+        decls.iter().map(|d| d.name.clone()).collect::<Vec<_>>()
+    };
+
+    let without = analyze_foreign_imports_app(source, false);
+    assert_eq!(
+        without
+            .diagnostics
+            .iter()
+            .map(|d| d.code)
+            .collect::<Vec<_>>(),
+        vec![1010]
+    );
+    let cmp = app_cmp(&without);
+    assert!(cmp.is_poisoned);
+    assert!(cmp.resolved_declarations.as_ref().unwrap().is_empty());
+    assert!(cmp.resolved_import_entries.is_none());
+    assert!(cmp.resolved_deferred_declarations.is_none());
+    assert!(cmp.resolved_deferred_declarations_by_block.is_none());
+    assert!(cmp.schemas.is_none());
+    // Well-formed entries are kept for template feature analysis.
+    assert_eq!(cmp.foreign_imports.as_ref().unwrap()[0].name, "Kept");
+
+    let with = analyze_foreign_imports_app(source, true);
+    let cmp = app_cmp(&with);
+    assert!(cmp.is_poisoned);
+    assert_eq!(
+        names(cmp.resolved_declarations.as_ref().unwrap()),
+        vec!["ValidDir", "DeferredDir"]
+    );
+    assert_eq!(
+        cmp.resolved_import_entries.as_ref().unwrap()[0].name,
+        "ValidDir"
+    );
+    assert_eq!(
+        names(cmp.resolved_deferred_declarations.as_ref().unwrap()),
+        vec!["DeferredDir"]
+    );
+    assert!(cmp
+        .resolved_deferred_declarations_by_block
+        .as_ref()
+        .unwrap()
+        .contains_key("main"));
+    assert_eq!(
+        cmp.schemas.as_deref(),
+        Some(&["CUSTOM_ELEMENTS_SCHEMA".to_string()][..])
+    );
+}
+
+#[test]
+fn test_malformed_foreign_imports_still_report_import_diagnostics() {
+    // Invalid `imports` (NG2012) are reported alongside NG1010.
+    let invalid_imports = analyze_foreign_imports_app(
+        r#"
+        import { Component } from '@angular/core';
+
+        declare const bad: unknown;
+        class NotADirective {}
+
+        @Component({
+            selector: 'app-cmp',
+            imports: [NotADirective],
+            foreignImports: [bad],
+            template: '',
+        })
+        export class AppCmp {}
+    "#,
+        false,
+    );
+    let mut codes: Vec<_> = invalid_imports.diagnostics.iter().map(|d| d.code).collect();
+    codes.sort();
+    assert_eq!(codes, vec![1010, 2012]);
+
+    // Invalid `deferredImports` (NG2022) are reported alongside NG1010 too. Scope optimization
+    // validates them after valid `imports`, so this fails if poisoning happens before it.
+    let invalid_deferred_imports = analyze_foreign_imports_app(
+        r#"
+        import { Component, Directive } from '@angular/core';
+
+        declare const bad: unknown;
+        class NotADirective {}
+
+        @Directive({ selector: '[validDir]' })
+        export class ValidDir {}
+
+        @Component({
+            selector: 'app-cmp',
+            imports: [ValidDir],
+            deferredImports: [NotADirective],
+            foreignImports: [bad],
+            template: '',
+        })
+        export class AppCmp {}
+    "#,
+        false,
+    );
+    let mut codes: Vec<_> = invalid_deferred_imports
+        .diagnostics
+        .iter()
+        .map(|d| d.code)
+        .collect();
+    codes.sort();
+    assert_eq!(codes, vec![1010, 2022]);
+}
+
+fn app_cmp(meta: &AnalysisResult) -> &crate::types::metadata::ComponentMetadata {
+    meta.classes
+        .iter()
+        .find(|c| c.class_name.as_deref() == Some("AppCmp"))
+        .and_then(|c| c.component.as_ref())
+        .unwrap()
+}
+
+fn analyze_foreign_imports_app(source: &str, use_poisoned_data: bool) -> AnalysisResult {
+    let mut virtual_files = HashMap::new();
+    virtual_files.insert("/project/app.ts".to_string(), source.to_string());
+    virtual_files.insert(
+        "/project/tsconfig.json".to_string(),
+        r#"{"files": ["app.ts"]}"#.to_string(),
+    );
+    let analyzer = Analyzer::new(AnalyzerOptions {
+        tsconfig_path: Some("/project/tsconfig.json".to_string()),
+        optimize: Some(true),
+        virtual_files: Some(virtual_files),
+        use_poisoned_data: Some(use_poisoned_data),
+        ..Default::default()
+    })
+    .unwrap();
+    analyzer
+        .get_metadata_for_file("/project/app.ts".to_string())
+        .expect("app.ts metadata")
 }
 
 #[test]

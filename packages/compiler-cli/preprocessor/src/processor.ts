@@ -1091,43 +1091,46 @@ function compileClasses(file: FileCompilation): string | null | undefined {
       const hasBlockSpecificImports = component?.deferredImportsByBlock != null;
       const hasDeferredImportsField = hasBlockSpecificImports || component?.deferredImports != null;
 
-      // Validate named defer blocks and extract allowed deferred dependencies per block
+      // Validate named defer blocks and extract allowed deferred dependencies per block. In global
+      // compilation, ngtsc's `resolve` returns before `resolveDeferBlocks` for poisoned components.
       const deferBlocks = bound.getDeferBlocks();
-      for (const block of deferBlocks) {
-        const blockName = (block as any).definedName ?? null;
-        if (hasBlockSpecificImports) {
-          if (blockName === null) {
-            fileDiagnostics.push({
-              category: 1, // Error
-              code: ErrorCode.DEFER_BLOCK_MISSING_NAME_PARAMETER,
-              messageText: `@defer block must specify a 'name' parameter (e.g. '@defer (name blockName)') when 'deferredImports' is defined.`,
-              filePath,
-              span: block.sourceSpan
-                ? {start: block.sourceSpan.start.offset, end: block.sourceSpan.end.offset}
-                : (component?.deferredImportsSpan ?? span),
-            });
-          } else if (!component?.deferredImportsByBlock?.[blockName]) {
-            fileDiagnostics.push({
-              category: 1, // Error
-              code: ErrorCode.DEFER_BLOCK_UNKNOWN_NAME_PARAMETER,
-              messageText: `The 'name' parameter references block '${blockName}' which is missing from '@Component.deferredImports'.`,
-              filePath,
-              span: block.sourceSpan
-                ? {start: block.sourceSpan.start.offset, end: block.sourceSpan.end.offset}
-                : (component?.deferredImportsSpan ?? span),
-            });
-          }
-        } else {
-          if (blockName !== null) {
-            fileDiagnostics.push({
-              category: 1, // Error
-              code: ErrorCode.DEFER_BLOCK_INVALID_NAME_PARAMETER,
-              messageText: `The 'name' parameter can only be used when '@Component.deferredImports' is defined.`,
-              filePath,
-              span: block.sourceSpan
-                ? {start: block.sourceSpan.start.offset, end: block.sourceSpan.end.offset}
-                : (component?.deferredImportsSpan ?? span),
-            });
+      if (!skipPoisonedScope || isLocalCompilation) {
+        for (const block of deferBlocks) {
+          const blockName = (block as any).definedName ?? null;
+          if (hasBlockSpecificImports) {
+            if (blockName === null) {
+              fileDiagnostics.push({
+                category: 1, // Error
+                code: ErrorCode.DEFER_BLOCK_MISSING_NAME_PARAMETER,
+                messageText: `@defer block must specify a 'name' parameter (e.g. '@defer (name blockName)') when 'deferredImports' is defined.`,
+                filePath,
+                span: block.sourceSpan
+                  ? {start: block.sourceSpan.start.offset, end: block.sourceSpan.end.offset}
+                  : (component?.deferredImportsSpan ?? span),
+              });
+            } else if (!component?.deferredImportsByBlock?.[blockName]) {
+              fileDiagnostics.push({
+                category: 1, // Error
+                code: ErrorCode.DEFER_BLOCK_UNKNOWN_NAME_PARAMETER,
+                messageText: `The 'name' parameter references block '${blockName}' which is missing from '@Component.deferredImports'.`,
+                filePath,
+                span: block.sourceSpan
+                  ? {start: block.sourceSpan.start.offset, end: block.sourceSpan.end.offset}
+                  : (component?.deferredImportsSpan ?? span),
+              });
+            }
+          } else {
+            if (blockName !== null) {
+              fileDiagnostics.push({
+                category: 1, // Error
+                code: ErrorCode.DEFER_BLOCK_INVALID_NAME_PARAMETER,
+                messageText: `The 'name' parameter can only be used when '@Component.deferredImports' is defined.`,
+                filePath,
+                span: block.sourceSpan
+                  ? {start: block.sourceSpan.start.offset, end: block.sourceSpan.end.offset}
+                  : (component?.deferredImportsSpan ?? span),
+              });
+            }
           }
         }
       }

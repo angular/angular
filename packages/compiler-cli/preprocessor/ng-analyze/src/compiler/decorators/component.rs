@@ -844,9 +844,19 @@ pub async fn optimize_component(
         component.is_poisoned = true;
         component.directive.is_poisoned = true;
     }
+    // `foreign_import_issues` is known from Stage 1, but poisoning has to wait until scope
+    // optimization has run: `optimize_component_scope` returns early once the component is
+    // poisoned, which would skip `deferredImports` validation. ngtsc reports those diagnostics
+    // alongside NG1010.
+    if component.directive.standalone && !component.foreign_import_issues.is_empty() {
+        component.is_poisoned = true;
+    }
     if component.is_poisoned && !ctx.engine.use_poisoned_data {
         component.resolved_declarations = Some(Vec::new());
         component.raw_imports_span = None;
+        component.resolved_import_entries = None;
+        component.resolved_deferred_declarations = None;
+        component.resolved_deferred_declarations_by_block = None;
         component.resolved_host_directives = None;
         component.schemas = None;
         return;
