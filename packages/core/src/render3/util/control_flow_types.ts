@@ -87,13 +87,16 @@ export interface BoundaryBlockData extends ControlFlowBlockDataBase {
   errorBranchesCount: number;
 
   /** Tag name of the errored component inside `@boundary`, if available. */
-  componentName?: string;
+  componentTag?: string;
 }
 
 /** Retrieved information about `@boundary` branch block. */
 export interface BoundaryErrorBranchData extends ControlFlowBlockDataBase {
+  /** Determines whether the branch block is rendered. */
+  hasRenderedLView: boolean;
+
   /** Tag name of the errored component, if available. */
-  componentName?: string;
+  componentTag?: string;
 }
 
 /**

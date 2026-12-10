@@ -236,21 +236,19 @@ const boundaryBlockFinder: ControlFlowBlockViewFinder = ({
   // by `ɵɵconditionalBranchCreate`. So, technically speaking, `@boundary` is
   // a conditional branch since the leading `ɵɵboundaryCreate` instruction
   // merely creates and sets an `LBoundary` in the `LView`.
-  const branches = getBoundaryBranches(lView, tView, slotIdx);
-  const boundaryBranch = branches[0];
+  const branches = getBoundaryBranchesInNode(node, lView, tView, slotIdx);
 
-  // The LView from `getLContext` might be the view the element is placed in.
-  // Filter out `@boundary` blocks that aren't inside the specified root node.
-  if (!node.contains(boundaryBranch.hostNode)) {
+  if (!branches.length) {
     return null;
   }
+
+  const boundaryBranch = branches[0];
 
   // To follow the API design of the rest of the control flow fetching utilities,
   // we use the host and root nodes of the rendered branch. If we are unable to
   // determine it, we always default to the `@boundary` branch block.
-  const renderedBranch = !lBoundary.error
-    ? boundaryBranch
-    : branches.find((b) => !!b.rootNodes.length);
+  const renderedBranch =
+    lBoundary.error === null ? boundaryBranch : branches.find((b) => b.hasRenderedLView);
   const hostNode = renderedBranch ? renderedBranch.hostNode : boundaryBranch.hostNode;
   const rootNodes = renderedBranch ? renderedBranch.rootNodes : [];
 
@@ -258,7 +256,7 @@ const boundaryBlockFinder: ControlFlowBlockViewFinder = ({
     type: ControlFlowBlockType.Boundary,
     hostNode,
     rootNodes,
-    componentName: boundaryBranch.componentName,
+    componentTag: boundaryBranch.componentTag,
     error: lBoundary.error,
     errorBranchesCount: branches.length - 1, // Minus 1 for the leading `@boundary`
   } satisfies BoundaryBlockData;
@@ -415,11 +413,12 @@ function isLBoundary(value: unknown): value is LBoundary {
 }
 
 /**
- * Extract all `@boundary` branch blocks from a `TView` based on the slot index of
+ * Extract all `@boundary` branch blocks from a `TView` in a node based on the slot index of
  * an `LBoundary`. The algorithm assumes that the branches indexes are directly and
  * consecutively following the slot index of the parent `LBoundary`.
  */
-function getBoundaryBranches(
+function getBoundaryBranchesInNode(
+  node: Node,
   lView: LView,
   tView: TView,
   lBoundarySlot: number,
@@ -447,6 +446,12 @@ function getBoundaryBranches(
 
     const lContainer = lView[slot];
     const hostNode = lContainer[HOST];
+
+    // Break if the leading `@boundary` block is not part of the node.
+    if (!branches.length && !node.contains(hostNode)) {
+      break;
+    }
+
     const rootNodes: Node[] = [];
     const renderedLView = getRenderedLView(lContainer);
 
@@ -467,7 +472,8 @@ function getBoundaryBranches(
     branches.push({
       hostNode,
       rootNodes,
-      ...(isTNodeValAComponent ? {componentName: tNode.value} : {}),
+      hasRenderedLView: renderedLView !== null,
+      ...(isTNodeValAComponent ? {componentTag: tNode.value} : {}),
     });
 
     // Move the slot index to the next branch block.

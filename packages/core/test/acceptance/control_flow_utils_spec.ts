@@ -848,7 +848,7 @@ describe('getControlFlowBlocks > @boundary blocks', () => {
     const results = getBoundaryBlocks(fixture.nativeElement);
 
     expect(results.length).toBe(1);
-    expect(results[0].componentName).toBe('throwing-cmp');
+    expect(results[0].componentTag).toBe('throwing-cmp');
     expect(results[0].error?.message).toBe('Constructor error');
     expect(stringifyNodes(results[0].rootNodes)).toEqual(['Element(p, Fallback)']);
   });
@@ -878,9 +878,9 @@ describe('getControlFlowBlocks > @boundary blocks', () => {
     const results = getBoundaryBlocks(fixture.nativeElement);
 
     expect(results.length).toBe(2);
-    expect(results[0].componentName).toBeUndefined();
+    expect(results[0].componentTag).toBeUndefined();
     expect(stringifyNodes(results[0].rootNodes)).toEqual(['Element(p, One)', 'Element(p, Two)']);
-    expect(results[1].componentName).toBeUndefined();
+    expect(results[1].componentTag).toBeUndefined();
     expect(stringifyNodes(results[1].rootNodes)).toEqual(['Text(Text)']);
   });
 
