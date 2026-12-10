@@ -167,8 +167,10 @@ async function createPrWorkflow(): Promise<void> {
 async function cutReleaseWorkflow(): Promise<void> {
   await checkCleanWorkingDirectory();
 
-  console.log(chalk.blue('Fetching upstream...'));
-  await exec(`git fetch https://github.com/angular/angular.git main`);
+  const upstreamRemote = await getUpstreamRemote();
+
+  console.log(chalk.blue(`Fetching from ${upstreamRemote}...`));
+  await exec(`git fetch ${upstreamRemote} main`);
   await exec(`git checkout FETCH_HEAD`);
 
   await cleanAndInstall();
@@ -222,9 +224,19 @@ async function cutReleaseWorkflow(): Promise<void> {
   console.log(chalk.blue(`Tagging ${tagName}...`));
   await exec(`git tag ${tagName} ${trimmedSha}`);
 
-  console.log(chalk.blue(`Pushing tag ${tagName} to upstream...`));
+  console.log(chalk.blue(`Pushing tag ${tagName} to ${upstreamRemote}...`));
   // Note: pushing to upstream requires permissions.
-  await exec(`git push https://github.com/angular/angular.git ${tagName}`);
+  try {
+    await execAndStream('git', ['push', upstreamRemote, tagName]);
+  } catch (err) {
+    console.error(
+      chalk.yellow(
+        `\nnpm publish succeeded and local tag "${tagName}" was created, but pushing failed.\n` +
+          `Push it manually with: git push ${upstreamRemote} ${tagName}`,
+      ),
+    );
+    throw err;
+  }
 
   console.log(chalk.green('Zone.js release complete!'));
 }
@@ -337,7 +349,7 @@ function ensureGithubToken(): string {
   return token;
 }
 
-async function getForkRemoteName(): Promise<string> {
+async function getGitRemotes(): Promise<Map<string, string>> {
   const {stdout} = await exec('git remote -v');
   const remotes = new Map<string, string>();
   for (const line of stdout.split('\n')) {
@@ -347,6 +359,30 @@ async function getForkRemoteName(): Promise<string> {
       remotes.set(name, url);
     }
   }
+  return remotes;
+}
+
+async function getUpstreamRemote(): Promise<string> {
+  const remotes = await getGitRemotes();
+  const isUpstreamAngular = (url: string) =>
+    /github\.com[/:]angular\/angular(?:\.git)?$/i.test(url);
+
+  const upstreamUrl = remotes.get('upstream');
+  if (upstreamUrl && isUpstreamAngular(upstreamUrl)) {
+    return 'upstream';
+  }
+
+  for (const [name, url] of remotes) {
+    if (isUpstreamAngular(url)) {
+      return name;
+    }
+  }
+
+  return 'git@github.com:angular/angular.git';
+}
+
+async function getForkRemoteName(): Promise<string> {
+  const remotes = await getGitRemotes();
 
   const candidates: string[] = [];
   for (const [name, url] of remotes) {
