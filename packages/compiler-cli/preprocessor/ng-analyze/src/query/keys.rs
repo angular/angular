@@ -141,8 +141,15 @@ impl QueryKey {
 /// `enumerateExportsOfModule`'s `exportMap`, keyed by `(declaring file, declared name)`.
 pub type ModuleExportMap = std::collections::HashMap<(FileId, String), String>;
 
-/// Ambient module specifier → the `.d.ts` files that may declare it, in tsconfig order.
-pub type AmbientModuleFiles = std::collections::HashMap<String, Vec<FileId>>;
+/// Index of `declare module '<specifier>'` declarations across the tsconfig's `.d.ts` files.
+#[derive(Clone, Debug, Default)]
+pub struct AmbientModuleFiles {
+    /// Non-relative module specifier → the `.d.ts` files that may declare it, in tsconfig order.
+    pub by_specifier: std::collections::HashMap<String, Vec<FileId>>,
+    /// Resolved target [`FileId`] → `(declaring_dts_file_id, raw_specifier)` pairs for relative
+    /// `declare module './...'` augmentations, in tsconfig order.
+    pub by_target_file: std::collections::HashMap<FileId, Vec<(FileId, String)>>,
+}
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct LocalExtraImportsData {
@@ -216,7 +223,12 @@ impl std::fmt::Debug for QueryValue {
             }
             Self::ScopeRegistry(_) => write!(f, "ScopeRegistry"),
             Self::ProgramFiles(v) => write!(f, "ProgramFiles({} files)", v.len()),
-            Self::AmbientModuleFiles(v) => write!(f, "AmbientModuleFiles({} modules)", v.len()),
+            Self::AmbientModuleFiles(v) => write!(
+                f,
+                "AmbientModuleFiles({} specifiers, {} relative targets)",
+                v.by_specifier.len(),
+                v.by_target_file.len()
+            ),
             Self::LocalExtraImports(v) => {
                 write!(
                     f,

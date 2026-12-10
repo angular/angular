@@ -2244,15 +2244,28 @@ impl QueryEngine {
         }
         let loads = dts_ids.iter().map(|&file_id| self.load_dts_file(file_id));
         let loaded_files = futures::future::join_all(loads).await;
-        let mut index = crate::query::keys::AmbientModuleFiles::new();
+        let mut index = crate::query::keys::AmbientModuleFiles::default();
         for (file_id, loaded) in dts_ids.into_iter().zip(loaded_files) {
             let Some(loaded) = loaded else {
                 continue;
             };
             for specifier in ambient_module_names(&loaded.code) {
-                let files = index.entry(specifier.to_string()).or_default();
-                if files.last() != Some(&file_id) {
-                    files.push(file_id);
+                if crate::types::analysis::OwningReference::is_absolute_specifier(specifier) {
+                    let files = index.by_specifier.entry(specifier.to_string()).or_default();
+                    if files.last() != Some(&file_id) {
+                        files.push(file_id);
+                    }
+                } else if specifier.starts_with('.') {
+                    if let Some((target_id, _)) = ctx
+                        .resolve_from_id(file_id, specifier, crate::host::ImportKind::Static)
+                        .await
+                    {
+                        let entries = index.by_target_file.entry(target_id).or_default();
+                        let entry = (file_id, specifier.to_string());
+                        if !entries.contains(&entry) {
+                            entries.push(entry);
+                        }
+                    }
                 }
             }
         }
@@ -2879,7 +2892,7 @@ pub enum SymbolValueKind {
 /// `TypeOnly`) keeps the reference in metadata and the factory with only the `@ts-ignore` guard,
 /// matching the chase's handling of `export type { X } from`.
 async fn classify_declaration(
-    decl: Option<crate::evaluator::cross_file::DeclaredSymbol>,
+    decl: Option<&crate::evaluator::cross_file::DeclaredSymbol>,
     consumer: &Path,
     ctx: &QueryContext,
 ) -> SymbolValueKind {
@@ -2889,7 +2902,7 @@ async fn classify_declaration(
     if decl.is_type_only() {
         return SymbolValueKind::TypeOnly;
     }
-    if reached_through_type_only_hop(&decl, consumer, ctx).await {
+    if reached_through_type_only_hop(decl, consumer, ctx).await {
         return SymbolValueKind::Unresolved;
     }
     SymbolValueKind::Value
@@ -2932,13 +2945,139 @@ async fn reached_through_type_only_hop(
     false
 }
 
-/// Whether `file` binds or exports `name` only in type position (used for re-exported namespaces).
+/// Whether `dep` exports `exported_name` in type position only — via `export type { … }`,
+/// `export { type … }`, `export type … from`, `export type * as … from`, or by re-exporting a
+/// local `import type` binding (renamed or not).
+fn exported_name_is_type_only(dep: &crate::ParsedFileDependent<'_>, exported_name: &str) -> bool {
+    use oxc_ast::ast::{ExportDefaultDeclarationKind, Statement};
+
+    let mut has_value_reexport_from = false;
+    for stmt in &dep.program.body {
+        match stmt {
+            Statement::ExportNamedDeclaration(decl) => {
+                for spec in &decl.specifiers {
+                    if spec.exported.name() != exported_name {
+                        continue;
+                    }
+                    if decl.export_kind.is_type()
+                        || spec.export_kind.is_type()
+                        || crate::analyzer::utils::binds_type_only(
+                            &dep.module_record,
+                            spec.local.name().as_str(),
+                        )
+                    {
+                        return true;
+                    }
+                }
+            }
+            Statement::ExportFromDeclaration(decl) => {
+                for spec in &decl.specifiers {
+                    if spec.exported.name() != exported_name {
+                        continue;
+                    }
+                    if decl.export_kind.is_type() || spec.export_kind.is_type() {
+                        return true;
+                    }
+                    has_value_reexport_from = true;
+                }
+            }
+            Statement::ExportAllDeclaration(decl) => {
+                if decl
+                    .exported
+                    .as_ref()
+                    .is_some_and(|exported| exported.name() == exported_name)
+                {
+                    if decl.export_kind.is_type() {
+                        return true;
+                    }
+                    has_value_reexport_from = true;
+                }
+            }
+            Statement::ExportDefaultDeclaration(decl) if exported_name == "default" => {
+                if let ExportDefaultDeclarationKind::Identifier(ident) = &decl.declaration {
+                    if crate::analyzer::utils::binds_type_only(
+                        &dep.module_record,
+                        ident.name.as_str(),
+                    ) {
+                        return true;
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    !has_value_reexport_from
+        && crate::analyzer::utils::binds_type_only(&dep.module_record, exported_name)
+}
+
+/// Whether `file` binds or exports `name` only in type position (used for re-exported namespaces
+/// and symbols).
 async fn namespace_is_type_only(file: &Path, name: &str, ctx: &QueryContext) -> bool {
     let parsed = ctx.parse_file(ctx.engine.intern_path(file)).await;
     let guard = parsed.lock().unwrap();
-    guard.with_dependent(|_, dep| {
-        crate::analyzer::utils::binds_type_only(&dep.module_record, name)
-            || crate::analyzer::utils::exports_type_only(dep.program, name)
+    guard.with_dependent(|_, dep| exported_name_is_type_only(dep, name))
+}
+
+/// Whether `stmts` explicitly declares or exports a binding named `name` (including type-only
+/// declarations/exports and `export … from` re-exports, excluding `export *`).
+fn declares_exported_binding(stmts: &[oxc_ast::ast::Statement<'_>], name: &str) -> bool {
+    use oxc_ast::ast::{Declaration, Statement};
+
+    stmts.iter().any(|stmt| match stmt {
+        Statement::ExportDeclaration(export) => match &export.declaration {
+            Declaration::VariableDeclaration(var_decl) => var_decl.declarations.iter().any(|d| {
+                d.id.get_binding_identifiers()
+                    .iter()
+                    .any(|id| id.name.as_str() == name)
+            }),
+            Declaration::FunctionDeclaration(func) => {
+                func.id.as_ref().is_some_and(|id| id.name.as_str() == name)
+            }
+            Declaration::ClassDeclaration(class) => {
+                class.id.as_ref().is_some_and(|id| id.name.as_str() == name)
+            }
+            Declaration::TSEnumDeclaration(en) => en.id.name.as_str() == name,
+            Declaration::TSInterfaceDeclaration(iface) => iface.id.name.as_str() == name,
+            Declaration::TSTypeAliasDeclaration(ty) => ty.id.name.as_str() == name,
+            Declaration::TSNamespaceDeclaration(ns) => ns.id.name.as_str() == name,
+            Declaration::TSImportEqualsDeclaration(imp) => imp.id.name.as_str() == name,
+            _ => false,
+        },
+        Statement::ExportNamedDeclaration(decl) => {
+            decl.specifiers.iter().any(|s| s.exported.name() == name)
+        }
+        Statement::ExportFromDeclaration(decl) => {
+            decl.specifiers.iter().any(|s| s.exported.name() == name)
+        }
+        Statement::ExportAllDeclaration(decl) => decl
+            .exported
+            .as_ref()
+            .is_some_and(|exported| exported.name() == name),
+        Statement::ExportDefaultDeclaration(_) => name == "default",
+        _ => false,
+    })
+}
+
+/// Whether `stmts` contains an ES `default` export (`export default ...`, `export { X as default }`,
+/// `export { ... as default } from`, or `export * as default from`).
+fn has_es_default_export(stmts: &[oxc_ast::ast::Statement<'_>]) -> bool {
+    use oxc_ast::ast::Statement;
+
+    stmts.iter().any(|stmt| match stmt {
+        Statement::ExportDefaultDeclaration(_) => true,
+        Statement::ExportNamedDeclaration(decl) => decl
+            .specifiers
+            .iter()
+            .any(|spec| spec.exported.name() == "default"),
+        Statement::ExportFromDeclaration(decl) => decl
+            .specifiers
+            .iter()
+            .any(|spec| spec.exported.name() == "default"),
+        Statement::ExportAllDeclaration(decl) => decl
+            .exported
+            .as_ref()
+            .is_some_and(|exported| exported.name() == "default"),
+        _ => false,
     })
 }
 
@@ -2971,27 +3110,43 @@ pub fn resolve_symbol_value_kind<'a>(
         else {
             return SymbolValueKind::Unresolved;
         };
-        if decl.is_none() {
-            if let Some(kind) = classify_unresolvable_import(&file_path, &name, ctx).await {
-                return kind;
-            }
+        let Some(decl) = decl else {
+            return classify_unresolved_import(&file_path, &name, ctx, visited)
+                .await
+                .unwrap_or(SymbolValueKind::Unresolved);
+        };
+        let kind = classify_declaration(Some(&decl), &file_path, ctx).await;
+        if kind != SymbolValueKind::TypeOnly {
+            return kind;
         }
-        classify_declaration(decl, &file_path, ctx).await
+        // A type-only base export may still merge with a runtime value declared in a module
+        // augmentation (`declare module 'pkg' { export const Foo: ...; }`). If the augmented value
+        // was reached through a type-only hop (`export type { Foo }` / `import type`), downgrade
+        // to `Unresolved` so `@ts-ignore` is preserved (matching `classify_declaration`).
+        let merged = merge_direct_import_with_augmentation(&file_path, &name, &decl, ctx).await;
+        if merged == SymbolValueKind::Value
+            && reached_through_type_only_hop(&decl, &file_path, ctx).await
+        {
+            return SymbolValueKind::Unresolved;
+        }
+        merged
     }
     .boxed()
 }
 
-/// Classifies `name` when `file_path` imports it from a specifier that is no file on disk, which
-/// leaves the chase nothing to follow; `None` when `name` is not such an import.
+/// Classifies `name` when `cross_file_resolve` found no ES export for it in `file_path`.
 ///
-/// A `declare module '<specifier>'` block in one of the tsconfig's `.d.ts` files is the module
-/// then. Without one the module is missing and its symbols have no value — except under
-/// `@angular/*`, which unit tests omitting the `@angular/core` `.d.ts` stubs still expect to be
-/// values like `ElementRef`.
-async fn classify_unresolvable_import(
+/// When `file_path` imports `name` from a specifier that resolves on disk, checks `export =`
+/// namespace members, `declare module '<specifier>'` augmentations, and re-export chains (leaving
+/// unknown exports as `None` / `Unresolved`). When the specifier is not on disk, checks ambient
+/// `declare module '<specifier>'` blocks; without one the module is missing and its symbols have
+/// no value — except under `@angular/*`, which unit tests omitting `@angular/core` `.d.ts` stubs
+/// still expect to be values like `ElementRef`.
+async fn classify_unresolved_import(
     file_path: &Path,
     name: &str,
     ctx: &QueryContext,
+    visited: &mut HashSet<(PathBuf, String)>,
 ) -> Option<SymbolValueKind> {
     let syntax = ctx
         .analyze_file_syntax(ctx.engine.intern_path(file_path))
@@ -3003,18 +3158,139 @@ async fn classify_unresolvable_import(
             .find(|binding| binding.local == name && !binding.is_type)?;
         Some((decl.specifier.as_str(), binding))
     })?;
+    let member = binding.imported.as_deref().unwrap_or(name);
     if ctx
         .resolve_from_path(file_path, specifier, crate::host::ImportKind::Static)
         .await
         .is_some()
     {
-        return None;
+        return resolve_namespace_module_member(file_path, specifier, member, ctx, visited).await;
     }
-    let member = binding.imported.as_deref().unwrap_or(name);
     if let Some(kind) = resolve_ambient_module_member(specifier, member, ctx).await {
         return Some(kind);
     }
     (!specifier.starts_with("@angular/")).then_some(SymbolValueKind::TypeOnly)
+}
+
+/// Resolves the package entry-point file for `owning` (e.g., `node_modules/self-aug/index.d.ts`
+/// when `decl.file_path` is a re-exported subfile `types.d.ts`).
+async fn resolve_owning_entry_file(
+    owning: &crate::types::analysis::OwningReference,
+    fallback_importer: &Path,
+    ctx: &QueryContext,
+) -> Option<PathBuf> {
+    if let Some(resolution_ctx) = owning.resolution_context() {
+        let (target_id, _) = ctx
+            .resolve_from_id(
+                resolution_ctx,
+                owning.specifier(),
+                crate::host::ImportKind::Static,
+            )
+            .await?;
+        return Some(ctx.engine.lookup_path(target_id));
+    }
+    ctx.resolve_from_path(
+        fallback_importer,
+        owning.specifier(),
+        crate::host::ImportKind::Static,
+    )
+    .await
+    .map(|(_, path)| path)
+}
+
+/// Checks whether a bare import that resolved to a `TypeOnly` base declaration is merged with a
+/// runtime value in a `declare module` augmentation.
+async fn merge_direct_import_with_augmentation(
+    file_path: &Path,
+    local_name: &str,
+    decl: &crate::evaluator::cross_file::DeclaredSymbol,
+    ctx: &QueryContext,
+) -> SymbolValueKind {
+    let owning = decl.owning_reference.as_ref();
+    if let Some(owning) = owning {
+        let entry_file = resolve_owning_entry_file(owning, file_path, ctx).await;
+        let mut target_files: Vec<&Path> = Vec::with_capacity(2);
+        if let Some(entry_file) = entry_file.as_deref() {
+            target_files.push(entry_file);
+        }
+        if target_files.first().copied() != Some(decl.file_path.as_path()) {
+            target_files.push(decl.file_path.as_path());
+        }
+        if merge_with_module_augmentation(
+            SymbolValueKind::TypeOnly,
+            owning.specifier(),
+            owning.export_name(),
+            &target_files,
+            ctx,
+        )
+        .await
+            == SymbolValueKind::Value
+        {
+            return SymbolValueKind::Value;
+        }
+    }
+
+    // Check relative `declare module './...'` augmentations targeting the declaring file itself
+    // (using the declaring file's own exported name, which may differ if a barrel renamed it).
+    let decl_export_name = decl
+        .export_hops
+        .first()
+        .map(|(_, exported)| exported.as_str());
+    if let Some(export_name) = decl_export_name {
+        let already_checked = owning.is_some_and(|o| o.export_name() == export_name);
+        if !already_checked
+            && merge_with_module_augmentation(
+                SymbolValueKind::TypeOnly,
+                "",
+                export_name,
+                &[decl.file_path.as_path()],
+                ctx,
+            )
+            .await
+                == SymbolValueKind::Value
+        {
+            return SymbolValueKind::Value;
+        }
+    }
+
+    let syntax = ctx
+        .analyze_file_syntax(ctx.engine.intern_path(file_path))
+        .await;
+    let Some((specifier, member)) = syntax.import_declarations.iter().find_map(|decl| {
+        let binding = decl
+            .bindings
+            .iter()
+            .find(|binding| binding.local == local_name && !binding.is_type)?;
+        let member = binding.imported.as_deref().unwrap_or(local_name);
+        Some((decl.specifier.as_str(), member))
+    }) else {
+        return SymbolValueKind::TypeOnly;
+    };
+
+    if owning.is_some_and(|o| o.specifier() == specifier && o.export_name() == member) {
+        return SymbolValueKind::TypeOnly;
+    }
+
+    let target_file = ctx
+        .resolve_from_path(file_path, specifier, crate::host::ImportKind::Static)
+        .await
+        .map(|(_, path)| path);
+    let is_bare = crate::types::analysis::OwningReference::is_absolute_specifier(specifier);
+    if !is_bare
+        && target_file.as_deref() == Some(decl.file_path.as_path())
+        && decl_export_name == Some(member)
+    {
+        return SymbolValueKind::TypeOnly;
+    }
+    let target_files: Vec<&Path> = target_file.as_deref().into_iter().collect();
+    merge_with_module_augmentation(
+        SymbolValueKind::TypeOnly,
+        specifier,
+        member,
+        &target_files,
+        ctx,
+    )
+    .await
 }
 
 fn find_namespace_import_specifier<'a>(syntax: &'a FileData, ns_prefix: &str) -> Option<&'a str> {
@@ -3053,14 +3329,15 @@ async fn resolve_qualified_symbol_value_kind(
                 let Some(imported_ns) = binding.imported.as_deref() else {
                     continue;
                 };
-                let member_path = if imported_ns == "default" {
-                    member_name.to_string()
-                } else {
-                    format!("{imported_ns}.{member_name}")
-                };
-                if let Some(kind) =
-                    resolve_namespace_module_member(&file_path, &decl.specifier, &member_path, ctx)
-                        .await
+                let member_path = format!("{imported_ns}.{member_name}");
+                if let Some(kind) = resolve_namespace_module_member(
+                    &file_path,
+                    &decl.specifier,
+                    &member_path,
+                    ctx,
+                    visited,
+                )
+                .await
                 {
                     return kind;
                 }
@@ -3070,6 +3347,17 @@ async fn resolve_qualified_symbol_value_kind(
     };
 
     if let Some((inner_ns, _)) = member_name.split_once('.') {
+        if inner_ns == "default" {
+            return resolve_namespace_module_member(
+                &file_path,
+                specifier,
+                member_name,
+                ctx,
+                visited,
+            )
+            .await
+            .unwrap_or(SymbolValueKind::Unresolved);
+        }
         let Some((_, target_file)) = ctx
             .resolve_from_path(&file_path, specifier, crate::host::ImportKind::Static)
             .await
@@ -3083,56 +3371,524 @@ async fn resolve_qualified_symbol_value_kind(
         if namespace_is_type_only(&target_file, inner_ns, ctx).await {
             return SymbolValueKind::Unresolved;
         }
-        let kind =
-            resolve_symbol_value_kind(member_name.to_string(), target_file.clone(), ctx, visited)
-                .await;
-        if kind != SymbolValueKind::Unresolved {
-            return kind;
+        let mut kind = match resolve_symbol_value_kind(
+            member_name.to_string(),
+            target_file.clone(),
+            ctx,
+            visited,
+        )
+        .await
+        {
+            SymbolValueKind::Unresolved => {
+                resolve_export_equals_namespace_member(&target_file, member_name, ctx)
+                    .await
+                    .unwrap_or(SymbolValueKind::Unresolved)
+            }
+            kind => kind,
+        };
+        if kind == SymbolValueKind::Value {
+            return SymbolValueKind::Value;
         }
-        return resolve_export_equals_namespace_member(&target_file, member_name, ctx)
-            .await
-            .unwrap_or(SymbolValueKind::Unresolved);
+        if let Some(reexport_kind) =
+            resolve_reexported_module_member(&target_file, member_name, ctx, visited).await
+        {
+            match reexport_kind {
+                SymbolValueKind::Value => return SymbolValueKind::Value,
+                SymbolValueKind::TypeOnly => kind = SymbolValueKind::TypeOnly,
+                SymbolValueKind::Unresolved => {}
+            }
+        }
+        return merge_with_module_augmentation(kind, specifier, member_name, &[&target_file], ctx)
+            .await;
     }
 
-    if let Ok(decl_sym) = crate::evaluator::cross_file::cross_file_resolve(
-        ctx,
-        &file_path,
-        Some(specifier),
-        member_name.to_string(),
-        visited,
-    )
-    .await
-    {
-        let kind = classify_declaration(decl_sym, &file_path, ctx).await;
-        if kind != SymbolValueKind::Unresolved {
-            return kind;
-        }
-    }
-
-    resolve_namespace_module_member(&file_path, specifier, member_name, ctx)
+    resolve_namespace_module_member(&file_path, specifier, member_name, ctx, visited)
         .await
         .unwrap_or(SymbolValueKind::Unresolved)
 }
 
-/// Classifies `member_path` as `specifier`, imported from `file_path`, exports it through the
-/// module shapes `cross_file_resolve` cannot chase, since it only tracks ES module exports: a
-/// `.d.ts` on disk whose exports are the members of a `declare namespace foo { ... } export = foo;`,
-/// or an ambient `declare module` standing in for a specifier that is no file at all.
-async fn resolve_namespace_module_member(
+/// Resolves `<default_export>.<default_tail>` against an ES module `target_file` that has an
+/// explicit ES `default` export (`export default ...` or `export { ... as default }`), never
+/// falling back to unrelated ES named exports or `export *` wildcards.
+async fn resolve_default_export_member(
+    target_file: &Path,
+    specifier: &str,
+    default_tail: &str,
+    ctx: &QueryContext,
+    visited: &mut HashSet<(PathBuf, String)>,
+) -> Option<SymbolValueKind> {
+    let target_id = ctx.engine.intern_path(target_file);
+    let parsed = ctx.parse_file(target_id).await;
+    let (is_type_only, local_kind, exported_local_qualified) = {
+        let guard = parsed.lock().unwrap();
+        guard.with_dependent(|_, dep| {
+            if exported_name_is_type_only(dep, "default") {
+                return (true, None, None);
+            }
+            let stmts = &dep.program.body;
+            let local_name = default_export_name(stmts).or_else(|| {
+                match named_export_target(stmts, "default")? {
+                    AmbientNamedExport::Value(local) => Some(local),
+                    AmbientNamedExport::TypeOnly(_) => None,
+                }
+            });
+            let Some(local_name) = local_name else {
+                return (false, None, None);
+            };
+            let qualified = format!("{local_name}.{default_tail}");
+            let (expanded, _) = expand_import_equals(stmts, &qualified);
+            let scoping = dep.semantic.scoping();
+            let kind = resolve_namespace_path(stmts, scoping.root_scope_id(), scoping, &expanded);
+            let exported_qualified =
+                declares_exported_binding(stmts, &local_name).then_some(qualified);
+            (false, kind, exported_qualified)
+        })
+    };
+    if is_type_only {
+        return None;
+    }
+
+    let mut kind = local_kind.unwrap_or(SymbolValueKind::Unresolved);
+    if kind == SymbolValueKind::Value {
+        return Some(SymbolValueKind::Value);
+    }
+
+    let default_member_path = format!("default.{default_tail}");
+    if let Some(reexport_kind) =
+        resolve_reexported_module_member(target_file, &default_member_path, ctx, visited).await
+    {
+        match reexport_kind {
+            SymbolValueKind::Value => return Some(SymbolValueKind::Value),
+            SymbolValueKind::TypeOnly => kind = SymbolValueKind::TypeOnly,
+            SymbolValueKind::Unresolved => {}
+        }
+    }
+
+    if let Some(qualified) = exported_local_qualified {
+        kind =
+            merge_with_module_augmentation(kind, specifier, &qualified, &[target_file], ctx).await;
+    }
+
+    (kind != SymbolValueKind::Unresolved).then_some(kind)
+}
+
+/// Classifies `member_path` as `specifier`, imported from `file_path`, exports it: through ES
+/// exports (for bare member names), a `.d.ts` `declare namespace foo { ... } export = foo;`
+/// declaration, re-export chains, or `declare module '<specifier>'` ambient declarations / module
+/// augmentations.
+fn resolve_namespace_module_member<'a>(
+    file_path: &'a Path,
+    specifier: &'a str,
+    member_path: &'a str,
+    ctx: &'a QueryContext,
+    visited: &'a mut HashSet<(PathBuf, String)>,
+) -> BoxFuture<'a, Option<SymbolValueKind>> {
+    async move {
+        let resolved = ctx
+            .resolve_from_path(file_path, specifier, crate::host::ImportKind::Static)
+            .await;
+        let Some((_, target_file)) = resolved else {
+            return resolve_ambient_module_member(specifier, member_path, ctx).await;
+        };
+
+        let effective_member_path = if let Some(default_tail) = member_path.strip_prefix("default.")
+        {
+            let target_id = ctx.engine.intern_path(&target_file);
+            let parsed = ctx.parse_file(target_id).await;
+            let uses_es_default = {
+                let guard = parsed.lock().unwrap();
+                guard.with_dependent(|_, dep| {
+                    export_equals_target(&dep.program.body).is_none()
+                        && has_es_default_export(&dep.program.body)
+                })
+            };
+            if uses_es_default {
+                return resolve_default_export_member(
+                    &target_file,
+                    specifier,
+                    default_tail,
+                    ctx,
+                    visited,
+                )
+                .await;
+            }
+            // CJS `export =` or ES module without a default export (synthetic default
+            // interop): treat the default import as the module namespace itself.
+            default_tail
+        } else {
+            member_path
+        };
+
+        if !effective_member_path.contains('.') {
+            if let Ok(Some(decl_sym)) = crate::evaluator::cross_file::cross_file_resolve(
+                ctx,
+                file_path,
+                Some(specifier),
+                effective_member_path.to_string(),
+                visited,
+            )
+            .await
+            {
+                return match classify_declaration(Some(&decl_sym), file_path, ctx).await {
+                    SymbolValueKind::Value => Some(SymbolValueKind::Value),
+                    SymbolValueKind::Unresolved => None,
+                    SymbolValueKind::TypeOnly => {
+                        let merged = merge_type_only_specifier_with_augmentation(
+                            file_path,
+                            specifier,
+                            effective_member_path,
+                            &target_file,
+                            &decl_sym,
+                            ctx,
+                        )
+                        .await;
+                        if merged == SymbolValueKind::Value
+                            && reached_through_type_only_hop(&decl_sym, file_path, ctx).await
+                        {
+                            return None;
+                        }
+                        Some(merged)
+                    }
+                };
+            }
+        }
+
+        let mut kind =
+            resolve_export_equals_namespace_member(&target_file, effective_member_path, ctx)
+                .await
+                .unwrap_or(SymbolValueKind::Unresolved);
+        if kind == SymbolValueKind::Value {
+            return Some(SymbolValueKind::Value);
+        }
+
+        if let Some(reexport_kind) =
+            resolve_reexported_module_member(&target_file, effective_member_path, ctx, visited)
+                .await
+        {
+            match reexport_kind {
+                SymbolValueKind::Value => return Some(SymbolValueKind::Value),
+                SymbolValueKind::TypeOnly => kind = SymbolValueKind::TypeOnly,
+                SymbolValueKind::Unresolved => {}
+            }
+        }
+
+        kind = merge_with_module_augmentation(
+            kind,
+            specifier,
+            effective_member_path,
+            &[&target_file],
+            ctx,
+        )
+        .await;
+
+        (kind != SymbolValueKind::Unresolved).then_some(kind)
+    }
+    .boxed()
+}
+
+/// Checks whether a `TypeOnly` export reached through `specifier` (and optionally via a deeper
+/// `owning` bare package or relative target file) is merged with a runtime value in a module
+/// augmentation.
+async fn merge_type_only_specifier_with_augmentation(
     file_path: &Path,
     specifier: &str,
+    member_name: &str,
+    target_file: &Path,
+    decl: &crate::evaluator::cross_file::DeclaredSymbol,
+    ctx: &QueryContext,
+) -> SymbolValueKind {
+    let mut first_targets: Vec<&Path> = vec![target_file];
+    let decl_export_name = decl
+        .export_hops
+        .first()
+        .map(|(_, exported)| exported.as_str());
+    if decl.file_path.as_path() != target_file && decl_export_name == Some(member_name) {
+        first_targets.push(decl.file_path.as_path());
+    }
+    if merge_with_module_augmentation(
+        SymbolValueKind::TypeOnly,
+        specifier,
+        member_name,
+        &first_targets,
+        ctx,
+    )
+    .await
+        == SymbolValueKind::Value
+    {
+        return SymbolValueKind::Value;
+    }
+
+    if let Some(owning) = decl.owning_reference.as_ref() {
+        let entry_file = resolve_owning_entry_file(owning, file_path, ctx).await;
+        let mut owning_targets: Vec<&Path> = Vec::with_capacity(2);
+        if let Some(entry_file) = entry_file.as_deref() {
+            owning_targets.push(entry_file);
+        }
+        if owning_targets.first().copied() != Some(decl.file_path.as_path()) {
+            owning_targets.push(decl.file_path.as_path());
+        }
+        let already_checked = owning.specifier() == specifier
+            && owning.export_name() == member_name
+            && owning_targets
+                .iter()
+                .all(|path| first_targets.contains(path));
+        if !already_checked
+            && merge_with_module_augmentation(
+                SymbolValueKind::TypeOnly,
+                owning.specifier(),
+                owning.export_name(),
+                &owning_targets,
+                ctx,
+            )
+            .await
+                == SymbolValueKind::Value
+        {
+            return SymbolValueKind::Value;
+        }
+    }
+
+    if let Some(export_name) = decl_export_name {
+        let already_checked =
+            first_targets.contains(&decl.file_path.as_path()) && export_name == member_name;
+        if !already_checked {
+            return merge_with_module_augmentation(
+                SymbolValueKind::TypeOnly,
+                "",
+                export_name,
+                &[decl.file_path.as_path()],
+                ctx,
+            )
+            .await;
+        }
+    }
+
+    SymbolValueKind::TypeOnly
+}
+
+/// Follows re-exports (`export { X } from 'pkg'`, `export * as ns from 'pkg'`, `export * from
+/// 'pkg'`, and local import re-exports `import ...; export { ... }`) in `target_file` for
+/// `member_path`.
+async fn resolve_reexported_module_member(
+    target_file: &Path,
     member_path: &str,
     ctx: &QueryContext,
+    visited: &mut HashSet<(PathBuf, String)>,
 ) -> Option<SymbolValueKind> {
-    let resolved = ctx
-        .resolve_from_path(file_path, specifier, crate::host::ImportKind::Static)
-        .await;
-    match resolved {
-        Some((_, target_file)) => {
-            resolve_export_equals_namespace_member(&target_file, member_path, ctx).await
-        }
-        None => resolve_ambient_module_member(specifier, member_path, ctx).await,
+    if !visited.insert((
+        target_file.to_path_buf(),
+        format!("#reexport:{member_path}"),
+    )) {
+        return None;
     }
+
+    let file_id = ctx.engine.intern_path(target_file);
+    let syntax = ctx.analyze_file_syntax(file_id).await;
+    let (head, tail) = match member_path.split_once('.') {
+        Some((head, tail)) => (head, Some(tail)),
+        None => (member_path, None),
+    };
+
+    let mut kind: Option<SymbolValueKind> = None;
+    let mut shadowed_by_explicit_export = false;
+    for entry in &syntax.file_exports.named {
+        if entry.exported_name != head {
+            continue;
+        }
+        shadowed_by_explicit_export = true;
+        if entry.is_type || namespace_is_type_only(target_file, head, ctx).await {
+            continue;
+        }
+        let next_member = match (entry.local_name.as_str(), tail) {
+            ("*", Some(tail)) => tail.to_string(),
+            ("*", None) => continue,
+            (local, Some(tail)) => format!("{local}.{tail}"),
+            (local, None) => local.to_string(),
+        };
+        match resolve_namespace_module_member(
+            target_file,
+            &entry.source,
+            &next_member,
+            ctx,
+            visited,
+        )
+        .await
+        {
+            Some(SymbolValueKind::Value) => return Some(SymbolValueKind::Value),
+            Some(SymbolValueKind::TypeOnly) => kind = Some(SymbolValueKind::TypeOnly),
+            _ => {}
+        }
+    }
+
+    for alias in &syntax.file_exports.local_aliases {
+        if alias.exported_name != head {
+            continue;
+        }
+        shadowed_by_explicit_export = true;
+        if alias.is_type || namespace_is_type_only(target_file, head, ctx).await {
+            continue;
+        }
+        let Some((source, next_member)) =
+            resolve_local_import_member(&syntax, &alias.local_name, tail)
+        else {
+            continue;
+        };
+        match resolve_namespace_module_member(target_file, source, &next_member, ctx, visited).await
+        {
+            Some(SymbolValueKind::Value) => return Some(SymbolValueKind::Value),
+            Some(SymbolValueKind::TypeOnly) => kind = Some(SymbolValueKind::TypeOnly),
+            _ => {}
+        }
+    }
+
+    // `export *` never forwards `default`, and explicit exports (including local exported
+    // declarations like `export namespace ns { ... }` or `export type { ... }`) shadow wildcard
+    // re-exports.
+    if head != "default"
+        && !shadowed_by_explicit_export
+        && !syntax.file_exports.wildcards.is_empty()
+    {
+        let parsed = ctx.parse_file(file_id).await;
+        let locally_exported = {
+            let guard = parsed.lock().unwrap();
+            guard.with_dependent(|_, dep| declares_exported_binding(&dep.program.body, head))
+        };
+        if !locally_exported {
+            for wildcard in &syntax.file_exports.wildcards {
+                if wildcard.is_type {
+                    continue;
+                }
+                match resolve_namespace_module_member(
+                    target_file,
+                    &wildcard.source,
+                    member_path,
+                    ctx,
+                    visited,
+                )
+                .await
+                {
+                    Some(SymbolValueKind::Value) => return Some(SymbolValueKind::Value),
+                    Some(SymbolValueKind::TypeOnly) => kind = Some(SymbolValueKind::TypeOnly),
+                    _ => {}
+                }
+            }
+        }
+    }
+
+    kind
+}
+
+fn resolve_local_import_member<'a>(
+    syntax: &'a FileData,
+    local_name: &str,
+    tail: Option<&str>,
+) -> Option<(&'a str, String)> {
+    for decl in &syntax.import_declarations {
+        for binding in &decl.bindings {
+            if binding.local != local_name || binding.is_type {
+                continue;
+            }
+            let next_member = match (binding.imported.as_deref(), tail) {
+                (None, Some(tail)) => tail.to_string(),
+                (None, None) => continue,
+                (Some(imported), Some(tail)) => format!("{imported}.{tail}"),
+                (Some(imported), None) => imported.to_string(),
+            };
+            return Some((decl.specifier.as_str(), next_member));
+        }
+    }
+    None
+}
+
+/// Merges a symbol's classification from a module's primary on-disk declaration with any
+/// `declare module '<specifier>'` augmentations targeting the same bare specifier or canonical
+/// target file (for relative `declare module './...'` augmentations).
+///
+/// In TypeScript declaration merging, a runtime value declared by either the base module or any
+/// augmentation wins over a type-only declaration, while a type-only augmentation resolves a
+/// symbol absent from the base module. Augmentations that do not declare `member_path` leave
+/// `base_kind` unchanged so unknown exports stay [`SymbolValueKind::Unresolved`].
+async fn merge_with_module_augmentation(
+    base_kind: SymbolValueKind,
+    specifier: &str,
+    member_path: &str,
+    target_files: &[&Path],
+    ctx: &QueryContext,
+) -> SymbolValueKind {
+    if base_kind == SymbolValueKind::Value {
+        return SymbolValueKind::Value;
+    }
+    let is_bare = !specifier.is_empty()
+        && crate::types::analysis::OwningReference::is_absolute_specifier(specifier);
+    if !is_bare && target_files.is_empty() {
+        return base_kind;
+    }
+
+    let mut kind = base_kind;
+    if is_bare {
+        for &target_file in target_files {
+            let target_id = ctx.engine.intern_path(target_file);
+            let parsed = ctx.parse_file(target_id).await;
+            let target_aug = {
+                let guard = parsed.lock().unwrap();
+                guard.with_dependent(|_, dep| {
+                    classify_ambient_module_in_dep(dep, specifier, member_path)
+                })
+            };
+            match target_aug {
+                Some(SymbolValueKind::Value) => return SymbolValueKind::Value,
+                Some(SymbolValueKind::TypeOnly) => kind = SymbolValueKind::TypeOnly,
+                Some(SymbolValueKind::Unresolved) | None => {}
+            }
+        }
+    }
+
+    let index = ctx.ambient_module_files().await;
+    if is_bare {
+        if let Some(candidates) = index.by_specifier.get(specifier) {
+            for &file_id in candidates {
+                let parsed = ctx.parse_file(file_id).await;
+                let dep_kind = {
+                    let guard = parsed.lock().unwrap();
+                    guard.with_dependent(|_, dep| {
+                        classify_ambient_module_in_dep(dep, specifier, member_path)
+                    })
+                };
+                match dep_kind {
+                    Some(SymbolValueKind::Value) => return SymbolValueKind::Value,
+                    Some(SymbolValueKind::TypeOnly) => kind = SymbolValueKind::TypeOnly,
+                    Some(SymbolValueKind::Unresolved) | None => {}
+                }
+            }
+        }
+    }
+
+    for &target_file in target_files {
+        let target_id = ctx.engine.intern_path(target_file);
+        let Some(entries) = index.by_target_file.get(&target_id) else {
+            continue;
+        };
+        for (aug_file_id, raw_specifier) in entries {
+            let parsed = ctx.parse_file(*aug_file_id).await;
+            let dep_kind = {
+                let guard = parsed.lock().unwrap();
+                guard.with_dependent(|_, dep| {
+                    // Relative `declare module './...'` is only a valid TypeScript module
+                    // augmentation inside an external module `.d.ts` file (TS2436 otherwise).
+                    if !is_external_module_dts(dep.program, &dep.module_record) {
+                        return None;
+                    }
+                    classify_ambient_module_in_dep(dep, raw_specifier, member_path)
+                })
+            };
+            match dep_kind {
+                Some(SymbolValueKind::Value) => return SymbolValueKind::Value,
+                Some(SymbolValueKind::TypeOnly) => kind = SymbolValueKind::TypeOnly,
+                Some(SymbolValueKind::Unresolved) | None => {}
+            }
+        }
+    }
+
+    kind
 }
 
 /// Resolves a member inside a `declare namespace N { ... } export = N;` ambient `.d.ts` file.
@@ -3150,7 +3906,12 @@ async fn resolve_export_equals_namespace_member(
         let root_scope = scoping.root_scope_id();
 
         if let Some(target) = export_equals_target(stmts) {
-            let path = format!("{target}.{member_path}");
+            let path = if member_path == "default" {
+                target
+            } else {
+                format!("{target}.{member_path}")
+            };
+            let (path, _) = expand_import_equals(stmts, &path);
             if let Some(kind) = resolve_namespace_path(stmts, root_scope, scoping, &path) {
                 return Some(kind);
             }
@@ -3161,6 +3922,28 @@ async fn resolve_export_equals_namespace_member(
         }
         resolve_namespace_path(stmts, root_scope, scoping, member_path)
     })
+}
+
+fn classify_ambient_module_in_dep(
+    dep: &crate::ParsedFileDependent<'_>,
+    specifier: &str,
+    member: &str,
+) -> Option<SymbolValueKind> {
+    let mut kind = None;
+    for stmt in &dep.program.body {
+        let oxc_ast::ast::Statement::TSExternalModuleDeclaration(decl) = stmt else {
+            continue;
+        };
+        if decl.id.value.as_str() != specifier {
+            continue;
+        }
+        match resolve_in_ambient_module(decl, dep, member) {
+            Some(SymbolValueKind::Value) => return Some(SymbolValueKind::Value),
+            Some(SymbolValueKind::TypeOnly) => kind = Some(SymbolValueKind::TypeOnly),
+            _ => kind = kind.or(Some(SymbolValueKind::Unresolved)),
+        }
+    }
+    kind
 }
 
 /// Classifies `member` as the `declare module '<specifier>'` blocks in the tsconfig's `.d.ts`
@@ -3175,29 +3958,19 @@ async fn resolve_ambient_module_member(
     // Only the files the index finds a `declare module '<specifier>'` in are parsed, so a
     // specifier no file declares (a typo, an uninstalled package) costs a map lookup.
     let index = ctx.ambient_module_files().await;
-    let candidates = index.get(specifier)?;
+    let candidates = index.by_specifier.get(specifier)?;
     let mut kind = None;
     for &file_id in candidates {
         let parsed = ctx.parse_file(file_id).await;
-        let guard = parsed.lock().unwrap();
-        let found_value = guard.with_dependent(|_, dep| {
-            for stmt in &dep.program.body {
-                let oxc_ast::ast::Statement::TSExternalModuleDeclaration(decl) = stmt else {
-                    continue;
-                };
-                if decl.id.value.as_str() != specifier {
-                    continue;
-                }
-                match resolve_in_ambient_module(decl, dep, member) {
-                    Some(SymbolValueKind::Value) => return true,
-                    Some(SymbolValueKind::TypeOnly) => kind = Some(SymbolValueKind::TypeOnly),
-                    _ => kind = kind.or(Some(SymbolValueKind::Unresolved)),
-                }
-            }
-            false
-        });
-        if found_value {
-            return Some(SymbolValueKind::Value);
+        let dep_kind = {
+            let guard = parsed.lock().unwrap();
+            guard.with_dependent(|_, dep| classify_ambient_module_in_dep(dep, specifier, member))
+        };
+        match dep_kind {
+            Some(SymbolValueKind::Value) => return Some(SymbolValueKind::Value),
+            Some(SymbolValueKind::TypeOnly) => kind = Some(SymbolValueKind::TypeOnly),
+            Some(SymbolValueKind::Unresolved) => kind = kind.or(Some(SymbolValueKind::Unresolved)),
+            None => {}
         }
     }
     kind
@@ -3348,6 +4121,99 @@ fn extract_ambient_global_names_in_dts(
     names
 }
 
+enum AmbientNamedExport {
+    Value(String),
+    TypeOnly(String),
+}
+
+/// Maps `exported_name` through `export { Local }` / `export { Local as Exported }` statements
+/// (without `from`) in `stmts`.
+fn named_export_target(
+    stmts: &[oxc_ast::ast::Statement<'_>],
+    exported_name: &str,
+) -> Option<AmbientNamedExport> {
+    let mut type_only_local = None;
+    for stmt in stmts {
+        let oxc_ast::ast::Statement::ExportNamedDeclaration(export) = stmt else {
+            continue;
+        };
+        let decl_is_type = export.export_kind.is_type();
+        for spec in &export.specifiers {
+            if spec.exported.name() != exported_name {
+                continue;
+            }
+            let local = spec.local.name().to_string();
+            if decl_is_type || spec.export_kind.is_type() {
+                type_only_local.get_or_insert(local);
+            } else {
+                return Some(AmbientNamedExport::Value(local));
+            }
+        }
+    }
+    type_only_local.map(AmbientNamedExport::TypeOnly)
+}
+
+/// Maps `member` through an ambient module's `export =`, `export default`, or `export { ... }`
+/// declarations into `(lookup_path, references_enclosing_scope, exported_type_only)`.
+fn resolve_ambient_module_member_path(
+    stmts: &[oxc_ast::ast::Statement<'_>],
+    member: &str,
+) -> Option<(String, bool, bool)> {
+    if let Some(target) = export_equals_target(stmts) {
+        let path = if member == "default" {
+            target
+        } else if let Some(tail) = member.strip_prefix("default.") {
+            format!("{target}.{tail}")
+        } else {
+            format!("{target}.{member}")
+        };
+        return Some((path, true, false));
+    }
+
+    if member == "default" {
+        if let Some(name) = default_export_name(stmts) {
+            return Some((name, true, false));
+        }
+        return match named_export_target(stmts, "default")? {
+            AmbientNamedExport::Value(local) => Some((local, true, false)),
+            AmbientNamedExport::TypeOnly(local) => Some((local, true, true)),
+        };
+    }
+
+    let effective_member = if let Some(tail) = member.strip_prefix("default.") {
+        if has_es_default_export(stmts) {
+            if let Some(name) = default_export_name(stmts) {
+                return Some((format!("{name}.{tail}"), true, false));
+            }
+            return match named_export_target(stmts, "default")? {
+                AmbientNamedExport::Value(local) => Some((format!("{local}.{tail}"), true, false)),
+                AmbientNamedExport::TypeOnly(local) => {
+                    Some((format!("{local}.{tail}"), true, true))
+                }
+            };
+        }
+        tail
+    } else {
+        member
+    };
+
+    let (head, rest) = effective_member
+        .split_once('.')
+        .unwrap_or((effective_member, ""));
+    let join_local = |local: String| {
+        if rest.is_empty() {
+            local
+        } else {
+            format!("{local}.{rest}")
+        }
+    };
+    match named_export_target(stmts, head) {
+        Some(AmbientNamedExport::Value(local)) => Some((join_local(local), true, false)),
+        Some(AmbientNamedExport::TypeOnly(local)) => Some((join_local(local), true, true)),
+        None => Some((effective_member.to_string(), false, false)),
+    }
+}
+
 /// Classifies `member` as the ambient module `decl` exports it.
 fn resolve_in_ambient_module(
     decl: &oxc_ast::ast::TSExternalModuleDeclaration<'_>,
@@ -3357,17 +4223,19 @@ fn resolve_in_ambient_module(
     let block = decl.body.as_ref()?;
     let scope = decl.scope_id.get()?;
     let stmts = &block.body;
-    let path = match (export_equals_target(stmts), member) {
-        (Some(target), "default") => target,
-        (Some(target), member) => format!("{target}.{member}"),
-        (None, "default") => default_export_name(stmts)?,
-        (None, member) => member.to_string(),
-    };
-    let path = expand_import_equals(stmts, &path);
+    let (path, references_enclosing_scope, exported_type_only) =
+        resolve_ambient_module_member_path(stmts, member)?;
+    let (path, expanded_alias) = expand_import_equals(stmts, &path);
     let scoping = dep.semantic.scoping();
-    resolve_namespace_path(stmts, scope, scoping, &path).or_else(|| {
-        resolve_namespace_path(&dep.program.body, scoping.root_scope_id(), scoping, &path)
-    })
+    let kind = resolve_namespace_path(stmts, scope, scoping, &path).or_else(|| {
+        (references_enclosing_scope || expanded_alias).then(|| {
+            resolve_namespace_path(&dep.program.body, scoping.root_scope_id(), scoping, &path)
+        })?
+    })?;
+    if exported_type_only && kind == SymbolValueKind::Value {
+        return None;
+    }
+    Some(kind)
 }
 
 /// Classifies the binding `path` names: `A.B.X` is `X` in the namespaces `A.B` that `stmts`
@@ -3485,16 +4353,17 @@ fn import_equals_target(stmts: &[oxc_ast::ast::Statement<'_>], name: &str) -> Op
     }
 }
 
-/// Rewrites the head of `path` through an `import Head = A.B.C;` alias in `stmts`, if there is one.
-fn expand_import_equals(stmts: &[oxc_ast::ast::Statement<'_>], path: &str) -> String {
+/// Rewrites the head of `path` through an `import Head = A.B.C;` alias in `stmts`, if there is
+/// one, returning `(expanded_path, was_expanded)`.
+fn expand_import_equals(stmts: &[oxc_ast::ast::Statement<'_>], path: &str) -> (String, bool) {
     let (head, rest) = path.split_once('.').unwrap_or((path, ""));
     let Some(target) = import_equals_target(stmts, head) else {
-        return path.to_string();
+        return (path.to_string(), false);
     };
     if rest.is_empty() {
-        return target;
+        return (target, true);
     }
-    format!("{target}.{rest}")
+    (format!("{target}.{rest}"), true)
 }
 
 fn extract_dotted_identifier_path(expr: &oxc_ast::ast::Expression<'_>) -> Option<String> {
@@ -3830,6 +4699,189 @@ mod tests {
         ));
         assert_eq!(found, Some(SymbolValueKind::Value));
         assert!(is_parsed(ambient_id) && !is_parsed(unrelated_id));
+    }
+
+    #[test]
+    fn test_module_augmentation_does_not_leak_enclosing_file_scope_or_parse_unrelated_dts() {
+        let fs = create_test_fs(&[
+            (
+                "/project/node_modules/self-aug/index.d.ts",
+                "export interface Base {}\n\
+                 declare module 'self-aug' { export interface SelfAugIface {} }\n",
+            ),
+            (
+                "/project/aug.d.ts",
+                "declare var topLevelVar: string;\n\
+                 export interface TopLevelIface {}\n\
+                 declare namespace GlobalNs { export class ClutzSvc {} }\n\
+                 declare module 'pkg' {\n\
+                     namespace inner { interface AugIface {} }\n\
+                 }\n\
+                 declare module 'clutz-pkg' {\n\
+                     import alias = GlobalNs;\n\
+                     export = alias;\n\
+                 }\n",
+            ),
+            (
+                "/project/unrelated.d.ts",
+                "export declare class Unrelated {}",
+            ),
+        ]);
+        let resolver = Arc::new(ResolverGeneric::new_with_file_system(
+            fs.clone(),
+            ResolveOptions::default(),
+        ));
+        let engine = QueryEngine::new_default(
+            fs,
+            resolver,
+            Arc::new(ResourceRegistry::default()),
+            Arc::new(std::sync::RwLock::new(Vec::new())),
+        );
+        // Intentionally omit `node_modules/self-aug/index.d.ts` from `tsconfig_dts_files` to
+        // verify self-augmenting on-disk packages still resolve via `target_file`.
+        *engine.tsconfig_dts_files.write().unwrap() = vec![
+            PathBuf::from("/project/aug.d.ts"),
+            PathBuf::from("/project/unrelated.d.ts"),
+        ];
+        let unrelated_id = engine.intern_path("/project/unrelated.d.ts");
+        let is_parsed = |file_id| engine.cache.get(&QueryKey::ParseFile(file_id)).is_some();
+
+        let ctx = QueryContext::new(engine.clone());
+        // Top-level declarations outside `declare module 'pkg'` must not leak into `'pkg'`.
+        assert_eq!(
+            futures::executor::block_on(merge_with_module_augmentation(
+                SymbolValueKind::Unresolved,
+                "pkg",
+                "topLevelVar",
+                &[],
+                &ctx,
+            )),
+            SymbolValueKind::Unresolved
+        );
+        assert_eq!(
+            futures::executor::block_on(merge_with_module_augmentation(
+                SymbolValueKind::Unresolved,
+                "pkg",
+                "TopLevelIface",
+                &[],
+                &ctx,
+            )),
+            SymbolValueKind::Unresolved
+        );
+        assert_eq!(
+            futures::executor::block_on(merge_with_module_augmentation(
+                SymbolValueKind::Unresolved,
+                "pkg",
+                "inner.AugIface",
+                &[],
+                &ctx,
+            )),
+            SymbolValueKind::TypeOnly
+        );
+        // `export =` / `import =` aliases inside `declare module` still resolve enclosing scope.
+        assert_eq!(
+            futures::executor::block_on(resolve_ambient_module_member(
+                "clutz-pkg",
+                "ClutzSvc",
+                &ctx,
+            )),
+            Some(SymbolValueKind::Value)
+        );
+        // Self-augmentation inside `target_file` works even when not listed in `tsconfig_dts_files`.
+        assert_eq!(
+            futures::executor::block_on(merge_with_module_augmentation(
+                SymbolValueKind::Unresolved,
+                "self-aug",
+                "SelfAugIface",
+                &[Path::new("/project/node_modules/self-aug/index.d.ts")],
+                &ctx,
+            )),
+            SymbolValueKind::TypeOnly
+        );
+        assert!(
+            !is_parsed(unrelated_id),
+            "unrelated.d.ts must never be parsed"
+        );
+    }
+
+    #[test]
+    fn test_bare_barrel_value_reexport_skips_ambient_module_files() {
+        let fs = create_test_fs(&[
+            (
+                "/project/node_modules/barrel-pkg/ns.d.ts",
+                "export declare class Svc {}\n",
+            ),
+            (
+                "/project/node_modules/barrel-pkg/index.d.ts",
+                "export * as ns from './ns';\n",
+            ),
+            (
+                "/project/app.ts",
+                "import * as pkg from 'barrel-pkg';\n\
+                 import { ns } from 'barrel-pkg';\n\
+                 export type A = pkg.ns.Svc;\n\
+                 export type B = ns.Svc;\n",
+            ),
+            (
+                "/project/some_aug.d.ts",
+                "export {};\n\
+                 declare module 'barrel-pkg' {\n\
+                     export namespace ns { export interface Extra {} }\n\
+                 }\n",
+            ),
+            (
+                "/project/unrelated.d.ts",
+                "export declare class Unrelated {}\n",
+            ),
+        ]);
+        let resolver = Arc::new(ResolverGeneric::new_with_file_system(
+            fs.clone(),
+            ResolveOptions {
+                extensions: vec![".ts".into(), ".tsx".into(), ".d.ts".into(), ".js".into()],
+                ..ResolveOptions::default()
+            },
+        ));
+        let engine = QueryEngine::new_default(
+            fs,
+            resolver,
+            Arc::new(ResourceRegistry::default()),
+            Arc::new(std::sync::RwLock::new(Vec::new())),
+        );
+        *engine.tsconfig_dts_files.write().unwrap() = vec![
+            PathBuf::from("/project/some_aug.d.ts"),
+            PathBuf::from("/project/unrelated.d.ts"),
+        ];
+        let some_aug_id = engine.intern_path("/project/some_aug.d.ts");
+        let unrelated_id = engine.intern_path("/project/unrelated.d.ts");
+        let is_parsed = |file_id| engine.cache.get(&QueryKey::ParseFile(file_id)).is_some();
+
+        let ctx = QueryContext::new(engine.clone());
+        let app_path = PathBuf::from("/project/app.ts");
+        let kind_via_star = futures::executor::block_on(resolve_symbol_value_kind(
+            "pkg.ns.Svc".to_string(),
+            app_path.clone(),
+            &ctx,
+            &mut HashSet::new(),
+        ));
+        assert_eq!(kind_via_star, SymbolValueKind::Value);
+
+        let kind_via_named = futures::executor::block_on(resolve_symbol_value_kind(
+            "ns.Svc".to_string(),
+            app_path,
+            &ctx,
+            &mut HashSet::new(),
+        ));
+        assert_eq!(kind_via_named, SymbolValueKind::Value);
+
+        assert!(
+            engine.cache.get(&QueryKey::AmbientModuleFiles).is_none(),
+            "normal bare-specifier barrel value re-exports must not load ambient_module_files"
+        );
+        assert!(!is_parsed(some_aug_id), "some_aug.d.ts must not be parsed");
+        assert!(
+            !is_parsed(unrelated_id),
+            "unrelated.d.ts must not be parsed"
+        );
     }
 
     #[test]
