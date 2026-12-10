@@ -20,6 +20,8 @@ import {
 } from '../../common/notifications';
 import {
   GetComponentsWithTemplateFile,
+  GetRenameInfoRequest,
+  GetRenameInfoResponse,
   GetTcbRequest,
   GetTemplateLocationForComponent,
   IsInAngularProject,
@@ -123,7 +125,8 @@ export class AngularLanguageClient implements vscode.Disposable {
           // fallback. We specifically do not provide renames outside of string literals
           // because we cannot ensure our extension is prioritized for renames in TS files (see
           // https://github.com/microsoft/vscode/issues/115354) we disable renaming completely so we
-          // can provide consistent expectations.
+          // can provide consistent expectations. The `angular.renameSymbol` command does not have
+          // this restriction, because it sends the rename requests to the server directly.
           if (
             (await this.isInAngularProject(document)) &&
             isInsideStringLiteral(document, position)
@@ -615,6 +618,57 @@ export class AngularLanguageClient implements vscode.Disposable {
       p2cConverter.asUri(response.uri),
       p2cConverter.asRange(response.range),
     );
+  }
+
+  /**
+   * Requests the range and the current name of the symbol to rename at the given position, or the
+   * reason why the symbol cannot be renamed.
+   *
+   * This uses a custom request rather than the rename provider, so it is not subject to the
+   * restrictions of the `prepareRename` middleware, does not compete with the rename provider of
+   * the built-in TypeScript extension, and can explain why a rename is not possible.
+   */
+  async getRenameInfo(
+    document: vscode.TextDocument,
+    position: vscode.Position,
+  ): Promise<GetRenameInfoResponse> {
+    if (this.client === null) {
+      return {
+        canRename: false,
+        localizedErrorMessage: 'The Angular Language Service is not running.',
+      };
+    }
+    const c2pConverter = this.client.code2ProtocolConverter;
+    return this.client.sendRequest(GetRenameInfoRequest, {
+      textDocument: c2pConverter.asTextDocumentIdentifier(document),
+      position: c2pConverter.asPosition(position),
+    });
+  }
+
+  /**
+   * Requests the edits needed to rename the symbol at the given position to `newName`, across
+   * TypeScript files and templates. Like `getRenameInfo`, this bypasses the rename provider.
+   *
+   * @returns `null` if the symbol at the position cannot be renamed.
+   */
+  async getRenameEdits(
+    document: vscode.TextDocument,
+    position: vscode.Position,
+    newName: string,
+  ): Promise<vscode.WorkspaceEdit | null> {
+    if (this.client === null) {
+      return null;
+    }
+    const c2pConverter = this.client.code2ProtocolConverter;
+    const response = await this.client.sendRequest(lsp.RenameRequest.type, {
+      textDocument: c2pConverter.asTextDocumentIdentifier(document),
+      position: c2pConverter.asPosition(position),
+      newName,
+    });
+    if (response === null) {
+      return null;
+    }
+    return this.client.protocol2CodeConverter.asWorkspaceEdit(response);
   }
 
   private disposeSessionDisposables(): void {

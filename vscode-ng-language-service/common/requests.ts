@@ -55,3 +55,28 @@ export const IsInAngularProject = new lsp.RequestType<
 export interface IsInAngularProjectParams {
   textDocument: lsp.TextDocumentIdentifier;
 }
+
+export const GetRenameInfoRequest = new lsp.RequestType<
+  GetRenameInfoParams,
+  GetRenameInfoResponse,
+  /* error */ void
+>('angular/getRenameInfo');
+
+export interface GetRenameInfoParams {
+  textDocument: lsp.TextDocumentIdentifier;
+  position: lsp.Position;
+}
+
+export type GetRenameInfoResponse = RenameInfoSuccess | RenameInfoFailure;
+
+export interface RenameInfoSuccess {
+  canRename: true;
+  /** The current name of the symbol. */
+  placeholder: string;
+}
+
+export interface RenameInfoFailure {
+  canRename: false;
+  /** The reason why the symbol cannot be renamed. */
+  localizedErrorMessage: string;
+}

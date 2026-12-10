@@ -53,6 +53,11 @@
         "command": "angular.goToTemplateForComponent",
         "title": "Go to template",
         "category": "Angular"
+      },
+      {
+        "command": "angular.renameSymbol",
+        "title": "Rename Symbol",
+        "category": "Angular"
       }
     ],
     "submenus": [
@@ -74,6 +79,10 @@
         {
           "command": "angular.getTemplateTcb",
           "when": "!virtualWorkspace"
+        },
+        {
+          "command": "angular.renameSymbol",
+          "when": "(editorLangId == html || editorLangId == typescript) && !virtualWorkspace && !editorReadonly"
         }
       ],
       "editor/context": [
@@ -97,6 +106,11 @@
           "when": "resourceLangId == typescript && !virtualWorkspace",
           "command": "angular.goToTemplateForComponent",
           "group": "navigation"
+        },
+        {
+          "when": "(resourceLangId == html || resourceLangId == typescript) && !virtualWorkspace && !editorReadonly",
+          "command": "angular.renameSymbol",
+          "group": "modification"
         }
       ]
     },

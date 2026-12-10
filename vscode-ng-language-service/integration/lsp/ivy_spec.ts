@@ -17,6 +17,7 @@ import * as lsp from 'vscode-languageserver-protocol';
 import {SuggestStrictMode, SuggestStrictModeParams} from '../../common/notifications';
 import {
   GetComponentsWithTemplateFile,
+  GetRenameInfoRequest,
   GetTcbRequest,
   GetTemplateLocationForComponent,
   IsInAngularProject,
@@ -1474,6 +1475,16 @@ export class InputComponent {
         expect(response?.changes?.[FOO_COMPONENT_URI].length).toBe(1);
         expect(response?.changes?.[FOO_COMPONENT_URI]).toContain(expectedRenameInComponent);
       });
+
+      it('should handle get rename info request for property read', async () => {
+        const response = await client.sendRequest(GetRenameInfoRequest, {
+          textDocument: {
+            uri: FOO_TEMPLATE_URI,
+          },
+          position: {line: 0, character: 3},
+        });
+        expect(response).toEqual({canRename: true, placeholder: 'title'});
+      });
     });
 
     describe('from typescript files', () => {
@@ -1493,6 +1504,30 @@ export class InputComponent {
           end: {line: 4, character: 30},
         });
         expect(response.placeholder).toEqual('name');
+      });
+
+      it('should handle get rename info request for property in the component', async () => {
+        const response = await client.sendRequest(GetRenameInfoRequest, {
+          textDocument: {
+            uri: APP_COMPONENT_URI,
+          },
+          position: {line: 8, character: 4},
+        });
+        expect(response).toEqual({canRename: true, placeholder: 'name'});
+      });
+
+      it('should explain why an element cannot be renamed', async () => {
+        const response = await client.sendRequest(GetRenameInfoRequest, {
+          textDocument: {
+            uri: APP_COMPONENT_URI,
+          },
+          // The empty line after the imports.
+          position: {line: 1, character: 0},
+        });
+        expect(response).toEqual({
+          canRename: false,
+          localizedErrorMessage: jasmine.any(String),
+        });
       });
 
       describe('property rename', () => {
@@ -1588,6 +1623,18 @@ export class InputComponent {
           position: {line: 4, character: 25},
         })) as {range: lsp.Range; placeholder: string};
         expect(prepareRenameResponse).toBeNull();
+
+        const renameInfoResponse = await client.sendRequest(GetRenameInfoRequest, {
+          textDocument: {
+            uri: FOO_COMPONENT_URI_TMP,
+          },
+          position: {line: 4, character: 25},
+        });
+        expect(renameInfoResponse).toEqual({
+          canRename: false,
+          localizedErrorMessage:
+            "Renaming is disabled because 'strictTemplates' is not enabled for this project.",
+        });
 
         const renameResponse = await client.sendRequest(lsp.RenameRequest.type, {
           textDocument: {
