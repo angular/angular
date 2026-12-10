@@ -224,6 +224,12 @@ const declarationTestCases: TestCase[] = [
     after: `readonly buttonEl = contentChild(ButtonEl);`,
     options: {strict: false, strictNullChecks: true},
   },
+  {
+    id: 'query with no initializer, implicit strict, and strictPropertyInitialization disabled',
+    before: `@ContentChild(ButtonEl) buttonEl: ElementRef;`,
+    after: `readonly buttonEl = contentChild.required(ButtonEl);`,
+    options: {strictPropertyInitialization: false},
+  },
 ];
 
 describe('signal queries migration', () => {
