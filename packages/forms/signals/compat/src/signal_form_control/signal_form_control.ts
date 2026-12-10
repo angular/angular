@@ -28,6 +28,8 @@ import {
   StatusChangeEvent,
   TouchedChangeEvent,
   ValueChangeEvent,
+  ɵupdateParentPristine as updateParentPristine,
+  ɵupdateParentTouched as updateParentTouched,
 } from '@angular/forms';
 
 import {FormOptions} from '../../../src/api/structure';
@@ -94,6 +96,12 @@ export class SignalFormControl<T> extends AbstractControl {
   private readonly onDisabledChangeCallbacks: Array<(isDisabled: boolean) => void> = [];
   override readonly valueChanges = new EventEmitter<T>();
   override readonly statusChanges = new EventEmitter<FormControlStatus>();
+  /**
+   * The `touched` and `dirty` state already handled for the parent, either propagated or skipped
+   * with `onlySelf`. The effects only propagate changes that differ from it.
+   */
+  private lastNotifiedTouched = false;
+  private lastNotifiedDirty = false;
 
   constructor(value: T);
   constructor(value: T, schema: SchemaOrSchemaFn<T>);
@@ -173,12 +181,16 @@ export class SignalFormControl<T> extends AbstractControl {
       () => {
         const isTouched = this.fieldState.touched();
         this.emitControlEvent(new TouchedChangeEvent(isTouched, this));
+        if (isTouched === this.lastNotifiedTouched) {
+          return;
+        }
+        this.lastNotifiedTouched = isTouched;
         const parent = this.parent;
         if (!parent) {
           return;
         }
         if (!isTouched) {
-          parent.markAsUntouched();
+          untracked(() => updateParentTouched(this));
         } else {
           parent.markAsTouched();
         }
@@ -191,6 +203,10 @@ export class SignalFormControl<T> extends AbstractControl {
       () => {
         const isDirty = this.fieldState.dirty();
         this.emitControlEvent(new PristineChangeEvent(!isDirty, this));
+        if (isDirty === this.lastNotifiedDirty) {
+          return;
+        }
+        this.lastNotifiedDirty = isDirty;
         const parent = this.parent;
         if (!parent) {
           return;
@@ -198,7 +214,7 @@ export class SignalFormControl<T> extends AbstractControl {
         if (isDirty) {
           parent.markAsDirty();
         } else {
-          parent.markAsPristine();
+          untracked(() => updateParentPristine(this));
         }
       },
       {injector},
@@ -277,6 +293,8 @@ export class SignalFormControl<T> extends AbstractControl {
 
     const resetValue = value ?? this.initialValue;
     this.fieldState.reset(resetValue);
+    this.markAsPristine(options);
+    this.markAsUntouched(options);
 
     if (value !== undefined) {
       this.updateValue(value, options);
@@ -401,22 +419,26 @@ export class SignalFormControl<T> extends AbstractControl {
 
   override markAsTouched(opts?: {onlySelf?: boolean}): void {
     this.fieldState.markAsTouched();
+    this.lastNotifiedTouched = untracked(this.fieldState.touched);
     this.propagateToParent(opts, (parent) => parent.markAsTouched(opts));
   }
 
   override markAsDirty(opts?: {onlySelf?: boolean}): void {
     this.fieldState.markAsDirty();
+    this.lastNotifiedDirty = untracked(this.fieldState.dirty);
     this.propagateToParent(opts, (parent) => parent.markAsDirty(opts));
   }
 
   override markAsPristine(opts?: {onlySelf?: boolean}): void {
     (this.fieldState as FieldNode).markAsPristine();
-    this.propagateToParent(opts, (parent) => parent.markAsPristine(opts));
+    this.lastNotifiedDirty = untracked(this.fieldState.dirty);
+    this.propagateToParent(opts, () => untracked(() => updateParentPristine(this)));
   }
 
   override markAsUntouched(opts?: {onlySelf?: boolean}): void {
     (this.fieldState as FieldNode).markAsUntouched();
-    this.propagateToParent(opts, (parent) => parent.markAsUntouched(opts));
+    this.lastNotifiedTouched = untracked(this.fieldState.touched);
+    this.propagateToParent(opts, () => untracked(() => updateParentTouched(this)));
   }
 
   override setParent(parent: FormGroup | FormArray | null): void {

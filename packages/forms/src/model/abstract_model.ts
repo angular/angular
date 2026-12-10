@@ -476,6 +476,22 @@ export function isAbstractControl(value: unknown): value is AbstractControl {
 }
 
 /**
+ * Recomputes the `touched` state of the control's ancestors from their children, as
+ * `markAsUntouched` does. Used by `SignalFormControl` in `@angular/forms/signals/compat`.
+ */
+export function updateParentTouched(control: AbstractControl): void {
+  control.parent?._updateTouched({}, control);
+}
+
+/**
+ * Recomputes the `pristine` state of the control's ancestors from their children, as
+ * `markAsPristine` does. Used by `SignalFormControl` in `@angular/forms/signals/compat`.
+ */
+export function updateParentPristine(control: AbstractControl): void {
+  control.parent?._updatePristine({}, control);
+}
+
+/**
  * This is the base class for `FormControl`, `FormGroup`, and `FormArray`.
  *
  * It provides some of the shared behavior that all controls and groups of controls have, like
