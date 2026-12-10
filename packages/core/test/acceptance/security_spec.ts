@@ -922,6 +922,40 @@ describe('host binding sanitization', () => {
     });
   });
 
+  it('should reject href host bindings on SVG <use> elements', async () => {
+    await expectHostBinding({
+      tagName: 'use',
+      attrName: 'href',
+      value: HOST_BINDING_URL,
+      expectedError: resourceUrlError,
+      namespace: SVG_NAMESPACE_URI,
+    });
+    await expectHostBinding({
+      tagName: 'use',
+      attrName: 'xlink:href',
+      value: HOST_BINDING_URL,
+      expectedError: resourceUrlError,
+      namespace: SVG_NAMESPACE_URI,
+    });
+  });
+
+  it('should allow same document fragments in href host bindings on SVG <use> elements', async () => {
+    await expectHostBinding({
+      tagName: 'use',
+      attrName: 'href',
+      value: '#icon',
+      expected: '#icon',
+      namespace: SVG_NAMESPACE_URI,
+    });
+    await expectHostBinding({
+      tagName: 'use',
+      attrName: 'xlink:href',
+      value: '#icon',
+      expected: '#icon',
+      namespace: SVG_NAMESPACE_URI,
+    });
+  });
+
   it('should sanitize href host bindings on MathML elements', async () => {
     await expectHostBinding({
       tagName: 'mi',
@@ -1361,6 +1395,123 @@ describe('SVG <a> link sanitization', () => {
     const links = fixture.nativeElement.querySelectorAll('a');
     expect(links[0].getAttribute('href')).toEqual('javascript:alert(1)');
     expect(links[1].getAttribute('xlink:href')).toEqual('javascript:alert(2)');
+  });
+});
+
+describe('SVG <use> external reference sanitization', () => {
+  const resourceUrlError = /NG0904: unsafe value used in a resource URL context.*/;
+
+  // Reference shapes that make the browser fetch a document and clone it into the page, which is
+  // what both routes of #71618 rely on: a `data:` URL the application stores and binds back, and
+  // bytes at a URL on its own origin. The last one is the common sprite shape, where only the
+  // fragment comes from data but the reference still leaves the current document.
+  const documentReferences: [description: string, url: string][] = [
+    ['a data: URL', 'data:image/svg+xml;base64,PHN2Zy8+#x'],
+    ['an upload on the application origin', '/uploads/avatar.png#x'],
+    ['an XML response on the application origin', '/api/profile.xml#x'],
+    ['a document reference without a fragment', '/asset.svg'],
+    ['a sprite reference with the fragment from data', '/assets/sprite.svg#/uploads/avatar.png#x'],
+  ];
+
+  @Component({template: '<svg><use [attr.href]="url()"></use></svg>'})
+  class HrefCmp {
+    readonly url = signal<string | null>(null);
+  }
+
+  @Component({template: '<svg><use [attr.xlink:href]="url()"></use></svg>'})
+  class XlinkHrefCmp {
+    readonly url = signal<string | null>(null);
+  }
+
+  for (const [description, url] of documentReferences) {
+    it(`should reject ${description} bound to \`href\` on <svg:use>`, async () => {
+      const fixture = TestBed.createComponent(HrefCmp);
+      fixture.componentInstance.url.set(url);
+
+      await expectAsync(fixture.whenStable()).toBeRejectedWithError(resourceUrlError);
+    });
+
+    it(`should reject ${description} bound to \`xlink:href\` on <svg:use>`, async () => {
+      const fixture = TestBed.createComponent(XlinkHrefCmp);
+      fixture.componentInstance.url.set(url);
+
+      await expectAsync(fixture.whenStable()).toBeRejectedWithError(resourceUrlError);
+    });
+  }
+
+  it('should allow same document fragment references on <svg:use>', async () => {
+    @Component({
+      template: `
+        <svg>
+          <use [attr.href]="url()"></use>
+          <use [attr.xlink:href]="url()"></use>
+        </svg>
+      `,
+    })
+    class TestCmp {
+      readonly url = signal('#icon');
+    }
+
+    const fixture = TestBed.createComponent(TestCmp);
+    await fixture.whenStable();
+
+    const uses = fixture.nativeElement.querySelectorAll('use');
+    expect(uses[0].getAttribute('href')).toEqual('#icon');
+    expect(uses[1].getAttribute('xlink:href')).toEqual('#icon');
+  });
+
+  it('should remove the reference when the value becomes nullish', async () => {
+    @Component({template: '<svg><use [attr.href]="url()"></use></svg>'})
+    class TestCmp {
+      readonly url = signal<string | null>('#icon');
+    }
+
+    const fixture = TestBed.createComponent(TestCmp);
+    await fixture.whenStable();
+
+    const use = fixture.nativeElement.querySelector('use');
+    expect(use.getAttribute('href')).toEqual('#icon');
+
+    fixture.componentInstance.url.set(null);
+    await fixture.whenStable();
+
+    expect(use.hasAttribute('href')).toBeFalse();
+  });
+
+  it('should allow trusted resource URLs for `xlink:href` on <svg:use>', async () => {
+    @Component({
+      template: '<svg><use [attr.xlink:href]="url()"></use></svg>',
+    })
+    class TestCmp {
+      readonly url = signal(
+        inject(DomSanitizer).bypassSecurityTrustResourceUrl('/assets/sprite.svg#icon'),
+      );
+    }
+
+    const fixture = TestBed.createComponent(TestCmp);
+    await fixture.whenStable();
+
+    const use = fixture.nativeElement.querySelector('use');
+    expect(use.getAttribute('xlink:href')).toEqual('/assets/sprite.svg#icon');
+  });
+
+  it('should allow static `href` and `xlink:href` on <svg:use>', async () => {
+    @Component({
+      template: `
+        <svg>
+          <use href="/assets/sprite.svg#one"></use>
+          <use xlink:href="/assets/sprite.svg#two"></use>
+        </svg>
+      `,
+    })
+    class TestCmp {}
+
+    const fixture = TestBed.createComponent(TestCmp);
+    await fixture.whenStable();
+
+    const uses = fixture.nativeElement.querySelectorAll('use');
+    expect(uses[0].getAttribute('href')).toEqual('/assets/sprite.svg#one');
+    expect(uses[1].getAttribute('xlink:href')).toEqual('/assets/sprite.svg#two');
   });
 });
 
