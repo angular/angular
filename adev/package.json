@@ -78,7 +78,7 @@
     "karma-coverage": "2.2.1",
     "karma-jasmine": "5.1.0",
     "karma-jasmine-html-reporter": "2.3.0",
-    "marked": "18.4.0",
+    "marked": "18.4.1",
     "mermaid": "12.4.1",
     "ngx-progressbar": "14.0.0",
     "playwright-core": "1.65.2",
