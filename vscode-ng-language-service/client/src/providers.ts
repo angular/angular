@@ -7,8 +7,17 @@
  */
 
 import * as vscode from 'vscode';
+import type * as lsp from 'vscode-languageclient/node';
+
+import {GetTcbRequest} from '../../common/requests';
 
 export const ANGULAR_SCHEME = 'ng';
+
+export interface TcbDocument {
+  uri: vscode.Uri;
+  content: string;
+  selections: vscode.Range[];
+}
 
 /**
  * Allocate a provider of documents corresponding to the `ng` URI scheme,
@@ -60,5 +69,70 @@ export class TcbContentProvider implements vscode.TextDocumentContentProvider {
   clear() {
     this.tcbFile = null;
     this.tcbContent = null;
+  }
+}
+
+/**
+ * Requests a template typecheck block at the current cursor location in the
+ * specified editor.
+ */
+export async function requestTemplateTcb(
+  client: lsp.LanguageClient,
+  textEditor: vscode.TextEditor,
+): Promise<TcbDocument | undefined> {
+  const c2pConverter = client.code2ProtocolConverter;
+  // Craft a request by converting vscode params to LSP. The corresponding
+  // response is in LSP.
+  const response = await client.sendRequest(GetTcbRequest, {
+    textDocument: c2pConverter.asTextDocumentIdentifier(textEditor.document),
+    position: c2pConverter.asPosition(textEditor.selection.active),
+  });
+  if (response == null) {
+    return undefined;
+  }
+  const p2cConverter = client.protocol2CodeConverter;
+  // Convert the response from LSP back to vscode.
+  return {
+    uri: p2cConverter.asUri(response.uri),
+    content: response.content,
+    selections: await p2cConverter.asRanges(response.selections),
+  };
+}
+
+/**
+ * Manages the virtual document provider and highlight decoration used to display
+ * template typecheck blocks in a side-by-side readonly editor.
+ */
+export class TemplateTcbViewer {
+  private readonly highlightDecoration = vscode.window.createTextEditorDecorationType({
+    // See https://code.visualstudio.com/api/references/theme-color#editor-colors
+    backgroundColor: new vscode.ThemeColor('editor.selectionHighlightBackground'),
+  });
+  private readonly contentProvider = new TcbContentProvider();
+
+  constructor(context: vscode.ExtensionContext) {
+    context.subscriptions.push(
+      this.highlightDecoration,
+      vscode.workspace.registerTextDocumentContentProvider(ANGULAR_SCHEME, this.contentProvider),
+    );
+  }
+
+  clear(): void {
+    this.contentProvider.clear();
+  }
+
+  async show(tcb: TcbDocument): Promise<vscode.TextEditor> {
+    // Change the scheme of the URI from `file` to `ng` so that the document
+    // content is requested from our own `TcbContentProvider`.
+    const tcbUri = tcb.uri.with({
+      scheme: ANGULAR_SCHEME,
+    });
+    this.contentProvider.update(tcbUri, tcb.content);
+    const editor = await vscode.window.showTextDocument(tcbUri, {
+      viewColumn: vscode.ViewColumn.Beside,
+      preserveFocus: true, // cursor remains in the active editor
+    });
+    editor.setDecorations(this.highlightDecoration, tcb.selections);
+    return editor;
   }
 }
