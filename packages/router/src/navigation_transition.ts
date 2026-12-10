@@ -466,7 +466,6 @@ export class NavigationTransitions {
       switchMap((overallTransitionState) => {
         let abortable = true;
         let completedOrAborted = false;
-        let activationStarted = false;
         const abortController = new AbortController();
         const shouldContinueNavigation = () => {
           return !completedOrAborted && this.currentTransition?.id === overallTransitionState.id;
@@ -774,14 +773,13 @@ export class NavigationTransitions {
           take(1),
 
           switchMap((t: NavigationTransition) => {
-            abortable = false;
             this.events.next(new BeforeActivateRoutes());
             const deferred = overallTransitionState.beforeActivateHandler.deferredHandle;
             return deferred ? from(deferred.then(() => t)) : of(t);
           }),
 
           tap((t: NavigationTransition) => {
-            activationStarted = true;
+            abortable = false;
             new ActivateRoutes(
               router.routeReuseStrategy,
               overallTransitionState.targetRouterState!,
@@ -868,7 +866,7 @@ export class NavigationTransitions {
                 overallTransitionState,
                 cancelationReason,
                 NavigationCancellationCode.SupersededByNewNavigation,
-                /* resetFutureSnapshots */ !activationStarted,
+                /* resetFutureSnapshots */ abortable,
               );
             }
             // Only clear current navigation if it is still set to the one that
@@ -880,7 +878,7 @@ export class NavigationTransitions {
           }),
           catchError((e) => {
             completedOrAborted = true;
-            rollbackState(overallTransitionState, /* resetFutureSnapshots */ !activationStarted);
+            rollbackState(overallTransitionState, /* resetFutureSnapshots */ abortable);
             // If the application is already destroyed, the catch block should not
             // execute anything in practice because other resources have already
             // been released and destroyed.
