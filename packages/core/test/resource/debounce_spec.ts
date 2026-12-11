@@ -12,7 +12,7 @@ import {EnvironmentInjector} from '../../src/di/r3_injector';
 import {createEnvironmentInjector} from '../../src/render3/ng_module_ref';
 import {computed} from '../../src/render3/reactivity/computed';
 import {signal} from '../../src/render3/reactivity/signal';
-import {resource} from '../../src/resource';
+import {resource, type ResourceSnapshot} from '../../src/resource';
 import {paramsContext} from '../../src/resource/resource';
 import {debounced} from '../../src/resource/debounce';
 import {TestBed} from '../../testing';
@@ -391,6 +391,10 @@ describe('debounced', () => {
     TestBed.tick();
 
     source.set(undefined);
+
+    expect(res.status()).toBe('loading');
+    expect(res.value()).toBe('initial');
+
     TestBed.tick();
 
     expect(res.status()).toBe('loading');
@@ -400,6 +404,103 @@ describe('debounced', () => {
 
     expect(res.status()).toBe('resolved');
     expect(res.value()).toBeUndefined();
+  });
+
+  it('should pass the settled value to a custom wait function', async () => {
+    const source = signal('initial');
+    const lastValues: ResourceSnapshot<string>[] = [];
+    const res = debounced(
+      source,
+      (_value, lastValue) => {
+        lastValues.push(lastValue);
+        return timeout(10);
+      },
+      {injector},
+    );
+
+    TestBed.tick();
+
+    // A first change from a settled value.
+    source.set('a');
+    expect(res.status()).toBe('loading');
+    TestBed.tick();
+
+    // A rapid change while the previous wait is in progress.
+    source.set('b');
+    TestBed.tick();
+
+    await timeout(10);
+
+    expect(res.status()).toBe('resolved');
+    expect(res.value()).toBe('b');
+    expect(lastValues).toEqual([
+      {status: 'resolved', value: 'initial'},
+      {status: 'loading', value: 'initial'},
+    ]);
+  });
+
+  it('should keep its state when the source changes after the injector is destroyed', async () => {
+    const parentInjector = TestBed.inject(EnvironmentInjector);
+    const injector = createEnvironmentInjector([], parentInjector);
+    const source = signal('initial');
+    const res = debounced(source, 10, {injector});
+
+    TestBed.tick();
+    await timeout(10);
+
+    injector.destroy();
+    source.set('updated');
+
+    expect(res.status()).toBe('resolved');
+    expect(res.value()).toBe('initial');
+
+    TestBed.tick();
+    await timeout(10);
+
+    expect(res.status()).toBe('resolved');
+    expect(res.value()).toBe('initial');
+  });
+
+  it('should report an error as soon as the source throws, before effects run', async () => {
+    const val = signal('initial');
+    const source = computed(() => {
+      if (val() === 'error') throw new Error('fail');
+      return val();
+    });
+    const res = debounced(source, 10, {injector});
+
+    TestBed.tick();
+    await timeout(10);
+
+    val.set('error');
+
+    // Read synchronously, before the effect had a chance to run.
+    expect(res.status()).toBe('error');
+    expect(res.error()).toEqual(new Error('fail'));
+
+    TestBed.tick();
+    expect(res.status()).toBe('error');
+
+    val.set('recovered');
+    TestBed.tick();
+    await timeout(10);
+
+    expect(res.status()).toBe('resolved');
+    expect(res.value()).toBe('recovered');
+
+    // Also while a wait is in progress.
+    val.set('updated');
+    TestBed.tick();
+    expect(res.status()).toBe('loading');
+
+    val.set('error');
+    expect(res.status()).toBe('error');
+    expect(res.error()).toEqual(new Error('fail'));
+
+    TestBed.tick();
+    await timeout(10);
+
+    expect(res.status()).toBe('error');
   });
 
   it('should make a chained resource report loading as soon as the source changes', async () => {
