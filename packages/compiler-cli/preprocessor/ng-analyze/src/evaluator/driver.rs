@@ -3043,4 +3043,61 @@ mod tests {
             "RouterModule"
         );
     }
+
+    #[test]
+    fn default_param_with_cross_file_undefined_and_null() {
+        let engine = build_engine(
+            &[
+                (
+                    "/app/values.ts",
+                    "export const UNDEF = undefined;\n\
+                     export const NULL_VAL = null;\n\
+                     export const DARK = '#131314';",
+                ),
+                (
+                    "/app/helper.ts",
+                    "export function remote(bg = '#ffffff') { return bg; }",
+                ),
+                (
+                    "/app/main.ts",
+                    "import { UNDEF, NULL_VAL, DARK } from './values';\n\
+                     import { remote } from './helper';\n\
+                     function local(bg = '#ffffff') { return bg; }\n\
+                     function wrapped(bg = '#ffffff') { return [bg]; }\n\
+                     export const LOCAL_UNDEF = local(UNDEF);\n\
+                     export const WRAPPED_UNDEF = wrapped(UNDEF);\n\
+                     export const LOCAL_NULL = local(NULL_VAL);\n\
+                     export const LOCAL_DARK = local(DARK);\n\
+                     export const REMOTE_UNDEF = remote(undefined);\n\
+                     export const REMOTE_NULL = remote(null);",
+                ),
+            ],
+            &["/app/main.ts"],
+        );
+
+        assert_eq!(
+            evaluate_exported_const(engine.clone(), "/app/main.ts", "LOCAL_UNDEF"),
+            ResolvedValue::String("#ffffff".to_string())
+        );
+        assert_eq!(
+            evaluate_exported_const(engine.clone(), "/app/main.ts", "WRAPPED_UNDEF"),
+            ResolvedValue::Array(vec![ResolvedValue::String("#ffffff".to_string())])
+        );
+        assert_eq!(
+            evaluate_exported_const(engine.clone(), "/app/main.ts", "LOCAL_NULL"),
+            ResolvedValue::Null
+        );
+        assert_eq!(
+            evaluate_exported_const(engine.clone(), "/app/main.ts", "LOCAL_DARK"),
+            ResolvedValue::String("#131314".to_string())
+        );
+        assert_eq!(
+            evaluate_exported_const(engine.clone(), "/app/main.ts", "REMOTE_UNDEF"),
+            ResolvedValue::String("#ffffff".to_string())
+        );
+        assert_eq!(
+            evaluate_exported_const(engine, "/app/main.ts", "REMOTE_NULL"),
+            ResolvedValue::Null
+        );
+    }
 }
