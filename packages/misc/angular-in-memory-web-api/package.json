@@ -19,6 +19,6 @@
   },
   "sideEffects": false,
   "publishConfig": {
-    "registry": "https://wombat-dressing-room.appspot.com"
+    "registry": "https://us-npm.pkg.dev/oss-exit-gate-prod/angular--npm/"
   }
 }
