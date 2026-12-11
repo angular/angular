@@ -63,6 +63,8 @@
       "createLinkElement",
       "createProvidersConfig",
       "createStyleElement",
+      "disableStyles",
+      "enableStyles",
       "errorHandler",
       "fromBase64",
       "generateHash",
