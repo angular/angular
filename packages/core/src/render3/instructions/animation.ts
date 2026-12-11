@@ -23,7 +23,8 @@ import {isRootView} from '../interfaces/type_checks';
 import {getComponentLViewByIndex, getNativeByTNode} from '../util/view_utils';
 import {performanceMarkFeature} from '../../util/performance';
 import {Renderer} from '../interfaces/renderer';
-import {NgZone} from '../../zone';
+import type {NgZone} from '../../zone';
+import {INTERNAL_NG_ZONE, runOutsideAngular} from '../../zone/ng_zone_token';
 import {determineLongestAnimation, allLeavingAnimations} from '../../animation/longest_animation';
 import {TNode} from '../interfaces/node';
 import {promiseWithResolvers} from '../../util/promise_with_resolvers';
@@ -97,7 +98,7 @@ export function ɵɵanimateEnter(value: string | AnimationClassBindingFn): typeo
   // Capture NgZone eagerly while the injector is still valid. The animation
   // function runs later from the queue, at which point the lView injector
   // may have been destroyed.
-  const ngZone = lView[INJECTOR]!.get(NgZone);
+  const ngZone = lView[INJECTOR]!.get(INTERNAL_NG_ZONE);
 
   // The runtime that plays and awaits the animations is only linked in from here.
   enableAnimationRuntimeSupport();
@@ -122,7 +123,7 @@ export function runEnterAnimation(
   lView: LView,
   tNode: TNode,
   value: string | AnimationClassBindingFn,
-  ngZone: NgZone,
+  ngZone: NgZone | null,
 ): void {
   const nativeElement = getNativeByTNode(tNode, lView) as HTMLElement;
 
@@ -145,7 +146,7 @@ export function runEnterAnimation(
     if (getEventTarget(event) !== nativeElement) return;
 
     const eventName = event instanceof AnimationEvent ? 'animationend' : 'transitionend';
-    ngZone.runOutsideAngular(() => {
+    runOutsideAngular(ngZone, () => {
       renderer.listen(nativeElement, eventName, handleEnterAnimationEnd);
     });
   };
@@ -163,7 +164,7 @@ export function runEnterAnimation(
 
   // We only need to add these event listeners if there are actual classes to apply
   if (activeClasses && activeClasses.length > 0) {
-    ngZone.runOutsideAngular(() => {
+    runOutsideAngular(ngZone, () => {
       cleanupFns.push(renderer.listen(nativeElement, 'animationstart', handleEnterAnimationStart));
       cleanupFns.push(renderer.listen(nativeElement, 'transitionstart', handleEnterAnimationStart));
     });
@@ -175,7 +176,7 @@ export function runEnterAnimation(
     // In the case that the classes added have no animations, we need to remove
     // the classes right away. This could happen because someone is intentionally
     // preventing an animation via selector specificity.
-    ngZone.runOutsideAngular(() => {
+    runOutsideAngular(ngZone, () => {
       requestAnimationFrame(() => {
         if (hasCompleted) return;
         determineLongestAnimation(nativeElement, longestAnimations, areAnimationSupported);
@@ -292,7 +293,7 @@ export function ɵɵanimateLeave(value: string | AnimationClassBindingFn): typeo
   // Capture NgZone eagerly while the injector is still valid. The animation
   // function runs later from the queue, at which point the lView injector
   // may have been destroyed.
-  const ngZone = lView[INJECTOR]!.get(NgZone);
+  const ngZone = lView[INJECTOR]!.get(INTERNAL_NG_ZONE);
 
   enableAnimationRuntimeSupport();
   enableViewDetachAnimationsSupport();
@@ -310,7 +311,7 @@ function runLeaveAnimations(
   lView: LView,
   tNode: TNode,
   value: string | AnimationClassBindingFn,
-  ngZone: NgZone,
+  ngZone: NgZone | null,
 ): {promise: Promise<void>; resolve: VoidFunction} {
   const {promise, resolve} = promiseWithResolvers<void>();
   const nativeElement = getNativeByTNode(tNode, lView) as Element;
@@ -347,7 +348,7 @@ function animateLeaveClassRunner(
   lView: LView,
   classList: string[],
   renderer: Renderer,
-  ngZone: NgZone,
+  ngZone: NgZone | null,
 ) {
   cancelAnimationsIfRunning(el, renderer);
   const cleanupFns: VoidFunction[] = [];
@@ -381,7 +382,7 @@ function animateLeaveClassRunner(
     }
   };
 
-  ngZone.runOutsideAngular(() => {
+  runOutsideAngular(ngZone, () => {
     cleanupFns.push(renderer.listen(el, 'animationend', handleOutAnimationEnd));
     cleanupFns.push(renderer.listen(el, 'transitionend', handleOutAnimationEnd));
   });
@@ -396,7 +397,7 @@ function animateLeaveClassRunner(
   // In the case that the classes added have no animations, we need to remove
   // the element right away. This could happen because someone is intentionally
   // preventing an animation via selector specificity.
-  ngZone.runOutsideAngular(() => {
+  runOutsideAngular(ngZone, () => {
     requestAnimationFrame(() => {
       if (hasCompleted) return;
       determineLongestAnimation(el, longestAnimations, areAnimationSupported);
@@ -448,7 +449,7 @@ export function ɵɵanimateLeaveListener(value: AnimationFunction): typeof ɵɵa
   // Capture NgZone and MAX_ANIMATION_TIMEOUT eagerly while the injector is
   // still valid. The animation function runs later from the queue, at which
   // point the lView injector may have been destroyed.
-  const ngZone = lView[INJECTOR]!.get(NgZone);
+  const ngZone = lView[INJECTOR]!.get(INTERNAL_NG_ZONE);
   const maxAnimationTimeout = lView[INJECTOR]!.get(MAX_ANIMATION_TIMEOUT);
 
   enableAnimationRuntimeSupport();
@@ -470,7 +471,7 @@ function runLeaveAnimationFunction(
   lView: LView,
   tNode: TNode,
   value: AnimationFunction,
-  ngZone: NgZone,
+  ngZone: NgZone | null,
   maxAnimationTimeout: number,
 ): {promise: Promise<void>; resolve: VoidFunction} {
   const {promise, resolve} = promiseWithResolvers<void>();
@@ -522,7 +523,7 @@ function runLeaveAnimationFunction(
     };
     trackLeavingNodes(tNode, nativeElement as HTMLElement);
 
-    ngZone.runOutsideAngular(() => {
+    runOutsideAngular(ngZone, () => {
       cleanupFns.push(
         renderer.listen(
           nativeElement,

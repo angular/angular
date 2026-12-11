@@ -46,7 +46,8 @@ import {publishDefaultGlobalUtils as _publishDefaultGlobalUtils} from '../render
 import {requiresRefreshOrTraversal} from '../render3/util/view_utils';
 import {ViewRef as InternalViewRef} from '../render3/view_ref';
 import {TESTABILITY} from '../testability/testability';
-import {NgZone} from '../zone/ng_zone';
+import type {NgZone} from '../zone/ng_zone';
+import {INTERNAL_NG_ZONE} from '../zone/ng_zone_token';
 import {ApplicationInitStatus} from './application_init';
 import {TracingAction, TracingService, TracingSnapshot} from './tracing';
 
@@ -473,8 +474,8 @@ export class ApplicationRef {
         },
     injector: Injector = Injector.NULL,
   ): ComponentRef<C> {
-    const ngZone = this._injector.get(NgZone);
-    return ngZone.run(() => {
+    const ngZone = this._injector.get(INTERNAL_NG_ZONE);
+    const runBootstrap = () => {
       profiler(ProfilerEvent.BootstrapComponentStart);
 
       (typeof ngDevMode === 'undefined' || ngDevMode) && warnIfDestroyed(this._destroyed);
@@ -528,7 +529,8 @@ export class ApplicationRef {
       profiler(ProfilerEvent.BootstrapComponentEnd, compRef);
 
       return compRef;
-    });
+    };
+    return ngZone !== null ? ngZone.run(runBootstrap) : runBootstrap();
   }
 
   /**

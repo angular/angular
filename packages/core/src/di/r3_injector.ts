@@ -43,6 +43,7 @@ import {setActiveConsumer} from '@angular/core/primitives/signals';
 import {resolveForwardRef} from './forward_ref';
 import {ENVIRONMENT_INITIALIZER} from './initializer_token';
 import {setInjectImplementation} from './inject_switch';
+import {INTERNAL_NG_ZONE} from '../zone/ng_zone_token';
 import {InjectionToken} from './injection_token';
 import type {Injector} from './injector';
 import {
@@ -524,6 +525,12 @@ export class R3Injector extends EnvironmentInjector implements PrimitivesInjecto
       }
     }
     this.records.set(token, record);
+    if (typeof token === 'function' && (token as {ɵisNgZone?: boolean}).ɵisNgZone) {
+      this.records.set(
+        INTERNAL_NG_ZONE,
+        makeRecord(() => this.get(token), NOT_YET),
+      );
+    }
   }
 
   private hydrate<T>(token: ProviderToken<T>, record: Record<T>, flags: InternalInjectFlags): T {

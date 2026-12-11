@@ -21,7 +21,7 @@ import {
   inject,
   Inject,
   Injectable,
-  NgZone,
+  ɵINTERNAL_NG_ZONE,
   OnDestroy,
   Provider,
   RendererFactory2,
@@ -54,7 +54,7 @@ export function instantiateRendererFactory() {
   return new AnimationRendererFactory(
     inject(DomRendererFactory2),
     inject(AnimationEngine),
-    inject(NgZone),
+    inject(ɵINTERNAL_NG_ZONE),
   );
 }
 
