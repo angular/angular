@@ -748,6 +748,51 @@ link(schemaPath.addons, {
 });
 ```
 
+### Bidirectional links with rounding
+
+When two fields link to each other through a lossy transformation such as currency rounding, editing one field can bounce back and overwrite the value the user just typed (for example, `gross = 100` rounds `net` to `84.75`, which then recomputes `gross` as `100.01`).
+
+Use `previous.value` with `on: 'change'` to check whether the incoming source already matches the target's current value before writing back:
+
+```ts
+const round2 = (x: number) => Math.round(x * 100) / 100;
+
+link(schemaPath.gross, {
+  source: ({valueOf}) => valueOf(schemaPath.net),
+  on: 'change',
+  computation: (net, {previous}) =>
+    round2(previous.value / 1.18) === net ? previous.value : round2(net * 1.18),
+});
+
+link(schemaPath.net, {
+  source: ({valueOf}) => valueOf(schemaPath.gross),
+  on: 'change',
+  computation: (gross, {previous}) =>
+    round2(previous.value * 1.18) === gross ? previous.value : round2(gross / 1.18),
+});
+```
+
+If you edit `gross` to `100`, `net` updates to `84.75`, and the `gross` rule preserves `100` because `round2(100 / 1.18)` equals `84.75`. A genuine edit to `net` (such as `84.76`) still propagates to `gross`.
+
+### Error handling in `link()` rules
+
+Each `link()` rule is isolated from unrelated rules in the same form. If one rule throws during evaluation, other independent rules continue to run and stay reactive, and the failing rule recovers automatically once its inputs become valid again.
+
+If a `computation` can encounter expected invalid input (such as a partial currency code while the user is typing), handle the fallback inside `computation` or guard the rule with `when` so it does not throw:
+
+```ts
+link(schemaPath.displayPrice, ({valueOf}) => {
+  try {
+    return new Intl.NumberFormat('en-US', {
+      style: 'currency',
+      currency: valueOf(schemaPath.currency),
+    }).format(valueOf(schemaPath.price));
+  } catch {
+    return '';
+  }
+});
+```
+
 ### Timing and choosing the right tool
 
 Writes that go through the form (`field().value.set()`, `field().value.update()`, and `[formField]` UI controls) flush dependent `link()` rules **synchronously** before returning. Reading the target field's `value()`, checking `valid()`, or inspecting `model()` immediately after a form write returns the settled value with no intermediate torn state.

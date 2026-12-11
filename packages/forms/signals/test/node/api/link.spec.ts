@@ -1677,6 +1677,154 @@ describe('link', () => {
       expect(f.output().value()).toBe(30);
     });
 
+    it('isolates a throwing shorthand link from unrelated downstream links', () => {
+      const slugify = (s: string) => s.toLowerCase().replace(/\s+/g, '-');
+      const model = signal({
+        currency: 'USD',
+        price: 100,
+        displayPrice: '',
+        title: 'Hello World',
+        slug: '',
+      });
+      const f = form(
+        model,
+        (p) => {
+          link(p.displayPrice, ({valueOf}) =>
+            new Intl.NumberFormat('en-US', {
+              style: 'currency',
+              currency: valueOf(p.currency),
+            }).format(valueOf(p.price)),
+          );
+          link(p.slug, ({valueOf}) => slugify(valueOf(p.title)));
+        },
+        {injector: TestBed.inject(Injector)},
+      );
+      TestBed.tick();
+      expect(f.displayPrice().value()).toBe('$100.00');
+      expect(f.slug().value()).toBe('hello-world');
+
+      // Breaking the first link surfaces its error.
+      expect(() => f.currency().value.set('INVALID')).toThrowError(RangeError);
+
+      // Unrelated links must continue updating without re-throwing the stale error.
+      f.title().value.set('Updated Title');
+      expect(f.slug().value()).toBe('updated-title');
+      TestBed.tick();
+      expect(f.slug().value()).toBe('updated-title');
+
+      // Fixing the broken link's input recovers it cleanly.
+      f.currency().value.set('EUR');
+      expect(f.displayPrice().value()).toBe('€100.00');
+      TestBed.tick();
+      expect(f.displayPrice().value()).toBe('€100.00');
+    });
+
+    it('still evaluates and tracks later links when an earlier link throws on initial tick', () => {
+      const model = signal({bad: 'INVALID', formatted: '', a: 2, b: 0, c: 0});
+      const f = form(
+        model,
+        (p) => {
+          link(p.formatted, ({valueOf}) =>
+            new Intl.NumberFormat('en-US', {
+              style: 'currency',
+              currency: valueOf(p.bad),
+            }).format(10),
+          );
+          link(p.b, ({valueOf}) => valueOf(p.a) * 2);
+          link(p.c, ({valueOf}) => valueOf(p.b) + 1);
+        },
+        {injector: TestBed.inject(Injector)},
+      );
+
+      // Initial tick throws the broken link's error, but independent links still converge.
+      expect(() => TestBed.tick()).toThrowError(RangeError);
+      expect(f.b().value()).toBe(4);
+      expect(f.c().value()).toBe(5);
+
+      // Later updates via external model or form writes continue working cleanly.
+      f.a().value.set(5);
+      expect(f.b().value()).toBe(10);
+      expect(f.c().value()).toBe(11);
+      TestBed.tick();
+      expect(f.c().value()).toBe(11);
+
+      // Recovering the broken link updates its target.
+      f.bad().value.set('USD');
+      expect(f.formatted().value()).toBe('$10.00');
+    });
+
+    it('isolates a throwing options computation from sibling links in the same flush', () => {
+      const model = signal({trigger: 0, broken: 0, healthy: 0});
+      const f = form(
+        model,
+        (p) => {
+          link(p.broken, {
+            source: ({valueOf}) => valueOf(p.trigger),
+            on: 'change',
+            computation: (v) => {
+              if (v === 1) {
+                throw new Error('broken-computation');
+              }
+              return v * 10;
+            },
+          });
+          link(p.healthy, {
+            source: ({valueOf}) => valueOf(p.trigger),
+            on: 'change',
+            computation: (v) => v * 2,
+          });
+        },
+        {injector: TestBed.inject(Injector)},
+      );
+      TestBed.tick();
+
+      expect(() => f.trigger().value.set(1)).toThrowError('broken-computation');
+      expect(f.healthy().value()).toBe(2);
+
+      f.trigger().value.set(2);
+      expect(f.broken().value()).toBe(20);
+      expect(f.healthy().value()).toBe(4);
+    });
+
+    it('supports bidirectional lossy links without bounce-back using previous.value', () => {
+      const round2 = (x: number) => Math.round(x * 100) / 100;
+      const model = signal({net: 0, gross: 0});
+      const f = form(
+        model,
+        (p) => {
+          link(p.gross, {
+            source: ({valueOf}) => valueOf(p.net),
+            on: 'change',
+            computation: (net, {previous}) =>
+              round2(previous.value / 1.18) === net ? previous.value : round2(net * 1.18),
+          });
+          link(p.net, {
+            source: ({valueOf}) => valueOf(p.gross),
+            on: 'change',
+            computation: (gross, {previous}) =>
+              round2(previous.value * 1.18) === gross ? previous.value : round2(gross / 1.18),
+          });
+        },
+        {injector: TestBed.inject(Injector)},
+      );
+      TestBed.tick();
+
+      // Typing 100 into gross computes net = 84.75 without bouncing gross back to 100.01.
+      f.gross().value.set(100);
+      expect(f.net().value()).toBe(84.75);
+      expect(f.gross().value()).toBe(100);
+
+      // Typing 10 into gross computes net = 8.47 without bouncing gross back to 9.99.
+      f.gross().value.set(10);
+      expect(f.net().value()).toBe(8.47);
+      expect(f.gross().value()).toBe(10);
+
+      // A genuine 1-cent edit to net still propagates to gross and preserves net.
+      f.net().value.set(84.76);
+      expect(f.gross().value()).toBe(100.02);
+      expect(f.net().value()).toBe(84.76);
+    });
+
     it('throws when using a SchemaPath outside its owning schema', () => {
       let captured: any;
       form(

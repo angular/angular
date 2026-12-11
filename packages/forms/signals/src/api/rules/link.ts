@@ -31,6 +31,7 @@ interface LinkEntry {
   readonly on: LinkTrigger;
   readonly externalSource: boolean;
   readonly emission: Signal<{readonly value: unknown} | undefined>;
+  lastEmissionError: unknown;
   evaluate(emission: {readonly value: unknown} | undefined): boolean;
   ensureBaseline(): void;
   rebaseline(): void;
@@ -559,12 +560,16 @@ class LinkCoordinator {
         untracked(() => this.materializeLogicSubtree(this.root));
       }
       let pass = 0;
+      let firstError: unknown;
+      let hasError = false;
+      let erroredInFlush: Set<LinkEntry> | undefined;
       while (true) {
         let wrote = false;
         let lastWritingNode: FieldNode | undefined;
-        let firstError: unknown;
-        let hasError = false;
         for (const entry of this.entries) {
+          if (erroredInFlush?.has(entry)) {
+            continue;
+          }
           const isOrphaned = track
             ? entry.node.structure.isOrphaned()
             : untracked(entry.node.structure.isOrphaned);
@@ -572,12 +577,21 @@ class LinkCoordinator {
             this.pendingBaselines.delete(entry);
             continue;
           }
-          const emission = track ? entry.emission() : untracked(entry.emission);
-          if (hasError) {
-            // Keep reading remaining emissions when tracking so a throwing rule does not
-            // unsubscribe later entries from LinkCoordinator's effect.
+          let emission: {readonly value: unknown} | undefined;
+          try {
+            emission = track ? entry.emission() : untracked(entry.emission);
+          } catch (err) {
+            (erroredInFlush ??= new Set()).add(entry);
+            if (!Object.is(err, entry.lastEmissionError)) {
+              entry.lastEmissionError = err;
+              if (!hasError) {
+                firstError = err;
+                hasError = true;
+              }
+            }
             continue;
           }
+          entry.lastEmissionError = UNSET;
           this.pendingBaselines.delete(entry);
           if (
             pass === 0 &&
@@ -594,15 +608,12 @@ class LinkCoordinator {
               lastWritingNode = entry.node;
             }
           } catch (err) {
-            firstError = err;
-            hasError = true;
-            if (!track) {
-              throw err;
+            (erroredInFlush ??= new Set()).add(entry);
+            if (!hasError) {
+              firstError = err;
+              hasError = true;
             }
           }
-        }
-        if (hasError) {
-          throw firstError;
         }
         if (!wrote) {
           break;
@@ -618,6 +629,9 @@ class LinkCoordinator {
                 `Consider adding a custom \`equal\` comparator or guarding mutual rules with \`on: 'change'\`.`,
           );
         }
+      }
+      if (hasError) {
+        throw firstError;
       }
     } finally {
       this.lastKnownRootValue = untracked(this.root.value);
@@ -658,6 +672,7 @@ function registerLink<TValue, TTracked, TPathKind extends PathKind>(
         on,
         externalSource,
         emission: emissionSignal,
+        lastEmissionError: UNSET,
         evaluate(emission) {
           if (emission === undefined) {
             wasActive = false;
@@ -710,15 +725,23 @@ function registerLink<TValue, TTracked, TPathKind extends PathKind>(
           if (on !== 'change' || wasActive) {
             return;
           }
-          const current = untracked(emissionSignal);
-          if (current !== undefined) {
-            wasActive = true;
-            lastTracked = current.value;
-            lastEmission = current;
+          try {
+            const current = untracked(emissionSignal);
+            if (current !== undefined) {
+              wasActive = true;
+              lastTracked = current.value;
+              lastEmission = current;
+            }
+          } catch {
+            // Defer error surfacing to flush() so other entries can still baseline.
           }
         },
         rebaseline() {
-          this.rebaselineWithEmission(untracked(emissionSignal));
+          try {
+            this.rebaselineWithEmission(untracked(emissionSignal));
+          } catch {
+            // Defer error surfacing to flush() so other entries can still re-baseline.
+          }
         },
         rebaselineWithEmission(emission) {
           if (on !== 'change') {
