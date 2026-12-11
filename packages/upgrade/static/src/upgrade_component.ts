@@ -125,10 +125,48 @@ export class UpgradeComponent implements OnInit, OnChanges, DoCheck, OnDestroy {
 
   /** @docs-private */
   ngOnInit() {
-    // Collect contents, insert and compile template
+    // Collect contents and compile template
     const attachChildNodes: ɵangular1.ILinkFn | undefined = this.helper.prepareTransclusion();
     const linkFn = this.helper.compileTemplate();
 
+    // Linking
+    const link = this.directive.link;
+    const preLink = typeof link == 'object' && link.pre;
+    const postLink = typeof link == 'object' ? link.post : link;
+    const attrs: ɵangular1.IAttributes = NOT_SUPPORTED;
+    const transcludeFn: ɵangular1.ITranscludeFunction = NOT_SUPPORTED;
+    let requiredControllers: ReturnType<
+      ɵupgradeHelper.UpgradeHelper['resolveAndBindRequiredControllers']
+    >;
+
+    // Insert a copy of the compiled template and link it, as AngularJS does. The controller is
+    // instantiated once the copy is in the element, before the template is linked.
+    linkFn(
+      this.$componentScope,
+      (clone) => {
+        for (let i = 0; i < clone.length; i++) {
+          Node.prototype.appendChild.call(this.helper.element, clone[i]);
+        }
+        requiredControllers = this.initializeController();
+
+        if (preLink) {
+          preLink(this.$componentScope, this.$element, attrs, requiredControllers, transcludeFn);
+        }
+      },
+      {parentBoundTranscludeFn: attachChildNodes},
+    );
+
+    if (postLink) {
+      postLink(this.$componentScope, this.$element, attrs, requiredControllers!, transcludeFn);
+    }
+
+    // Hook: $postLink
+    if (this.controllerInstance && ɵutil.isFunction(this.controllerInstance.$postLink)) {
+      this.controllerInstance.$postLink();
+    }
+  }
+
+  private initializeController() {
     // Instantiate controller
     const controllerType = this.directive.controller;
     const bindToController = this.directive.bindToController;
@@ -174,26 +212,7 @@ export class UpgradeComponent implements OnInit, OnChanges, DoCheck, OnDestroy {
       callDoCheck();
     }
 
-    // Linking
-    const link = this.directive.link;
-    const preLink = typeof link == 'object' && link.pre;
-    const postLink = typeof link == 'object' ? link.post : link;
-    const attrs: ɵangular1.IAttributes = NOT_SUPPORTED;
-    const transcludeFn: ɵangular1.ITranscludeFunction = NOT_SUPPORTED;
-    if (preLink) {
-      preLink(this.$componentScope, this.$element, attrs, requiredControllers, transcludeFn);
-    }
-
-    linkFn(this.$componentScope, null!, {parentBoundTranscludeFn: attachChildNodes});
-
-    if (postLink) {
-      postLink(this.$componentScope, this.$element, attrs, requiredControllers, transcludeFn);
-    }
-
-    // Hook: $postLink
-    if (this.controllerInstance && ɵutil.isFunction(this.controllerInstance.$postLink)) {
-      this.controllerInstance.$postLink();
-    }
+    return requiredControllers;
   }
 
   /** @docs-private */
