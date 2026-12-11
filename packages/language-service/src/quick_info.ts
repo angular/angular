@@ -31,7 +31,13 @@ import {
 
 import ts from 'typescript';
 
-import {DisplayInfoKind, SYMBOL_PUNC, SYMBOL_SPACE, SYMBOL_TEXT} from './utils/display_parts';
+import {
+  createDisplayParts,
+  DisplayInfoKind,
+  SYMBOL_PUNC,
+  SYMBOL_SPACE,
+  SYMBOL_TEXT,
+} from './utils/display_parts';
 import {
   createDollarAnyQuickInfo,
   createDollarSafeNavigationMigration,
@@ -59,6 +65,8 @@ export class QuickInfoBuilder {
     private readonly component: ts.ClassDeclaration,
     private node: TmplAstNode | AST,
     private readonly positionDetails: TemplateTarget,
+    private readonly maximumLength?: number,
+    private readonly verbosityLevel?: number,
   ) {
     this.typeChecker = this.compiler.getCurrentProgram().getTypeChecker();
     this.parent = this.positionDetails.parent;
@@ -179,7 +187,7 @@ export class QuickInfoBuilder {
 
   private getQuickInfoForLetDeclarationSymbol(symbol: LetDeclarationSymbol): ts.QuickInfo {
     const info = this.getQuickInfoAtTcbLocation(symbol.localVarLocation);
-    return createQuickInfo(
+    const quickInfo = createQuickInfo(
       symbol.declaration.name,
       DisplayInfoKind.LET,
       getTextSpanOfNode(this.node),
@@ -190,6 +198,27 @@ export class QuickInfoBuilder {
       info?.documentation,
       info?.tags,
     );
+
+    // The TCB declares the `@let` as `const _t1 = <initializer>`, for which TypeScript reports
+    // `const _t1: <type>`. Prefer the type portion of those display parts over the stringified
+    // type, since it honors the requested verbosity level and maximum length.
+    const typeDisplayParts =
+      info?.displayParts === undefined ? null : getTypeDisplayParts(info.displayParts);
+    if (info !== undefined && typeDisplayParts !== null) {
+      quickInfo.displayParts = [
+        ...createDisplayParts(
+          symbol.declaration.name,
+          DisplayInfoKind.LET,
+          undefined /* containerName */,
+          undefined /* type */,
+        ),
+        ...typeDisplayParts,
+      ];
+      if (info.canIncreaseVerbosityLevel !== undefined) {
+        quickInfo.canIncreaseVerbosityLevel = info.canIncreaseVerbosityLevel;
+      }
+    }
+    return quickInfo;
   }
 
   private getQuickInfoForReferenceSymbol(symbol: ReferenceSymbol): ts.QuickInfo {
@@ -280,7 +309,13 @@ export class QuickInfoBuilder {
   }
 
   private getQuickInfoAtTcbLocation(location: TcbLocation): ts.QuickInfo | undefined {
-    const quickInfo = this.tsLS.getQuickInfoAtPosition(location.tcbPath, location.positionInFile);
+    const quickInfo = getTsQuickInfoAtPosition(
+      this.tsLS,
+      location.tcbPath,
+      location.positionInFile,
+      this.maximumLength,
+      this.verbosityLevel,
+    );
     if (quickInfo === undefined || quickInfo.displayParts === undefined) {
       return quickInfo;
     }
@@ -290,6 +325,45 @@ export class QuickInfoBuilder {
     const textSpan = getTextSpanOfNode(this.node);
     return {...quickInfo, textSpan};
   }
+}
+
+/**
+ * `ts.LanguageService.getQuickInfoAtPosition` also accepts a `verbosityLevel` argument that
+ * controls how many levels of type definitions are expanded in the display parts. tsserver forwards
+ * it from the editor's quick info request, but the parameter is `@internal` in TypeScript's public
+ * typings, hence the cast.
+ */
+export function getTsQuickInfoAtPosition(
+  tsLS: ts.LanguageService,
+  fileName: string,
+  position: number,
+  maximumLength?: number,
+  verbosityLevel?: number,
+): ts.QuickInfo | undefined {
+  const getQuickInfoAtPosition = tsLS.getQuickInfoAtPosition as (
+    fileName: string,
+    position: number,
+    maximumLength?: number,
+    verbosityLevel?: number,
+  ) => ts.QuickInfo | undefined;
+  return getQuickInfoAtPosition.call(tsLS, fileName, position, maximumLength, verbosityLevel);
+}
+
+/**
+ * Extracts the `: <type>` portion from the display parts TypeScript reports for a local variable
+ * (e.g. `const _t1: Hero`), or `null` if the display parts do not have that shape.
+ */
+function getTypeDisplayParts(displayParts: ts.SymbolDisplayPart[]): ts.SymbolDisplayPart[] | null {
+  const nameIndex = displayParts.findIndex((part) => part.kind === 'localName');
+  const typeAnnotationStart = nameIndex + 1;
+  if (
+    nameIndex === -1 ||
+    typeAnnotationStart >= displayParts.length ||
+    !displayPartsEqual(displayParts[typeAnnotationStart], {text: ':', kind: SYMBOL_PUNC})
+  ) {
+    return null;
+  }
+  return displayParts.slice(typeAnnotationStart);
 }
 
 function updateQuickInfoKind(quickInfo: ts.QuickInfo, kind: DisplayInfoKind): ts.QuickInfo {

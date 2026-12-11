@@ -1453,6 +1453,176 @@ describe('quick info', () => {
     });
   });
 
+  describe('verbosity level', () => {
+    beforeEach(() => {
+      env = LanguageServiceTestEnv.setup();
+      project = env.addProject('test', quickInfoSkeleton());
+    });
+
+    function getQuickInfo(
+      templateOverride: string,
+      verbosityLevel?: number,
+      maximumLength?: number,
+    ): ts.QuickInfo {
+      const template = project.openFile('app.html');
+      template.contents = templateOverride.replace('¦', '');
+      env.expectNoSourceDiagnostics();
+      template.moveCursorToText(templateOverride);
+      const quickInfo = template.getQuickInfoAtPosition(maximumLength, verbosityLevel);
+      expect(quickInfo).toBeTruthy();
+      return quickInfo!;
+    }
+
+    it('should not report whether the verbosity can be increased when no level is requested', () => {
+      const quickInfo = getQuickInfo(`{{her¦o}}`);
+      expect(toText(quickInfo.displayParts)).toEqual('(property) AppCmp.hero: Hero');
+      expect(quickInfo.canIncreaseVerbosityLevel).toBeUndefined();
+    });
+
+    it('should report that the verbosity can be increased for a named type', () => {
+      const quickInfo = getQuickInfo(`{{her¦o}}`, 0);
+      expect(toText(quickInfo.displayParts)).toEqual('(property) AppCmp.hero: Hero');
+      expect(quickInfo.canIncreaseVerbosityLevel).toBeTrue();
+    });
+
+    it('should report that the verbosity cannot be increased for a primitive type', () => {
+      const quickInfo = getQuickInfo(`{{tit¦le}}`, 0);
+      expect(toText(quickInfo.displayParts)).toEqual('(property) AppCmp.title: string');
+      expect(quickInfo.canIncreaseVerbosityLevel).toBeFalse();
+    });
+
+    it('should expand the type of a property read', () => {
+      const quickInfo = getQuickInfo(`{{her¦o}}`, 1);
+      expect(toText(quickInfo.displayParts)).toEqual(
+        '(property) AppCmp.hero: {\n    id: number;\n    name: string;\n    address?: Address | undefined;\n}',
+      );
+      expect(quickInfo.canIncreaseVerbosityLevel).toBeTrue();
+    });
+
+    it('should expand nested types with higher verbosity levels', () => {
+      const quickInfo = getQuickInfo(`{{her¦o}}`, 2);
+      expect(toText(quickInfo.displayParts)).toEqual(
+        '(property) AppCmp.hero: {\n    id: number;\n    name: string;\n' +
+          '    address?: {\n        streetName: string;\n    } | undefined;\n}',
+      );
+      expect(quickInfo.canIncreaseVerbosityLevel).toBeFalse();
+    });
+
+    it('should expand the type of a template variable', () => {
+      const quickInfo = getQuickInfo(`<div *ngFor="let hero of heroes">{{her¦o}}</div>`, 1);
+      expect(toText(quickInfo.displayParts)).toEqual(
+        '(variable) hero: {\n    id: number;\n    name: string;\n    address?: Address | undefined;\n}',
+      );
+      expect(quickInfo.canIncreaseVerbosityLevel).toBeTrue();
+    });
+
+    it('should expand the type of an input binding', () => {
+      const quickInfo = getQuickInfo(
+        `<button compound custom-button [con¦fig]="{color: 'red'}"></button>`,
+        1,
+      );
+      expect(toText(quickInfo.displayParts)).toEqual(
+        '(property) CompoundCustomButtonDirective.config?: {\n    color?: string | undefined;\n} | undefined',
+      );
+    });
+
+    it('should report that the verbosity of a let declaration can be increased', () => {
+      const quickInfo = getQuickInfo(`@let myHe¦ro = hero; {{myHero}}`, 0);
+      expect(toText(quickInfo.displayParts)).toEqual('(let) myHero: Hero');
+      expect(quickInfo.canIncreaseVerbosityLevel).toBeTrue();
+    });
+
+    it('should expand the type of a let declaration', () => {
+      const quickInfo = getQuickInfo(`@let myHe¦ro = hero; {{myHero}}`, 1);
+      expect(toText(quickInfo.displayParts)).toEqual(
+        '(let) myHero: {\n    id: number;\n    name: string;\n    address?: Address | undefined;\n}',
+      );
+      expect(quickInfo.canIncreaseVerbosityLevel).toBeTrue();
+    });
+
+    it('should not report whether the verbosity of a let declaration can be increased when no level is requested', () => {
+      const quickInfo = getQuickInfo(`@let myHe¦ro = hero; {{myHero}}`);
+      expect(toText(quickInfo.displayParts)).toEqual('(let) myHero: Hero');
+      expect(quickInfo.canIncreaseVerbosityLevel).toBeUndefined();
+    });
+
+    describe('maximum length', () => {
+      // TypeScript only truncates the members of a type when there are enough of them to elide.
+      const PROPERTY_COUNT = 20;
+
+      function getWideQuickInfo(maximumLength?: number): ts.QuickInfo {
+        const properties = Array.from({length: PROPERTY_COUNT}, (_, i) => `prop${i}: string;`);
+        const wideProject = env.addProject('wide', {
+          'app.ts': `
+            import {Component} from '@angular/core';
+
+            export interface Wide {
+              ${properties.join('\n')}
+            }
+
+            @Component({template: '{{wide}}'})
+            export class WideCmp {
+              wide!: Wide;
+            }
+          `,
+        });
+        const appFile = wideProject.openFile('app.ts');
+        appFile.moveCursorToText('{{wi¦de}}');
+        const quickInfo = appFile.getQuickInfoAtPosition(maximumLength, 1);
+        expect(quickInfo).toBeTruthy();
+        return quickInfo!;
+      }
+
+      it('should not truncate an expanded type shorter than the maximum length', () => {
+        const properties = Array.from(
+          {length: PROPERTY_COUNT},
+          (_, i) => `    prop${i}: string;\n`,
+        );
+        expect(toText(getWideQuickInfo(10_000).displayParts)).toEqual(
+          `(property) WideCmp.wide: {\n${properties.join('')}}`,
+        );
+      });
+
+      it('should truncate an expanded type longer than the maximum length', () => {
+        // How many members are kept is up to TypeScript, so only check that some were elided.
+        const text = toText(getWideQuickInfo(40).displayParts);
+        expect(text).toContain('(property) WideCmp.wide: {\n    prop0: string;\n');
+        expect(text).toMatch(/\.\.\. \d+ more \.\.\.;/);
+        expect(text).not.toContain('prop10: string;');
+      });
+    });
+
+    it('should expand the type of a property read in an inline template', () => {
+      const inlineProject = env.addProject('inline', {
+        'app.ts': `
+          import {Component} from '@angular/core';
+
+          export interface Hero {
+            id: number;
+            name: string;
+          }
+
+          @Component({template: '{{hero}}'})
+          export class InlineCmp {
+            hero!: Hero;
+          }
+        `,
+      });
+      const appFile = inlineProject.openFile('app.ts');
+      appFile.moveCursorToText('{{her¦o}}');
+
+      const collapsed = appFile.getQuickInfoAtPosition(undefined, 0);
+      expect(toText(collapsed?.displayParts)).toEqual('(property) InlineCmp.hero: Hero');
+      expect(collapsed?.canIncreaseVerbosityLevel).toBeTrue();
+
+      const expanded = appFile.getQuickInfoAtPosition(undefined, 1);
+      expect(toText(expanded?.displayParts)).toEqual(
+        '(property) InlineCmp.hero: {\n    id: number;\n    name: string;\n}',
+      );
+      expect(expanded?.canIncreaseVerbosityLevel).toBeFalse();
+    });
+  });
+
   function expectQuickInfo({
     templateOverride,
     expectedSpanText,

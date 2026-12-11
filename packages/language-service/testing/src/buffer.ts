@@ -131,8 +131,13 @@ export class OpenBuffer {
     return this.ngLS.getTemplateLocationForComponent(this.scriptInfo.fileName, this._cursor);
   }
 
-  getQuickInfoAtPosition() {
-    return this.ngLS.getQuickInfoAtPosition(this.scriptInfo.fileName, this._cursor);
+  getQuickInfoAtPosition(maximumLength?: number, verbosityLevel?: number) {
+    return this.ngLS.getQuickInfoAtPosition(
+      this.scriptInfo.fileName,
+      this._cursor,
+      maximumLength,
+      verbosityLevel,
+    );
   }
 
   getTypeDefinitionAtPosition() {

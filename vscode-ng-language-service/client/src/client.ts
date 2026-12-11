@@ -23,12 +23,29 @@ import {
   GetTcbRequest,
   GetTemplateLocationForComponent,
   IsInAngularProject,
+  VerboseHoverRequest,
 } from '../../common/requests';
 import {NodeModule, resolve, Version} from '../../common/resolver';
 
 import {OpenJsDocLinkCommandId} from '../../common/initialize';
 import {AngularProjectCache} from './angular_project_cache';
 import {isInsideStringLiteral, isNotTypescriptOrSupportedDecoratorField} from './embedded_support';
+import {
+  getRequestedVerbosityLevel,
+  HoverContext,
+  toMaximumHoverLength,
+  toVerbosityHover,
+} from './hover_verbosity';
+
+/**
+ * Documents the language client and its providers are registered for.
+ * `scheme: 'file'` means listen to changes to files on disk only; the other option is `untitled`,
+ * for buffers in the editor (like a new doc).
+ */
+const DOCUMENT_SELECTOR = [
+  {scheme: 'file', language: 'html'},
+  {scheme: 'file', language: 'typescript'},
+];
 
 interface GetTcbResponse {
   uri: vscode.Uri;
@@ -80,12 +97,7 @@ export class AngularLanguageClient implements vscode.Disposable {
     // Options to control the language client
     this.clientOptions = {
       // Register the server for Angular templates and TypeScript documents
-      documentSelector: [
-        // scheme: 'file' means listen to changes to files on disk only
-        // other option is 'untitled', for buffer in the editor (like a new doc)
-        {scheme: 'file', language: 'html'},
-        {scheme: 'file', language: 'typescript'},
-      ],
+      documentSelector: DOCUMENT_SELECTOR,
       synchronize: {
         configurationSection: ['angular', 'typescript', 'editor.inlayHints'],
         fileEvents,
@@ -169,39 +181,10 @@ export class AngularLanguageClient implements vscode.Disposable {
             return next(document, position, token);
           }
         },
-        provideHover: async (
-          document: vscode.TextDocument,
-          position: vscode.Position,
-          token: vscode.CancellationToken,
-          next: lsp.ProvideHoverSignature,
-        ) => {
-          if (
-            !isNotTypescriptOrSupportedDecoratorField(document, position) ||
-            !(await this.isInAngularProject(document))
-          ) {
-            return;
-          }
-
-          const angularResultsPromise = next(document, position, token);
-
-          // Include results for inline HTML via virtual document and native html providers.
-          if (document.languageId === 'typescript') {
-            const vdocUri = this.createVirtualHtmlDoc(document);
-            const htmlProviderResultsPromise = vscode.commands.executeCommand<vscode.Hover[]>(
-              'vscode.executeHoverProvider',
-              vdocUri,
-              position,
-            );
-
-            const [angularResults, htmlProviderResults] = await Promise.all([
-              angularResultsPromise,
-              htmlProviderResultsPromise,
-            ]);
-            return angularResults ?? htmlProviderResults?.[0];
-          }
-
-          return angularResultsPromise;
-        },
+        // Hovers are provided by the dedicated hover provider registered once the client has
+        // started (see `provideHover`), which supports VS Code's hover verbosity levels. The
+        // language client's own hover feature is disabled to avoid showing the same hover twice.
+        provideHover: () => undefined,
         provideSignatureHelp: async (
           document: vscode.TextDocument,
           position: vscode.Position,
@@ -352,6 +335,86 @@ export class AngularLanguageClient implements vscode.Disposable {
     );
   }
 
+  /**
+   * Provides hovers for Angular templates, including the ability to expand type definitions
+   * through VS Code's "Increase Hover Verbosity" action.
+   *
+   * This is implemented as a dedicated provider rather than through the language client's hover
+   * middleware because `vscode-languageclient` does not forward the `HoverContext` VS Code passes
+   * when the user changes the verbosity of a hover.
+   */
+  private async provideHover(
+    document: vscode.TextDocument,
+    position: vscode.Position,
+    token: vscode.CancellationToken,
+    context: HoverContext | undefined,
+  ): Promise<vscode.Hover | undefined> {
+    const client = this.client;
+    if (
+      client === null ||
+      !isRunning(client) ||
+      !isNotTypescriptOrSupportedDecoratorField(document, position) ||
+      !(await this.isInAngularProject(document)) ||
+      // The client may have been stopped while the project lookup was in flight.
+      !isRunning(client)
+    ) {
+      return undefined;
+    }
+
+    const angularResultsPromise = this.requestHover(client, document, position, token, context);
+
+    // Include results for inline HTML via virtual document and native html providers. This is
+    // skipped when the verbosity of an existing hover changes: such a request can only come from
+    // one of our own hovers, so the HTML providers have nothing to contribute to it.
+    if (document.languageId === 'typescript' && context === undefined) {
+      const vdocUri = this.createVirtualHtmlDoc(document);
+      const htmlProviderResultsPromise = vscode.commands.executeCommand<vscode.Hover[]>(
+        'vscode.executeHoverProvider',
+        vdocUri,
+        position,
+      );
+
+      const [angularResults, htmlProviderResults] = await Promise.all([
+        angularResultsPromise,
+        htmlProviderResultsPromise,
+      ]);
+      return angularResults ?? htmlProviderResults?.[0];
+    }
+
+    return angularResultsPromise;
+  }
+
+  private async requestHover(
+    client: lsp.LanguageClient,
+    document: vscode.TextDocument,
+    position: vscode.Position,
+    token: vscode.CancellationToken,
+    context: HoverContext | undefined,
+  ): Promise<vscode.Hover | undefined> {
+    const verbosityLevel = getRequestedVerbosityLevel(context);
+    try {
+      const response = await client.sendRequest(
+        VerboseHoverRequest,
+        {
+          ...client.code2ProtocolConverter.asTextDocumentPositionParams(document, position),
+          verbosityLevel,
+          maximumLength: getMaximumHoverLength(document),
+        },
+        token,
+      );
+      if (token.isCancellationRequested || response === null) {
+        return undefined;
+      }
+      return toVerbosityHover(
+        client.protocol2CodeConverter.asHover(response),
+        verbosityLevel,
+        /* canIncreaseVerbosity */ response.canIncreaseVerbosityLevel === true,
+      );
+    } catch (error) {
+      return client.handleFailedRequest(VerboseHoverRequest, token, error, undefined);
+    }
+  }
+
   private createVirtualHtmlDoc(document: vscode.TextDocument): vscode.Uri {
     const originalUri = document.uri.toString();
     const vdocUri = vscode.Uri.file(encodeURIComponent(originalUri) + '.html').with({
@@ -430,6 +493,12 @@ export class AngularLanguageClient implements vscode.Disposable {
     this.sessionDisposables.push(
       registerNotificationHandlers(this.client, () => {
         this.isInAngularProjectCache.clear();
+      }),
+      // Registered for the lifetime of the session, like the features of the language client, so
+      // that hovers are never requested from a client that is not running.
+      vscode.languages.registerHoverProvider(DOCUMENT_SELECTOR, {
+        provideHover: (document, position, token, context?: HoverContext) =>
+          this.provideHover(document, position, token, context),
       }),
     );
   }
@@ -714,6 +783,23 @@ export class AngularLanguageClient implements vscode.Disposable {
       d.dispose();
     }
   }
+}
+
+function isRunning(client: lsp.LanguageClient): boolean {
+  return client.state === lsp.State.Running;
+}
+
+/**
+ * Reads the maximum length of a hover from the settings of the built-in TypeScript extension, so
+ * that expanded type definitions are truncated at the same length as in TypeScript files.
+ */
+function getMaximumHoverLength(document: vscode.TextDocument): number | undefined {
+  const config = vscode.workspace.getConfiguration(undefined, document);
+  return toMaximumHoverLength(
+    // `typescript.hover.maximumLength` is the name of the setting before VS Code unified the
+    // JavaScript and TypeScript settings under `js/ts`.
+    config.get('js/ts.hover.maximumLength') ?? config.get('typescript.hover.maximumLength'),
+  );
 }
 
 function registerNotificationHandlers(

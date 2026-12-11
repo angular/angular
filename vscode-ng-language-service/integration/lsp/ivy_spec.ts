@@ -20,6 +20,7 @@ import {
   GetTcbRequest,
   GetTemplateLocationForComponent,
   IsInAngularProject,
+  VerboseHoverRequest,
 } from '../../common/requests';
 import {
   APP_COMPONENT,
@@ -80,6 +81,141 @@ describe('Angular language server', () => {
     expect(response?.contents).toContain({
       language: 'typescript',
       value: '(property) AppComponent.name: string',
+    });
+  });
+
+  describe('hover verbosity', () => {
+    const FOO_COMPONENT_WITH_INTERFACE = `
+import {Component} from '@angular/core';
+
+export interface Address {
+  street: string;
+  zip: number;
+}
+
+// TypeScript only truncates the members of a type when there are enough of them to elide.
+export interface Wide {
+  ${Array.from({length: 20}, (_, i) => `prop${i}: string;`).join('\n  ')}
+}
+
+@Component({
+  templateUrl: 'foo.component.html',
+  standalone: false,
+})
+export class FooComponent {
+  address!: Address;
+  wide!: Wide;
+}`;
+
+    beforeEach(() => {
+      openTextDocument(client, FOO_COMPONENT, FOO_COMPONENT_WITH_INTERFACE);
+      openTextDocument(client, FOO_TEMPLATE, `{{ address }}{{ wide }}`);
+    });
+
+    it('should report whether the verbosity of a hover can be increased', async () => {
+      const response = await client.sendRequest(VerboseHoverRequest, {
+        textDocument: {uri: FOO_TEMPLATE_URI},
+        position: {line: 0, character: 4},
+        verbosityLevel: 0,
+      });
+      expect(response?.contents).toContain({
+        language: 'typescript',
+        value: '(property) FooComponent.address: Address',
+      });
+      expect(response?.canIncreaseVerbosityLevel).toBeTrue();
+    });
+
+    it('should expand type definitions when the verbosity level is increased', async () => {
+      const response = await client.sendRequest(VerboseHoverRequest, {
+        textDocument: {uri: FOO_TEMPLATE_URI},
+        position: {line: 0, character: 4},
+        verbosityLevel: 1,
+      });
+      expect(response?.contents).toContain({
+        language: 'typescript',
+        value: '(property) FooComponent.address: {\n    street: string;\n    zip: number;\n}',
+      });
+      expect(response?.canIncreaseVerbosityLevel).toBeFalse();
+    });
+
+    it('should expand type definitions in inline templates', async () => {
+      openTextDocument(
+        client,
+        APP_COMPONENT,
+        `import {Component} from '@angular/core';
+
+export interface Address {
+  street: string;
+  zip: number;
+}
+
+@Component({
+  selector: 'my-app',
+  template: \`{{ address }}\`,
+  standalone: false,
+})
+export class AppComponent {
+  address!: Address;
+}`,
+      );
+      const position = {line: 9, character: 18};
+
+      const collapsed = await client.sendRequest(VerboseHoverRequest, {
+        textDocument: {uri: APP_COMPONENT_URI},
+        position,
+        verbosityLevel: 0,
+      });
+      expect(collapsed?.contents).toContain({
+        language: 'typescript',
+        value: '(property) AppComponent.address: Address',
+      });
+      expect(collapsed?.canIncreaseVerbosityLevel).toBeTrue();
+
+      const expanded = await client.sendRequest(VerboseHoverRequest, {
+        textDocument: {uri: APP_COMPONENT_URI},
+        position,
+        verbosityLevel: 1,
+      });
+      expect(expanded?.contents).toContain({
+        language: 'typescript',
+        value: '(property) AppComponent.address: {\n    street: string;\n    zip: number;\n}',
+      });
+      expect(expanded?.canIncreaseVerbosityLevel).toBeFalse();
+    });
+
+    it('should truncate expanded type definitions at the maximum length', async () => {
+      const request = (maximumLength?: number) =>
+        client.sendRequest(VerboseHoverRequest, {
+          textDocument: {uri: FOO_TEMPLATE_URI},
+          position: {line: 0, character: 17},
+          verbosityLevel: 1,
+          maximumLength,
+        });
+      const getDisplayString = (hover: lsp.Hover | null) =>
+        (hover?.contents as Array<{language: string; value: string}>)[0].value;
+
+      const untruncated = getDisplayString(await request());
+      expect(untruncated).toContain('prop10: string;');
+      expect(untruncated).not.toContain('more ...');
+
+      // How many members are kept is up to TypeScript, so only check that some were elided.
+      const truncated = getDisplayString(await request(40));
+      expect(truncated).toContain('(property) FooComponent.wide: {\n    prop0: string;\n');
+      expect(truncated).toMatch(/\.\.\. \d+ more \.\.\.;/);
+      expect(truncated).not.toContain('prop10: string;');
+    });
+
+    it('should not include verbosity information in regular hover responses', async () => {
+      const response = await client.sendRequest(lsp.HoverRequest.type, {
+        textDocument: {uri: FOO_TEMPLATE_URI},
+        position: {line: 0, character: 4},
+      });
+      expect(response?.contents).toContain({
+        language: 'typescript',
+        value: '(property) FooComponent.address: Address',
+      });
+      expect(response).not.toEqual(jasmine.objectContaining({canIncreaseVerbosityLevel: false}));
+      expect(response).not.toEqual(jasmine.objectContaining({canIncreaseVerbosityLevel: true}));
     });
   });
 

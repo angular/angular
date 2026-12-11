@@ -224,9 +224,20 @@ export class LanguageService {
     });
   }
 
-  getQuickInfoAtPosition(fileName: string, position: number): ts.QuickInfo | undefined {
+  getQuickInfoAtPosition(
+    fileName: string,
+    position: number,
+    maximumLength?: number,
+    verbosityLevel?: number,
+  ): ts.QuickInfo | undefined {
     return this.withCompilerAndPerfTracing(PerfPhase.LsQuickInfo, (compiler) => {
-      return this.getQuickInfoAtPositionImpl(fileName, position, compiler);
+      return this.getQuickInfoAtPositionImpl(
+        fileName,
+        position,
+        compiler,
+        maximumLength,
+        verbosityLevel,
+      );
     });
   }
 
@@ -320,6 +331,8 @@ export class LanguageService {
     fileName: string,
     position: number,
     compiler: NgCompiler,
+    maximumLength?: number,
+    verbosityLevel?: number,
   ): ts.QuickInfo | undefined {
     if (!isInTypeCheckContext(compiler.getCurrentProgram(), fileName, position)) {
       return undefined;
@@ -347,6 +360,8 @@ export class LanguageService {
       typeCheckInfo.declaration,
       node,
       positionDetails,
+      maximumLength,
+      verbosityLevel,
     ).get();
   }
 

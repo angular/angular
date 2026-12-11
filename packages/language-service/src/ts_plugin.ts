@@ -24,6 +24,7 @@ import {
 } from '../api';
 
 import {LanguageService} from './language_service';
+import {getTsQuickInfoAtPosition} from './quick_info';
 import {isTypeScriptFile} from './utils';
 
 export function create(info: ts.server.PluginCreateInfo): NgLanguageService {
@@ -73,8 +74,17 @@ export function create(info: ts.server.PluginCreateInfo): NgLanguageService {
     return diagnostics;
   }
 
-  function getQuickInfoAtPosition(fileName: string, position: number): ts.QuickInfo | undefined {
-    return withFallback(fileName, (ls) => ls.getQuickInfoAtPosition(fileName, position));
+  function getQuickInfoAtPosition(
+    fileName: string,
+    position: number,
+    maximumLength?: number,
+    verbosityLevel?: number,
+  ): ts.QuickInfo | undefined {
+    return withFallback(fileName, (ls) =>
+      ls instanceof LanguageService
+        ? ls.getQuickInfoAtPosition(fileName, position, maximumLength, verbosityLevel)
+        : getTsQuickInfoAtPosition(ls, fileName, position, maximumLength, verbosityLevel),
+    );
   }
 
   function getTypeDefinitionAtPosition(

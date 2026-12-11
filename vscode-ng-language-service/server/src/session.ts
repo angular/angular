@@ -27,6 +27,7 @@ import {
   GetTcbRequest,
   GetTemplateLocationForComponent,
   IsInAngularProject,
+  VerboseHoverRequest,
 } from '../../common/requests';
 
 import {clearWorkspaceConfigurationCache} from './config';
@@ -270,6 +271,7 @@ export class Session {
     );
     conn.onRequest(GetTcbRequest, (p) => onGetTcb(this, p));
     conn.onRequest(IsInAngularProject, (p) => isInAngularProject(this, p));
+    conn.onRequest(VerboseHoverRequest, (p) => onHover(this, p));
     conn.onCodeLens((p) => onCodeLens(this, p));
     conn.onCodeLensResolve((p) => onCodeLensResolve(this, p));
     conn.onSignatureHelp((p) => onSignatureHelp(this, p));
