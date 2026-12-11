@@ -12433,3 +12433,133 @@ export class H7Shared {}
         .unwrap();
     assert_eq!(styles, &[".shared { color: green; }".to_string()]);
 }
+
+#[test]
+fn test_node_modules_source_resolves_tsconfig_paths_ngmodule_scope() {
+    let mut virtual_files = HashMap::new();
+    virtual_files.insert(
+        "/workspace/tsconfig.json".to_string(),
+        r#"{
+            "compilerOptions": {
+                "baseUrl": ".",
+                "paths": {
+                    "@angular/core": ["libs/angular/core/index"],
+                    "@angular/common": ["libs/angular/common/index"]
+                }
+            },
+            "files": [
+                "third_party/node_modules/ngx_toastr/src/toast.component.ts",
+                "third_party/node_modules/ngx_toastr/src/toastr.module.ts"
+            ]
+        }"#
+        .to_string(),
+    );
+    virtual_files.insert(
+        "/workspace/libs/angular/core/index.d.ts".to_string(),
+        r#"
+            export declare enum ChangeDetectionStrategy {
+                OnPush = 0,
+                Default = 1,
+                Eager = 1,
+            }
+            export declare class NgZone {}
+            export declare function Component(metadata: any): ClassDecorator;
+            export declare function NgModule(metadata: any): ClassDecorator;
+        "#
+        .to_string(),
+    );
+    virtual_files.insert(
+        "/workspace/libs/angular/common/index.d.ts".to_string(),
+        r#"
+            import * as i0 from '@angular/core';
+            export declare class NgIf {
+                static ɵdir: i0.ɵɵDirectiveDeclaration<NgIf, '[ngIf]', never, {'ngIf': {'alias': 'ngIf'; 'required': false}}, {}, never, never, true, never>;
+            }
+            export declare class CommonModule {
+                static ɵmod: i0.ɵɵNgModuleDeclaration<CommonModule, never, [typeof NgIf], [typeof NgIf]>;
+            }
+        "#
+        .to_string(),
+    );
+    virtual_files.insert(
+        "/workspace/third_party/node_modules/ngx_toastr/src/toast.component.ts".to_string(),
+        r#"
+            import { ChangeDetectionStrategy, Component, NgZone } from '@angular/core';
+
+            @Component({
+                selector: '[toast-component]',
+                changeDetection: ChangeDetectionStrategy.Eager,
+                standalone: false,
+                template: '<div *ngIf="ok"></div>',
+            })
+            export class Toast {
+                ok = true;
+                constructor(private ngZone: NgZone) {}
+            }
+        "#
+        .to_string(),
+    );
+    virtual_files.insert(
+        "/workspace/third_party/node_modules/ngx_toastr/src/toastr.module.ts".to_string(),
+        r#"
+            import { CommonModule } from '@angular/common';
+            import { NgModule } from '@angular/core';
+            import { Toast } from './toast.component';
+
+            @NgModule({
+                imports: [CommonModule],
+                declarations: [Toast],
+                exports: [Toast],
+            })
+            export class ToastrModule {}
+        "#
+        .to_string(),
+    );
+
+    let analyzer = Analyzer::new(AnalyzerOptions {
+        tsconfig_path: Some("/workspace/tsconfig.json".to_string()),
+        optimize: Some(true),
+        virtual_files: Some(virtual_files),
+        ..Default::default()
+    })
+    .unwrap();
+
+    let toast_meta = analyzer
+        .get_metadata_for_file(
+            "/workspace/third_party/node_modules/ngx_toastr/src/toast.component.ts".to_string(),
+        )
+        .expect("toast.component.ts metadata");
+
+    assert!(
+        toast_meta.diagnostics.is_empty(),
+        "expected no diagnostics (e.g. NG1010 for ChangeDetectionStrategy.Eager), got: {:?}",
+        toast_meta.diagnostics
+    );
+
+    let toast_class = &toast_meta.classes[0];
+    let comp = toast_class
+        .component
+        .as_ref()
+        .expect("expected Component metadata");
+    assert_eq!(comp.change_detection_value, Some(1));
+
+    let decls = comp
+        .resolved_declarations
+        .as_ref()
+        .expect("expected resolved NgModule scope declarations for Toast");
+    assert!(
+        decls.iter().any(|d| d.name == "NgIf"),
+        "expected NgIf from paths-mapped CommonModule in Toast's scope, got: {decls:?}"
+    );
+
+    let params = toast_class
+        .constructor_params
+        .as_ref()
+        .expect("expected constructor params");
+    assert_eq!(params.len(), 1);
+    assert_eq!(params[0].type_name.as_deref(), Some("NgZone"));
+    assert!(
+        params[0].is_value_verified,
+        "expected NgZone from paths-mapped @angular/core to be value-verified"
+    );
+}
