@@ -12,7 +12,11 @@ import {tsIgnoreComment} from '../../util';
 
 import {serializeIcuNode} from './icu_serializer';
 import {i18nMetaToJSDoc} from './meta';
-import {formatI18nPlaceholderName, formatI18nPlaceholderNamesInMap} from './util';
+import {
+  formatI18nPlaceholderName,
+  formatI18nPlaceholderNamesInMap,
+  getMessageSourceSpan,
+} from './util';
 
 /**
  * Generates a `goog.getMsg()` statement and reassignment. The template:
@@ -96,13 +100,15 @@ export function createGoogleGetMsgStatements(
   //  */
   // const MSG_... = goog.getMsg(..);
   // I18N_X = MSG_...;
+  const sourceSpan = getMessageSourceSpan(message);
   const googGetMsgStmt = new o.DeclareVarStmt(
     closureVar.name,
-    o.variable('goog').prop('getMsg').callFn(args, null, undefined, [
+    o.variable('goog').prop('getMsg').callFn(args, sourceSpan, undefined, [
       tsIgnoreComment(), // `goog` might not be available externally.
     ]),
     o.INFERRED_TYPE,
     o.StmtModifier.Final,
+    sourceSpan,
   );
   googGetMsgStmt.addLeadingComment(i18nMetaToJSDoc(message));
   const i18nAssignmentStmt = new o.ExpressionStatement(variable.set(closureVar));

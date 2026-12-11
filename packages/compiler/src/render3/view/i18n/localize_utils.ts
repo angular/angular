@@ -11,7 +11,7 @@ import {ParseLocation, ParseSourceSpan} from '../../../parse_util';
 import {tsIgnoreComment} from '../../util';
 
 import {serializeIcuNode} from './icu_serializer';
-import {formatI18nPlaceholderName} from './util';
+import {formatI18nPlaceholderName, getMessageSourceSpan} from './util';
 
 export function createLocalizeStatements(
   variable: o.ReadVarExpr,
@@ -19,7 +19,7 @@ export function createLocalizeStatements(
   params: {[name: string]: o.Expression},
 ): o.Statement[] {
   const {messageParts, placeHolders} = serializeI18nMessageForLocalize(message);
-  const sourceSpan = getSourceSpan(message);
+  const sourceSpan = getMessageSourceSpan(message);
   const expressions = placeHolders.map((ph) => params[ph.text]);
   const localizedString = o.localizedString(
     message,
@@ -129,17 +129,6 @@ export function serializeI18nMessageForLocalize(message: i18n.Message): {
   const serializerVisitor = new LocalizeSerializerVisitor(message.placeholderToMessage, pieces);
   message.nodes.forEach((node) => node.visit(serializerVisitor));
   return processMessagePieces(pieces);
-}
-
-function getSourceSpan(message: i18n.Message): ParseSourceSpan {
-  const startNode = message.nodes[0];
-  const endNode = message.nodes[message.nodes.length - 1];
-  return new ParseSourceSpan(
-    startNode.sourceSpan.fullStart,
-    endNode.sourceSpan.end,
-    startNode.sourceSpan.fullStart,
-    startNode.sourceSpan.details,
-  );
 }
 
 /**
