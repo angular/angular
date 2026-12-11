@@ -144,6 +144,24 @@ describe('max validator', () => {
     expect(f().errors()).toEqual([]);
   });
 
+  it('should treat non-finite values as empty', () => {
+    const model = signal(Infinity);
+    const f = form(
+      model,
+      (p) => {
+        max(p, -1);
+      },
+      {
+        injector: TestBed.inject(Injector),
+      },
+    );
+
+    expect(f().errors()).toEqual([]);
+
+    model.set(-Infinity);
+    expect(f().errors()).toEqual([]);
+  });
+
   describe('custom properties', () => {
     it('stores the MAX property on max', () => {
       const cat = signal({name: 'pirojok-the-cat', age: 6});
