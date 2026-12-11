@@ -163,7 +163,7 @@ export class UpgradeHelper {
     // They are only marked when they are transcluded.
     const attachNodes = (nodes: Node[], scope: IScope, cloneAttachFn: ICloneAttachFunction) => {
       nodes.forEach((node) => {
-        if (node.nodeType === Node.ELEMENT_NODE) {
+        if (getter(Node.prototype, 'nodeType').call(node) === Node.ELEMENT_NODE) {
           Element.prototype.setAttribute.call(node, 'ng-non-bindable', '');
         }
       });

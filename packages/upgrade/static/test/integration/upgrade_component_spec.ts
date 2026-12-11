@@ -3217,7 +3217,7 @@ withEachNg1Version(() => {
         );
       });
 
-      it('should mark projected elements that shadow `setAttribute`', async () => {
+      it('should mark projected elements that shadow DOM properties', async () => {
         // Define `ng1Component`
         const ng1Component: angular.IComponent = {
           transclude: true,
@@ -3233,11 +3233,11 @@ withEachNg1Version(() => {
         }
 
         // Define `Ng2Component`
-        // The input shadows the form's `setAttribute`.
+        // The inputs shadow the form's `nodeType` and `setAttribute`.
         @Component({
           selector: 'ng2',
           imports: [Ng1ComponentFacade],
-          template: '<ng1><form><input name="setAttribute"></form></ng1>',
+          template: '<ng1><form><input name="nodeType"><input name="setAttribute"></form></ng1>',
         })
         class Ng2Component {}
 
