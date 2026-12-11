@@ -170,6 +170,24 @@ describe('min validator', () => {
     expect(f().errors()).toEqual([]);
   });
 
+  it('should treat non-finite values as empty', () => {
+    const model = signal(Infinity);
+    const f = form(
+      model,
+      (p) => {
+        min(p, 10);
+      },
+      {
+        injector: TestBed.inject(Injector),
+      },
+    );
+
+    expect(f().errors()).toEqual([]);
+
+    model.set(-Infinity);
+    expect(f().errors()).toEqual([]);
+  });
+
   describe('custom properties', () => {
     it('stores the MIN property on min', () => {
       const cat = signal({name: 'pirojok-the-cat', age: 3});
