@@ -548,6 +548,63 @@ fn default_and_rest_params() {
 }
 
 #[test]
+fn default_params_on_explicit_undefined_and_null() {
+    // Omitted, explicit `undefined`, variable holding `undefined`, and forwarded omitted param
+    // all trigger the default initializer.
+    assert_string(
+        &eval_source("function f(a = '#ffffff') { return a; } f();"),
+        "#ffffff",
+    );
+    assert_string(
+        &eval_source("function f(a = '#ffffff') { return a; } f(undefined);"),
+        "#ffffff",
+    );
+    assert_string(
+        &eval_source("function f(a = '#ffffff', b = 2) { return a + '-' + b; } f(undefined, 5);"),
+        "#ffffff-5",
+    );
+    assert_string(
+        &eval_source("const bg = undefined; function f(a = '#ffffff') { return a; } f(bg);"),
+        "#ffffff",
+    );
+    assert_string(
+        &eval_source(
+            "function boundary(bg = '#ffffff') { return `background: ${bg}`; }\n\
+             function card(bg?: string) { return boundary(bg); }\n\
+             card();",
+        ),
+        "background: #ffffff",
+    );
+    assert_string(
+        &eval_source(
+            "function boundary(bg = '#ffffff') { return `background: ${bg}`; }\n\
+             function card(bg?: string) { return boundary(bg); }\n\
+             card('#131314');",
+        ),
+        "background: #131314",
+    );
+    // Later defaults see the defaulted value of an earlier explicit-`undefined` parameter.
+    assert_number(
+        &eval_source("function f(a = 1, b = a + 10) { return b; } f(undefined, undefined);"),
+        11.0,
+    );
+    // `null` and other falsy non-`undefined` values must NOT fall back to the default.
+    assert_eq!(
+        eval_source("function f(a = '#ffffff') { return a; } f(null);"),
+        ResolvedValue::Null
+    );
+    assert_eq!(
+        eval_source("function f(a = '#ffffff') { return a; } f(false);"),
+        ResolvedValue::Boolean(false)
+    );
+    assert_number(&eval_source("function f(a = 10) { return a; } f(0);"), 0.0);
+    assert_string(
+        &eval_source("function f(a = '#ffffff') { return a; } f('');"),
+        "",
+    );
+}
+
+#[test]
 fn complex_function_body_is_dynamic() {
     let value = eval_source("function f() { const x = 1; return x; } f();");
     assert!(matches!(
