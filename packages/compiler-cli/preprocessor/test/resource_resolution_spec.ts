@@ -1641,5 +1641,68 @@ describe('Resource Resolution E2E Test Suite', () => {
       const sidecarJs = sidecarOutputs.find((o) => o.path.endsWith('app.component.ts'))!.content;
       expect(sidecarJs).toBe(wasmJs);
     });
+
+    it('reports NG2029 without cascading template/TCB diagnostics across optimize modes', async () => {
+      for (const optimize of [false, true]) {
+        const files: TestFile[] = [
+          {path: 'tsconfig.json', content: JSON.stringify({compilerOptions: {}})},
+          {
+            path: 'app.component.ts',
+            content: `
+              import { Component } from '@angular/core';
+              @Component({
+                selector: 'app-root',
+                template: '<div>{{ badProp }}</div>',
+                templateUrl: './missing.html',
+              })
+              export class MissingUrlComponent {}
+
+              @Component({
+                selector: 'app-existing',
+                template: '<div>{{ badProp }}</div>',
+                templateUrl: './bad.html',
+              })
+              export class ExistingUrlComponent {}
+
+              @Component({
+                selector: 'app-non-string',
+                template: '<div>{{ badProp }}</div>',
+                templateUrl: 123 as any,
+              })
+              export class NonStringUrlComponent {}
+
+              @Component({
+                selector: 'app-jit',
+                jit: true,
+                template: '<div>Inline</div>',
+                templateUrl: './missing.html',
+              })
+              export class JitComponent {}
+            `,
+          },
+          {
+            path: 'bad.html',
+            content: '<unknown-el>{{ alsoBadProp }}</unknown-el>',
+          },
+        ];
+        const errors: string[] = [];
+        const outputs = await runTest(`conflicting_template_and_template_url_${optimize}`, files, {
+          optimize,
+          errors,
+        });
+        const diagOutput = outputs.find((o) => o.path.endsWith('.ngdiag.json'));
+        expect(diagOutput).toBeDefined();
+        const parsed = JSON.parse(diagOutput!.content) as {
+          diagnostics: Array<{filePath: string; code: number; messageText: string}>;
+        };
+        expect(parsed.diagnostics.map((d) => d.code)).toEqual([2029, 2029, 2029]);
+        for (const diag of parsed.diagnostics) {
+          expect(diag.filePath).toMatch(/app\.component\.ts$/);
+          expect(diag.messageText).toBe(
+            '@Component cannot define both `template` and `templateUrl`. Use `template` for an inline template, or `templateUrl` for an external template.',
+          );
+        }
+      }
+    });
   });
 });

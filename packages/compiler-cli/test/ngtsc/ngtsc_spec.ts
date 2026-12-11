@@ -10146,6 +10146,97 @@ runInEachFileSystem((os: string) => {
           '@Component cannot define both `styleUrl` and `styleUrls`',
         );
       });
+
+      it('should produce a diagnostic if both `template` and `templateUrl` are defined', () => {
+        env.write('dir/template.html', '<div>external</div>');
+        env.write(
+          'test.ts',
+          `
+          import {Component} from '@angular/core';
+
+          @Component({
+            selector: 'test-cmp',
+            template: '<div>inline</div>',
+            templateUrl: 'dir/template.html',
+          })
+          export class TestCmp {}
+        `,
+        );
+
+        const diags = env.driveDiagnostics();
+        expect(diags.length).toBe(1);
+        expect(diags[0].code).toBe(ngErrorCode(ErrorCode.COMPONENT_CONFLICTING_TEMPLATES));
+        expect(diags[0].messageText).toBe(
+          '@Component cannot define both `template` and `templateUrl`. ' +
+            'Use `template` for an inline template, or `templateUrl` for an external template.',
+        );
+      });
+
+      it('should produce a diagnostic if both `template` and `templateUrl` are defined during async preloading', async () => {
+        env.write('dir/template.html', '<div>external</div>');
+        env.write(
+          'test.ts',
+          `
+          import {Component} from '@angular/core';
+
+          @Component({
+            selector: 'test-cmp',
+            template: '<div>inline</div>',
+            templateUrl: 'dir/template.html',
+          })
+          export class TestCmp {}
+        `,
+        );
+
+        const diags = await env.driveDiagnosticsAsync();
+        expect(diags.length).toBe(1);
+        expect(diags[0].code).toBe(ngErrorCode(ErrorCode.COMPONENT_CONFLICTING_TEMPLATES));
+        expect(diags[0].messageText).toBe(
+          '@Component cannot define both `template` and `templateUrl`. ' +
+            'Use `template` for an inline template, or `templateUrl` for an external template.',
+        );
+      });
+
+      it('should report NG2029 before validating a non-string `templateUrl`', () => {
+        env.write(
+          'test.ts',
+          `
+          import {Component} from '@angular/core';
+
+          @Component({
+            selector: 'test-cmp',
+            template: '<div>inline</div>',
+            templateUrl: 123 as any,
+          })
+          export class TestCmp {}
+        `,
+        );
+
+        const diags = env.driveDiagnostics();
+        expect(diags.length).toBe(1);
+        expect(diags[0].code).toBe(ngErrorCode(ErrorCode.COMPONENT_CONFLICTING_TEMPLATES));
+      });
+
+      it('should ignore both `template` and `templateUrl` on `jit: true` components (sync and async)', async () => {
+        env.write('dir/template.html', '<div>external</div>');
+        env.write(
+          'test.ts',
+          `
+          import {Component} from '@angular/core';
+
+          @Component({
+            selector: 'test-cmp',
+            jit: true,
+            template: '<div>inline</div>',
+            templateUrl: 'dir/template.html',
+          })
+          export class TestCmp {}
+        `,
+        );
+
+        expect(env.driveDiagnostics()).toEqual([]);
+        expect(await env.driveDiagnosticsAsync()).toEqual([]);
+      });
     });
 
     describe('empty resources', () => {

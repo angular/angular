@@ -2459,6 +2459,48 @@ fn test_invalid_style_urls_diagnostic_ng2021() {
 }
 
 #[test]
+fn test_conflicting_template_and_template_url_diagnostic_ng2029() {
+    let mut virtual_files = HashMap::new();
+    virtual_files.insert(
+        "/project/tsconfig.json".to_string(),
+        r#"{"files": ["app.component.ts"]}"#.to_string(),
+    );
+    virtual_files.insert(
+        "/project/app.component.ts".to_string(),
+        r#"
+            import { Component } from '@angular/core';
+
+            @Component({
+                selector: 'app-conflicting-template',
+                template: '<div>inline</div>',
+                templateUrl: './missing.html',
+            })
+            export class ConflictingTemplateComponent {}
+        "#
+        .to_string(),
+    );
+
+    let options = AnalyzerOptions {
+        tsconfig_path: Some("/project/tsconfig.json".to_string()),
+        optimize: Some(true),
+        virtual_files: Some(virtual_files),
+        ..Default::default()
+    };
+
+    let analyzer = Analyzer::new(options).unwrap();
+    let res = analyzer.get_metadata_for_file("/project/app.component.ts".to_string());
+    let meta = res.expect("app.component.ts metadata");
+    assert_eq!(meta.diagnostics.len(), 1);
+    let diag = &meta.diagnostics[0];
+    assert_eq!(diag.code, 2029);
+    assert_eq!(diag.category, 1);
+    assert_eq!(
+        diag.message_text,
+        "@Component cannot define both `template` and `templateUrl`. Use `template` for an inline template, or `templateUrl` for an external template."
+    );
+}
+
+#[test]
 fn test_missing_template_resource_diagnostic_ng2008() {
     let mut virtual_files = HashMap::new();
     virtual_files.insert(
@@ -3566,7 +3608,7 @@ fn test_dynamic_template_url_diagnostic_ng1010() {
 }
 
 #[test]
-fn test_template_url_takes_precedence_over_dynamic_template() {
+fn test_conflicting_template_and_template_url_takes_precedence_over_dynamic_template() {
     let mut virtual_files = HashMap::new();
     virtual_files.insert(
         "/project/tsconfig.json".to_string(),
@@ -3601,9 +3643,9 @@ fn test_template_url_takes_precedence_over_dynamic_template() {
     let analyzer = Analyzer::new(options).unwrap();
     let res = analyzer.get_metadata_for_file("/project/app.component.ts".to_string());
     let meta = res.expect("app.component.ts metadata");
-    // ngtsc's parseTemplateDeclaration never inspects `template` when `templateUrl` is
-    // present, so the dynamic inline template is not an error here.
-    assert_eq!(meta.diagnostics.len(), 0);
+    // Conflicting template/templateUrl triggers NG2029 before evaluating the dynamic `template`.
+    assert_eq!(meta.diagnostics.len(), 1);
+    assert_eq!(meta.diagnostics[0].code, 2029);
 }
 
 /// The two-compilation-unit fixture from the bug report: the URL constant is only visible as a

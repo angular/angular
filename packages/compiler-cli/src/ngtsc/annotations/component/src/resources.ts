@@ -387,6 +387,15 @@ export function parseTemplateDeclaration(
     }
   }
 
+  if (component.has('templateUrl') && component.has('template')) {
+    throw new FatalDiagnosticError(
+      ErrorCode.COMPONENT_CONFLICTING_TEMPLATES,
+      component.get('templateUrl')!,
+      '@Component cannot define both `template` and `templateUrl`. ' +
+        'Use `template` for an inline template, or `templateUrl` for an external template.',
+    );
+  }
+
   if (component.has('templateUrl')) {
     const templateUrlExpr = component.get('templateUrl')!;
     const templateUrl = evaluator.evaluate(templateUrlExpr);
@@ -449,6 +458,15 @@ export function preloadAndParseTemplate(
   options: ExtractTemplateOptions,
   compilationMode: CompilationMode,
 ): Promise<ParsedTemplateWithSource | null> {
+  if (component.has('templateUrl') && component.has('template')) {
+    throw new FatalDiagnosticError(
+      ErrorCode.COMPONENT_CONFLICTING_TEMPLATES,
+      component.get('templateUrl')!,
+      '@Component cannot define both `template` and `templateUrl`. ' +
+        'Use `template` for an inline template, or `templateUrl` for an external template.',
+    );
+  }
+
   if (component.has('templateUrl')) {
     // Extract the templateUrl and preload it.
     const templateUrlExpr = component.get('templateUrl')!;
