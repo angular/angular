@@ -1875,7 +1875,10 @@ impl<'a, 'e, 'i> Interpreter<'a, 'e, 'i> {
             return result;
         };
 
-        let callee_scope = self.bind_params(target.params(), &args);
+        let callee_scope = match self.bind_params(target.params(), &args, call_span) {
+            Ok(scope) => scope,
+            Err(incomplete) => return incomplete,
+        };
         let result = match return_expr {
             Some(expr) => self.visit_expression(expr, &callee_scope),
             // `return;` — explicit undefined.
@@ -1927,7 +1930,12 @@ impl<'a, 'e, 'i> Interpreter<'a, 'e, 'i> {
         None
     }
 
-    fn bind_params(&self, params: &FormalParameters<'a>, args: &[ResolvedValue]) -> Scope {
+    fn bind_params(
+        &self,
+        params: &FormalParameters<'a>,
+        args: &[ResolvedValue],
+        call_span: Span,
+    ) -> Result<Scope, ResolvedValue> {
         let mut scope = Scope::new();
         for (index, param) in params.items.iter().enumerate() {
             // Destructured parameters bind nothing: body identifiers referencing them resolve
@@ -1940,13 +1948,21 @@ impl<'a, 'e, 'i> Interpreter<'a, 'e, 'i> {
                 continue;
             };
             let value = match args.get(index) {
-                Some(arg) => arg.clone(),
-                None => match &param.initializer {
+                None | Some(ResolvedValue::Undefined) => match &param.initializer {
                     // Default parameter values are evaluated in the callee's context with the
                     // parameters bound so far (upstream parity).
                     Some(init) => self.visit_expression(init, &scope),
                     None => ResolvedValue::Undefined,
                 },
+                Some(arg @ ResolvedValue::Incomplete(_))
+                    if param.initializer.is_some() && self.current_node_id.get().is_some() =>
+                {
+                    // An unresolved argument might resolve to `undefined` and trigger the default
+                    // initializer, so defer the call for re-evaluation rather than substituting
+                    // the hole's value directly.
+                    return Err(self.propagate_failure(call_span, arg.clone()));
+                }
+                Some(arg) => arg.clone(),
             };
             scope.insert(symbol_id, value);
         }
@@ -1958,7 +1974,7 @@ impl<'a, 'e, 'i> Interpreter<'a, 'e, 'i> {
                 }
             }
         }
-        scope
+        Ok(scope)
     }
 
     // ---------------------------------------------------------------- type names (for FFRs)
