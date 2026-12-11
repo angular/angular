@@ -702,6 +702,9 @@ pub struct FileData {
     /// Resolved on-disk TS paths of dynamic `import()` calls and literal import types (included in
     /// the program closure, excluded from static cycle detection).
     pub(crate) dynamic_dependencies: Vec<PathBuf>,
+    /// Specifier string-literal spans for static, re-export, type-only, and dynamic dependencies
+    /// in source order, used to anchor diagnostics for host failures on unemitted targets.
+    pub(crate) dependency_spans: Vec<(String, oxc_span::Span)>,
     /// Declared classes keyed by name. A cross-file `selector` is `None` here in Stage 1;
     /// see `QueryKey::AnalyzeFileEvaluated`.
     pub(crate) class_index: Arc<HashMap<String, ClassInfo>>,

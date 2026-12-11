@@ -22,7 +22,7 @@ import {
   type NgpCompilerOptions,
 } from './compiler_options.js';
 import {needsNgContentSelectors, ngContentSignature} from './dependency_templates.js';
-import {flattenNgDiagnosticMessage, withErrorGuide} from './diagnostic.js';
+import {flattenNgDiagnosticMessage, isHostLoadFailure, withErrorGuide} from './diagnostic.js';
 import {ErrorCode} from './error_code.js';
 import {ChunkContext, FileAnalysis, getOrCreateFileAnalysis} from './file_analysis.js';
 import {IndexedComponent} from './indexer_api.js';
@@ -1141,6 +1141,16 @@ export class HybridCompiler {
       const chunkContext = await this.prepareChunk(chunk);
       for (const fileResult of chunk.files) {
         const filePath = fileResult.filePath;
+        if (isHostLoadFailure(fileResult)) {
+          this.currentProcessedFiles.delete(filePath);
+          this.currentProcessErrors.delete(filePath);
+          this.processedFiles.delete(filePath);
+          this.templateStyleUrlsByFile.delete(filePath);
+          this.unresolvedTemplateStyleFiles.delete(filePath);
+          this.replaceDiagnostics(this.processedDiagnosticsBySource, filePath, []);
+          this.recordForIncrementalEmit(fileResult, chunkContext, undefined);
+          continue;
+        }
         const content = options?.readFile
           ? options.readFile(filePath)
           : (this.fileCache.get(filePath)?.sourceContent ??

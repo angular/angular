@@ -94,6 +94,7 @@ import {
 } from './compiler-utils.js';
 import type {CompilationMode} from './compiler_options.js';
 import {resolveNgContentSelectors, type DependencyTemplateContext} from './dependency_templates.js';
+import {HOST_ERROR_CODE} from './diagnostic.js';
 import {
   ChunkContext,
   FileAnalysis,
@@ -817,7 +818,9 @@ function compileClasses(file: FileCompilation): string | null | undefined {
       const externalStyles: string[] = [];
       if (externalRuntimeStyles) {
         for (const styleUrl of component.styleUrls ?? []) {
-          externalStyles.push(styleUrl.resolvedPath);
+          if (styleUrl.resolvedPath) {
+            externalStyles.push(styleUrl.resolvedPath);
+          }
         }
       } else if (component.stylesFromUrls) {
         allStyles.push(...component.stylesFromUrls);
@@ -896,14 +899,28 @@ function compileClasses(file: FileCompilation): string | null | undefined {
       for (const styleUrl of parsed.styleUrls) {
         const resource = readResource.get(styleUrl) ?? null;
 
-        if (resource !== null) {
+        if (resource !== null && resource.resolvedPath) {
           referencedStyleFiles.push(resource.resolvedPath);
           if (resource.idKind === 'virtual') {
             referencedVirtualStyleFiles.push(resource.resolvedPath);
           }
         }
 
-        if (externalRuntimeStyles && resource !== null) {
+        if (resource?.error !== undefined) {
+          file.hasUnresolvedStyleLinks = true;
+          const span = component.templateUrlSpan ?? component.templateSpan;
+          const verb = resource.resolvedPath ? 'load' : 'resolve';
+          fileDiagnostics.push({
+            category: 1,
+            code: HOST_ERROR_CODE,
+            messageText: `Failed to ${verb} stylesheet '${styleUrl}': ${resource.error}`,
+            filePath,
+            span: span ? {start: span.start, end: span.end} : undefined,
+          });
+          continue;
+        }
+
+        if (externalRuntimeStyles && resource !== null && resource.resolvedPath) {
           externalStyles.push(resource.resolvedPath);
           continue;
         }

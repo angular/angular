@@ -693,9 +693,16 @@ define_error_codes! {
     DEFER_BLOCK_INVALID_NAME_PARAMETER = 11102,
 }
 
+/// Preprocessor-internal diagnostic code for failures reported by an [`crate::host::AnalysisHost`]
+/// (per-slot `{error}`, rejected host batches, or missing required `ModuleFormat`). Kept outside
+/// `@publicApi` [`ErrorCode`] until a public NG error code is assigned.
+///
+/// Keep in sync with `HOST_ERROR_CODE` in `packages/compiler-cli/preprocessor/src/diagnostic.ts`.
+pub const HOST_ERROR_CODE: u32 = 9900;
+
 #[cfg(test)]
 mod tests {
-    use super::ErrorCode;
+    use super::{ErrorCode, HOST_ERROR_CODE};
     use std::collections::HashSet;
 
     #[test]
@@ -720,6 +727,14 @@ mod tests {
                 variant.code()
             );
         }
+    }
+
+    #[test]
+    fn host_error_code_does_not_collide_with_public_error_codes() {
+        assert!(
+            !ErrorCode::ALL.iter().any(|c| c.code() == HOST_ERROR_CODE),
+            "HOST_ERROR_CODE ({HOST_ERROR_CODE}) collides with a public ErrorCode variant"
+        );
     }
 
     #[test]
