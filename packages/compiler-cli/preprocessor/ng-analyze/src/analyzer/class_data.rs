@@ -12,10 +12,13 @@ use crate::evaluator::Resolved;
 use crate::query::ReferenceId;
 
 /// The `imports` entries a class declares, in the shape `may_export_providers` resolves them by.
-fn tuples(imports: &[ImportInfo]) -> Vec<crate::DeclarationTuple> {
+fn declaration_targets(
+    imports: &[ImportInfo],
+    file_id: crate::query::FileId,
+) -> Vec<crate::types::analysis::DeclarationTarget> {
     imports
         .iter()
-        .map(ImportInfo::to_declaration_tuple)
+        .map(|i| i.to_declaration_target(file_id))
         .collect()
 }
 
@@ -24,7 +27,7 @@ use crate::types::metadata::ReferenceMetadata;
 use crate::{
     types::analysis::{DeclarationData, ResolvedHostDirective},
     ClassMetadata, ClassType, ComponentMetadata, ConstructorParamMetadata, DeclarationMetadata,
-    DeclarationTuple, DirectiveMetadata, ExpressionValueKindMetadata, ExpressionValueMetadata,
+    DirectiveMetadata, ExpressionValueKindMetadata, ExpressionValueMetadata,
     HostBindingMetadata, HostDirectiveMetadata, HostListenerMetadata, HostPropertyMetadata,
     InjectableMetadata, InputMetadata, LegacyAnimationTriggerNames, NgModuleMetadata,
     OutputMetadata, PipeMetadata, ProviderField, QueryMetadata, ResolvedHostDirectiveMetadata,
@@ -171,7 +174,7 @@ pub struct ClassData {
     pub is_exported: bool,
     pub has_non_exported_bounds: bool,
     pub decorator: DecoratorData,
-    pub super_class: Option<DeclarationTuple>,
+    pub super_class: Option<crate::types::analysis::DeclarationTarget>,
     pub flattened_fields: Option<Vec<crate::AngularFieldMetadata>>,
 }
 
@@ -4465,6 +4468,7 @@ impl ClassData {
             let self_ref = crate::types::analysis::Reference {
                 file: self.reference_id.file,
                 name: name.clone(),
+                symbol_id: Some(self.reference_id.symbol),
                 owning_reference: None,
                 aliases: alias_map,
                 is_default_export: false,
@@ -4610,7 +4614,10 @@ impl ClassData {
             has_ng_field_directive: self.has_ng_field_directive,
             public_methods: self.public_methods.clone(),
             signal_members: self.signal_members.clone(),
-            super_class: self.super_class.clone(),
+            super_class: self
+                .super_class
+                .as_ref()
+                .map(crate::types::analysis::DeclarationTarget::to_wire),
             uses_inheritance: self.uses_inheritance,
             uses_on_changes: self.uses_on_changes,
             control_create: self.control_create.clone(),
@@ -5410,8 +5417,14 @@ impl ClassData {
         // Both a standalone component's and an NgModule's `imports` feed the recursive
         // provider question in `may_export_providers`.
         let raw_imports = match &self.decorator {
-            DecoratorData::Component(c) => Some(tuples(&c.parsed_imports)),
-            DecoratorData::NgModule(m) => Some(tuples(&m.parsed_imports)),
+            DecoratorData::Component(c) => Some(declaration_targets(
+                &c.parsed_imports,
+                self.reference_id.file,
+            )),
+            DecoratorData::NgModule(m) => Some(declaration_targets(
+                &m.parsed_imports,
+                self.reference_id.file,
+            )),
             _ => None,
         };
 

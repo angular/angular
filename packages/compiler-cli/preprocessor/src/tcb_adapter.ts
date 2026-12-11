@@ -170,7 +170,7 @@ export function resolveHostDirectives(
   for (const hd of resolvedHostDirectives) {
     const hostDecl = hd.directive;
     const hostDeclPath = hostDecl.filePath || filePath;
-    const hostKey = `${hostDeclPath}#${hostDecl.name}`;
+    const hostKey = `${hostDeclPath}#${hostDecl.name}#${hostDecl.nameSpan.start}`;
     if (ancestors.has(hostKey)) {
       continue;
     }
@@ -233,7 +233,8 @@ export function adaptTcbInput(
               !(
                 d.name === target.ownDeclaration.name &&
                 d.ref.localAlias === target.ownDeclaration.name &&
-                d.ref.consumerImport == null
+                d.ref.consumerImport == null &&
+                d.nameSpan.start === target.ownDeclaration.nameSpan.start
               ),
           ),
         ]
@@ -469,7 +470,7 @@ function declarationToMetadata(
     ref: {
       key: (decl.ref.typecheckImport
         ? `${decl.ref.typecheckImport.specifier}#${symbolName}`
-        : `${filePath}#${symbolName}`) as any,
+        : `${filePath}#${symbolName}#${decl.nameSpan.start}`) as any,
       name: symbolName,
       moduleName,
       isLocal,

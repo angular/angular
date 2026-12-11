@@ -10,11 +10,24 @@ use crate::query::{FileId, QueryContext, QueryEngine, ReferenceId};
 use crate::types::metadata::SpanMetadata;
 use crate::{ClassInfo, ClassType, NgDiagnostic, NgRelatedInformation};
 
-pub type DeclKey = (FileId, String);
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum DeclKey {
+    Symbol(ReferenceId),
+    Name(FileId, String),
+}
+
+impl DeclKey {
+    pub fn file(&self) -> FileId {
+        match self {
+            Self::Symbol(ref_id) => ref_id.file,
+            Self::Name(file, _) => *file,
+        }
+    }
+}
 
 pub(crate) async fn duplicate_declaration_context(
     ctx: &QueryContext,
-    class_file: FileId,
+    target: ReferenceId,
     class_name: &str,
     modules: &[ReferenceId],
 ) -> Vec<NgRelatedInformation> {
@@ -22,7 +35,7 @@ pub(crate) async fn duplicate_declaration_context(
         return Vec::new();
     }
     let registry = ctx.ngmodule_scope_registry().await;
-    let key = (class_file, class_name.to_string());
+    let key = DeclKey::Symbol(target);
     modules
         .iter()
         .filter_map(|&module| {
@@ -311,8 +324,11 @@ async fn prepare_module(
 }
 
 /// The key the registry files `reference` under.
-pub(crate) fn decl_key(reference: &ValueReference) -> DeclKey {
-    (reference.file, reference.name.clone())
+pub(crate) fn decl_key(reference: &ValueReference, info: Option<&ClassInfo>) -> DeclKey {
+    info.map(|i| i.reference_id)
+        .or(reference.reference_id)
+        .map(DeclKey::Symbol)
+        .unwrap_or_else(|| DeclKey::Name(reference.file, reference.name.clone()))
 }
 
 /// `.d.ts` directives and pipes written before the `standalone` type argument existed default to
@@ -541,7 +557,9 @@ impl<'a> ScopeEnv<'a> {
 
     async fn class_info(&self, reference: &ValueReference) -> Option<ClassInfo> {
         let syntax = self.ctx.analyze_file_syntax(reference.file).await;
-        syntax.class_index.get(&reference.name).cloned()
+        syntax
+            .lookup_class(reference.reference_id, &reference.name)
+            .cloned()
     }
 }
 
@@ -824,7 +842,7 @@ impl<'a> Resolver<'a> {
         // 1) imports.
         for entry in &imports {
             let info = self.env.class_info(&entry.reference).await;
-            let key = decl_key(&entry.reference);
+            let key = decl_key(&entry.reference, info.as_ref());
             match self
                 .get_exported_scope(module, info.as_ref(), ListKind::Import, &mut diagnostics)
                 .await
@@ -909,8 +927,8 @@ impl<'a> Resolver<'a> {
 
         // 2) declarations.
         for entry in &declarations {
-            let key = decl_key(&entry.reference);
             let info = self.env.class_info(&entry.reference).await;
+            let key = decl_key(&entry.reference, info.as_ref());
             let origin = self
                 .env
                 .diagnostic_span(module.file, entry, ng_module.declarations_span)
@@ -976,8 +994,8 @@ impl<'a> Resolver<'a> {
 
         // 3) exports.
         for entry in &exports {
-            let key = decl_key(&entry.reference);
             let info = self.env.class_info(&entry.reference).await;
+            let key = decl_key(&entry.reference, info.as_ref());
             match self
                 .get_exported_scope(module, info.as_ref(), ListKind::Export, &mut diagnostics)
                 .await
@@ -1118,8 +1136,8 @@ impl<'a> Resolver<'a> {
                 Some(scope) => {
                     let exported = scope.exported.clone();
                     let deps = self.registry.module_dependencies.entry(caller).or_default();
-                    for (decl_file, _) in &exported {
-                        deps.insert(*decl_file);
+                    for decl in &exported {
+                        deps.insert(decl.file());
                     }
                     ExportedScope::Scope {
                         is_poisoned: scope.is_poisoned,
@@ -1193,7 +1211,14 @@ impl<'a> Resolver<'a> {
             let scope = self.env.ctx.ngmodule_exports_scope(module).await;
             let exported = scope
                 .iter()
-                .map(|decl| (decl.reference.file, decl.reference.name.clone()))
+                .map(|decl| {
+                    decl.reference
+                        .reference_id()
+                        .map(DeclKey::Symbol)
+                        .unwrap_or_else(|| {
+                            DeclKey::Name(decl.reference.file, decl.reference.name.clone())
+                        })
+                })
                 .collect();
             let resolved = Arc::new(ResolvedScope {
                 is_poisoned,
@@ -1250,8 +1275,8 @@ impl<'a> ScopeEnv<'a> {
             ClassType::Directive => "directive",
             _ => "pipe",
         };
-        let mapping = self.ctx.component_mapping_for(key.0).await;
-        let hint = mapping.get(key.0, &key.1).and_then(|declaring| {
+        let mapping = self.ctx.component_mapping_for(info.reference_id.file).await;
+        let hint = mapping.get(info.reference_id).and_then(|declaring| {
             self.ctx.record_ngmodule_scope_deps(registry, declaring);
             let module_path = self.file_path(declaring.file);
             registry.not_standalone_hint(declaring, key, &module_path)
@@ -1646,7 +1671,7 @@ pub(crate) async fn validate_standalone_imports(
                     continue;
                 }
                 out.is_poisoned = true;
-                let key = decl_key(&entry.reference);
+                let key = decl_key(&entry.reference, Some(info));
                 if registry.is_none() {
                     registry = Some(ctx.ngmodule_scope_registry().await);
                 }
@@ -1825,7 +1850,7 @@ pub(crate) async fn validate_standalone_deferred_imports(
                     continue;
                 }
                 out.is_poisoned = true;
-                let key = decl_key(&entry.reference);
+                let key = decl_key(&entry.reference, Some(info));
                 if registry.is_none() {
                     registry = Some(ctx.ngmodule_scope_registry().await);
                 }

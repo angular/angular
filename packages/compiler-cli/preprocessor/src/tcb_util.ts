@@ -117,6 +117,8 @@ export function requiresInlineTypeCheckBlock(
   target: TcbTargetInput,
   boundTarget: BoundTarget<TcbDirectiveMetadata>,
   localClasses: Map<string, nga.ClassMetadata>,
+  filePath?: string,
+  localClassesByNameSpan?: Map<number, nga.ClassMetadata>,
 ): boolean {
   if (requiresInlineDeclaration(target.classMeta)) {
     return true;
@@ -132,7 +134,12 @@ export function requiresInlineTypeCheckBlock(
   }
 
   for (const dir of boundTarget.getUsedDirectives()) {
-    const dirClass = localClasses.get(dir.name);
+    const dirClass =
+      (filePath !== undefined &&
+      dir.ref.nodeFilePath === filePath &&
+      dir.ref.nodeNameSpan !== undefined
+        ? localClassesByNameSpan?.get(dir.ref.nodeNameSpan.start)
+        : undefined) ?? localClasses.get(dir.name);
     if (!dirClass && dir.ref.isLocal && dir.ref.moduleName === null) {
       return true;
     }

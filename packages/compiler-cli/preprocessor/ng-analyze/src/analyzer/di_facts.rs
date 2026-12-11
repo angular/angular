@@ -11,8 +11,7 @@ use super::utils::{extract_property_key, get_canonical_decorator_name};
 use crate::evaluator::value::{DeclKind, ValueReference};
 use crate::evaluator::{evaluate_expression, EvalInput, Resolved, ResolvedValue};
 use crate::query::{FileId, QueryCtx, ReferenceId};
-use crate::types::analysis::Reference;
-use crate::DeclarationTuple;
+use crate::types::analysis::{DeclarationTarget, Reference};
 
 const INJECTABLE_REGISTERING_DECORATORS: [&str; 5] =
     ["Component", "Directive", "Pipe", "Injectable", "NgModule"];
@@ -69,7 +68,7 @@ pub struct ClassDiFacts {
     pub is_injectable: bool,
     pub ctor_param_count: Option<usize>,
     pub ctor_deps_invalid: bool,
-    pub super_class: Option<DeclarationTuple>,
+    pub super_class: Option<DeclarationTarget>,
 }
 
 /// Facts for a `.ts` class.
@@ -78,7 +77,7 @@ pub(crate) fn ts_class_di_facts<'a>(
     reference_id: ReferenceId,
     semantic: &Semantic<'a>,
     angular_imports: &AngularImports,
-    super_class: Option<DeclarationTuple>,
+    super_class: Option<DeclarationTarget>,
     ctor_params_di: Option<&[super::CtorParamDi]>,
 ) -> Option<ClassDiFacts> {
     let class_name = class.id.as_ref()?.name.to_string();
@@ -100,7 +99,7 @@ pub(crate) fn ts_class_di_facts<'a>(
 pub(crate) fn dts_class_di_facts(
     class: &Class<'_>,
     reference_id: ReferenceId,
-    super_class: Option<DeclarationTuple>,
+    super_class: Option<DeclarationTarget>,
 ) -> Option<ClassDiFacts> {
     let class_name = class.id.as_ref()?.name.to_string();
     let is_injectable = class.body.body.iter().any(|element| {
@@ -124,19 +123,23 @@ pub(crate) fn dts_class_di_facts(
     })
 }
 
-pub(crate) fn index_di_facts(facts: Vec<ClassDiFacts>) -> HashMap<String, ClassDiFacts> {
+pub(crate) fn index_di_facts(facts: Vec<ClassDiFacts>) -> HashMap<ReferenceId, ClassDiFacts> {
     facts
         .into_iter()
-        .map(|facts| (facts.class_name.clone(), facts))
+        .map(|facts| (facts.reference_id, facts))
         .collect()
 }
 
 /// The facts of the class `decl` names from `module_file`, following re-exports.
 async fn resolve_di_facts(
-    decl: &DeclarationTuple,
+    decl: &DeclarationTarget,
     module_file: &std::path::Path,
     ctx: &QueryCtx,
 ) -> Option<ClassDiFacts> {
+    if let Some(local_ref) = decl.local_ref {
+        let syntax = ctx.analyze_file_syntax(local_ref.file).await;
+        return syntax.di_facts.get(&local_ref).cloned();
+    }
     let mut visited = HashSet::new();
     let Ok(Some(resolved)) = crate::evaluator::cross_file::cross_file_resolve(
         ctx,
@@ -151,20 +154,22 @@ async fn resolve_di_facts(
     };
     let decl_file_id = ctx.engine.intern_path(&resolved.file_path);
     let syntax = ctx.analyze_file_syntax(decl_file_id).await;
-    let parsed = ctx.parse_file(decl_file_id).await;
-    let guard = parsed.lock().unwrap();
-    guard.with_dependent(|_, dep| {
-        let symbol_name = dep.semantic.scoping().symbol_name(resolved.symbol_id);
-        syntax.di_facts.get(symbol_name).cloned()
-    })
+    syntax
+        .di_facts
+        .get(&ReferenceId::new(decl_file_id, resolved.symbol_id))
+        .cloned()
 }
 
 /// The facts of the class a reference points at.
 async fn referenced_di_facts(reference: &ValueReference, ctx: &QueryCtx) -> Option<ClassDiFacts> {
-    ctx.analyze_file_syntax(reference.file)
-        .await
+    let syntax = ctx.analyze_file_syntax(reference.file).await;
+    if let Some(ref_id) = reference.reference_id {
+        return syntax.di_facts.get(&ref_id).cloned();
+    }
+    syntax
         .di_facts
-        .get(&reference.name)
+        .values()
+        .find(|facts| facts.class_name == reference.name)
         .cloned()
 }
 

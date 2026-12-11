@@ -1,4 +1,6 @@
-use crate::{ClassInfo, DeclarationTuple};
+use crate::query::ReferenceId;
+use crate::types::analysis::DeclarationTarget;
+use crate::ClassInfo;
 use futures::future::{BoxFuture, FutureExt};
 use std::collections::HashSet;
 use std::path::Path;
@@ -9,10 +11,14 @@ use std::path::Path;
 /// the target file has been parsed (running lazy Stage 1 analysis for TS files or definition loading for DTS
 /// files), and traces the symbol through re-exports and wildcard chains recursively to find its origin.
 pub async fn resolve_declaration_async(
-    decl: &DeclarationTuple,
+    decl: &DeclarationTarget,
     module_file: &Path,
     ctx: &crate::QueryCtx,
 ) -> Option<ClassInfo> {
+    if let Some(local_ref) = decl.local_ref {
+        let evaluated = ctx.analyze_file_evaluated(local_ref.file).await;
+        return evaluated.symbol_index.get(&local_ref).cloned();
+    }
     let mut visited = HashSet::new();
     let Ok(Some(resolved)) = crate::evaluator::cross_file::cross_file_resolve(
         ctx,
@@ -27,12 +33,10 @@ pub async fn resolve_declaration_async(
     };
     let decl_file_id = ctx.engine.intern_path(&resolved.file_path);
     let evaluated = ctx.analyze_file_evaluated(decl_file_id).await;
-    let parsed = ctx.parse_file(decl_file_id).await;
-    let guard = parsed.lock().unwrap();
-    guard.with_dependent(|_, dep| {
-        let symbol_name = dep.semantic.scoping().symbol_name(resolved.symbol_id);
-        evaluated.class_index.get(symbol_name).cloned()
-    })
+    evaluated
+        .symbol_index
+        .get(&ReferenceId::new(decl_file_id, resolved.symbol_id))
+        .cloned()
 }
 
 fn field_key(field: &crate::AngularFieldMetadata) -> Option<(&str, &str)> {

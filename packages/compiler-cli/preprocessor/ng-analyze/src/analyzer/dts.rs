@@ -295,7 +295,7 @@ fn class_name_span(class: &Class, converter: &Utf8ToUtf16) -> SpanMetadata {
 fn evaluate_super_class<'a>(
     class: &Class<'a>,
     eval: &EvalInput<'a, '_>,
-) -> Option<crate::DeclarationTuple> {
+) -> Option<crate::types::analysis::DeclarationTarget> {
     let heritage = class.heritage.as_ref()?;
     let evaluated = crate::evaluator::evaluate_expression(&heritage.expression, eval);
     crate::analyzer::imports::resolved_value_to_super_class(&evaluated)
@@ -1329,6 +1329,7 @@ fn extract_host_directives_from_type(
         let directive_ref = Reference {
             file: file_id,
             name: target.export_name.clone(),
+            symbol_id: None,
             owning_reference: target.module_specifier.map(|specifier| {
                 OwningReference::from_source_specifier(specifier, target.export_name)
             }),

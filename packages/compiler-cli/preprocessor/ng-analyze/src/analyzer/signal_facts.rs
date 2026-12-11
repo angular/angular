@@ -12,8 +12,8 @@ use super::imports::{ImportKind, ImportedSymbol};
 use super::utils::extract_property_key;
 use crate::evaluator::strip_dts_alias_suffix;
 use crate::query::{QueryCtx, ReferenceId};
+use crate::types::analysis::DeclarationTarget;
 use crate::utils::ANGULAR_CORE;
-use crate::DeclarationTuple;
 
 const ANGULAR_RXJS_INTEROP: &str = "@angular/core/rxjs-interop";
 const MAX_OBJECT_LITERAL_DEPTH: usize = 8;
@@ -35,14 +35,14 @@ pub struct ClassSignalFacts {
     pub reference_id: ReferenceId,
     pub class_name: String,
     pub own: OwnSignalFacts,
-    pub super_class: Option<DeclarationTuple>,
+    pub super_class: Option<DeclarationTarget>,
 }
 
 pub(crate) fn ts_class_signal_facts(
     class: &Class<'_>,
     reference_id: ReferenceId,
     own: OwnSignalFacts,
-    super_class: Option<DeclarationTuple>,
+    super_class: Option<DeclarationTarget>,
 ) -> Option<ClassSignalFacts> {
     let class_name = class.id.as_ref()?.name.to_string();
     Some(ClassSignalFacts {
@@ -58,7 +58,7 @@ pub(crate) fn dts_class_signal_facts<'a, 's>(
     reference_id: ReferenceId,
     semantic: &Semantic<'a>,
     import_map: &HashMap<String, ImportedSymbol>,
-    super_class: Option<DeclarationTuple>,
+    super_class: Option<DeclarationTarget>,
     signal_input_names: impl IntoIterator<Item = &'s str>,
 ) -> (OwnSignalFacts, Option<ClassSignalFacts>) {
     let mut own = extract_own_signal_facts(class, semantic, import_map, false, true);
@@ -79,10 +79,10 @@ pub(crate) fn dts_class_signal_facts<'a, 's>(
 
 pub(crate) fn index_signal_facts(
     facts: Vec<ClassSignalFacts>,
-) -> HashMap<String, ClassSignalFacts> {
+) -> HashMap<ReferenceId, ClassSignalFacts> {
     facts
         .into_iter()
-        .map(|facts| (facts.class_name.clone(), facts))
+        .map(|facts| (facts.reference_id, facts))
         .collect()
 }
 
@@ -720,10 +720,14 @@ fn push_unique(out: &mut Vec<String>, item: String) {
 }
 
 async fn resolve_signal_facts(
-    decl: &DeclarationTuple,
+    decl: &DeclarationTarget,
     module_file: &Path,
     ctx: &QueryCtx,
 ) -> Option<ClassSignalFacts> {
+    if let Some(local_ref) = decl.local_ref {
+        let syntax = ctx.analyze_file_syntax(local_ref.file).await;
+        return syntax.signal_facts.get(&local_ref).cloned();
+    }
     let mut visited = HashSet::new();
     let Ok(Some(resolved)) = crate::evaluator::cross_file::cross_file_resolve(
         ctx,
@@ -738,12 +742,10 @@ async fn resolve_signal_facts(
     };
     let decl_file_id = ctx.engine.intern_path(&resolved.file_path);
     let syntax = ctx.analyze_file_syntax(decl_file_id).await;
-    let parsed = ctx.parse_file(decl_file_id).await;
-    let guard = parsed.lock().unwrap();
-    guard.with_dependent(|_, dep| {
-        let symbol_name = dep.semantic.scoping().symbol_name(resolved.symbol_id);
-        syntax.signal_facts.get(symbol_name).cloned()
-    })
+    syntax
+        .signal_facts
+        .get(&ReferenceId::new(decl_file_id, resolved.symbol_id))
+        .cloned()
 }
 
 /// Flatten `own` signal members with inherited signal members along the `extends` chain,
@@ -751,7 +753,7 @@ async fn resolve_signal_facts(
 pub(crate) async fn flatten_signal_members(
     own: &OwnSignalFacts,
     reference_id: ReferenceId,
-    super_class: Option<&DeclarationTuple>,
+    super_class: Option<&DeclarationTarget>,
     ctx: &QueryCtx,
 ) -> Vec<String> {
     let mut result = own.signal_members.clone();

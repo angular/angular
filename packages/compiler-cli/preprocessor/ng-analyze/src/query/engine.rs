@@ -2304,8 +2304,8 @@ impl QueryEngine {
                                 mod_ctx
                                     .analyze_file_syntax(file_id)
                                     .await
-                                    .class_index
-                                    .contains_key(&r.name)
+                                    .lookup_class(r.reference_id(), &r.name)
+                                    .map(|info| info.reference_id)
                             }));
                         }
                         let (items, futures): (Vec<_>, Vec<_>) = check_futures.into_iter().unzip();
@@ -2313,11 +2313,11 @@ impl QueryEngine {
                         let mod_deps = mod_ctx.dependencies();
                         ctx.extend_dependencies(mod_deps.iter().copied());
 
-                        for (r, exists) in items.into_iter().zip(results) {
-                            if !exists {
+                        for (r, target_ref_id) in items.into_iter().zip(results) {
+                            let Some(target_ref_id) = target_ref_id else {
                                 continue;
-                            }
-                            mapping.register_declaration(r.file, r.name(), class.reference_id);
+                            };
+                            mapping.register_declaration(target_ref_id, class.reference_id);
                             mapping.record_file_dependencies(r.file, mod_deps.iter().copied());
                         }
                     } else {
@@ -2476,11 +2476,11 @@ impl QueryEngine {
         if has_directive_or_pipe_candidate {
             let mapping = ctx.component_mapping_for(local_result.file_id).await;
             for class in &mut local_result.classes {
-                let Some(class_name) = &class.class_name else {
+                if class.class_name.is_none() {
                     continue;
-                };
+                }
                 let Some(module_ref) = mapping
-                    .get(class.reference_id.file, class_name)
+                    .get(class.reference_id)
                     .filter(|module_ref| entrypoints_ids.contains(&module_ref.file))
                 else {
                     continue;
@@ -2554,10 +2554,7 @@ impl QueryEngine {
                     crate::analyzer::DecoratorData::Component(_)
                 ) {
                     let fallback_own;
-                    let own_signals = match class_name
-                        .as_deref()
-                        .and_then(|name| local_result.signal_facts.get(name))
-                    {
+                    let own_signals = match local_result.signal_facts.get(&reference_id) {
                         Some(facts) => &facts.own,
                         None => {
                             fallback_own = crate::analyzer::signal_facts::OwnSignalFacts {
@@ -2577,9 +2574,7 @@ impl QueryEngine {
                 }
             }
 
-            let own_facts = class_name
-                .as_deref()
-                .and_then(|name| local_result.di_facts.get(name));
+            let own_facts = local_result.di_facts.get(&reference_id);
             class.di_issues = class.inherited_ctor_issues(own_facts, ctx).await;
             let provider_issues = class.undecorated_provider_issues(ctx).await;
             class.di_issues.extend(provider_issues);
@@ -2656,33 +2651,34 @@ impl QueryEngine {
                 (
                     directive.declaring_ng_module,
                     directive.duplicate_declaring_ng_modules,
-                ) = mapping.declaring_ng_modules(reference_id.file, class_name.as_deref());
+                ) = if class_name.is_some() {
+                    mapping.declaring_ng_modules(reference_id)
+                } else {
+                    (None, Vec::new())
+                };
                 directive.duplicate_declaration_context =
                     crate::query::module_scope::duplicate_declaration_context(
                         ctx,
-                        reference_id.file,
+                        reference_id,
                         class_name.as_deref().unwrap_or_default(),
                         &directive.duplicate_declaring_ng_modules,
                     )
                     .await;
-                optimize_directive(
-                    ctx,
-                    &file_path,
-                    reference_id,
-                    class_name.as_deref(),
-                    directive,
-                )
-                .await;
+                optimize_directive(ctx, &file_path, reference_id, directive).await;
             } else if let DecoratorData::Pipe(pipe) = &mut class.decorator {
                 let mapping = ctx.component_mapping_for(reference_id.file).await;
                 (
                     pipe.declaring_ng_module,
                     pipe.duplicate_declaring_ng_modules,
-                ) = mapping.declaring_ng_modules(reference_id.file, class_name.as_deref());
+                ) = if class_name.is_some() {
+                    mapping.declaring_ng_modules(reference_id)
+                } else {
+                    (None, Vec::new())
+                };
                 pipe.duplicate_declaration_context =
                     crate::query::module_scope::duplicate_declaration_context(
                         ctx,
-                        reference_id.file,
+                        reference_id,
                         class_name.as_deref().unwrap_or_default(),
                         &pipe.duplicate_declaring_ng_modules,
                     )
@@ -2822,8 +2818,8 @@ fn class_index_from_registrations(
     HashMap<String, ClassInfo>,
     HashMap<crate::query::ReferenceId, ClassInfo>,
 ) {
-    let mut class_index = HashMap::new();
-    let mut symbol_index = HashMap::new();
+    let mut class_index: HashMap<String, ClassInfo> = HashMap::new();
+    let mut symbol_index: HashMap<crate::query::ReferenceId, ClassInfo> = HashMap::new();
     for reg in registrations {
         let info = ClassInfo {
             reference_id: reg.reference_id,
@@ -2854,7 +2850,13 @@ fn class_index_from_registrations(
             is_exported: reg.is_exported,
             has_non_exported_bounds: reg.has_non_exported_bounds,
         };
-        class_index.insert(reg.class_name.clone(), info.clone());
+        if info.is_exported
+            || !class_index
+                .get(&reg.class_name)
+                .is_some_and(|existing| existing.is_exported)
+        {
+            class_index.insert(reg.class_name.clone(), info.clone());
+        }
         symbol_index.insert(reg.reference_id, info);
     }
     (class_index, symbol_index)
@@ -8634,10 +8636,14 @@ mod tests {
             ])),
         );
 
-        let mapping =
-            futures::executor::block_on(QueryContext::new(engine.clone()).component_mapping());
+        let (mapping, decl_ref) = futures::executor::block_on(async {
+            let ctx = QueryContext::new(engine.clone());
+            let mapping = ctx.component_mapping().await;
+            let syntax = ctx.analyze_file_syntax(engine.intern_path(decl_comp)).await;
+            (mapping, syntax.class_index["DeclComp"].reference_id)
+        });
         let owner = mapping
-            .get(engine.intern_path(decl_comp), "DeclComp")
+            .get(decl_ref)
             .expect("DeclComp should be mapped to AppModule");
         assert_eq!(owner.file, engine.intern_path(app_mod));
 

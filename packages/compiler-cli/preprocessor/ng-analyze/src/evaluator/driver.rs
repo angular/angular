@@ -772,18 +772,13 @@ fn resolve_named_export<'a, 's>(
                 let syntax = ctx.analyze_file_syntax(decl_file_id).await;
                 let parsed = ctx.parse_file(decl_file_id).await;
                 // `ClassInfo::name_span` is UTF-16; `ValueReference::span` must be a byte span.
-                let (symbol_name, symbol_span) = {
+                let symbol_span = {
                     let guard = parsed.lock().unwrap();
-                    guard.with_dependent(|_, dep| {
-                        let scoping = dep.semantic.scoping();
-                        (
-                            scoping.symbol_name(decl.symbol_id).to_string(),
-                            scoping.symbol_span(decl.symbol_id),
-                        )
-                    })
+                    guard.with_dependent(|_, dep| dep.semantic.scoping().symbol_span(decl.symbol_id))
                 };
 
-                if let Some(info) = syntax.class_index.get(&symbol_name) {
+                let ref_id = crate::query::ReferenceId::new(decl_file_id, decl.symbol_id);
+                if let Some(info) = syntax.symbol_index.get(&ref_id) {
                     return ResolvedValue::Reference(ValueReference {
                         file: decl_file_id,
                         name: info.class_name.clone(),
