@@ -7,6 +7,7 @@
  */
 import {ConstantPool, outputAst as o} from '@angular/compiler';
 
+import {ErrorCode, ngErrorCode} from '../../diagnostics';
 import {absoluteFrom} from '../../file_system';
 import {runInEachFileSystem} from '../../file_system/testing';
 import {NOOP_INCREMENTAL_BUILD} from '../../incremental';
@@ -579,6 +580,288 @@ runInEachFileSystem(() => {
         expect(record).not.toBeNull();
         expect(record!.traits.length).toBe(1);
         expect(record!.traits[0].state).not.toBe(TraitState.Skipped);
+      });
+    });
+
+    describe('duplicate decorators', () => {
+      class NamedDecoratorHandler implements DecoratorHandler<Decorator, {}, null, unknown> {
+        detectCalls = 0;
+
+        constructor(
+          readonly name: string,
+          readonly decoratorName: string,
+          readonly precedence: HandlerPrecedence,
+        ) {}
+
+        detect(
+          _node: ClassDeclaration,
+          decorators: Decorator[] | null,
+        ): DetectResult<Decorator> | undefined {
+          this.detectCalls++;
+          const matches = decorators?.filter((d) => d.name === this.decoratorName) ?? [];
+          if (matches.length === 0) {
+            return undefined;
+          }
+          const [first, duplicate] = matches;
+          return {
+            trigger: first.node,
+            decorator: first,
+            ...(duplicate !== undefined ? {duplicateDecorator: duplicate} : undefined),
+            metadata: first,
+          };
+        }
+
+        analyze(): AnalysisOutput<{}> {
+          return {analysis: {}};
+        }
+
+        symbol(): null {
+          return null;
+        }
+
+        compileFull(): CompileResult {
+          return {
+            name: 'compileFull',
+            initializer: o.literal(true),
+            statements: [],
+            type: o.BOOL_TYPE,
+            deferrableImports: null,
+          };
+        }
+
+        compileLocal(): CompileResult {
+          return {
+            name: 'compileLocal',
+            initializer: o.literal(true),
+            statements: [],
+            type: o.BOOL_TYPE,
+            deferrableImports: null,
+          };
+        }
+      }
+
+      it('should report DECORATOR_COLLISION without re-invoking detect when the same PRIMARY handler matches twice', () => {
+        const contents = `
+          declare function Primary(): any;
+
+          @Primary()
+          @Primary()
+          export class DuplicatePrimary {}
+        `;
+        const handler = new NamedDecoratorHandler(
+          'NamedPrimaryHandler',
+          'Primary',
+          HandlerPrecedence.PRIMARY,
+        );
+        const {compiler, sourceFile, program, filename} = setup(
+          contents,
+          [handler],
+          CompilationMode.FULL,
+        );
+
+        compiler.analyzeSync(sourceFile);
+
+        const decl = getDeclaration(program, filename, 'DuplicatePrimary', isNamedClassDeclaration);
+        const record = compiler.recordFor(decl);
+        expect(handler.detectCalls).toBe(1);
+        expect(record).not.toBeNull();
+        expect(record!.traits.length).toBe(0);
+        expect(record!.metaDiagnostics?.map((d) => [d.code, d.messageText])).toEqual([
+          [
+            ngErrorCode(ErrorCode.DECORATOR_COLLISION),
+            'Cannot apply @Primary decorator more than once on the same class',
+          ],
+        ]);
+      });
+
+      it('should report DECORATOR_COLLISION when the same SHARED handler matches twice', () => {
+        const contents = `
+          declare function Shared(): any;
+
+          @Shared()
+          @Shared()
+          export class DuplicateShared {}
+        `;
+        const handler = new NamedDecoratorHandler(
+          'NamedSharedHandler',
+          'Shared',
+          HandlerPrecedence.SHARED,
+        );
+        const {compiler, sourceFile, program, filename} = setup(
+          contents,
+          [handler],
+          CompilationMode.FULL,
+        );
+
+        compiler.analyzeSync(sourceFile);
+
+        const decl = getDeclaration(program, filename, 'DuplicateShared', isNamedClassDeclaration);
+        const record = compiler.recordFor(decl);
+        expect(handler.detectCalls).toBe(1);
+        expect(record).not.toBeNull();
+        expect(record!.traits.length).toBe(0);
+        expect(record!.metaDiagnostics?.map((d) => [d.code, d.messageText])).toEqual([
+          [
+            ngErrorCode(ErrorCode.DECORATOR_COLLISION),
+            'Cannot apply @Shared decorator more than once on the same class',
+          ],
+        ]);
+      });
+
+      it('should report source-ordered DECORATOR_COLLISION when two distinct PRIMARY handlers match', () => {
+        const contents = `
+          declare function FirstPrimary(): any;
+          declare function SecondPrimary(): any;
+
+          @SecondPrimary()
+          @FirstPrimary()
+          export class CollidingPrimaries {}
+        `;
+        const {compiler, sourceFile, program, filename} = setup(
+          contents,
+          [
+            new NamedDecoratorHandler('FirstHandler', 'FirstPrimary', HandlerPrecedence.PRIMARY),
+            new NamedDecoratorHandler('SecondHandler', 'SecondPrimary', HandlerPrecedence.PRIMARY),
+          ],
+          CompilationMode.FULL,
+        );
+
+        compiler.analyzeSync(sourceFile);
+
+        const decl = getDeclaration(
+          program,
+          filename,
+          'CollidingPrimaries',
+          isNamedClassDeclaration,
+        );
+        const record = compiler.recordFor(decl);
+        expect(record).not.toBeNull();
+        expect(record!.traits.length).toBe(0);
+        expect(record!.metaDiagnostics?.map((d) => [d.code, d.messageText])).toEqual([
+          [
+            ngErrorCode(ErrorCode.DECORATOR_COLLISION),
+            'Cannot combine @SecondPrimary and @FirstPrimary decorators on the same class',
+          ],
+        ]);
+      });
+
+      it('should ignore duplicate WEAK handler matches when a PRIMARY handler also matches, regardless of handler order', () => {
+        const contents = `
+          declare function Weak(): any;
+          declare function Primary(): any;
+
+          @Weak()
+          @Weak()
+          @Primary()
+          export class WeakDupWithPrimary {}
+        `;
+
+        for (const handlers of [
+          [
+            new NamedDecoratorHandler('WeakHandler', 'Weak', HandlerPrecedence.WEAK),
+            new NamedDecoratorHandler('PrimaryHandler', 'Primary', HandlerPrecedence.PRIMARY),
+          ],
+          [
+            new NamedDecoratorHandler('PrimaryHandler', 'Primary', HandlerPrecedence.PRIMARY),
+            new NamedDecoratorHandler('WeakHandler', 'Weak', HandlerPrecedence.WEAK),
+          ],
+        ]) {
+          const {compiler, sourceFile, program, filename} = setup(
+            contents,
+            handlers,
+            CompilationMode.FULL,
+          );
+
+          compiler.analyzeSync(sourceFile);
+
+          const decl = getDeclaration(
+            program,
+            filename,
+            'WeakDupWithPrimary',
+            isNamedClassDeclaration,
+          );
+          const record = compiler.recordFor(decl);
+          expect(record).not.toBeNull();
+          expect(record!.metaDiagnostics).toBeNull();
+          expect(record!.traits.length).toBe(1);
+          expect(record!.traits[0].handler.name).toBe('PrimaryHandler');
+        }
+      });
+
+      it('should use local decorator names for non-@angular/core imports in collision messages', () => {
+        const {program} = makeProgram([
+          {
+            name: _('/internal.ts'),
+            contents: `export function InternalDir(): any { return () => {}; }`,
+          },
+          {
+            name: _('/test.ts'),
+            contents: `
+              import {InternalDir as Directive} from './internal';
+
+              @Directive()
+              @Directive()
+              export class CoreDup {}
+            `,
+          },
+        ]);
+        const reflectionHost = new TypeScriptReflectionHost(program.getTypeChecker());
+        const compiler = new TraitCompiler(
+          [new NamedDecoratorHandler('DirectiveHandler', 'Directive', HandlerPrecedence.PRIMARY)],
+          reflectionHost,
+          NOOP_PERF_RECORDER,
+          NOOP_INCREMENTAL_BUILD,
+          true,
+          CompilationMode.FULL,
+          new DtsTransformRegistry(),
+          null,
+          fakeSfTypeIdentifier,
+          /* emitDeclarationOnly */ false,
+          /* emitIntermediateTs */ false,
+        );
+        const sourceFile = program.getSourceFile('test.ts')!;
+        compiler.analyzeSync(sourceFile);
+
+        const decl = getDeclaration(program, _('/test.ts'), 'CoreDup', isNamedClassDeclaration);
+        const record = compiler.recordFor(decl);
+        expect(record).not.toBeNull();
+        expect(record!.metaDiagnostics?.map((d) => [d.code, d.messageText])).toEqual([
+          [
+            ngErrorCode(ErrorCode.DECORATOR_COLLISION),
+            'Cannot apply @Directive decorator more than once on the same class',
+          ],
+        ]);
+      });
+
+      it('should not report a collision when a PRIMARY decorator is combined with an unrelated decorator', () => {
+        const contents = `
+          declare function Primary(): any;
+          declare function Other(): any;
+
+          @Other()
+          @Primary()
+          export class SinglePrimary {}
+        `;
+        const handler = new NamedDecoratorHandler(
+          'NamedPrimaryHandler',
+          'Primary',
+          HandlerPrecedence.PRIMARY,
+        );
+        const {compiler, sourceFile, program, filename} = setup(
+          contents,
+          [handler],
+          CompilationMode.FULL,
+        );
+
+        compiler.analyzeSync(sourceFile);
+
+        const decl = getDeclaration(program, filename, 'SinglePrimary', isNamedClassDeclaration);
+        const record = compiler.recordFor(decl);
+        expect(handler.detectCalls).toBe(1);
+        expect(record).not.toBeNull();
+        expect(record!.metaDiagnostics).toBeNull();
+        expect(record!.traits.length).toBe(1);
+        expect(record!.traits[0].state).toBe(TraitState.Analyzed);
       });
     });
   });

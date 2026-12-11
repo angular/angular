@@ -253,6 +253,12 @@ export interface DetectResult<M> {
   decorator: Decorator | null;
 
   /**
+   * If the handler matched more than one decorator on the same class, refers to a second matching
+   * decorator so `TraitCompiler` can report a collision without re-invoking `detect`.
+   */
+  duplicateDecorator?: Decorator;
+
+  /**
    * An arbitrary object to carry over from the detection phase into the analysis phase.
    */
   metadata: Readonly<M>;

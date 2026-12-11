@@ -136,10 +136,10 @@ import {
   compileResults,
   createForwardRefResolver,
   createSourceSpan,
+  detectAngularDecorator,
   extractClassDebugInfo,
   extractClassMetadata,
   extractSchemas,
-  findAngularDecorator,
   getDirectiveDiagnostics,
   getProviderDiagnostics,
   InjectableClassRegistry,
@@ -340,19 +340,7 @@ export class ComponentDecoratorHandler implements DecoratorHandler<
     node: ClassDeclaration,
     decorators: Decorator[] | null,
   ): DetectResult<Decorator> | undefined {
-    if (!decorators) {
-      return undefined;
-    }
-    const decorator = findAngularDecorator(decorators, 'Component', this.isCore);
-    if (decorator !== undefined) {
-      return {
-        trigger: decorator.node,
-        decorator,
-        metadata: decorator,
-      };
-    } else {
-      return undefined;
-    }
+    return decorators ? detectAngularDecorator(decorators, 'Component', this.isCore) : undefined;
   }
 
   preanalyze(node: ClassDeclaration, decorator: Readonly<Decorator>): Promise<void> | undefined {

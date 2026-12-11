@@ -96,9 +96,9 @@ import {
   compileNgFactoryDefField,
   createForwardRefResolver,
   createValueHasWrongTypeError,
+  detectAngularDecorator,
   extractClassMetadata,
   extractSchemas,
-  findAngularDecorator,
   getProviderDiagnostics,
   getValidConstructorDependencies,
   InjectableClassRegistry,
@@ -304,19 +304,7 @@ export class NgModuleDecoratorHandler implements DecoratorHandler<
     node: ClassDeclaration,
     decorators: Decorator[] | null,
   ): DetectResult<Decorator> | undefined {
-    if (!decorators) {
-      return undefined;
-    }
-    const decorator = findAngularDecorator(decorators, 'NgModule', this.isCore);
-    if (decorator !== undefined) {
-      return {
-        trigger: decorator.node,
-        decorator: decorator,
-        metadata: decorator,
-      };
-    } else {
-      return undefined;
-    }
+    return decorators ? detectAngularDecorator(decorators, 'NgModule', this.isCore) : undefined;
   }
 
   analyze(
