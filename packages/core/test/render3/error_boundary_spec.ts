@@ -8,21 +8,32 @@
 
 import {
   Component,
+  DestroyRef,
+  Directive,
+  DOCUMENT,
   ElementRef,
   EnvironmentInjector,
   ErrorHandler,
+  Injector,
   Input,
+  OnDestroy,
+  Output,
   TemplateRef,
   ViewChild,
   ViewContainerRef,
   effect,
   inject,
+  input,
   signal,
   viewChild,
 } from '@angular/core';
+import {takeUntilDestroyed, toSignal} from '@angular/core/rxjs-interop';
 import {DeferBlockBehavior, DeferBlockState, TestBed} from '@angular/core/testing';
 import {waitFor} from '@angular/private/testing';
+import {Observable, Subject} from 'rxjs';
 import {ErrorBoundaryWrappedError, ErrorDetails} from '../../src/error_handler';
+import {getTrackedLViews} from '../../src/render3/interfaces/lview_tracking';
+import {getLView} from '../../src/render3/state';
 
 describe('Error Boundary Runtime Interception', () => {
   it('should intercept errors using createComponent onError', async () => {
@@ -1648,5 +1659,788 @@ describe('@boundary runtime instructions (JIT)', () => {
       throwUnless(interceptedError).toBeInstanceOf(Error);
     });
     expect(interceptedError?.message).toBe('Programmatic defer failure');
+  });
+
+  describe('creation-failure teardown', () => {
+    it('should unregister tracked views, remove global listeners, and destroy effects when creation throws in @boundary', async () => {
+      let documentClicks = 0;
+      let effectRuns = 0;
+      const counter = signal(0);
+
+      @Component({
+        selector: 'healthy-sibling',
+        template: '<p>Healthy</p>',
+        host: {
+          '(document:click)': 'onDocumentClick()',
+        },
+      })
+      class HealthySibling {
+        constructor() {
+          effect(() => {
+            counter();
+            effectRuns++;
+          });
+        }
+
+        onDocumentClick() {
+          documentClicks++;
+        }
+      }
+
+      @Component({
+        selector: 'throwing-sibling',
+        template: '<p>Boom</p>',
+      })
+      class ThrowingSibling {
+        constructor() {
+          throw new Error('Constructor boom');
+        }
+      }
+
+      @Component({
+        imports: [HealthySibling, ThrowingSibling],
+        template: `
+          @boundary {
+            <healthy-sibling />
+            <throwing-sibling />
+          } @error {
+            <p>Fallback: {{ $error.message }}</p>
+          }
+        `,
+      })
+      class Host {}
+
+      const trackedBefore = getTrackedLViews().size;
+      const fixture = TestBed.createComponent(Host);
+      await fixture.whenStable();
+
+      expect(fixture.nativeElement.textContent).toContain('Fallback: Constructor boom');
+
+      // Global listener registered by the earlier healthy sibling must be removed.
+      const doc = TestBed.inject(DOCUMENT);
+      doc.dispatchEvent(new Event('click'));
+      expect(documentClicks).toBe(0);
+
+      // Effect registered by the earlier healthy sibling must be destroyed.
+      counter.set(1);
+      await fixture.whenStable();
+      expect(effectRuns).toBe(0);
+
+      // Destroying the host must leave no leaked LViews in global tracking.
+      fixture.destroy();
+      expect(getTrackedLViews().size).toBe(trackedBefore);
+    });
+
+    it('should drain DestroyRef callbacks (including takeUntilDestroyed and toSignal) without running ngOnDestroy', async () => {
+      const events: string[] = [];
+      const stream$ = new Subject<number>();
+      let subscribedCount = 0;
+      let unsubscribedCount = 0;
+      const tracked$ = new Observable<number>((subscriber) => {
+        subscribedCount++;
+        const sub = stream$.subscribe(subscriber);
+        return () => {
+          unsubscribedCount++;
+          sub.unsubscribe();
+        };
+      });
+
+      @Component({
+        selector: 'healthy-sibling',
+        template: '<div #ref></div>',
+      })
+      class HealthySibling implements OnDestroy {
+        readonly reqInput = input.required<string>();
+        readonly reqChild = viewChild.required<ElementRef>('ref');
+        readonly value = toSignal(tracked$);
+
+        constructor() {
+          inject(DestroyRef).onDestroy(() => {
+            events.push('healthy-destroy-ref');
+          });
+          tracked$.pipe(takeUntilDestroyed()).subscribe();
+        }
+
+        ngOnDestroy() {
+          // Would throw NG0950/NG0951 if called on a partially created view.
+          events.push(`ngOnDestroy:${this.reqInput()}:${this.reqChild().nativeElement}`);
+        }
+      }
+
+      @Component({
+        selector: 'throwing-sibling',
+        template: '',
+      })
+      class ThrowingSibling {
+        constructor() {
+          inject(DestroyRef).onDestroy(() => {
+            events.push('throwing-pre-throw-destroy-ref');
+          });
+          throw new Error('Primary error');
+        }
+      }
+
+      @Component({
+        imports: [HealthySibling, ThrowingSibling],
+        template: `
+          @boundary {
+            <healthy-sibling [reqInput]="'ok'" />
+            <throwing-sibling />
+          } @error {
+            <p>Fallback: {{ $error.message }}</p>
+          }
+        `,
+      })
+      class Host {}
+
+      const fixture = TestBed.createComponent(Host);
+      await fixture.whenStable();
+
+      expect(fixture.nativeElement.textContent).toContain('Fallback: Primary error');
+      expect(subscribedCount).toBe(2);
+      expect(unsubscribedCount).toBe(2);
+      expect(events).toEqual(['healthy-destroy-ref', 'throwing-pre-throw-destroy-ref']);
+    });
+
+    it('should isolate throwing DestroyRef callbacks, report them to ErrorHandler, and still finish teardown', async () => {
+      const handledErrors: unknown[] = [];
+      let secondDestroyRefRan = false;
+      let documentClicks = 0;
+
+      class RecordingErrorHandler extends ErrorHandler {
+        override handleError(error: unknown): void {
+          handledErrors.push(error);
+        }
+      }
+
+      @Component({
+        selector: 'sibling-one',
+        template: '',
+        host: {
+          '(document:click)': 'onDocumentClick()',
+        },
+      })
+      class SiblingOne {
+        constructor() {
+          inject(DestroyRef).onDestroy(() => {
+            throw new Error('Secondary teardown error 1');
+          });
+        }
+
+        onDocumentClick() {
+          documentClicks++;
+        }
+      }
+
+      @Component({
+        selector: 'sibling-two',
+        template: '',
+      })
+      class SiblingTwo {
+        constructor() {
+          inject(DestroyRef).onDestroy(() => {
+            secondDestroyRefRan = true;
+            throw new Error('Secondary teardown error 2');
+          });
+        }
+      }
+
+      @Component({
+        selector: 'throwing-sibling',
+        template: '',
+      })
+      class ThrowingSibling {
+        constructor() {
+          throw new Error('Primary constructor error');
+        }
+      }
+
+      @Component({
+        imports: [SiblingOne, SiblingTwo, ThrowingSibling],
+        template: `
+          @boundary {
+            <sibling-one />
+            <sibling-two />
+            <throwing-sibling />
+          } @error {
+            <p>Fallback: {{ $error.message }}</p>
+          }
+        `,
+      })
+      class Host {}
+
+      TestBed.configureTestingModule({
+        providers: [{provide: ErrorHandler, useClass: RecordingErrorHandler}],
+      });
+
+      const trackedBefore = getTrackedLViews().size;
+      const fixture = TestBed.createComponent(Host);
+      await fixture.whenStable();
+
+      expect(fixture.nativeElement.textContent).toContain('Fallback: Primary constructor error');
+      expect(secondDestroyRefRan).toBe(true);
+
+      const messages = handledErrors.map((e) => (e as Error).message);
+      expect(messages).toContain('Secondary teardown error 1');
+      expect(messages).toContain('Secondary teardown error 2');
+
+      const doc = TestBed.inject(DOCUMENT);
+      doc.dispatchEvent(new Event('click'));
+      expect(documentClicks).toBe(0);
+
+      fixture.destroy();
+      expect(getTrackedLViews().size).toBe(trackedBefore);
+    });
+
+    it('should preserve the primary error and complete teardown even if ErrorHandler rethrows', async () => {
+      let secondDestroyRefRan = false;
+
+      class RethrowingErrorHandler extends ErrorHandler {
+        override handleError(error: unknown): void {
+          throw error;
+        }
+      }
+
+      @Component({
+        selector: 'sibling-one',
+        template: '',
+      })
+      class SiblingOne {
+        constructor() {
+          inject(DestroyRef).onDestroy(() => {
+            throw new Error('Secondary error');
+          });
+        }
+      }
+
+      @Component({
+        selector: 'sibling-two',
+        template: '',
+      })
+      class SiblingTwo {
+        constructor() {
+          inject(DestroyRef).onDestroy(() => {
+            secondDestroyRefRan = true;
+          });
+        }
+      }
+
+      @Component({
+        selector: 'throwing-sibling',
+        template: '',
+      })
+      class ThrowingSibling {
+        constructor() {
+          throw new Error('Primary error');
+        }
+      }
+
+      @Component({
+        imports: [SiblingOne, SiblingTwo, ThrowingSibling],
+        template: `
+          @boundary {
+            <sibling-one />
+            <sibling-two />
+            <throwing-sibling />
+          } @error {
+            <p>Fallback: {{ $error.message }}</p>
+          }
+        `,
+      })
+      class Host {}
+
+      TestBed.configureTestingModule({
+        providers: [{provide: ErrorHandler, useClass: RethrowingErrorHandler}],
+      });
+
+      const trackedBefore = getTrackedLViews().size;
+      const fixture = TestBed.createComponent(Host);
+      // RethrowingErrorHandler also throws when @boundary reports the primary error;
+      // the primary error (not the secondary teardown error) must be the one surfaced.
+      expect(() => fixture.detectChanges()).toThrowError('Primary error');
+      expect(secondDestroyRefRan).toBe(true);
+
+      fixture.destroy();
+      expect(getTrackedLViews().size).toBe(trackedBefore);
+    });
+
+    it('should clean up partially populated listeners on a second creation pass without failing on uninitialized slots', async () => {
+      let shouldThrow = false;
+      let firstListenerClicks = 0;
+      let secondListenerClicks = 0;
+
+      @Component({
+        selector: 'first-listener',
+        template: '',
+        host: {
+          '(document:click)': 'onClick()',
+        },
+      })
+      class FirstListener {
+        onClick() {
+          firstListenerClicks++;
+        }
+      }
+
+      @Component({
+        selector: 'maybe-throw',
+        template: '',
+      })
+      class MaybeThrow {
+        constructor() {
+          if (shouldThrow) {
+            throw new Error('Second-pass boom');
+          }
+        }
+      }
+
+      @Component({
+        selector: 'second-listener',
+        template: '',
+        host: {
+          '(document:click)': 'onClick()',
+        },
+      })
+      class SecondListener {
+        onClick() {
+          secondListenerClicks++;
+        }
+      }
+
+      @Component({
+        imports: [FirstListener, MaybeThrow, SecondListener],
+        template: `
+          @boundary {
+            @if (show()) {
+              <first-listener />
+              <maybe-throw />
+              <second-listener />
+            }
+          } @error {
+            <p>Fallback: {{ $error.message }}</p>
+          }
+        `,
+      })
+      class Host {
+        show = signal(true);
+      }
+
+      const trackedBefore = getTrackedLViews().size;
+      const fixture = TestBed.createComponent(Host);
+      await fixture.whenStable();
+
+      // First pass succeeded, populating tView.cleanup for both listeners.
+      const doc = TestBed.inject(DOCUMENT);
+      doc.dispatchEvent(new Event('click'));
+      expect(firstListenerClicks).toBe(1);
+      expect(secondListenerClicks).toBe(1);
+
+      // Tear down cleanly, then re-enter the @if branch with a throw between the two listeners.
+      fixture.componentInstance.show.set(false);
+      await fixture.whenStable();
+
+      shouldThrow = true;
+      fixture.componentInstance.show.set(true);
+      await fixture.whenStable();
+
+      expect(fixture.nativeElement.textContent).toContain('Fallback: Second-pass boom');
+
+      // Neither the first listener (created before throw) nor the second (never created) should fire.
+      doc.dispatchEvent(new Event('click'));
+      expect(firstListenerClicks).toBe(1);
+      expect(secondListenerClicks).toBe(1);
+
+      fixture.destroy();
+      expect(getTrackedLViews().size).toBe(trackedBefore);
+    });
+
+    it('should isolate throwing custom RxJS @Output() teardown during creation abort', async () => {
+      const handledErrors: unknown[] = [];
+      let destroyRefRan = false;
+
+      class RecordingErrorHandler extends ErrorHandler {
+        override handleError(error: unknown): void {
+          handledErrors.push(error);
+        }
+      }
+
+      @Directive({
+        selector: '[throwingOutput]',
+      })
+      class ThrowingOutputDir {
+        @Output()
+        readonly throwingOutput = new Observable<void>(() => {
+          return () => {
+            throw new Error('Output unsubscribe boom');
+          };
+        });
+
+        constructor() {
+          inject(DestroyRef).onDestroy(() => {
+            destroyRefRan = true;
+          });
+        }
+      }
+
+      @Component({
+        selector: 'throwing-sibling',
+        template: '',
+      })
+      class ThrowingSibling {
+        constructor() {
+          throw new Error('Primary error');
+        }
+      }
+
+      @Component({
+        imports: [ThrowingOutputDir, ThrowingSibling],
+        template: `
+          @boundary {
+            <div (throwingOutput)="noop()"></div>
+            <throwing-sibling />
+          } @error {
+            <p>Fallback: {{ $error.message }}</p>
+          }
+        `,
+      })
+      class Host {
+        noop() {}
+      }
+
+      TestBed.configureTestingModule({
+        providers: [{provide: ErrorHandler, useClass: RecordingErrorHandler}],
+      });
+
+      const trackedBefore = getTrackedLViews().size;
+      const fixture = TestBed.createComponent(Host);
+      await fixture.whenStable();
+
+      expect(fixture.nativeElement.textContent).toContain('Fallback: Primary error');
+      expect(destroyRefRan).toBe(true);
+      expect(handledErrors.map((e) => (e as Error).message)).toContain(
+        jasmine.stringMatching(/Output unsubscribe boom/),
+      );
+
+      fixture.destroy();
+      expect(getTrackedLViews().size).toBe(trackedBefore);
+    });
+
+    it('should tear down partially created dynamic components when creation throws', async () => {
+      let documentClicks = 0;
+      let destroyRefRan = false;
+
+      @Component({
+        selector: 'child-ok',
+        template: '',
+        host: {
+          '(document:click)': 'onClick()',
+        },
+      })
+      class ChildOk {
+        constructor() {
+          inject(DestroyRef).onDestroy(() => {
+            destroyRefRan = true;
+          });
+        }
+
+        onClick() {
+          documentClicks++;
+        }
+      }
+
+      @Component({
+        selector: 'child-boom',
+        template: '',
+      })
+      class ChildBoom {
+        constructor() {
+          throw new Error('Dynamic child boom');
+        }
+      }
+
+      @Component({
+        imports: [ChildOk, ChildBoom],
+        template: '<child-ok /><child-boom />',
+      })
+      class DynamicComp {}
+
+      @Component({
+        template: '',
+      })
+      class Host {
+        vc = inject(ViewContainerRef);
+      }
+
+      const trackedBefore = getTrackedLViews().size;
+      const fixture = TestBed.createComponent(Host);
+      await fixture.whenStable();
+
+      expect(() => fixture.componentInstance.vc.createComponent(DynamicComp)).toThrowError(
+        'Dynamic child boom',
+      );
+      expect(destroyRefRan).toBe(true);
+
+      const doc = TestBed.inject(DOCUMENT);
+      doc.dispatchEvent(new Event('click'));
+      expect(documentClicks).toBe(0);
+
+      fixture.destroy();
+      expect(getTrackedLViews().size).toBe(trackedBefore);
+    });
+
+    it('should handle a second creation pass throwing before any listener is created', async () => {
+      let shouldThrow = false;
+      let listenerClicks = 0;
+
+      @Component({
+        selector: 'maybe-throw-first',
+        template: '',
+      })
+      class MaybeThrowFirst {
+        constructor() {
+          if (shouldThrow) {
+            throw new Error('Early second-pass boom');
+          }
+        }
+      }
+
+      @Component({
+        selector: 'later-listener',
+        template: '',
+        host: {
+          '(document:click)': 'onClick()',
+        },
+      })
+      class LaterListener {
+        onClick() {
+          listenerClicks++;
+        }
+      }
+
+      @Component({
+        imports: [MaybeThrowFirst, LaterListener],
+        template: `
+          @boundary {
+            @if (show()) {
+              <maybe-throw-first />
+              <later-listener />
+            }
+          } @error {
+            <p>Fallback: {{ $error.message }}</p>
+          }
+        `,
+      })
+      class Host {
+        show = signal(true);
+      }
+
+      const trackedBefore = getTrackedLViews().size;
+      const fixture = TestBed.createComponent(Host);
+      await fixture.whenStable();
+
+      const doc = TestBed.inject(DOCUMENT);
+      doc.dispatchEvent(new Event('click'));
+      expect(listenerClicks).toBe(1);
+
+      fixture.componentInstance.show.set(false);
+      await fixture.whenStable();
+
+      shouldThrow = true;
+      fixture.componentInstance.show.set(true);
+      await fixture.whenStable();
+
+      expect(fixture.nativeElement.textContent).toContain('Fallback: Early second-pass boom');
+
+      doc.dispatchEvent(new Event('click'));
+      expect(listenerClicks).toBe(1);
+
+      fixture.destroy();
+      expect(getTrackedLViews().size).toBe(trackedBefore);
+    });
+
+    it('should leave the view stack before running DestroyRef callbacks when a dynamic component constructor throws', async () => {
+      let destroyRefRan = false;
+      let activeLViewInDestroy: unknown = 'not-checked';
+      let effectRuns = 0;
+      const counter = signal(0);
+
+      @Component({
+        template: '',
+      })
+      class ThrowingDynamicComp {
+        constructor() {
+          inject(DestroyRef).onDestroy(() => {
+            destroyRefRan = true;
+            activeLViewInDestroy = getLView();
+          });
+          effect(() => {
+            counter();
+            effectRuns++;
+          });
+          throw new Error('Own constructor boom');
+        }
+      }
+
+      @Component({
+        template: '',
+      })
+      class Host {
+        vc = inject(ViewContainerRef);
+      }
+
+      const trackedBefore = getTrackedLViews().size;
+      const fixture = TestBed.createComponent(Host);
+      await fixture.whenStable();
+
+      expect(() => fixture.componentInstance.vc.createComponent(ThrowingDynamicComp)).toThrowError(
+        'Own constructor boom',
+      );
+      expect(destroyRefRan).toBe(true);
+      expect(activeLViewInDestroy).toBeNull();
+
+      counter.set(1);
+      await fixture.whenStable();
+      expect(effectRuns).toBe(0);
+
+      fixture.destroy();
+      expect(getTrackedLViews().size).toBe(trackedBefore);
+    });
+
+    it('should preserve the primary error and finish teardown if injector lookup throws during secondary error reporting', async () => {
+      let secondDestroyRefRan = false;
+
+      @Component({
+        template: '',
+      })
+      class ThrowingDynamicComp {
+        constructor() {
+          const destroyRef = inject(DestroyRef);
+          destroyRef.onDestroy(() => {
+            throw new Error('Secondary teardown error');
+          });
+          destroyRef.onDestroy(() => {
+            secondDestroyRefRan = true;
+          });
+          throw new Error('Primary creation error');
+        }
+      }
+
+      @Component({
+        template: '',
+      })
+      class Host {
+        vc = inject(ViewContainerRef);
+      }
+
+      const trackedBefore = getTrackedLViews().size;
+      const fixture = TestBed.createComponent(Host);
+      await fixture.whenStable();
+
+      const throwingInjector: Injector = {
+        get(token: unknown, notFoundValue?: unknown) {
+          if (token === ErrorHandler) {
+            throw new Error('Injector lookup boom');
+          }
+          return notFoundValue;
+        },
+      };
+
+      expect(() =>
+        fixture.componentInstance.vc.createComponent(ThrowingDynamicComp, {
+          injector: throwingInjector,
+        }),
+      ).toThrowError('Primary creation error');
+      expect(secondDestroyRefRan).toBe(true);
+
+      fixture.destroy();
+      expect(getTrackedLViews().size).toBe(trackedBefore);
+    });
+
+    it('should tear down nested child components and projected fallback views created before throw', async () => {
+      const destroyed: string[] = [];
+      let fallbackClicks = 0;
+
+      @Component({
+        selector: 'fallback-child',
+        template: '',
+        host: {
+          '(document:click)': 'onClick()',
+        },
+      })
+      class FallbackChild {
+        constructor() {
+          inject(DestroyRef).onDestroy(() => {
+            destroyed.push('fallback-child');
+          });
+        }
+
+        onClick() {
+          fallbackClicks++;
+        }
+      }
+
+      @Component({
+        selector: 'nested-wrapper',
+        imports: [FallbackChild],
+        template: '<ng-content><fallback-child /></ng-content>',
+      })
+      class NestedWrapper {
+        constructor() {
+          inject(DestroyRef).onDestroy(() => {
+            destroyed.push('nested-wrapper');
+          });
+        }
+      }
+
+      @Component({
+        selector: 'throwing-child',
+        template: '',
+      })
+      class ThrowingChild {
+        constructor() {
+          throw new Error('Nested sibling boom');
+        }
+      }
+
+      @Component({
+        selector: 'throwing-host',
+        imports: [ThrowingChild],
+        template: '<throwing-child />',
+      })
+      class ThrowingHost {
+        constructor() {
+          inject(DestroyRef).onDestroy(() => {
+            destroyed.push('throwing-host');
+          });
+        }
+      }
+
+      @Component({
+        imports: [NestedWrapper, ThrowingHost],
+        template: `
+          @boundary {
+            <nested-wrapper />
+            <throwing-host />
+          } @error {
+            <p>Fallback: {{ $error.message }}</p>
+          }
+        `,
+      })
+      class Host {}
+
+      const trackedBefore = getTrackedLViews().size;
+      const fixture = TestBed.createComponent(Host);
+      await fixture.whenStable();
+
+      expect(fixture.nativeElement.textContent).toContain('Fallback: Nested sibling boom');
+      expect(destroyed).toEqual(['fallback-child', 'nested-wrapper', 'throwing-host']);
+
+      const doc = TestBed.inject(DOCUMENT);
+      doc.dispatchEvent(new Event('click'));
+      expect(fallbackClicks).toBe(0);
+
+      fixture.destroy();
+      expect(getTrackedLViews().size).toBe(trackedBefore);
+    });
   });
 });
