@@ -141,4 +141,23 @@ describe('FieldTree proxy', () => {
       }
     }).toThrow();
   });
+
+  it('should support call, apply, and bind on FieldTree proxies', () => {
+    const f = form(signal<{nickname?: string; missing?: string}>({nickname: 'ada'}), {
+      injector: TestBed.inject(Injector),
+    });
+    expect(f.nickname!.call(f).value()).toBe('ada');
+    expect(f.nickname!.apply(f).value()).toBe('ada');
+    expect(f.nickname!.bind(f)().value()).toBe('ada');
+    expect((f.missing as any)?.call(f)).toBeUndefined();
+  });
+
+  it('should prefer child fields named call, apply, or bind over Function.prototype methods', () => {
+    const f = form(signal({call: 'c', apply: 'a', bind: 'b'}), {
+      injector: TestBed.inject(Injector),
+    });
+    expect(f.call().value()).toBe('c');
+    expect(f.apply().value()).toBe('a');
+    expect(f.bind().value()).toBe('b');
+  });
 });

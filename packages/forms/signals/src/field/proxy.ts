@@ -73,12 +73,19 @@ export const FIELD_PROXY_HANDLER: ProxyHandler<() => FieldNode> = {
       }
     }
 
+    if (property === 'call' || property === 'apply' || property === 'bind') {
+      return Reflect.get(getTgt, property);
+    }
+
     // Otherwise, this property doesn't exist.
     return undefined;
   },
 
   getOwnPropertyDescriptor(getTgt: () => FieldNode, prop: string | symbol) {
-    const value = untracked(getTgt().value) as Object;
+    const value = untracked(getTgt().value);
+    if (typeof value !== 'object' || value === null) {
+      return undefined;
+    }
     const desc = Reflect.getOwnPropertyDescriptor(value, prop);
     // In order for `Object.keys` to function properly, keys must be reported as configurable.
     if (desc && !desc.configurable) {
