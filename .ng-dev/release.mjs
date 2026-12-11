@@ -4,7 +4,7 @@
  * @type { import("@angular/ng-dev").ReleaseConfig }
  */
 export const release = {
-  publishRegistry: 'https://wombat-dressing-room.appspot.com',
+  exitGate: {projectName: 'angular'},
   representativeNpmPackage: '@angular/core',
   npmPackages: [
     {

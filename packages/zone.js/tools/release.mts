@@ -16,12 +16,25 @@
 import {input, select} from '@inquirer/prompts';
 import chalk from 'chalk';
 import semver from 'semver';
-import {readFile, writeFile} from 'node:fs/promises';
-import {exec as nodeExec, spawn, type SpawnOptions} from 'node:child_process';
+import {chmod, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
+import {exec as nodeExec, execFile, spawn, type SpawnOptions} from 'node:child_process';
+import {tmpdir} from 'node:os';
 import {promisify} from 'node:util';
 import {join} from 'node:path';
 
 const exec = promisify(nodeExec);
+
+const EXIT_GATE_AR_REPO_PATH = 'us-npm.pkg.dev/oss-exit-gate-prod/angular--npm/';
+const EXIT_GATE_AR_REGISTRY_URL = `https://${EXIT_GATE_AR_REPO_PATH}`;
+const EXIT_GATE_MANIFEST_BUCKET_PREFIX =
+  'gs://oss-exit-gate-prod-projects-bucket/angular/npm/manifests';
+const EXIT_GATE_AR_TOKEN_ENV_VAR = 'EXIT_GATE_AR_TOKEN';
+const ZONE_NPM_TAG = 'latest';
+const SINGLE_LINE_NO_WHITESPACE_REGEX = /^[^\s\r\n]+$/;
+const COMMIT_SHA_REGEX = /^[0-9a-fA-F]{7,40}$/;
+const GLOB_CHAR_REGEX = /[*?[\]]/;
+const GCLOUD_NOT_FOUND_ERROR_MESSAGE =
+  'Failed to execute "gcloud". Please ensure the Google Cloud SDK is installed and available in your PATH.';
 
 /** The absolute path to the repository root. */
 const rootPath = join(import.meta.dirname, '../../..');
@@ -161,7 +174,7 @@ async function createPrWorkflow(): Promise<void> {
  * 2. Find SHA of the release commit.
  * 3. Checkout SHA.
  * 4. Build.
- * 5. Publish.
+ * 5. Stage to Artifact Registry and publish via OSS Exit Gate.
  * 6. Tag and push.
  */
 async function cutReleaseWorkflow(): Promise<void> {
@@ -201,22 +214,20 @@ async function cutReleaseWorkflow(): Promise<void> {
     `--workspace_status_command="echo STABLE_PROJECT_VERSION ${currentVersion}"`,
   ]);
 
-  // Publish
-  console.log(chalk.yellow('Ready to publish.'));
-  await ensureNpmLogin();
+  // Publish via OSS Exit Gate
+  console.log(chalk.yellow('Ready to publish via OSS Exit Gate.'));
+  await ensureExitGateAdcLogin();
 
   await input({
-    message: 'Press Enter to publish to npm.',
+    message: `Press Enter to stage zone.js@${currentVersion} to Artifact Registry and upload the OSS Exit Gate manifest (tag: ${ZONE_NPM_TAG}).`,
   });
 
-  await execAndStream('npm', [
-    'publish',
-    'dist/bin/packages/zone.js/npm_package',
-    '--access',
-    'public',
-    '--tag',
-    'latest',
-  ]);
+  await publishViaExitGate(
+    join(rootPath, 'dist/bin/packages/zone.js/npm_package'),
+    currentVersion,
+    trimmedSha,
+    ZONE_NPM_TAG,
+  );
 
   // Tag
   console.log(chalk.blue(`Tagging ${tagName}...`));
@@ -294,15 +305,259 @@ async function updatingPackageJsonVersion(newVersion: string): Promise<void> {
   await writeFile(packageJsonPath, JSON.stringify(manifest, undefined, 2) + '\n');
 }
 
-async function ensureNpmLogin(): Promise<void> {
-  const registry = 'https://wombat-dressing-room.appspot.com';
+async function ensureExitGateAdcLogin(): Promise<void> {
   try {
-    const {stdout: user} = await exec(`npm whoami --registry ${registry}`);
-    console.log(chalk.green(`Logged in to ${registry} as ${user.trim()}.`));
-  } catch (e) {
-    console.log(chalk.yellow(`Not logged in to ${registry}. Logging in now...`));
-    await execAndStream('npm', ['login', '--registry', registry]);
+    await getGcloudAdcToken();
+    console.log(chalk.green('Authenticated with Google Cloud Application Default Credentials.'));
+  } catch (error) {
+    if (error instanceof Error && error.message === GCLOUD_NOT_FOUND_ERROR_MESSAGE) {
+      throw error;
+    }
+    console.log(
+      chalk.yellow(
+        'Not authenticated with Google Cloud Application Default Credentials. Logging in now...',
+      ),
+    );
+    await spawnInteractiveNoShell('gcloud', ['auth', 'application-default', 'login']);
+    await getGcloudAdcToken();
   }
+}
+
+async function getGcloudAdcToken(): Promise<string> {
+  const args = ['auth', 'application-default', 'print-access-token', '--quiet'];
+  let rawOutput: string;
+  try {
+    rawOutput = await new Promise<string>((resolvePromise, rejectPromise) => {
+      execFile('gcloud', args, {encoding: 'utf8', shell: false}, (error, stdout) => {
+        if (error) {
+          rejectPromise(error);
+          return;
+        }
+        resolvePromise(stdout);
+      });
+    });
+  } catch (error) {
+    if (isEnoentError(error)) {
+      throw new Error(GCLOUD_NOT_FOUND_ERROR_MESSAGE);
+    }
+    const rawCode =
+      error !== null && typeof error === 'object' && 'code' in error
+        ? (error as {code?: unknown}).code
+        : undefined;
+    const errorCode =
+      typeof rawCode === 'number' || (typeof rawCode === 'string' && rawCode !== '')
+        ? ` (code: ${String(rawCode)})`
+        : '';
+    throw new Error(
+      `Failed to obtain GCP access token via "gcloud auth application-default print-access-token"${errorCode}.`,
+    );
+  }
+
+  const token = rawOutput.trim();
+  if (!SINGLE_LINE_NO_WHITESPACE_REGEX.test(token)) {
+    throw new Error(
+      'Received an empty or malformed access token from "gcloud". ' +
+        'Expected a single-line non-empty token without whitespace.',
+    );
+  }
+  return token;
+}
+
+function buildIsolatedNpmEnv(
+  userconfigPath: string,
+  globalconfigPath: string,
+  cacheDir: string,
+  extraEnv: NodeJS.ProcessEnv,
+): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = {};
+  for (const [key, value] of Object.entries(process.env)) {
+    if (value !== undefined && !/^npm_config_/i.test(key)) {
+      env[key] = value;
+    }
+  }
+  env['NPM_CONFIG_USERCONFIG'] = userconfigPath;
+  env['NPM_CONFIG_GLOBALCONFIG'] = globalconfigPath;
+  env['NPM_CONFIG_CACHE'] = cacheDir;
+  for (const [key, value] of Object.entries(extraEnv)) {
+    if (value !== undefined) {
+      env[key] = value;
+    }
+  }
+  return env;
+}
+
+async function publishViaExitGate(
+  packagePath: string,
+  version: string,
+  releaseSha: string,
+  npmTag: string,
+): Promise<void> {
+  const parsedVersion = semver.parse(version);
+  if (parsedVersion === null || parsedVersion.format() !== version) {
+    throw new Error(`Invalid SemVer version "${version}" for OSS Exit Gate manifest.`);
+  }
+  if (!COMMIT_SHA_REGEX.test(releaseSha)) {
+    throw new Error(`Invalid commit SHA "${releaseSha}" for OSS Exit Gate manifest.`);
+  }
+
+  const accessToken = await getGcloudAdcToken();
+  const tempDir = await mkdtemp(join(tmpdir(), 'zonejs-exit-gate-'));
+
+  try {
+    await chmod(tempDir, 0o700);
+
+    const emptyNpmrcPath = join(tempDir, 'empty.npmrc');
+    await writeFile(emptyNpmrcPath, '', {mode: 0o600});
+
+    const arNpmrcPath = join(tempDir, 'ar.npmrc');
+    const npmrcContent =
+      [
+        `registry=${EXIT_GATE_AR_REGISTRY_URL}`,
+        `//${EXIT_GATE_AR_REPO_PATH}:_authToken=\${${EXIT_GATE_AR_TOKEN_ENV_VAR}}`,
+        'provenance=false',
+      ].join('\n') + '\n';
+    await writeFile(arNpmrcPath, npmrcContent, {mode: 0o600});
+
+    const publishEnv = buildIsolatedNpmEnv(
+      arNpmrcPath,
+      emptyNpmrcPath,
+      join(tempDir, 'npm-cache'),
+      {
+        NPM_CONFIG_PROVENANCE: 'false',
+        [EXIT_GATE_AR_TOKEN_ENV_VAR]: accessToken,
+      },
+    );
+
+    console.log(chalk.blue(`Staging zone.js@${version} to ${EXIT_GATE_AR_REGISTRY_URL}...`));
+    await execFileRedacted(
+      'npm',
+      [
+        'publish',
+        packagePath,
+        '--access',
+        'public',
+        '--tag',
+        npmTag,
+        '--registry',
+        EXIT_GATE_AR_REGISTRY_URL,
+      ],
+      {cwd: tempDir, env: publishEnv, secret: accessToken},
+    );
+
+    const manifest = {
+      publish_all: false,
+      publishing_groups: [{packages: [{name: 'zone.js', version}]}],
+      registry_config: {
+        npm: {
+          tags: [npmTag],
+        },
+      },
+    };
+    const manifestFileName = `manifest-${parsedVersion.format()}-${releaseSha.slice(0, 8)}-${Date.now()}.json`;
+    const localManifestPath = join(tempDir, manifestFileName);
+    if (GLOB_CHAR_REGEX.test(localManifestPath)) {
+      throw new Error(
+        `Invalid local manifest path "${localManifestPath}". Path must not contain glob characters.`,
+      );
+    }
+    const manifestGcsUri = `${EXIT_GATE_MANIFEST_BUCKET_PREFIX}/${manifestFileName}`;
+    await writeFile(localManifestPath, `${JSON.stringify(manifest, null, 2)}\n`, {mode: 0o600});
+
+    console.log(chalk.blue(`Uploading OSS Exit Gate manifest to ${manifestGcsUri}...`));
+    await execFileRedacted(
+      'gcloud',
+      [
+        'storage',
+        'cp',
+        '--content-type=application/json',
+        '--quiet',
+        localManifestPath,
+        manifestGcsUri,
+      ],
+      {env: {...process.env, CLOUDSDK_AUTH_ACCESS_TOKEN: accessToken}, secret: accessToken},
+    );
+    console.log(
+      chalk.green(`Uploaded OSS Exit Gate manifest to ${manifestGcsUri}. Publish queued.`),
+    );
+  } finally {
+    await rm(tempDir, {recursive: true, force: true});
+  }
+}
+
+function execFileRedacted(
+  command: string,
+  args: string[],
+  options: {cwd?: string; env: NodeJS.ProcessEnv; secret: string},
+): Promise<void> {
+  return new Promise((resolvePromise, rejectPromise) => {
+    execFile(
+      command,
+      args,
+      {
+        cwd: options.cwd,
+        env: options.env,
+        encoding: 'utf8',
+        shell: false,
+      },
+      (error, stdout, stderr) => {
+        if (error) {
+          if (command === 'gcloud' && isEnoentError(error)) {
+            rejectPromise(new Error(GCLOUD_NOT_FOUND_ERROR_MESSAGE));
+            return;
+          }
+          const output = [stderr, stdout]
+            .map((part) => part.trim())
+            .filter(Boolean)
+            .join('\n');
+          const suffix = output ? `\n${output.replaceAll(options.secret, '[REDACTED]')}` : '';
+          const code =
+            typeof error.code === 'number' || typeof error.code === 'string'
+              ? error.code
+              : 'unknown';
+          rejectPromise(
+            new Error(`Command "${command} ${args.join(' ')}" failed (code: ${code}).${suffix}`),
+          );
+          return;
+        }
+        resolvePromise();
+      },
+    );
+  });
+}
+
+function spawnInteractiveNoShell(command: string, args: string[]): Promise<void> {
+  return new Promise((resolvePromise, rejectPromise) => {
+    const child = spawn(command, args, {
+      stdio: 'inherit',
+      shell: false,
+    });
+
+    child.on('close', (code) => {
+      if (code === 0) {
+        resolvePromise();
+      } else {
+        rejectPromise(
+          new Error(`Command "${command} ${args.join(' ')}" failed with exit code ${code}`),
+        );
+      }
+    });
+    child.on('error', (error) => {
+      if (command === 'gcloud' && isEnoentError(error)) {
+        rejectPromise(new Error(GCLOUD_NOT_FOUND_ERROR_MESSAGE));
+        return;
+      }
+      rejectPromise(error);
+    });
+  });
+}
+
+function isEnoentError(error: unknown): boolean {
+  return (
+    error !== null &&
+    typeof error === 'object' &&
+    'code' in error &&
+    (error as {code?: unknown}).code === 'ENOENT'
+  );
 }
 
 function execAndStream(command: string, args: string[], options: SpawnOptions = {}): Promise<void> {
