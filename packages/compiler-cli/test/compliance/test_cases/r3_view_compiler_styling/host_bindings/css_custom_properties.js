@@ -8,7 +8,7 @@ export class MyDirective {
   static ɵdir = /*@__PURE__*/ i0.ɵɵdefineDirective({
     type: MyDirective,
     selectors: [["my-dir"]],
-    hostAttrs: [2, "--camel-case", "foo", "--kebab-case", "foo"],
+    hostAttrs: [2, "--camelCase", "foo", "--kebab-case", "foo"],
     hostVars: 4,
     hostBindings: function MyDirective_HostBindings(rf, ctx) {
       if (rf & 2) {

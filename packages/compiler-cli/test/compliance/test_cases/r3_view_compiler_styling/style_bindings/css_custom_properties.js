@@ -11,7 +11,7 @@ export class MyComponent {
     standalone: false,
     decls: 1,
     vars: 4,
-    consts: [[2, "--camel-case", "foo", "--kebab-case", "foo"]],
+    consts: [[2, "--camelCase", "foo", "--kebab-case", "foo"]],
     template: function MyComponent_Template(rf, ctx) {
       if (rf & 1) {
         i0.ɵɵelement(0, "div", 0);
