@@ -52,7 +52,8 @@ export function max<TValue extends number | null, TPathKind extends PathKind = P
   metadata(path, MAX, () => MAX_NUMBER as LimitKey<TValue>);
   validate(path, (ctx) => {
     const value = ctx.value();
-    if (value === null || Number.isNaN(value)) {
+    // Like `isEmpty`, treat `null` and non-finite numbers (`NaN`, `Infinity`, `-Infinity`) as empty.
+    if (value === null || !Number.isFinite(value)) {
       return undefined;
     }
     const max = ctx.state.metadata(MAX_MEMO)!();

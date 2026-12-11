@@ -52,7 +52,8 @@ export function min<TValue extends number | null, TPathKind extends PathKind = P
   metadata(path, MIN, () => MIN_NUMBER as LimitKey<TValue>);
   validate(path, (ctx) => {
     const value = ctx.value();
-    if (value === null || Number.isNaN(value)) {
+    // Like `isEmpty`, treat `null` and non-finite numbers (`NaN`, `Infinity`, `-Infinity`) as empty.
+    if (value === null || !Number.isFinite(value)) {
       return undefined;
     }
     const min = ctx.state.metadata(MIN_MEMO)!();
