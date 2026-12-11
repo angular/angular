@@ -3406,6 +3406,84 @@ fn test_dynamic_host_listener_args_diagnostic_ng1010() {
 }
 
 #[test]
+fn test_host_decorator_delimiter_diagnostics_ng5001() {
+    let mut virtual_files = HashMap::new();
+    virtual_files.insert(
+        "/project/tsconfig.json".to_string(),
+        r#"{"files": ["app.directive.ts"]}"#.to_string(),
+    );
+    virtual_files.insert(
+        "/project/app.directive.ts".to_string(),
+        r#"
+            import { Directive, HostBinding, HostListener } from '@angular/core';
+
+            const BRACKETED = '[class.from-const]';
+
+            @Directive({ selector: '[appTest]' })
+            export class TestDirective {
+                @HostBinding('[class.active]') isActive = true;
+                @HostBinding('[]') emptyBinding = true;
+                @HostBinding(BRACKETED) fromConst = true;
+                @HostBinding() '[class.member-no-arg]' = true;
+                @HostListener('(click)') onClick() {}
+                @HostListener('()') onEmpty() {}
+                @HostListener('(click)', 123 as any) onBadArgs() {}
+                @HostListener() '(keydown)'() {}
+            }
+        "#
+        .to_string(),
+    );
+
+    for optimize in [false, true] {
+        let options = AnalyzerOptions {
+            tsconfig_path: Some("/project/tsconfig.json".to_string()),
+            optimize: Some(optimize),
+            virtual_files: Some(virtual_files.clone()),
+            ..Default::default()
+        };
+
+        let analyzer = Analyzer::new(options).unwrap();
+        let meta = analyzer
+            .get_metadata_for_file("/project/app.directive.ts".to_string())
+            .expect("app.directive.ts metadata");
+        let messages: Vec<(u32, &str)> = meta
+            .diagnostics
+            .iter()
+            .map(|d| (d.code, d.message_text.as_str()))
+            .collect();
+        assert_eq!(
+            messages,
+            vec![
+                (
+                    5001,
+                    "@HostBinding property name '[class.active]' cannot be wrapped in square brackets. Use 'class.active' instead."
+                ),
+                (
+                    5001,
+                    "@HostBinding property name '[]' cannot be wrapped in square brackets."
+                ),
+                (
+                    5001,
+                    "@HostBinding property name '[class.from-const]' cannot be wrapped in square brackets. Use 'class.from-const' instead."
+                ),
+                (
+                    5001,
+                    "@HostListener event name '(click)' cannot be wrapped in parentheses. Use 'click' instead."
+                ),
+                (
+                    5001,
+                    "@HostListener event name '()' cannot be wrapped in parentheses."
+                ),
+                (
+                    5001,
+                    "@HostListener event name '(click)' cannot be wrapped in parentheses. Use 'click' instead."
+                ),
+            ]
+        );
+    }
+}
+
+#[test]
 fn test_non_array_host_listener_args_diagnostic_ng1010() {
     // `@HostListener` rejects a second argument that is not a string array with `NG1010`:
     // https://github.com/angular/angular/blob/5b525f9/packages/compiler-cli/src/ngtsc/annotations/directive/src/shared.ts#L743-L754
