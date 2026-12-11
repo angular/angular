@@ -2774,6 +2774,14 @@ export const RECOMMENDATIONS: Step[] = [
       'Route configurations are now validated more rigorously. Routes that combine `redirectTo` and `canMatch` protections will generate an error, as these properties are incompatible together by default.',
   },
   {
+    possibleIn: 2000,
+    necessaryAsOf: 2000,
+    level: ApplicationComplexity.Advanced,
+    step: '20.0.0_bind_plain_urls_to_unsanitized_media_attributes',
+    action:
+      'Starting with v20.3.22, Angular no longer sanitizes URL bindings that cannot execute scripts, such as `<source [src]>`, `<audio [src]>`, `<track [src]>`, `<input [src]>` and `<video [poster]>`. Values created with `bypassSecurityTrustUrl` or `bypassSecurityTrustResourceUrl`, including the ones returned by a pipe, are no longer unwrapped for these bindings and are rendered as a `SafeValue must use [property]=binding` string. `null` and `undefined` are also no longer converted to an empty string. Bind a plain string URL instead.',
+  },
+  {
     action:
       "In the application's project directory, run `ng update @angular/core@21 @angular/cli@21` to update your application to Angular v21.",
     level: ApplicationComplexity.Basic,
