@@ -334,6 +334,22 @@ describe('SignalFormControl', () => {
       expect(group.dirty).toBe(true);
     });
 
+    it('should reset parent touched and dirty state when the fieldTree is reset', () => {
+      const child = createSignalFormControl('meow');
+      const group = new FormGroup({child, sibling: new FormControl('woof')});
+      child.fieldTree().markAsTouched();
+      child.fieldTree().markAsDirty();
+      TestBed.tick();
+      expect(group.touched).toBe(true);
+      expect(group.dirty).toBe(true);
+
+      child.fieldTree().reset();
+      TestBed.tick();
+
+      expect(group.touched).toBe(false);
+      expect(group.dirty).toBe(false);
+    });
+
     it('should recompute touched and dirty state of all ancestors', () => {
       const child = createSignalFormControl('meow');
       const group = new FormGroup({child, sibling: new FormControl('woof')});
@@ -395,6 +411,43 @@ describe('SignalFormControl', () => {
       TestBed.tick();
 
       expect(touched).toEqual([true, false]);
+    });
+
+    it('should not notify the parent again when the parent marks it as untouched', () => {
+      const child = createSignalFormControl('meow');
+      const group = new FormGroup({child});
+      child.markAsTouched();
+      TestBed.tick();
+      const touched: boolean[] = [];
+      group.events.subscribe((event) => {
+        if (event instanceof TouchedChangeEvent) {
+          touched.push(event.touched);
+        }
+      });
+
+      group.markAsUntouched();
+      TestBed.tick();
+
+      expect(child.touched).toBe(false);
+      expect(touched).toEqual([false]);
+    });
+
+    it('should not track signals read by parent event subscribers', () => {
+      const child = createSignalFormControl('meow');
+      const group = new FormGroup({child});
+      const other = signal(0);
+      group.events.subscribe(() => other());
+      const childEvents: ControlEvent[] = [];
+      child.events.subscribe((event) => childEvents.push(event));
+      child.fieldTree().markAsTouched();
+      child.fieldTree().markAsDirty();
+      TestBed.tick();
+      childEvents.length = 0;
+
+      other.set(1);
+      TestBed.tick();
+
+      expect(childEvents).toEqual([]);
     });
   });
 

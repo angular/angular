@@ -189,11 +189,13 @@ export class SignalFormControl<T> extends AbstractControl {
         if (!parent) {
           return;
         }
-        if (!isTouched) {
-          untracked(() => updateParentTouched(this));
-        } else {
-          parent.markAsTouched();
-        }
+        untracked(() => {
+          if (!isTouched) {
+            updateParentTouched(this);
+          } else {
+            parent.markAsTouched();
+          }
+        });
       },
       {injector},
     );
@@ -211,11 +213,13 @@ export class SignalFormControl<T> extends AbstractControl {
         if (!parent) {
           return;
         }
-        if (isDirty) {
-          parent.markAsDirty();
-        } else {
-          untracked(() => updateParentPristine(this));
-        }
+        untracked(() => {
+          if (isDirty) {
+            parent.markAsDirty();
+          } else {
+            updateParentPristine(this);
+          }
+        });
       },
       {injector},
     );
