@@ -359,6 +359,22 @@ export class Session {
   }
 
   /**
+   * Sends the notification `method` to the client at once. Over stdio, the connection only writes
+   * once the event loop is free, but a project then loads synchronously: `ProjectLoadingStart`
+   * sent through it would reach the client together with `ProjectLoadingFinish`, once the project
+   * is loaded. (Over IPC, the connection hands messages to the channel at once.) Messages the
+   * connection still holds go after it.
+   */
+  private sendNotificationNow({method}: {method: string}): void {
+    if (!process.argv.includes('--stdio')) {
+      this.connection.sendNotification(method);
+      return;
+    }
+    const json = JSON.stringify({jsonrpc: '2.0', method});
+    process.stdout.write(`Content-Length: ${Buffer.byteLength(json, 'utf8')}\r\n\r\n${json}`);
+  }
+
+  /**
    * An event handler that gets invoked whenever the program changes and
    * TS ProjectService sends `ProjectUpdatedInBackgroundEvent`. This particular
    * event is used to trigger diagnostic checks.
@@ -368,7 +384,7 @@ export class Session {
     switch (event.eventName) {
       case ts.server.ProjectLoadingStartEvent:
         this.isProjectLoading = true;
-        this.connection.sendNotification(ProjectLoadingStart);
+        this.sendNotificationNow(ProjectLoadingStart);
         this.logger.info(`Loading new project: ${event.data.reason}`);
         break;
       case ts.server.ProjectLoadingFinishEvent: {

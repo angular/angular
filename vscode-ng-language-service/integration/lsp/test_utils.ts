@@ -13,6 +13,8 @@ import {
   IPCMessageReader,
   IPCMessageWriter,
   MessageConnection,
+  StreamMessageReader,
+  StreamMessageWriter,
 } from 'vscode-jsonrpc/node';
 import * as lsp from 'vscode-languageserver-protocol';
 import {URI} from 'vscode-uri';
@@ -23,11 +25,13 @@ export interface ServerOptions {
   includeAutomaticOptionalChainCompletions?: boolean;
   includeCompletionsWithSnippetText?: boolean;
   angularCoreVersion?: string;
+  /** Talk to the server over stdin/stdout, like most LSP clients, instead of Node IPC. */
+  stdio?: boolean;
 }
 
 export function createConnection(serverOptions: ServerOptions): MessageConnection {
   const argv: string[] = [
-    '--node-ipc',
+    serverOptions.stdio ? '--stdio' : '--node-ipc',
     '--tsProbeLocations',
     SERVER_PATH,
     '--ngProbeLocations',
@@ -44,6 +48,7 @@ export function createConnection(serverOptions: ServerOptions): MessageConnectio
   }
   const server = fork(SERVER_PATH, argv, {
     cwd: PROJECT_PATH,
+    silent: serverOptions.stdio,
     // uncomment to debug server process
     // execArgv: ['--inspect-brk=9330']
   });
@@ -52,10 +57,12 @@ export function createConnection(serverOptions: ServerOptions): MessageConnectio
       throw new Error(`Server exited with code: ${code}`);
     }
   });
-  const connection = createMessageConnection(
-    new IPCMessageReader(server),
-    new IPCMessageWriter(server),
-  );
+  const connection = serverOptions.stdio
+    ? createMessageConnection(
+        new StreamMessageReader(server.stdout!),
+        new StreamMessageWriter(server.stdin!),
+      )
+    : createMessageConnection(new IPCMessageReader(server), new IPCMessageWriter(server));
   connection.onDispose(() => {
     server.kill();
   });

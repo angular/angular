@@ -14,7 +14,12 @@ import {setTimeout} from 'node:timers/promises';
 import {MessageConnection} from 'vscode-jsonrpc';
 import * as lsp from 'vscode-languageserver-protocol';
 
-import {SuggestStrictMode, SuggestStrictModeParams} from '../../common/notifications';
+import {
+  ProjectLoadingFinish,
+  ProjectLoadingStart,
+  SuggestStrictMode,
+  SuggestStrictModeParams,
+} from '../../common/notifications';
 import {
   GetComponentsWithTemplateFile,
   GetTcbRequest,
@@ -109,6 +114,23 @@ describe('Angular language server', () => {
       `Error occurs in the template of component FooComponent.`,
     );
     expect(diagnostics[0].relatedInformation![0].location.uri).toBe(FOO_COMPONENT_URI);
+  });
+
+  it('notifies the start of a project load over stdio while the project is loading', async () => {
+    client.dispose();
+    await initServer({stdio: true});
+    let start: number | undefined;
+    client.onNotification(ProjectLoadingStart, () => (start = performance.now()));
+    const finished = new Promise<number>((resolve) =>
+      client.onNotification(ProjectLoadingFinish, () => resolve(performance.now())),
+    );
+    const opened = performance.now();
+    openTextDocument(client, FOO_TEMPLATE);
+    const finish = await finished;
+    // The project loads synchronously: a start notification that waits for the event loop
+    // arrives with the finish one, leaving clients no time to show their progress.
+    expect(start).toBeDefined();
+    expect(finish - start!).toBeGreaterThan((finish - opened) / 2);
   });
 
   it('should not publish duplicate diagnostics for the same @let warning', async () => {
