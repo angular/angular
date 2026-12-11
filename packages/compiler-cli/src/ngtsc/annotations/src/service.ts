@@ -30,6 +30,7 @@ import {
   CompileResult,
   DecoratorHandler,
   DetectResult,
+  formatDecoratorCollisionMessage,
   HandlerPrecedence,
   ResolveResult,
 } from '../../transform';
@@ -37,8 +38,8 @@ import {
   compileDeclareFactory,
   CompileFactoryFn,
   compileNgFactoryDefField,
+  detectAngularDecorator,
   extractClassMetadata,
-  findAngularDecorator,
   readBaseClass,
   toFactoryMetadata,
   wrapTypeReference,
@@ -74,19 +75,7 @@ export class ServiceDecoratorHandler implements DecoratorHandler<
     node: ClassDeclaration,
     decorators: Decorator[] | null,
   ): DetectResult<Decorator> | undefined {
-    if (!decorators) {
-      return undefined;
-    }
-    const decorator = findAngularDecorator(decorators, 'Service', this.isCore);
-    if (decorator !== undefined) {
-      return {
-        trigger: decorator.node,
-        decorator: decorator,
-        metadata: decorator,
-      };
-    } else {
-      return undefined;
-    }
+    return decorators ? detectAngularDecorator(decorators, 'Service', this.isCore) : undefined;
   }
 
   analyze(
@@ -100,7 +89,7 @@ export class ServiceDecoratorHandler implements DecoratorHandler<
 
     if (decorators !== null && decorators.length > 1) {
       const nonServiceDecorator = decorators.find(
-        (decorator) => decorator.import?.from === '@angular/core' && decorator.name !== 'Service',
+        (d) => d.import?.from === '@angular/core' && d.import.name !== 'Service',
       );
 
       if (nonServiceDecorator) {
@@ -109,7 +98,7 @@ export class ServiceDecoratorHandler implements DecoratorHandler<
           makeDiagnostic(
             ErrorCode.DECORATOR_COLLISION,
             nonServiceDecorator.node,
-            'Cannot apply more than one Angular decorator on an @Service class.',
+            formatDecoratorCollisionMessage(decorator, nonServiceDecorator),
           ),
         );
       }

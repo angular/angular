@@ -283,6 +283,14 @@ export class TraitCompiler implements ProgramTypeCheckAdapter {
     const nonNgDecoratorsInLocalMode =
       this.compilationMode === CompilationMode.LOCAL ? new Set(decorators) : null;
 
+    let primaryCount = record?.hasPrimaryHandler ? 1 : 0;
+    let earliestPrimary: Decorator | null =
+      record?.traits.find((t) => t.handler.precedence === HandlerPrecedence.PRIMARY)?.detected
+        .decorator ?? null;
+    let secondPrimary: Decorator | null = null;
+    let duplicateCollision: {first: Decorator | null; second: Decorator; isWeak: boolean} | null =
+      null;
+
     for (const handler of this.handlers) {
       const result = handler.detect(clazz, decorators);
       if (result === undefined) {
@@ -296,8 +304,6 @@ export class TraitCompiler implements ProgramTypeCheckAdapter {
       const isPrimaryHandler = handler.precedence === HandlerPrecedence.PRIMARY;
       const isWeakHandler = handler.precedence === HandlerPrecedence.WEAK;
       const trait = Trait.pending(handler, result);
-
-      foundTraits.push(trait);
 
       if (record === null) {
         // This is the first handler to match this class. This path is a fast path through which
@@ -316,6 +322,7 @@ export class TraitCompiler implements ProgramTypeCheckAdapter {
           this.fileToClasses.set(sf, new Set<ClassDeclaration>());
         }
         this.fileToClasses.get(sf)!.add(clazz);
+        foundTraits.push(trait);
       } else {
         // This is at least the second handler to match this class. This is a slower path that some
         // classes will go through, which validates that the set of decorators applied to the class
@@ -333,6 +340,12 @@ export class TraitCompiler implements ProgramTypeCheckAdapter {
           record.traits = record.traits.filter(
             (field) => field.handler.precedence !== HandlerPrecedence.WEAK,
           );
+          foundTraits = foundTraits.filter(
+            (field) => field.handler.precedence !== HandlerPrecedence.WEAK,
+          );
+          if (duplicateCollision?.isWeak) {
+            duplicateCollision = null;
+          }
           record.hasWeakHandlers = false;
         } else if (isWeakHandler && !record.hasWeakHandlers) {
           // The current handler is a WEAK handler, but the class has non-WEAK handlers already.
@@ -340,27 +353,49 @@ export class TraitCompiler implements ProgramTypeCheckAdapter {
           continue;
         }
 
-        if (isPrimaryHandler && record.hasPrimaryHandler) {
-          // The class already has a PRIMARY handler, and another one just matched.
-          record.metaDiagnostics = [
-            {
-              category: ts.DiagnosticCategory.Error,
-              code: ngErrorCode(ErrorCode.DECORATOR_COLLISION),
-              file: getSourceFile(clazz),
-              start: clazz.getStart(undefined, false),
-              length: clazz.getWidth(),
-              messageText: 'Two incompatible decorators on class',
-            },
-          ];
-          record.traits = foundTraits = [];
-          break;
-        }
-
-        // Otherwise, it's safe to accept the multiple decorators here. Update some of the metadata
-        // regarding this class.
         record.traits.push(trait);
+        foundTraits.push(trait);
         record.hasPrimaryHandler = record.hasPrimaryHandler || isPrimaryHandler;
       }
+
+      if (isPrimaryHandler) {
+        primaryCount++;
+        const dec = result.decorator;
+        if (dec !== null) {
+          if (earliestPrimary === null || isEarlierDecorator(dec, earliestPrimary)) {
+            secondPrimary = earliestPrimary;
+            earliestPrimary = dec;
+          } else if (secondPrimary === null || isEarlierDecorator(dec, secondPrimary)) {
+            secondPrimary = dec;
+          }
+        }
+      }
+
+      if (
+        result.duplicateDecorator !== undefined &&
+        (duplicateCollision === null ||
+          isEarlierDecorator(result.duplicateDecorator, duplicateCollision.second))
+      ) {
+        duplicateCollision = {
+          first: result.decorator,
+          second: result.duplicateDecorator,
+          isWeak: isWeakHandler,
+        };
+      }
+    }
+
+    if (record !== null && (primaryCount > 1 || duplicateCollision !== null)) {
+      // Pick whichever collision triggers earliest in source order so diagnostics do not depend on
+      // handler registration order and match source-order analyzers.
+      const useDuplicate =
+        duplicateCollision !== null &&
+        (primaryCount <= 1 ||
+          (secondPrimary !== null && isEarlierDecorator(duplicateCollision.second, secondPrimary)));
+      const [first, second] = useDuplicate
+        ? [duplicateCollision!.first, duplicateCollision!.second]
+        : [earliestPrimary, secondPrimary];
+      record.metaDiagnostics = [makeDecoratorCollisionDiagnostic(clazz, first, second)];
+      record.traits = foundTraits = [];
     }
 
     if (
@@ -816,4 +851,36 @@ function containsErrors(diagnostics: ts.Diagnostic[] | null): boolean {
     diagnostics !== null &&
     diagnostics.some((diag) => diag.category === ts.DiagnosticCategory.Error)
   );
+}
+
+function isEarlierDecorator(a: Decorator, b: Decorator): boolean {
+  return a.node.pos >= 0 && b.node.pos >= 0 && a.node.pos < b.node.pos;
+}
+
+export function formatDecoratorCollisionMessage(first: Decorator, second: Decorator): string {
+  const [a, b] = isEarlierDecorator(second, first) ? [second, first] : [first, second];
+  const firstName = a.import?.from === '@angular/core' ? a.import.name : a.name;
+  const secondName = b.import?.from === '@angular/core' ? b.import.name : b.name;
+  return firstName === secondName
+    ? `Cannot apply @${firstName} decorator more than once on the same class`
+    : `Cannot combine @${firstName} and @${secondName} decorators on the same class`;
+}
+
+function makeDecoratorCollisionDiagnostic(
+  clazz: ClassDeclaration,
+  first: Decorator | null,
+  second: Decorator | null,
+): ts.Diagnostic {
+  const messageText =
+    first !== null && second !== null
+      ? formatDecoratorCollisionMessage(first, second)
+      : 'Two incompatible decorators on class';
+  return {
+    category: ts.DiagnosticCategory.Error,
+    code: ngErrorCode(ErrorCode.DECORATOR_COLLISION),
+    file: getSourceFile(clazz),
+    start: clazz.getStart(undefined, false),
+    length: clazz.getWidth(),
+    messageText,
+  };
 }

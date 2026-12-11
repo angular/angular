@@ -8,7 +8,7 @@
 
 export * from './src/api';
 export {aliasTransformFactory} from './src/alias';
-export {ClassRecord, TraitCompiler} from './src/compilation';
+export {ClassRecord, formatDecoratorCollisionMessage, TraitCompiler} from './src/compilation';
 export {
   declarationTransformFactory,
   DtsTransformRegistry,
