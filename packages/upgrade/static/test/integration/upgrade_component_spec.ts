@@ -1339,20 +1339,25 @@ withEachNg1Version(() => {
         }
 
         // Bootstrap
-        // The image shadows `document.implementation` and the inputs shadow the form's
+        // The app is in the document of an iframe, so that an inert document is created for it. The
+        // image shadows that document's `implementation` and the inputs shadow the form's
         // `parentElement`.
-        const element = html(
-          '<div><img name="implementation">' +
-            '<form><input name="parentElement"><input name="parentElement"><ng2></ng2></form></div>',
-        );
+        const iframe = document.createElement('iframe');
+        document.body.appendChild(iframe);
 
         try {
+          const doc = iframe.contentDocument!;
+          doc.body.innerHTML =
+            '<div><img name="implementation">' +
+            '<form><input name="parentElement"><input name="parentElement"><ng2></ng2></form></div>';
+          const element = doc.body.firstChild as Element;
+
           const adapter = await bootstrap(platformBrowserDynamic(), Ng2Module, element, ng1Module);
           $digest(adapter);
 
           expect(multiTrim(element.textContent)).toBe('[2]');
         } finally {
-          element.remove();
+          iframe.remove();
         }
       });
     });
