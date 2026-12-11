@@ -44,10 +44,12 @@ export function debounced<T>(
     assertInInjectionContext(debounced);
   }
   const injector = options?.injector ?? inject(Injector);
+  const equal = options?.equal ?? Object.is;
 
   let active: Promise<void> | void | undefined;
   let pendingValue: T | undefined;
   let activeTimer: ReturnType<typeof setTimeout> | undefined;
+  let destroyed = false;
 
   const cancelTimer = () => {
     if (activeTimer !== undefined) {
@@ -59,6 +61,7 @@ export function debounced<T>(
   injector.get(DestroyRef).onDestroy(() => {
     cancelTimer();
     active = undefined;
+    destroyed = true;
   });
 
   const state = linkedSignal<
@@ -77,17 +80,40 @@ export function debounced<T>(
       }
     },
     computation: (res, previous) => {
-      // If we already have a state from the effect or a previous read, keep it!
-      // The effect is responsible for timing and state transitions.
-      if (previous !== undefined) {
-        return previous.value;
+      if (previous === undefined) {
+        // On the very first evaluation, determine the initial state synchronously.
+        if (res.thrown) {
+          return {status: 'error', error: res.error as Error};
+        }
+        return {status: 'resolved', value: res.value};
       }
 
-      // On the very first evaluation, determine the initial state synchronously.
+      // The effect is responsible for timing and state transitions, but it only runs once effects
+      // are flushed. Until then, report a change of the source as `loading` (keeping the current
+      // value), so that reading the state right after the source changes doesn't return a value
+      // that is already stale.
+      const current = previous.value;
+      if (destroyed) {
+        // The effect no longer runs, so keep the last state instead of reporting a change that
+        // would never settle.
+        return current;
+      }
       if (res.thrown) {
+        // Like on the first evaluation, report an error of the source synchronously.
         return {status: 'error', error: res.error as Error};
       }
-      return {status: 'resolved', value: res.value};
+      if (active !== undefined) {
+        // A wait is already in progress: the effect handles the change.
+        return current;
+      }
+      if (current.status === 'resolved' && !equal(res.value, current.value)) {
+        return {status: 'loading', value: current.value};
+      }
+      if (current.status === 'loading' && equal(res.value, current.value)) {
+        // The source changed back to the resolved value before the effect started waiting.
+        return {status: 'resolved', value: current.value};
+      }
+      return current;
     },
   });
 
@@ -110,12 +136,19 @@ export function debounced<T>(
 
       const currentState = untracked(state);
 
+      // Without an active wait, a `loading` state was reported by `state` as soon as the source
+      // changed, before this effect ran. The resource was settled until then, so this is the
+      // snapshot the change is compared to and that is passed to the wait function.
+      const lastValue: ResourceSnapshot<T> =
+        active === undefined && currentState.status === 'loading'
+          ? {status: 'resolved', value: currentState.value}
+          : currentState;
+
       // Check if the value is the same as the previous one.
-      const equal = options?.equal ?? Object.is;
-      if (currentState.status === 'reloading' || currentState.status === 'loading') {
+      if (active !== undefined) {
         if (equal(value, pendingValue!)) return;
-      } else if (currentState.status === 'resolved') {
-        if (equal(value, currentState.value!)) return;
+      } else if (lastValue.status === 'resolved') {
+        if (equal(value, lastValue.value!)) return;
       }
 
       // The value has changed, so any pending timer from a previous wait is now obsolete.
@@ -132,19 +165,15 @@ export function debounced<T>(
               })
           : wait;
 
-      const result = waitFn(value, currentState);
+      const result = waitFn(value, lastValue);
 
       if (result === undefined) {
         // Synchronous case, go straight to resolved.
         state.set({status: 'resolved', value});
         active = pendingValue = undefined;
       } else {
-        // Asynchronous case:
-        // If we're in error state or loading state, remain in that state.
-        // Otherwise, change to loading state but keep the current value until the new one loads.
-        if (currentState.status !== 'loading' && currentState.status !== 'error') {
-          state.set({status: 'loading', value: currentState.value});
-        }
+        // Asynchronous case: `state` already reports `loading` (keeping the current value) or
+        // `error`, and keeps doing so until the new value loads.
         active = result;
         pendingValue = value;
 
