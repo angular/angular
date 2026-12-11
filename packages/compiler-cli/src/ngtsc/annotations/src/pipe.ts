@@ -39,8 +39,8 @@ import {
   compileNgFactoryDefField,
   compileResults,
   createValueHasWrongTypeError,
+  detectAngularDecorator,
   extractClassMetadata,
-  findAngularDecorator,
   getValidConstructorDependencies,
   InjectableClassRegistry,
   makeDuplicateDeclarationError,
@@ -109,19 +109,7 @@ export class PipeDecoratorHandler implements DecoratorHandler<
     node: ClassDeclaration,
     decorators: Decorator[] | null,
   ): DetectResult<Decorator> | undefined {
-    if (!decorators) {
-      return undefined;
-    }
-    const decorator = findAngularDecorator(decorators, 'Pipe', this.isCore);
-    if (decorator !== undefined) {
-      return {
-        trigger: decorator.node,
-        decorator: decorator,
-        metadata: decorator,
-      };
-    } else {
-      return undefined;
-    }
+    return decorators ? detectAngularDecorator(decorators, 'Pipe', this.isCore) : undefined;
   }
 
   isStandalone(decorator: Readonly<Decorator>): boolean {

@@ -66,8 +66,8 @@ import {
   compileNgFactoryDefField,
   compileResults,
   createSourceSpan,
+  detectAngularDecorator,
   extractClassMetadata,
-  findAngularDecorator,
   getDirectiveDiagnostics,
   getProviderDiagnostics,
   getUndecoratedClassWithAngularFeaturesDiagnostic,
@@ -192,8 +192,7 @@ export class DirectiveDecoratorHandler implements DecoratorHandler<
         ? {trigger: angularField.node, decorator: null, metadata: null}
         : undefined;
     } else {
-      const decorator = findAngularDecorator(decorators, 'Directive', this.isCore);
-      return decorator ? {trigger: decorator.node, decorator, metadata: decorator} : undefined;
+      return detectAngularDecorator(decorators, 'Directive', this.isCore);
     }
   }
 

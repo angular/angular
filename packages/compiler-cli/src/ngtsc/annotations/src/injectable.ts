@@ -44,8 +44,8 @@ import {
   compileDeclareFactory,
   CompileFactoryFn,
   compileNgFactoryDefField,
+  detectAngularDecorator,
   extractClassMetadata,
-  findAngularDecorator,
   getConstructorDependencies,
   getValidConstructorDependencies,
   isAngularCore,
@@ -97,19 +97,7 @@ export class InjectableDecoratorHandler implements DecoratorHandler<
     node: ClassDeclaration,
     decorators: Decorator[] | null,
   ): DetectResult<Decorator> | undefined {
-    if (!decorators) {
-      return undefined;
-    }
-    const decorator = findAngularDecorator(decorators, 'Injectable', this.isCore);
-    if (decorator !== undefined) {
-      return {
-        trigger: decorator.node,
-        decorator: decorator,
-        metadata: decorator,
-      };
-    } else {
-      return undefined;
-    }
+    return decorators ? detectAngularDecorator(decorators, 'Injectable', this.isCore) : undefined;
   }
 
   analyze(
