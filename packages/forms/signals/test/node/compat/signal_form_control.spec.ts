@@ -15,7 +15,17 @@ import {
   signal,
 } from '@angular/core';
 import {TestBed} from '@angular/core/testing';
-import {ControlEvent, FormControlStatus, FormGroup, FormResetEvent} from '@angular/forms';
+import {
+  AbstractControl,
+  ControlEvent,
+  FormArray,
+  FormControl,
+  FormControlStatus,
+  FormGroup,
+  FormResetEvent,
+  PristineChangeEvent,
+  TouchedChangeEvent,
+} from '@angular/forms';
 import {disabled, required, schema, validateAsync, ValidationError} from '@angular/forms/signals';
 import {SchemaFn} from '../../../src/api/types';
 import {SignalFormControl} from '../../../compat';
@@ -218,6 +228,7 @@ describe('SignalFormControl', () => {
       const group = new FormGroup({child});
 
       child.markAsDirty({onlySelf: true});
+      TestBed.tick();
 
       expect(child.dirty).toBe(true);
       expect(group.dirty).toBe(false);
@@ -239,6 +250,7 @@ describe('SignalFormControl', () => {
       const group = new FormGroup({child});
 
       child.markAsTouched({onlySelf: true});
+      TestBed.tick();
 
       expect(child.touched).toBe(true);
       expect(group.touched).toBe(false);
@@ -252,6 +264,7 @@ describe('SignalFormControl', () => {
       expect(group.dirty).toBe(true);
 
       child.markAsPristine({onlySelf: true});
+      TestBed.tick();
 
       expect(child.pristine).toBe(true);
       expect(group.dirty).toBe(true);
@@ -265,6 +278,7 @@ describe('SignalFormControl', () => {
       expect(group.touched).toBe(true);
 
       child.markAsUntouched({onlySelf: true});
+      TestBed.tick();
 
       expect(child.untouched).toBe(true);
       expect(group.touched).toBe(true);
@@ -280,6 +294,160 @@ describe('SignalFormControl', () => {
       child.fieldTree().markAsDirty();
       TestBed.tick();
       expect(group.dirty).toBe(true);
+    });
+
+    it('should keep sibling touched and dirty state when marked as untouched and pristine', () => {
+      const child = createSignalFormControl('meow');
+      const sibling = new FormControl('woof');
+      const group = new FormGroup({child, sibling});
+      child.markAsTouched();
+      child.markAsDirty();
+      sibling.markAsTouched();
+      sibling.markAsDirty();
+
+      child.markAsUntouched();
+      child.markAsPristine();
+      TestBed.tick();
+
+      expect(sibling.touched).toBe(true);
+      expect(sibling.dirty).toBe(true);
+      expect(group.touched).toBe(true);
+      expect(group.dirty).toBe(true);
+    });
+
+    it('should keep sibling touched and dirty state when the fieldTree is reset', () => {
+      const child = createSignalFormControl('meow');
+      const sibling = new FormControl('woof');
+      const group = new FormGroup({child, sibling});
+      child.fieldTree().markAsTouched();
+      child.fieldTree().markAsDirty();
+      TestBed.tick();
+      sibling.markAsTouched();
+      sibling.markAsDirty();
+
+      child.fieldTree().reset();
+      TestBed.tick();
+
+      expect(sibling.touched).toBe(true);
+      expect(sibling.dirty).toBe(true);
+      expect(group.touched).toBe(true);
+      expect(group.dirty).toBe(true);
+    });
+
+    it('should reset parent touched and dirty state when the fieldTree is reset', () => {
+      const child = createSignalFormControl('meow');
+      const group = new FormGroup({child, sibling: new FormControl('woof')});
+      child.fieldTree().markAsTouched();
+      child.fieldTree().markAsDirty();
+      TestBed.tick();
+      expect(group.touched).toBe(true);
+      expect(group.dirty).toBe(true);
+
+      child.fieldTree().reset();
+      TestBed.tick();
+
+      expect(group.touched).toBe(false);
+      expect(group.dirty).toBe(false);
+    });
+
+    it('should recompute touched and dirty state of all ancestors', () => {
+      const child = createSignalFormControl('meow');
+      const group = new FormGroup({child, sibling: new FormControl('woof')});
+      const outer = new FormGroup({group});
+      child.markAsTouched();
+      child.markAsDirty();
+
+      child.markAsUntouched();
+      child.markAsPristine();
+
+      expect(group.touched).toBe(false);
+      expect(group.dirty).toBe(false);
+      expect(outer.touched).toBe(false);
+      expect(outer.dirty).toBe(false);
+    });
+
+    it('should not change parent or sibling touched and dirty state when added to a form', () => {
+      // Touched and dirty directly, without touched or dirty children.
+      const array = new FormArray<AbstractControl>([]);
+      array.markAsTouched();
+      array.markAsDirty();
+      // Touched and dirty through a sibling.
+      const sibling = new FormControl('woof');
+      const group = new FormGroup<{[key: string]: AbstractControl}>({sibling});
+      sibling.markAsTouched();
+      sibling.markAsDirty();
+      const events: ControlEvent[] = [];
+      array.events.subscribe((event) => events.push(event));
+      group.events.subscribe((event) => events.push(event));
+
+      array.push(createSignalFormControl('meow'));
+      group.addControl('child', createSignalFormControl('meow'));
+      TestBed.tick();
+
+      expect(array.touched).toBe(true);
+      expect(array.dirty).toBe(true);
+      expect(sibling.touched).toBe(true);
+      expect(sibling.dirty).toBe(true);
+      expect(group.touched).toBe(true);
+      expect(group.dirty).toBe(true);
+      expect(
+        events.filter((e) => e instanceof TouchedChangeEvent || e instanceof PristineChangeEvent),
+      ).toEqual([]);
+    });
+
+    it('should notify the parent once per touched change', () => {
+      const child = createSignalFormControl('meow');
+      const group = new FormGroup({child});
+      const touched: boolean[] = [];
+      group.events.subscribe((event) => {
+        if (event instanceof TouchedChangeEvent) {
+          touched.push(event.touched);
+        }
+      });
+
+      child.markAsTouched();
+      TestBed.tick();
+      child.markAsUntouched();
+      TestBed.tick();
+
+      expect(touched).toEqual([true, false]);
+    });
+
+    it('should not notify the parent again when the parent marks it as untouched', () => {
+      const child = createSignalFormControl('meow');
+      const group = new FormGroup({child});
+      child.markAsTouched();
+      TestBed.tick();
+      const touched: boolean[] = [];
+      group.events.subscribe((event) => {
+        if (event instanceof TouchedChangeEvent) {
+          touched.push(event.touched);
+        }
+      });
+
+      group.markAsUntouched();
+      TestBed.tick();
+
+      expect(child.touched).toBe(false);
+      expect(touched).toEqual([false]);
+    });
+
+    it('should not track signals read by parent event subscribers', () => {
+      const child = createSignalFormControl('meow');
+      const group = new FormGroup({child});
+      const other = signal(0);
+      group.events.subscribe(() => other());
+      const childEvents: ControlEvent[] = [];
+      child.events.subscribe((event) => childEvents.push(event));
+      child.fieldTree().markAsTouched();
+      child.fieldTree().markAsDirty();
+      TestBed.tick();
+      childEvents.length = 0;
+
+      other.set(1);
+      TestBed.tick();
+
+      expect(childEvents).toEqual([]);
     });
   });
 
@@ -522,6 +690,51 @@ describe('SignalFormControl', () => {
 
       form.reset();
       expect(form.value).toBe('initial');
+    });
+
+    it('should keep sibling touched and dirty state', () => {
+      const child = createSignalFormControl('meow');
+      const sibling = new FormControl('woof');
+      const group = new FormGroup({child, sibling});
+      child.markAsTouched();
+      child.markAsDirty();
+      sibling.markAsTouched();
+      sibling.markAsDirty();
+
+      child.reset();
+      TestBed.tick();
+
+      expect(sibling.touched).toBe(true);
+      expect(sibling.dirty).toBe(true);
+      expect(group.touched).toBe(true);
+      expect(group.dirty).toBe(true);
+    });
+
+    it('should update parent touched and dirty state synchronously', () => {
+      const child = createSignalFormControl('meow');
+      const group = new FormGroup({child});
+      child.markAsTouched();
+      child.markAsDirty();
+
+      child.reset();
+
+      expect(group.touched).toBe(false);
+      expect(group.dirty).toBe(false);
+    });
+
+    it('should not update parent touched and dirty state when onlySelf is true', () => {
+      const child = createSignalFormControl('meow');
+      const group = new FormGroup({child});
+      child.markAsTouched();
+      child.markAsDirty();
+
+      child.reset(undefined, {onlySelf: true});
+      TestBed.tick();
+
+      expect(child.touched).toBe(false);
+      expect(child.dirty).toBe(false);
+      expect(group.touched).toBe(true);
+      expect(group.dirty).toBe(true);
     });
   });
 
