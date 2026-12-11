@@ -3341,6 +3341,112 @@ runInEachFileSystem((os: string) => {
         verifyThrownError(ErrorCode.HOST_BINDING_PARSE_ERROR, 'Property binding must be string');
       });
 
+      it('should report a diagnostic when `@HostBinding` wraps a property name in square brackets', () => {
+        env.tsconfig({});
+        env.write(
+          'test.ts',
+          `
+              import {Directive, HostBinding} from '@angular/core';
+
+              @Directive({selector: 'test-dir'})
+              export class TestDir {
+                @HostBinding('[class.active]') isActive = true;
+              }
+            `,
+        );
+        verifyThrownError(
+          ErrorCode.HOST_BINDING_PARSE_ERROR,
+          "@HostBinding property name '[class.active]' cannot be wrapped in square brackets. Use 'class.active' instead.",
+        );
+      });
+
+      it('should report a diagnostic when `@HostListener` wraps an event name in parentheses', () => {
+        env.tsconfig({});
+        env.write(
+          'test.ts',
+          `
+              import {Directive, HostListener} from '@angular/core';
+
+              @Directive({selector: 'test-dir'})
+              export class TestDir {
+                @HostListener('(click)') onClick() {}
+              }
+            `,
+        );
+        verifyThrownError(
+          ErrorCode.HOST_BINDING_PARSE_ERROR,
+          "@HostListener event name '(click)' cannot be wrapped in parentheses. Use 'click' instead.",
+        );
+      });
+
+      it('should omit the replacement suggestion for empty brackets or parentheses', () => {
+        env.tsconfig({});
+        env.write(
+          'test.ts',
+          `
+              import {Directive, HostBinding, HostListener} from '@angular/core';
+
+              @Directive({selector: 'empty-binding-dir'})
+              export class EmptyBindingDir {
+                @HostBinding('[]') emptyProp = true;
+              }
+
+              @Directive({selector: 'empty-listener-dir'})
+              export class EmptyListenerDir {
+                @HostListener('()') emptyEvent() {}
+              }
+            `,
+        );
+        const diags = env.driveDiagnostics();
+        expect(diags.map((d) => [d.code, d.messageText])).toEqual([
+          [
+            ngErrorCode(ErrorCode.HOST_BINDING_PARSE_ERROR),
+            "@HostBinding property name '[]' cannot be wrapped in square brackets.",
+          ],
+          [
+            ngErrorCode(ErrorCode.HOST_BINDING_PARSE_ERROR),
+            "@HostListener event name '()' cannot be wrapped in parentheses.",
+          ],
+        ]);
+      });
+
+      it('should report only NG5001 when `@HostListener` has parenthesized name and invalid args', () => {
+        env.tsconfig({});
+        env.write(
+          'test.ts',
+          `
+              import {Directive, HostListener} from '@angular/core';
+
+              @Directive({selector: 'test-dir'})
+              export class TestDir {
+                @HostListener('(click)', 123 as any) onClick() {}
+              }
+            `,
+        );
+        const diags = env.driveDiagnostics();
+        expect(diags.map((d) => d.code)).toEqual([ngErrorCode(ErrorCode.HOST_BINDING_PARSE_ERROR)]);
+      });
+
+      it('should ignore no-arg `@HostBinding()` and `@HostListener()` regardless of member name', () => {
+        env.tsconfig({});
+        env.write(
+          'test.ts',
+          `
+              import {Directive, HostBinding, HostListener} from '@angular/core';
+
+              @Directive({selector: 'test-dir'})
+              export class TestDir {
+                @HostBinding() '[class.active]' = true;
+                @HostListener() '(click)'() {}
+              }
+            `,
+        );
+        const diags = env.driveDiagnostics();
+        expect(
+          diags.filter((d) => d.code === ngErrorCode(ErrorCode.HOST_BINDING_PARSE_ERROR)),
+        ).toEqual([]);
+      });
+
       it('should throw error if @Directive.queries field has wrong type', () => {
         env.tsconfig({});
         env.write(

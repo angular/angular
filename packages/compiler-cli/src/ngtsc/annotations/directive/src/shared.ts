@@ -659,6 +659,16 @@ function extractHostBindings(
           }
 
           hostPropertyName = resolved;
+
+          if (hostPropertyName.startsWith('[') && hostPropertyName.endsWith(']')) {
+            const inner = hostPropertyName.slice(1, -1);
+            const suggestion = inner.length > 0 ? ` Use '${inner}' instead.` : '';
+            throw new FatalDiagnosticError(
+              ErrorCode.HOST_BINDING_PARSE_ERROR,
+              decorator.node,
+              `@HostBinding property name '${hostPropertyName}' cannot be wrapped in square brackets.${suggestion}`,
+            );
+          }
         }
 
         if (ts.isDecorator(decorator.node)) {
@@ -744,6 +754,16 @@ function extractHostBindings(
           }
 
           eventName = resolved;
+
+          if (eventName.startsWith('(') && eventName.endsWith(')')) {
+            const inner = eventName.slice(1, -1);
+            const suggestion = inner.length > 0 ? ` Use '${inner}' instead.` : '';
+            throw new FatalDiagnosticError(
+              ErrorCode.HOST_BINDING_PARSE_ERROR,
+              decorator.node,
+              `@HostListener event name '${eventName}' cannot be wrapped in parentheses.${suggestion}`,
+            );
+          }
 
           if (decorator.args.length === 2) {
             const expression = decorator.args[1];
