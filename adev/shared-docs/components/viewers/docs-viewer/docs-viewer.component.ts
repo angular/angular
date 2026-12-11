@@ -31,7 +31,7 @@ import {Router} from '@angular/router';
 import {fromEvent} from 'rxjs';
 import {Snippet} from '../../../interfaces';
 import {NavigationState, TOC_SKIP_CONTENT_MARKER} from '../../../services';
-import {handleHrefClickEventWithRouter, isFirefox} from '../../../utils';
+import {handleHrefClickEventWithRouter} from '../../../utils';
 import {IconComponent} from '../../icon/icon.component';
 import {TableOfContents} from '../../table-of-contents/table-of-contents.component';
 
@@ -437,6 +437,7 @@ export class DocViewer {
 
   private setupVideoFacades(element: HTMLElement): void {
     const facades = element.querySelectorAll<HTMLAnchorElement>('a.docs-video-facade');
+    const credentiallessSupported = 'credentialless' in HTMLIFrameElement.prototype;
 
     for (const facade of Array.from(facades)) {
       const src = facade.getAttribute('data-video-src');
@@ -444,7 +445,12 @@ export class DocViewer {
         continue;
       }
 
-      if (isFirefox) {
+      // credientialless IFrames are only supported by Chromium browsers,
+      // which let the cross-origin YouTube embed load under COEP `require-corp`.
+      // For other browsers, we use a fallback where we load the video thumbnail instead.
+      // NOTE: Do not change COEP to `credentialless` since that will break the
+      // WebContainers for our tutorial previews in Safari.
+      if (!credentiallessSupported) {
         const thumbnail = facade.querySelector<HTMLImageElement>('img.docs-video-thumbnail');
         thumbnail?.addEventListener(
           'error',

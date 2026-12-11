@@ -20,7 +20,6 @@ import {CopySourceCodeButton} from '../../copy-source-code-button/copy-source-co
 import {CopyLinkButton} from '../../copy-link-anchor/copy-link-anchor.component';
 import {TableOfContents} from '../../table-of-contents/table-of-contents.component';
 import {Clipboard} from '@angular/cdk/clipboard';
-import {isFirefox} from '../../../utils';
 
 describe('DocViewer', () => {
   let exampleContentSpy: jasmine.SpyObj<ExampleViewerContentLoader>;
@@ -304,24 +303,56 @@ describe('DocViewer', () => {
     window.history.back();
   });
 
-  it('should upgrade a video facade to an iframe in browsers that can embed it', async () => {
+  const iframePrototype = HTMLIFrameElement.prototype;
+  let originalCredentialless: PropertyDescriptor | undefined;
+
+  beforeEach(() => {
+    originalCredentialless = Object.getOwnPropertyDescriptor(iframePrototype, 'credentialless');
+  });
+
+  afterEach(() => {
+    // Restore the browser's own `credentialless` support so other tests are unaffected.
+    if (originalCredentialless) {
+      Object.defineProperty(iframePrototype, 'credentialless', originalCredentialless);
+    } else {
+      Reflect.deleteProperty(iframePrototype, 'credentialless');
+    }
+  });
+
+  function setCredentiallessIframeSupport(supported: boolean): void {
+    if (supported) {
+      Object.defineProperty(iframePrototype, 'credentialless', {
+        configurable: true,
+        writable: true,
+        value: false,
+      });
+    } else {
+      Reflect.deleteProperty(iframePrototype, 'credentialless');
+    }
+  }
+
+  it('should upgrade a video facade to an iframe in browsers that support credentialless iframes', async () => {
+    setCredentiallessIframeSupport(true);
+
     const fixture = TestBed.createComponent(DocViewer);
     fixture.componentRef.setInput('docContent', exampleContentWithVideoFacade);
-
     await fixture.whenStable();
 
     const iframe = fixture.nativeElement.querySelector('iframe.docs-video');
-    const facade = fixture.nativeElement.querySelector('a.docs-video-facade');
+    expect(iframe).toBeTruthy();
+    expect(iframe.getAttribute('src')).toContain('youtube.com/embed/abc123');
+    expect(iframe.hasAttribute('credentialless')).toBeTrue();
+    expect(fixture.nativeElement.querySelector('a.docs-video-facade')).toBeNull();
+  });
 
-    if (isFirefox) {
-      // Firefox can't load the cross-origin embed under COEP, so the facade stays a link.
-      expect(facade).toBeTruthy();
-      expect(iframe).toBeNull();
-    } else {
-      expect(iframe).toBeTruthy();
-      expect(iframe.getAttribute('src')).toContain('youtube.com/embed/abc123');
-      expect(iframe.hasAttribute('credentialless')).toBeTrue();
-      expect(facade).toBeNull();
-    }
+  it('should keep a video facade as a link in browsers without credentialless iframes', async () => {
+    setCredentiallessIframeSupport(false);
+
+    const fixture = TestBed.createComponent(DocViewer);
+    fixture.componentRef.setInput('docContent', exampleContentWithVideoFacade);
+    await fixture.whenStable();
+
+    expect(fixture.nativeElement.querySelector('a.docs-video-facade')).toBeTruthy();
+    expect(fixture.nativeElement.querySelector('iframe.docs-video')).toBeNull();
   });
 });
