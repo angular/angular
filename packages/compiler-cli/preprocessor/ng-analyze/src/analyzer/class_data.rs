@@ -3258,6 +3258,19 @@ impl ClassData {
         converter: &crate::utils::Utf8ToUtf16,
         diagnostics: &mut Vec<crate::NgDiagnostic>,
     ) {
+        if let (Some(span), Some(_)) = (c.template_url_span, c.template_span) {
+            push_error(
+                diagnostics,
+                file_path,
+                converter,
+                crate::ErrorCode::COMPONENT_CONFLICTING_TEMPLATES,
+                span,
+                "@Component cannot define both `template` and `templateUrl`. Use `template` for an inline template, or `templateUrl` for an external template."
+                    .to_string(),
+            );
+            return;
+        }
+
         if let Some(span) = c.template_url_span {
             // `template_url` is only populated when the evaluated value is a string, so a
             // present property with no `UrlData` is ngtsc's "templateUrl must be a string"

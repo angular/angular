@@ -374,6 +374,9 @@ export class ComponentDecoratorHandler implements DecoratorHandler<
 
     const meta = resolveLiteral(decorator, this.literalCache);
     const component = reflectObjectLiteral(meta);
+    if (component.has('jit')) {
+      return undefined;
+    }
     const containingFile = node.getSourceFile().fileName;
 
     const resolveStyleUrl = (styleUrl: string): Promise<void> | undefined => {
