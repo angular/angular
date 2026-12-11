@@ -773,8 +773,8 @@ export class ApplicationRef {
     if (this._destroyed) return;
 
     try {
-      // Call all the lifecycle hooks.
-      this._destroyListeners.forEach((listener) => listener());
+      // Call all the lifecycle hooks. Iterate over a copy, since a listener can unregister itself.
+      this._destroyListeners.slice().forEach((listener) => listener());
 
       // Destroy all registered views.
       this._views.slice().forEach((view) => view.destroy());

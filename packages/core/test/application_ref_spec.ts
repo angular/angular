@@ -379,6 +379,20 @@ describe('bootstrap', () => {
       }),
     );
 
+    it('should invoke all `onDestroy` callbacks when one of them unregisters itself', () => {
+      const appRef = createApplicationRef(TestBed.inject(EnvironmentInjector));
+      const calls: string[] = [];
+      const unregisterA = appRef.onDestroy(() => {
+        calls.push('a');
+        unregisterA();
+      });
+      appRef.onDestroy(() => calls.push('b'));
+
+      appRef.destroy();
+
+      expect(calls).toEqual(['a', 'b']);
+    });
+
     it(
       'should correctly update the `destroyed` flag',
       withModule({providers}, () => {
