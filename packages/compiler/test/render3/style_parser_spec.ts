@@ -60,6 +60,11 @@ describe('style parsing', () => {
     expect(result).toEqual(['border-width', '200px']);
   });
 
+  it('should not hyphenate CSS custom properties', () => {
+    const result = parseStyle('--myColor: red; --kebab-case: blue');
+    expect(result).toEqual(['--myColor', 'red', '--kebab-case', 'blue']);
+  });
+
   describe('should not remove quotes', () => {
     it('from string data types', () => {
       const result = parseStyle('content: "foo"');
