@@ -2,8 +2,10 @@ use crate::analyzer::{
     flatten_class_info, resolve_declaration_async, ComponentData, DirectiveData,
 };
 use crate::query::{QueryCtx, ReferenceId};
-use crate::types::analysis::{DeclarationData, OwningReference};
-use crate::{types::analysis::ResolvedHostDirective, ClassType, DeclarationTuple};
+use crate::types::analysis::{
+    DeclarationData, DeclarationTarget, OwningReference, ResolvedHostDirective,
+};
+use crate::ClassType;
 use std::path::Path;
 
 /// Project a resolved declaration into `consumer`'s file frame.
@@ -141,7 +143,10 @@ async fn resolve_host_directive_class(
     // lookup in that case so a same-named class in the declaring file cannot shadow the import.
     if direct_file_id != declaring_file_id || hd.directive.owning_reference.is_none() {
         let direct_evaluated = ctx.analyze_file_evaluated(direct_file_id).await;
-        if let Some(class_info) = direct_evaluated.class_index.get(&hd.directive.name).cloned() {
+        if let Some(class_info) = direct_evaluated
+            .lookup_class(hd.directive.reference_id(), &hd.directive.name)
+            .cloned()
+        {
             return Some(HostDirectiveClass {
                 reference: hd.directive.clone(),
                 decl_file_id: direct_file_id,
@@ -192,12 +197,14 @@ async fn resolve_host_directive_class(
                 .to_string()
         })
     };
-    let class_info = evaluated.class_index.get(&symbol_name).cloned();
+    let ref_id = ReferenceId::new(decl_file_id, decl.symbol_id);
+    let class_info = evaluated.symbol_index.get(&ref_id).cloned();
 
     Some(HostDirectiveClass {
         reference: crate::types::analysis::Reference {
             file: decl_file_id,
             name: symbol_name.clone(),
+            symbol_id: Some(decl.symbol_id),
             owning_reference: decl.owning_reference.clone(),
             aliases: decl.aliases.into_iter().collect(),
             is_default_export: decl.exported_as_default,
@@ -505,10 +512,9 @@ async fn resolve_own_host_directives(
     ctx: &QueryCtx,
     file_path: &Path,
     reference_id: ReferenceId,
-    class_name: Option<&str>,
 ) -> Option<Vec<ResolvedHostDirective>> {
     let evaluated = ctx.analyze_file_evaluated(reference_id.file).await;
-    let class_info = evaluated.class_index.get(class_name?)?;
+    let class_info = evaluated.symbol_index.get(&reference_id)?;
     let flattened = flatten_class_info(class_info.clone(), ctx).await;
     resolve_host_directives_for_class(
         ctx,
@@ -528,7 +534,6 @@ pub async fn optimize_directive(
     ctx: &QueryCtx,
     file_path: &Path,
     reference_id: ReferenceId,
-    class_name: Option<&str>,
     directive: &mut DirectiveData,
 ) {
     if directive.has_host_directives_shape_error() {
@@ -536,7 +541,7 @@ pub async fn optimize_directive(
         return;
     }
     directive.resolved_host_directives =
-        resolve_own_host_directives(ctx, file_path, reference_id, class_name).await;
+        resolve_own_host_directives(ctx, file_path, reference_id).await;
     directive.host_directive_diagnostics =
         validate_own_host_directives(ctx, file_path, reference_id, directive).await;
     if !directive.host_directive_diagnostics.is_empty() {
@@ -555,7 +560,8 @@ async fn resolve_host_directives_for_declaration(
     consumer_path: &Path,
 ) -> Option<Vec<ResolvedHostDirective>> {
     let evaluated = ctx.analyze_file_evaluated(decl.reference.file).await;
-    let class_info = evaluated.class_index.get(&decl.reference.name)?;
+    let class_info =
+        evaluated.lookup_class(decl.reference.reference_id(), &decl.reference.name)?;
     let flattened = flatten_class_info(class_info.clone(), ctx).await;
     resolve_host_directives_for_class(
         ctx,
@@ -680,7 +686,7 @@ async fn resolve_import_usage(
 /// The reference for a resolved entry of the legacy identifier-rooted `imports` list.
 fn legacy_import_reference(
     ctx: &QueryCtx,
-    tuple: &DeclarationTuple,
+    tuple: &DeclarationTarget,
     class_info: &crate::ClassInfo,
     consumer_file: crate::query::FileId,
     consumer_path: &Path,
@@ -714,6 +720,7 @@ fn legacy_import_reference(
     crate::types::analysis::Reference {
         file: class_info.reference_id.file,
         name: class_info.class_name.clone(),
+        symbol_id: Some(class_info.reference_id.symbol),
         owning_reference,
         aliases,
         is_default_export: false,
@@ -768,7 +775,12 @@ async fn contextualize_ngmodule_scope_declarations(
             syntax_file
                 .classes
                 .iter()
-                .find(|c| c.class_name.as_deref() == Some(&decl.reference.name))
+                .find(|c| {
+                    decl.reference.reference_id().map_or_else(
+                        || c.class_name.as_deref() == Some(&decl.reference.name),
+                        |id| c.reference_id == id,
+                    )
+                })
                 .is_some_and(|target_class| target_class.span.start > comp_span_start)
         } else if contextual_decl.ref_meta.local_alias.is_some() {
             module_span_start.is_some_and(|m_start| m_start > comp_span_start)
@@ -834,7 +846,7 @@ pub async fn optimize_component(
     // The component's own host directives go on its host element, ahead of the component itself
     // (ngtsc's `directivesOnHost`). Like any host directive they stay out of its template scope.
     component.resolved_host_directives =
-        resolve_own_host_directives(ctx, file_path, reference_id, class_name).await;
+        resolve_own_host_directives(ctx, file_path, reference_id).await;
     component.directive.host_directive_diagnostics =
         validate_own_host_directives(ctx, file_path, reference_id, &component.directive).await;
 
@@ -884,12 +896,15 @@ async fn optimize_component_scope(
         // An anonymous component (no class name) can't be keyed into the module mapping; it is
         // treated the same as "not found". So is a component declared by more than one NgModule:
         // ngtsc's `getScopeForComponent` gives it no scope, and validation reports NG6007.
-        let (module_entry, duplicates) =
-            mapping.declaring_ng_modules(reference_id.file, class_name);
+        let (module_entry, duplicates) = if class_name.is_some() {
+            mapping.declaring_ng_modules(reference_id)
+        } else {
+            (None, Vec::new())
+        };
         component.directive.duplicate_declaration_context =
             crate::query::module_scope::duplicate_declaration_context(
                 ctx,
-                reference_id.file,
+                reference_id,
                 class_name.unwrap_or_default(),
                 &duplicates,
             )
@@ -971,7 +986,11 @@ async fn optimize_component_scope(
             .any(|c| c.as_ng_module().is_some())
         {
             let mapping = ctx.component_mapping_for(reference_id.file).await;
-            let (module_entry, _) = mapping.declaring_ng_modules(reference_id.file, class_name);
+            let (module_entry, _) = if class_name.is_some() {
+                mapping.declaring_ng_modules(reference_id)
+            } else {
+                (None, Vec::new())
+            };
             if let Some(module_ref) = module_entry {
                 if ctx
                     .ngmodule_scope_registry_for(module_ref)
@@ -991,7 +1010,7 @@ async fn optimize_component_scope(
                     crate::types::analysis::Reference,
                     Vec<(crate::query::FileId, oxc_span::Span)>,
                 ),
-                Parsed(DeclarationTuple),
+                Parsed(DeclarationTarget),
             }
 
             let mut entries: Option<Vec<(Entry, bool)>> = None;
@@ -1041,7 +1060,12 @@ async fn optimize_component_scope(
                 component
                     .parsed_imports
                     .iter()
-                    .map(|i| (Entry::Parsed(i.to_declaration_tuple()), i.is_forward_ref))
+                    .map(|i| {
+                        (
+                            Entry::Parsed(i.to_declaration_target(reference_id.file)),
+                            i.is_forward_ref,
+                        )
+                    })
                     .collect()
             });
 
@@ -1105,7 +1129,7 @@ async fn optimize_component_scope(
                 let decl_class = syntax_file
                     .classes
                     .iter()
-                    .find(|c| c.class_name.as_deref() == Some(&reference.name));
+                    .find(|c| c.reference_id == class_info.reference_id);
                 let decl_span_start = decl_class.map(|c| c.span.start).unwrap_or(0);
                 let is_fw = *is_forward_ref || (same_file && decl_span_start > comp_span_start);
 
@@ -1203,7 +1227,7 @@ async fn optimize_component_scope(
         #[derive(Clone, Debug, PartialEq, Eq, Hash)]
         enum DefEntry {
             Evaluated(crate::types::analysis::Reference),
-            Parsed(DeclarationTuple),
+            Parsed(DeclarationTarget),
         }
 
         let mut def_entries_by_block: Option<
@@ -1275,7 +1299,12 @@ async fn optimize_component_scope(
                 for (block_name, block_imps) in by_block {
                     let block_tuples: Vec<(DefEntry, bool)> = block_imps
                         .iter()
-                        .map(|i| (DefEntry::Parsed(i.to_declaration_tuple()), i.is_forward_ref))
+                        .map(|i| {
+                            (
+                                DefEntry::Parsed(i.to_declaration_target(reference_id.file)),
+                                i.is_forward_ref,
+                            )
+                        })
                         .collect();
                     for entry in &block_tuples {
                         if !flat.iter().any(|(existing, _)| match (existing, &entry.0) {
@@ -1294,7 +1323,12 @@ async fn optimize_component_scope(
                     component
                         .parsed_deferred_imports
                         .iter()
-                        .map(|i| (DefEntry::Parsed(i.to_declaration_tuple()), i.is_forward_ref))
+                        .map(|i| {
+                            (
+                                DefEntry::Parsed(i.to_declaration_target(reference_id.file)),
+                                i.is_forward_ref,
+                            )
+                        })
                         .collect(),
                 );
             }
@@ -1340,7 +1374,7 @@ async fn optimize_component_scope(
                 let decl_class = syntax_file
                     .classes
                     .iter()
-                    .find(|c| c.class_name.as_deref() == Some(&reference.name));
+                    .find(|c| c.reference_id == class_info.reference_id);
                 let decl_span_start = decl_class.map(|c| c.span.start).unwrap_or(0);
                 let is_fw = *is_forward_ref || (same_file && decl_span_start > comp_span_start);
 
@@ -1458,7 +1492,7 @@ pub async fn populate_local_component_extra_imports(
     // Skip anonymous components, standalone components not declared in an `@NgModule`, and modules
     // outside the compilation unit (ngtsc's `LocalModuleScopeRegistry` never sees those).
     let Some(module_ref) = class_name
-        .and_then(|name| mapping.get(reference_id.file, name))
+        .and_then(|_| mapping.get(reference_id))
         .filter(|module_ref| entrypoints_ids.contains(&module_ref.file))
     else {
         return;
@@ -1508,7 +1542,10 @@ pub async fn populate_local_component_extra_imports(
         );
         if entrypoints_ids.contains(&d.reference.file) && d.declaration_type == ClassType::Pipe {
             if let Some(ref name) = d.pipe_name {
-                winning_pipes.insert(name.as_str(), (d.reference.file, d.reference.name.as_str()));
+                winning_pipes.insert(
+                    name.as_str(),
+                    (d.reference.file, d.reference.symbol_id, d.reference.name.as_str()),
+                );
             }
         }
     }
@@ -1523,7 +1560,7 @@ pub async fn populate_local_component_extra_imports(
             if d.declaration_type == ClassType::Pipe {
                 if let Some(ref name) = d.pipe_name {
                     return winning_pipes.get(name.as_str())
-                        == Some(&(d.reference.file, d.reference.name.as_str()));
+                        == Some(&(d.reference.file, d.reference.symbol_id, d.reference.name.as_str()));
                 }
             }
             true

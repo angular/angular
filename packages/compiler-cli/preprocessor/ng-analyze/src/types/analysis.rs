@@ -183,11 +183,39 @@ impl HostDirectiveEntry {
     }
 }
 
+/// Internal declaration reference carrying an optional same-file [`ReferenceId`] from
+/// `oxc_semantic` so local/block-scoped classes resolve without falling back to top-level names.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct DeclarationTarget {
+    pub local_name: String,
+    pub imported_name: Option<String>,
+    pub import_source: Option<String>,
+    pub local_ref: Option<ReferenceId>,
+}
+
+impl DeclarationTarget {
+    /// The name to look the symbol up by in `import_source`.
+    pub fn export_name(&self) -> &str {
+        self.imported_name.as_deref().unwrap_or(&self.local_name)
+    }
+
+    pub fn to_wire(&self) -> DeclarationTuple {
+        DeclarationTuple {
+            local_name: self.local_name.clone(),
+            imported_name: self.imported_name.clone(),
+            import_source: self.import_source.clone(),
+        }
+    }
+}
+
 /// Internal representation of a declaration reference.
 #[derive(Clone, Debug, Eq)]
 pub struct Reference {
     pub file: FileId,
     pub name: String,
+    /// Target symbol in `file` when known from `oxc_semantic`, disambiguating same-named
+    /// classes declared in separate block scopes of the same file.
+    pub symbol_id: Option<oxc_semantic::SymbolId>,
     /// External package publishing this symbol (`None` for local or relative workspace files).
     pub owning_reference: Option<OwningReference>,
     /// Local binding name for this symbol in each file that binds it (declaring file, importers,
@@ -200,7 +228,7 @@ pub struct Reference {
 
 impl PartialEq for Reference {
     fn eq(&self, other: &Self) -> bool {
-        self.file == other.file && self.name == other.name
+        self.file == other.file && self.name == other.name && self.symbol_id == other.symbol_id
     }
 }
 
@@ -208,12 +236,18 @@ impl std::hash::Hash for Reference {
     fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
         self.file.hash(state);
         self.name.hash(state);
+        self.symbol_id.hash(state);
     }
 }
 
 impl Reference {
     pub fn name(&self) -> &str {
         self.name.as_str()
+    }
+
+    pub fn reference_id(&self) -> Option<ReferenceId> {
+        self.symbol_id
+            .map(|symbol| ReferenceId::new(self.file, symbol))
     }
 
     /// Exported symbol name to dereference on a generated import (`i1.Foo`, `i1.default`, or a
@@ -287,6 +321,10 @@ impl Reference {
         Self {
             file: r.file,
             name: r.name.clone(),
+            symbol_id: r
+                .reference_id
+                .filter(|id| id.file == r.file)
+                .map(|id| id.symbol),
             owning_reference: r.owning_reference.clone(),
             aliases,
             is_default_export: r.is_default_export,
@@ -351,11 +389,16 @@ impl DeclarationData {
     }
 
     pub(crate) fn from_class_info(
-        reference: Reference,
+        mut reference: Reference,
         local_info: &ClassInfo,
         flattened_info: &ClassInfo,
         is_forward_ref: bool,
     ) -> Option<Self> {
+        if reference.file == local_info.reference_id.file {
+            reference
+                .symbol_id
+                .get_or_insert(local_info.reference_id.symbol);
+        }
         let ref_meta = crate::types::metadata::ReferenceMetadata::for_local_declaration(
             reference.name.clone(),
         );
@@ -469,6 +512,7 @@ impl DeclarationData {
         let reference = Reference {
             file: class.reference_id.file,
             name: name.clone(),
+            symbol_id: Some(class.reference_id.symbol),
             owning_reference: None,
             aliases,
             is_default_export: false,
@@ -556,10 +600,10 @@ pub struct ClassInfo {
     pub animation_trigger_names: Option<LegacyAnimationTriggerNames>,
     pub has_ng_field_directive: bool,
     pub public_methods: Vec<String>,
-    pub raw_imports: Option<Vec<DeclarationTuple>>,
+    pub raw_imports: Option<Vec<DeclarationTarget>>,
     /// ngtsc's `mayDeclareProviders`: the NgModule literal carries a non-empty `providers`.
     pub may_declare_providers: bool,
-    pub super_class: Option<DeclarationTuple>,
+    pub super_class: Option<DeclarationTarget>,
     pub is_exported: bool,
     pub has_non_exported_bounds: bool,
 }
@@ -567,10 +611,10 @@ pub struct ClassInfo {
 /// Mapping from declared classes to their owning NgModules (`LocalModuleScopeRegistry`).
 #[derive(Default)]
 pub struct NgModuleComponentMap {
-    /// Classes declared by exactly one NgModule, keyed by file and class name.
-    pub component_to_module: HashMap<FileId, HashMap<String, ReferenceId>>,
+    /// Classes declared by exactly one NgModule, keyed by file and class symbol ID.
+    pub component_to_module: HashMap<FileId, HashMap<oxc_semantic::SymbolId, ReferenceId>>,
     /// Classes declared by multiple NgModules (excluded from `component_to_module` and reported as NG6007).
-    pub duplicate_declarations: HashMap<FileId, HashMap<String, Vec<ReferenceId>>>,
+    pub duplicate_declarations: HashMap<FileId, HashMap<oxc_semantic::SymbolId, Vec<ReferenceId>>>,
     /// Per-declared-file dependencies: every file read while evaluating and resolving the
     /// `@NgModule.declarations` of modules that declare a class in `FileId`.
     pub file_dependencies: HashMap<FileId, HashSet<FileId>>,
@@ -578,54 +622,41 @@ pub struct NgModuleComponentMap {
 
 impl NgModuleComponentMap {
     /// The single NgModule declaring the class, or `None` if undeclared or declared by multiple modules.
-    pub fn get(&self, file_id: FileId, class_name: &str) -> Option<ReferenceId> {
+    pub fn get(&self, target: ReferenceId) -> Option<ReferenceId> {
         self.component_to_module
-            .get(&file_id)?
-            .get(class_name)
+            .get(&target.file)?
+            .get(&target.symbol)
             .copied()
     }
 
     /// Every NgModule declaring the class when more than one does (`getDuplicateDeclarations`),
     /// otherwise `None`.
-    pub fn get_duplicate_declarations(
-        &self,
-        file_id: FileId,
-        class_name: &str,
-    ) -> Option<&[ReferenceId]> {
+    pub fn get_duplicate_declarations(&self, target: ReferenceId) -> Option<&[ReferenceId]> {
         self.duplicate_declarations
-            .get(&file_id)?
-            .get(class_name)
+            .get(&target.file)?
+            .get(&target.symbol)
             .map(Vec::as_slice)
     }
 
-    /// Returns `(declaring_module, duplicate_modules)` for `class_name` in `file_id`.
+    /// Returns `(declaring_module, duplicate_modules)` for `target`.
     pub fn declaring_ng_modules(
         &self,
-        file_id: FileId,
-        class_name: Option<&str>,
+        target: ReferenceId,
     ) -> (Option<ReferenceId>, Vec<ReferenceId>) {
-        let Some(class_name) = class_name else {
-            return (None, Vec::new());
-        };
         let duplicates = self
-            .get_duplicate_declarations(file_id, class_name)
+            .get_duplicate_declarations(target)
             .map(<[ReferenceId]>::to_vec)
             .unwrap_or_default();
-        (self.get(file_id, class_name), duplicates)
+        (self.get(target), duplicates)
     }
 
-    /// Record that `ng_module` declares `class_name` in `file_id` (`registerDeclarationOfModule`).
+    /// Record that `ng_module` declares `target` (`registerDeclarationOfModule`).
     /// Moves the class to `duplicate_declarations` if a second distinct module declares it.
-    pub fn register_declaration(
-        &mut self,
-        file_id: FileId,
-        class_name: &str,
-        ng_module: ReferenceId,
-    ) {
+    pub fn register_declaration(&mut self, target: ReferenceId, ng_module: ReferenceId) {
         if let Some(modules) = self
             .duplicate_declarations
-            .get_mut(&file_id)
-            .and_then(|by_name| by_name.get_mut(class_name))
+            .get_mut(&target.file)
+            .and_then(|by_sym| by_sym.get_mut(&target.symbol))
         {
             if !modules.contains(&ng_module) {
                 modules.push(ng_module);
@@ -633,19 +664,19 @@ impl NgModuleComponentMap {
             return;
         }
 
-        let owners = self.component_to_module.entry(file_id).or_default();
-        let Some(&first) = owners.get(class_name) else {
-            owners.insert(class_name.to_string(), ng_module);
+        let owners = self.component_to_module.entry(target.file).or_default();
+        let Some(&first) = owners.get(&target.symbol) else {
+            owners.insert(target.symbol, ng_module);
             return;
         };
         if first == ng_module {
             return;
         }
-        owners.remove(class_name);
+        owners.remove(&target.symbol);
         self.duplicate_declarations
-            .entry(file_id)
+            .entry(target.file)
             .or_default()
-            .insert(class_name.to_string(), vec![first, ng_module]);
+            .insert(target.symbol, vec![first, ng_module]);
     }
 
     /// Record the files read while resolving a declaration targeting `file_id`.
@@ -707,10 +738,11 @@ pub struct FileData {
     pub(crate) class_index: Arc<HashMap<String, ClassInfo>>,
     /// Declared classes keyed by `ReferenceId` (same Stage 1 selector caveat as `class_index`).
     pub(crate) symbol_index: Arc<HashMap<ReferenceId, ClassInfo>>,
-    /// Constructor facts for every class in the file, decorated or not, keyed by name.
-    pub(crate) di_facts: Arc<HashMap<String, crate::analyzer::di_facts::ClassDiFacts>>,
-    /// Signal member facts for every class in the file, decorated or not, keyed by name.
-    pub(crate) signal_facts: Arc<HashMap<String, crate::analyzer::signal_facts::ClassSignalFacts>>,
+    /// Constructor facts for every class in the file, decorated or not, keyed by `ReferenceId`.
+    pub(crate) di_facts: Arc<HashMap<ReferenceId, crate::analyzer::di_facts::ClassDiFacts>>,
+    /// Signal member facts for every class in the file, decorated or not, keyed by `ReferenceId`.
+    pub(crate) signal_facts:
+        Arc<HashMap<ReferenceId, crate::analyzer::signal_facts::ClassSignalFacts>>,
     /// Facts for the top-level function declarations, keyed by name.
     pub(crate) function_facts: Arc<HashMap<String, crate::analyzer::transforms::FunctionFacts>>,
     /// Re-export table (`export … from …`).
@@ -734,6 +766,20 @@ pub struct FileData {
 }
 
 impl FileData {
+    /// Look up an Angular-decorated class in this file. When `reference_id` is present, matches
+    /// strictly by symbol identity so a non-Angular local class cannot accidentally resolve to
+    /// another same-named decorated class in a different block scope.
+    pub(crate) fn lookup_class(
+        &self,
+        reference_id: Option<ReferenceId>,
+        name: &str,
+    ) -> Option<&ClassInfo> {
+        match reference_id {
+            Some(ref_id) => self.symbol_index.get(&ref_id),
+            None => self.class_index.get(name),
+        }
+    }
+
     pub(crate) fn is_dts(&self) -> bool {
         self.format.is_some_and(crate::host::ModuleFormat::is_dts)
     }

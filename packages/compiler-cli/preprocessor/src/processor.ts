@@ -985,7 +985,8 @@ function compileClasses(file: FileCompilation): string | null | undefined {
             !(
               d.name === className &&
               d.ref.localAlias === className &&
-              d.ref.consumerImport == null
+              d.ref.consumerImport == null &&
+              (classMeta.nameSpan == null || d.nameSpan.start === classMeta.nameSpan.start)
             ),
         );
         filteredDeclarations.unshift(
@@ -1056,7 +1057,8 @@ function compileClasses(file: FileCompilation): string | null | undefined {
             decl.name === className &&
             decl.ref.localAlias === className &&
             decl.ref.consumerImport == null &&
-            decl.declarationType === 'component'
+            decl.declarationType === 'component' &&
+            (classMeta.nameSpan == null || decl.nameSpan.start === classMeta.nameSpan.start)
           ) {
             continue;
           }
@@ -1535,7 +1537,8 @@ function compileClasses(file: FileCompilation): string | null | undefined {
           className &&
           d.name === className &&
           d.ref.localAlias === className &&
-          d.ref.consumerImport == null
+          d.ref.consumerImport == null &&
+          (classMeta.nameSpan == null || d.nameSpan.start === classMeta.nameSpan.start)
         ) {
           return false;
         }

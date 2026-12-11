@@ -464,6 +464,7 @@ mod tests {
         Reference {
             file,
             name: name.to_string(),
+            symbol_id: None,
             owning_reference: owning
                 .map(|(spec, exp)| OwningReference::from_source_specifier(spec, exp)),
             aliases: alias_map,
@@ -1022,6 +1023,7 @@ mod tests {
         let virt_target = Reference {
             file: 2,
             name: "VirtDir".to_string(),
+            symbol_id: None,
             owning_reference: None,
             aliases: std::collections::HashMap::new(),
             is_default_export: false,
@@ -1046,6 +1048,7 @@ mod tests {
         let path_target = Reference {
             file: 3,
             name: "RealDir".to_string(),
+            symbol_id: None,
             owning_reference: None,
             aliases: std::collections::HashMap::new(),
             is_default_export: false,
@@ -1077,6 +1080,7 @@ mod tests {
         let aliased = Reference {
             file: 10,
             name: "ExtButton".to_string(),
+            symbol_id: None,
             owning_reference: Some(OwningReference::from_external_specifier(
                 "/@ext/ui",
                 "ExtButton",
@@ -1108,6 +1112,7 @@ mod tests {
         let rel_ext = Reference {
             file: 12,
             name: "ExtCard".to_string(),
+            symbol_id: None,
             owning_reference: Some(OwningReference::from_external_specifier(
                 "../vendor/ext.mjs",
                 "ExtCard",
@@ -1176,6 +1181,7 @@ mod tests {
         let virt_target = Reference {
             file: 2,
             name: "VirtDir".to_string(),
+            symbol_id: None,
             owning_reference: None,
             aliases: std::collections::HashMap::new(),
             is_default_export: false,

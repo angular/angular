@@ -12433,3 +12433,441 @@ export class H7Shared {}
         .unwrap();
     assert_eq!(styles, &[".shared { color: green; }".to_string()]);
 }
+
+#[test]
+fn test_same_named_local_components_across_block_scopes() {
+    let source = r#"
+        import {Component} from '@angular/core';
+
+        function testOne() {
+            @Component({selector: 'child-one', template: ''})
+            class Child {}
+
+            @Component({template: '<child-one />', imports: [Child]})
+            class Host {}
+            return Host;
+        }
+
+        function testTwo() {
+            @Component({selector: 'child-two', template: ''})
+            class Child {}
+
+            @Component({template: '<child-two />', imports: [Child]})
+            class Host {}
+            return Host;
+        }
+
+        function testThree() {
+            @Component({selector: 'child-three', template: ''})
+            class Child {}
+
+            @Component({template: '<child-three />', imports: [Child]})
+            class Host {}
+            return Host;
+        }
+    "#;
+
+    for optimize in [true, false] {
+        let mut virtual_files = HashMap::new();
+        virtual_files.insert(
+            "/project/tsconfig.json".to_string(),
+            r#"{"files": ["app.ts"]}"#.to_string(),
+        );
+        virtual_files.insert("/project/app.ts".to_string(), source.to_string());
+
+        let analyzer = Analyzer::new(AnalyzerOptions {
+            tsconfig_path: Some("/project/tsconfig.json".to_string()),
+            optimize: Some(optimize),
+            virtual_files: Some(virtual_files),
+            ..Default::default()
+        })
+        .unwrap();
+
+        let result = analyzer
+            .get_metadata_for_file("/project/app.ts".to_string())
+            .expect("expected analysis result");
+        assert!(
+            result.diagnostics.is_empty(),
+            "optimize={optimize}: unexpected diagnostics: {:?}",
+            result.diagnostics
+        );
+
+        let mut hosts: Vec<_> = result
+            .classes
+            .iter()
+            .filter(|c| c.class_name.as_deref() == Some("Host"))
+            .collect();
+        hosts.sort_by_key(|c| c.span.start);
+        assert_eq!(hosts.len(), 3, "optimize={optimize}: expected 3 Host classes");
+
+        let selectors: Vec<Vec<Option<String>>> = hosts
+            .iter()
+            .map(|h| {
+                h.component
+                    .as_ref()
+                    .unwrap()
+                    .resolved_declarations
+                    .as_deref()
+                    .unwrap_or(&[])
+                    .iter()
+                    .map(|d| d.selector.clone())
+                    .collect()
+            })
+            .collect();
+        assert_eq!(
+            selectors,
+            vec![
+                vec![Some("child-one".to_string())],
+                vec![Some("child-two".to_string())],
+                vec![Some("child-three".to_string())],
+            ],
+            "optimize={optimize}: each Host should resolve its own block's Child selector"
+        );
+    }
+}
+
+#[test]
+fn test_local_class_shadowing_outer_exported_component() {
+    let mut virtual_files = HashMap::new();
+    virtual_files.insert(
+        "/project/tsconfig.json".to_string(),
+        r#"{"files": ["app.ts", "consumer.ts"]}"#.to_string(),
+    );
+    virtual_files.insert(
+        "/project/app.ts".to_string(),
+        r#"
+            import {Component} from '@angular/core';
+
+            @Component({selector: 'outer-child', template: ''})
+            export class Child {}
+
+            @Component({selector: 'outer-host', template: '<outer-child />', imports: [Child]})
+            export class OuterHost {}
+
+            function scoped() {
+                @Component({selector: 'inner-child', template: ''})
+                class Child {}
+
+                @Component({template: '<inner-child />', imports: [Child]})
+                class InnerHost {}
+                return InnerHost;
+            }
+        "#
+        .to_string(),
+    );
+    virtual_files.insert(
+        "/project/consumer.ts".to_string(),
+        r#"
+            import {Component} from '@angular/core';
+            import {Child} from './app';
+
+            @Component({selector: 'ext-host', template: '<outer-child />', imports: [Child]})
+            export class ExternalHost {}
+        "#
+        .to_string(),
+    );
+
+    let analyzer = Analyzer::new(AnalyzerOptions {
+        tsconfig_path: Some("/project/tsconfig.json".to_string()),
+        optimize: Some(true),
+        virtual_files: Some(virtual_files),
+        ..Default::default()
+    })
+    .unwrap();
+
+    let app = analyzer
+        .get_metadata_for_file("/project/app.ts".to_string())
+        .unwrap();
+    assert!(app.diagnostics.is_empty(), "{:?}", app.diagnostics);
+
+    let mut children: Vec<_> = app
+        .classes
+        .iter()
+        .filter(|c| c.class_name.as_deref() == Some("Child"))
+        .collect();
+    children.sort_by_key(|c| c.span.start);
+    assert_eq!(children.len(), 2);
+    assert!(children[0].is_exported);
+    assert!(!children[1].is_exported);
+    assert!(
+        children[1]
+            .r#ref
+            .as_ref()
+            .and_then(|r| r.typecheck_import.as_ref())
+            .is_none(),
+        "shadowed inner class must not get a typecheck_import pointing to the outer export"
+    );
+
+    let outer_host = app
+        .classes
+        .iter()
+        .find(|c| c.class_name.as_deref() == Some("OuterHost"))
+        .unwrap();
+    let outer_decl = &outer_host.component.as_ref().unwrap().resolved_declarations.as_ref().unwrap()[0];
+    assert_eq!(outer_decl.selector.as_deref(), Some("outer-child"));
+
+    let inner_host = app
+        .classes
+        .iter()
+        .find(|c| c.class_name.as_deref() == Some("InnerHost"))
+        .unwrap();
+    let inner_decl = &inner_host.component.as_ref().unwrap().resolved_declarations.as_ref().unwrap()[0];
+    assert_eq!(inner_decl.selector.as_deref(), Some("inner-child"));
+    assert!(!inner_decl.is_exported);
+
+    let consumer = analyzer
+        .get_metadata_for_file("/project/consumer.ts".to_string())
+        .unwrap();
+    assert!(consumer.diagnostics.is_empty(), "{:?}", consumer.diagnostics);
+    let ext_host = consumer
+        .classes
+        .iter()
+        .find(|c| c.class_name.as_deref() == Some("ExternalHost"))
+        .unwrap();
+    let ext_decl = &ext_host.component.as_ref().unwrap().resolved_declarations.as_ref().unwrap()[0];
+    assert_eq!(ext_decl.selector.as_deref(), Some("outer-child"));
+}
+
+#[test]
+fn test_local_undecorated_class_does_not_resolve_other_scopes_component() {
+    let mut virtual_files = HashMap::new();
+    virtual_files.insert(
+        "/project/tsconfig.json".to_string(),
+        r#"{"files": ["app.ts"]}"#.to_string(),
+    );
+    virtual_files.insert(
+        "/project/app.ts".to_string(),
+        r#"
+            import {Component} from '@angular/core';
+
+            function validScope() {
+                @Component({selector: 'child-one', template: ''})
+                class Child {}
+                return Child;
+            }
+
+            function invalidScope() {
+                class Child {}
+
+                @Component({template: '', imports: [Child]})
+                class Host {}
+                return Host;
+            }
+        "#
+        .to_string(),
+    );
+
+    let analyzer = Analyzer::new(AnalyzerOptions {
+        tsconfig_path: Some("/project/tsconfig.json".to_string()),
+        optimize: Some(true),
+        virtual_files: Some(virtual_files),
+        ..Default::default()
+    })
+    .unwrap();
+
+    let result = analyzer
+        .get_metadata_for_file("/project/app.ts".to_string())
+        .unwrap();
+    assert!(
+        result
+            .diagnostics
+            .iter()
+            .any(|d| d.code == crate::types::ErrorCode::COMPONENT_UNKNOWN_IMPORT.code()),
+        "expected NG2012 for undecorated local Child, got: {:?}",
+        result.diagnostics
+    );
+}
+
+#[test]
+fn test_same_named_local_ngmodules_and_components_across_block_scopes() {
+    let mut virtual_files = HashMap::new();
+    virtual_files.insert(
+        "/project/tsconfig.json".to_string(),
+        r#"{"files": ["app.ts"]}"#.to_string(),
+    );
+    virtual_files.insert(
+        "/project/app.ts".to_string(),
+        r#"
+            import {Component, NgModule} from '@angular/core';
+
+            function testOne() {
+                @Component({selector: 'mod-child-one', template: '', standalone: false})
+                class Child {}
+
+                @Component({template: '<mod-child-one />', standalone: false})
+                class Host {}
+
+                @NgModule({declarations: [Child, Host]})
+                class TestModule {}
+                return TestModule;
+            }
+
+            function testTwo() {
+                @Component({selector: 'mod-child-two', template: '', standalone: false})
+                class Child {}
+
+                @Component({template: '<mod-child-two />', standalone: false})
+                class Host {}
+
+                @NgModule({declarations: [Child, Host]})
+                class TestModule {}
+                return TestModule;
+            }
+        "#
+        .to_string(),
+    );
+
+    let analyzer = Analyzer::new(AnalyzerOptions {
+        tsconfig_path: Some("/project/tsconfig.json".to_string()),
+        optimize: Some(true),
+        virtual_files: Some(virtual_files),
+        ..Default::default()
+    })
+    .unwrap();
+
+    let result = analyzer
+        .get_metadata_for_file("/project/app.ts".to_string())
+        .unwrap();
+    assert!(
+        result.diagnostics.is_empty(),
+        "expected no NG6007 or scope errors for same-named classes in separate blocks, got: {:?}",
+        result.diagnostics
+    );
+
+    let mut hosts: Vec<_> = result
+        .classes
+        .iter()
+        .filter(|c| c.class_name.as_deref() == Some("Host"))
+        .collect();
+    hosts.sort_by_key(|c| c.span.start);
+    assert_eq!(hosts.len(), 2);
+
+    let child_selectors: Vec<Option<String>> = hosts
+        .iter()
+        .map(|h| {
+            h.component
+                .as_ref()
+                .unwrap()
+                .resolved_declarations
+                .as_deref()
+                .unwrap_or(&[])
+                .iter()
+                .find(|d| d.name == "Child")
+                .and_then(|d| d.selector.clone())
+        })
+        .collect();
+    assert_eq!(
+        child_selectors,
+        vec![
+            Some("mod-child-one".to_string()),
+            Some("mod-child-two".to_string()),
+        ]
+    );
+}
+
+#[test]
+fn test_same_named_local_base_class_and_host_directive_across_block_scopes() {
+    let mut virtual_files = HashMap::new();
+    virtual_files.insert(
+        "/project/tsconfig.json".to_string(),
+        r#"{"files": ["app.ts"]}"#.to_string(),
+    );
+    virtual_files.insert(
+        "/project/app.ts".to_string(),
+        r#"
+            import {Component, Directive, Input} from '@angular/core';
+
+            function testOne() {
+                @Directive()
+                class Base {
+                    @Input() baseOne = '';
+                }
+
+                @Directive()
+                class HostDir {
+                    @Input() hostOne = '';
+                }
+
+                @Component({
+                    selector: 'comp-one',
+                    template: '',
+                    hostDirectives: [{directive: HostDir, inputs: ['hostOne']}],
+                })
+                class Comp extends Base {}
+                return Comp;
+            }
+
+            function testTwo() {
+                @Directive()
+                class Base {
+                    @Input() baseTwo = '';
+                }
+
+                @Directive()
+                class HostDir {
+                    @Input() hostTwo = '';
+                }
+
+                @Component({
+                    selector: 'comp-two',
+                    template: '',
+                    hostDirectives: [{directive: HostDir, inputs: ['hostTwo']}],
+                })
+                class Comp extends Base {}
+                return Comp;
+            }
+        "#
+        .to_string(),
+    );
+
+    let analyzer = Analyzer::new(AnalyzerOptions {
+        tsconfig_path: Some("/project/tsconfig.json".to_string()),
+        optimize: Some(true),
+        virtual_files: Some(virtual_files),
+        ..Default::default()
+    })
+    .unwrap();
+
+    let result = analyzer
+        .get_metadata_for_file("/project/app.ts".to_string())
+        .unwrap();
+    assert!(
+        result.diagnostics.is_empty(),
+        "unexpected diagnostics: {:?}",
+        result.diagnostics
+    );
+
+    let mut comps: Vec<_> = result
+        .classes
+        .iter()
+        .filter(|c| c.class_name.as_deref() == Some("Comp"))
+        .collect();
+    comps.sort_by_key(|c| c.span.start);
+    assert_eq!(comps.len(), 2);
+
+    let flattened_input_names = |cls: &crate::ClassMetadata| -> Vec<String> {
+        cls.flattened_fields
+            .as_deref()
+            .unwrap_or(&[])
+            .iter()
+            .filter_map(|f| f.input.as_ref().map(|i| i.name.clone()))
+            .collect()
+    };
+    assert_eq!(flattened_input_names(comps[0]), vec!["baseOne"]);
+    assert_eq!(flattened_input_names(comps[1]), vec!["baseTwo"]);
+
+    let host_dir_input_names = |cls: &crate::ClassMetadata| -> Vec<String> {
+        cls.component
+            .as_ref()
+            .unwrap()
+            .resolved_host_directives
+            .as_deref()
+            .unwrap_or(&[])
+            .iter()
+            .flat_map(|hd| hd.directive.fields.as_deref().unwrap_or(&[]))
+            .filter_map(|f| f.input.as_ref().map(|i| i.name.clone()))
+            .collect()
+    };
+    assert_eq!(host_dir_input_names(comps[0]), vec!["hostOne"]);
+    assert_eq!(host_dir_input_names(comps[1]), vec!["hostTwo"]);
+}
