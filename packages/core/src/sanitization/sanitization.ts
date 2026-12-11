@@ -29,7 +29,7 @@ import {allowSanitizationBypassAndThrow, BypassType, unwrapSafeValue} from './by
 import {_sanitizeHtml} from './html_sanitizer';
 import {enforceIframeSecurity} from './iframe_attrs_validation';
 import {Sanitizer} from './sanitizer';
-import {checkSecurityContext, SecurityContext, SVG_NAMESPACE} from './dom_security_schema';
+import {checkSecurityContext, SecurityContext} from './dom_security_schema';
 import {_sanitizeUrl} from './url_sanitizer';
 import {splitNsName} from '../render3/util/tags';
 
@@ -371,7 +371,10 @@ export function ɵɵvalidateAttribute<T = any>(value: T, tagName: string, attrib
     if (resolvedTagName === 'iframe') {
       const element = getNativeByTNode(tNode, lView) as RElement;
       enforceIframeSecurity(element as HTMLIFrameElement);
-    } else if (namespace === SVG_NAMESPACE || !namespace) {
+    } else {
+      // Checked in every namespace: `checkSecurityContext()` reports these attributes as sensitive
+      // only for the animation elements themselves, and the namespace one was declared in says
+      // nothing about the subtree it ends up animating in.
       const config =
         SVG_ANIMATION_SENSITIVE_STATIC_VALUES[resolvedTagName]?.[attributeName.toLowerCase()];
       if (config) {

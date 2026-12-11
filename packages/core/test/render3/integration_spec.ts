@@ -797,6 +797,21 @@ describe('sanitization', () => {
     );
   });
 
+  // A `<math>` ancestor compiles the element in the MathML namespace, but that is only where it was
+  // declared: projecting or server-rendering the view puts the same element inside an SVG subtree,
+  // where the browser re-parses it as an SVG animation element and the value animates `href`.
+  it('should throw when binding to a set element declared under MathML', () => {
+    @Component({
+      template: `<math><set attributeName="href" [attr.to]="'javascript:alert(1)'"></set></math>`,
+    })
+    class TestComp {}
+
+    const fixture = TestBed.createComponent(TestComp);
+    expect(() => fixture.detectChanges()).toThrowError(
+      /Angular has detected that the `to` was applied/,
+    );
+  });
+
   it('should throw when binding to a dynamically created set component host', () => {
     @Component({
       selector: 'set[drilldown]',
@@ -828,6 +843,16 @@ describe('sanitization', () => {
 
   it('should not throw when binding to a set element outside of an svg element when attributeName is not href', () => {
     expect(bindAttributeOutsideSvg('set', 'to', 'display')).not.toThrow();
+  });
+
+  it('should not throw when binding to a set element declared under MathML when attributeName is not href', () => {
+    @Component({
+      template: `<math><set attributeName="display" [attr.to]="'foo'"></set></math>`,
+    })
+    class TestComp {}
+
+    const fixture = TestBed.createComponent(TestComp);
+    expect(() => fixture.detectChanges()).not.toThrow();
   });
 
   it('should not throw when binding to animate element when attributeName is not href', () => {

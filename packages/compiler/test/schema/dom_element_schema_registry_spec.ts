@@ -253,8 +253,34 @@ If 'svg:onclick' is a directive input, make sure the directive is imported by th
       SecurityContext.ATTRIBUTE_NO_BINDING,
     );
 
-    // The defensive SVG lookup must not apply to elements in an explicit foreign namespace.
-    expect(registry.securityContext(':math:set', 'to', true)).toBe(SecurityContext.NONE);
+    // The defensive SVG lookup also applies under an explicit foreign namespace: an animation
+    // element declared under MathML still animates once the view renders inside an SVG subtree.
+    expect(registry.securityContext(':math:set', 'to', true)).toBe(
+      SecurityContext.ATTRIBUTE_NO_BINDING,
+    );
+    expect(registry.securityContext(':math:set', 'attributeName', true)).toBe(
+      SecurityContext.ATTRIBUTE_NO_BINDING,
+    );
+    expect(registry.securityContext(':math:animate', 'to', true)).toBe(
+      SecurityContext.ATTRIBUTE_NO_BINDING,
+    );
+    expect(registry.securityContext(':math:animate', 'from', true)).toBe(
+      SecurityContext.ATTRIBUTE_NO_BINDING,
+    );
+    expect(registry.securityContext(':math:animate', 'values', true)).toBe(
+      SecurityContext.ATTRIBUTE_NO_BINDING,
+    );
+    expect(registry.securityContext(':math:animate', 'attributeName', true)).toBe(
+      SecurityContext.ATTRIBUTE_NO_BINDING,
+    );
+    expect(registry.securityContext(':math:animateMotion', 'attributeName', true)).toBe(
+      SecurityContext.ATTRIBUTE_NO_BINDING,
+    );
+    expect(registry.securityContext(':math:animateTransform', 'attributeName', true)).toBe(
+      SecurityContext.ATTRIBUTE_NO_BINDING,
+    );
+    // Only the elements the SVG namespace registers by name, never its `*` entries.
+    expect(registry.securityContext(':math:mi', 'to', true)).toBe(SecurityContext.NONE);
 
     // SVG link attributes
     expect(registry.securityContext(':svg:a', 'href', false)).toBe(SecurityContext.URL);

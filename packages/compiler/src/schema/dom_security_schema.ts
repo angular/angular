@@ -207,9 +207,11 @@ export function checkSecurityContext(
     }
   }
 
-  // An SVG animation element declared outside of an `<svg>` has no explicit namespace at compile
-  // time, but can still animate once it is projected into an SVG subtree.
-  if (context === undefined && (!namespace || namespace === NO_NAMESPACE)) {
+  // The namespace is where the element was declared, not where it renders: an animation element
+  // declared outside of an `<svg>`, with no namespace of its own or under MathML, still animates
+  // once the view is instantiated or serialized inside an SVG subtree. Looked up by exact tag name
+  // and never through the `*` entries, so only the elements SVG registers by name are reached.
+  if (context === undefined) {
     const svgSchema = attrSchema[SVG_NAMESPACE];
     if (svgSchema) {
       context = svgSchema[tagLower];
