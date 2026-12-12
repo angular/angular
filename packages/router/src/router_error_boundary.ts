@@ -9,9 +9,11 @@
 import {
   EnvironmentInjector,
   ErrorDetails,
+  ɵhandleViewContainerError as handleViewContainerError,
   runInInjectionContext,
   untracked,
   Type,
+  ViewContainerRef,
 } from '@angular/core';
 
 import type {RouterOutlet} from './directives/router_outlet';
@@ -106,5 +108,30 @@ export class ErrorBoundaryHandler implements RouterErrorBoundaryHandler {
         // The error component does not declare an `error` input.
       }
     });
+  }
+
+  handleActivationError(
+    error: Error,
+    location: ViewContainerRef,
+    outlet: RouterOutlet,
+    activatedRoute: ActivatedRoute,
+    environmentInjector: EnvironmentInjector,
+    childContexts: ChildrenOutletContexts,
+  ): void {
+    try {
+      this.handleError(
+        error,
+        undefined,
+        outlet,
+        activatedRoute,
+        environmentInjector,
+        childContexts,
+      );
+    } catch (unhandledError) {
+      // The route has no `errorComponent`. When the outlet is activated outside of change
+      // detection (e.g. navigating between children of a reused parent), the error would not
+      // reach the enclosing error boundaries on its own, so it is routed through them here.
+      handleViewContainerError(location, unhandledError);
+    }
   }
 }
