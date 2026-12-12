@@ -227,6 +227,56 @@ describe('metadata', () => {
     expect(f.y().metadata(KEY)?.()).toBe(5);
   });
 
+  it('should ignore NaN and invalid dates with MetadataReducer.max', () => {
+    const NUMBER_KEY = createMetadataKey(MetadataReducer.max<number>());
+    const DATE_KEY = createMetadataKey(MetadataReducer.max<Date>());
+    const date = new Date('2026-04-01');
+
+    const f = form(
+      signal({x: 0, y: 0}),
+      (p) => {
+        metadata(p.x, NUMBER_KEY, () => NaN);
+        metadata(p.x, DATE_KEY, () => new Date('invalid'));
+
+        metadata(p.y, NUMBER_KEY, () => NaN);
+        metadata(p.y, NUMBER_KEY, () => 10);
+        metadata(p.y, DATE_KEY, () => new Date('invalid'));
+        metadata(p.y, DATE_KEY, () => date);
+      },
+      {injector: TestBed.inject(Injector)},
+    );
+
+    expect(f.x().metadata(NUMBER_KEY)?.()).toBe(undefined);
+    expect(f.x().metadata(DATE_KEY)?.()).toBe(undefined);
+    expect(f.y().metadata(NUMBER_KEY)?.()).toBe(10);
+    expect(f.y().metadata(DATE_KEY)?.()).toBe(date);
+  });
+
+  it('should ignore NaN and invalid dates with MetadataReducer.min', () => {
+    const NUMBER_KEY = createMetadataKey(MetadataReducer.min<number>());
+    const DATE_KEY = createMetadataKey(MetadataReducer.min<Date>());
+    const date = new Date('2026-04-01');
+
+    const f = form(
+      signal({x: 0, y: 0}),
+      (p) => {
+        metadata(p.x, NUMBER_KEY, () => NaN);
+        metadata(p.x, DATE_KEY, () => new Date('invalid'));
+
+        metadata(p.y, NUMBER_KEY, () => NaN);
+        metadata(p.y, NUMBER_KEY, () => 10);
+        metadata(p.y, DATE_KEY, () => new Date('invalid'));
+        metadata(p.y, DATE_KEY, () => date);
+      },
+      {injector: TestBed.inject(Injector)},
+    );
+
+    expect(f.x().metadata(NUMBER_KEY)?.()).toBe(undefined);
+    expect(f.x().metadata(DATE_KEY)?.()).toBe(undefined);
+    expect(f.y().metadata(NUMBER_KEY)?.()).toBe(10);
+    expect(f.y().metadata(DATE_KEY)?.()).toBe(date);
+  });
+
   it('should reduce values with MetadataReducer.override', () => {
     const KEY = createMetadataKey(MetadataReducer.override<number>());
 

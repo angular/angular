@@ -256,6 +256,25 @@ describe('min validator', () => {
       minSignal2.set(undefined);
       expect(f.age().errors()).toEqual([]);
     });
+
+    it('ignores a NaN minimum when merging', () => {
+      const cat = signal({name: 'pirojok-the-cat', age: 3});
+      const minSignal = signal(NaN);
+      const f = form(
+        cat,
+        (p) => {
+          min(p.age, minSignal);
+          min(p.age, 5);
+        },
+        {injector: TestBed.inject(Injector)},
+      );
+
+      expect(f.age().min?.()).toBe(5);
+      expect(f.age().errors()).toEqual([minError(5, {fieldTree: f.age})]);
+
+      minSignal.set(10);
+      expect(f.age().min?.()).toBe(10);
+    });
   });
 
   describe('dynamic values', () => {
