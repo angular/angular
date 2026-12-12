@@ -431,6 +431,7 @@ fn reference_from_import_hole(
             ),
         ),
         name,
+        symbol_id: None,
         aliases,
         is_default_export: matches!(target.symbol, crate::analyzer::ImportKind::Default),
     }
@@ -693,6 +694,7 @@ fn local_host_directive_entry(
     let directive = crate::types::analysis::Reference {
         file: origin,
         name: text.clone(),
+        symbol_id: None,
         owning_reference: None,
         aliases: std::collections::HashMap::from([(origin, text.clone())]),
         is_default_export: false,

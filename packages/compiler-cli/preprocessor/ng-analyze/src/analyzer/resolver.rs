@@ -15,6 +15,10 @@ pub async fn resolve_declaration_async(
     module_file: &Path,
     ctx: &crate::QueryCtx,
 ) -> Option<ClassInfo> {
+    if let Some(local_ref) = decl.local_ref {
+        let evaluated = ctx.analyze_file_evaluated(local_ref.file).await;
+        return evaluated.symbol_index.get(&local_ref).cloned();
+    }
     let mut visited = HashSet::new();
     let Ok(Some(resolved)) = crate::evaluator::cross_file::cross_file_resolve(
         ctx,

@@ -30,14 +30,22 @@ pub struct ImportInfo {
     /// `imports: [SHARED]`). The decorator is stripped from the output but the variable is not,
     /// so only an occurrence written in the decorator stops being a reference to its import.
     pub in_decorator: bool,
+    /// Symbol ID of a same-file target declaration (`None` for cross-file imports).
+    pub target_symbol_id: Option<SymbolId>,
 }
 
 impl ImportInfo {
-    pub fn to_declaration_target(&self) -> crate::types::analysis::DeclarationTarget {
+    pub fn to_declaration_target(
+        &self,
+        file_id: crate::query::FileId,
+    ) -> crate::types::analysis::DeclarationTarget {
         crate::types::analysis::DeclarationTarget {
             local_name: self.local_name.clone(),
             imported_name: self.imported_name.clone(),
             import_source: self.import_source.clone(),
+            local_ref: self
+                .target_symbol_id
+                .map(|sym| crate::query::ReferenceId::new(file_id, sym)),
         }
     }
 }
@@ -402,6 +410,7 @@ impl<'a> ImportsCollector<'_, 'a> {
                 is_forward_ref: origin.is_forward_ref,
                 reference_id,
                 in_decorator: origin.in_decorator,
+                target_symbol_id: None,
             });
             return;
         }
@@ -418,6 +427,7 @@ impl<'a> ImportsCollector<'_, 'a> {
             is_forward_ref: origin.is_forward_ref,
             reference_id,
             in_decorator: origin.in_decorator,
+            target_symbol_id: Some(symbol_id),
         });
     }
 
@@ -1212,6 +1222,7 @@ pub fn resolved_value_to_super_class(
                 local_name: ref_val.name.clone(),
                 imported_name: owning.map(|owning| owning.export_name().to_string()),
                 import_source: owning.map(|owning| owning.specifier().to_string()),
+                local_ref: owning.is_none().then_some(ref_val.reference_id).flatten(),
             })
         }
         ResolvedValue::Incomplete(incomplete) => {
@@ -1232,6 +1243,7 @@ pub fn resolved_value_to_super_class(
                 local_name,
                 imported_name: unresolved.symbol.export_name().map(str::to_owned),
                 import_source: Some(unresolved.specifier.clone()),
+                local_ref: None,
             })
         }
         _ => None,

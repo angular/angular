@@ -2762,8 +2762,8 @@ pub(crate) async fn extract_chunk_info(
                 let mapping = ctx.component_mapping().await;
                 for r in refs {
                     ctx.record_component_mapping_deps(&mapping, r.file);
-                    if mapping
-                        .get_duplicate_declarations(r.file, r.name())
+                    if r.reference_id()
+                        .and_then(|id| mapping.get_duplicate_declarations(id))
                         .is_some()
                     {
                         continue;
@@ -3454,9 +3454,12 @@ mod entry_point_tests {
     fn c1_has_module(analyzer: &Analyzer) -> bool {
         let engine = analyzer.engine.clone();
         let c1 = engine.intern_path("/project/c1.component.ts");
-        let mapping =
-            futures::executor::block_on(QueryContext::new(engine.clone()).component_mapping());
-        mapping.get(c1, "C1").is_some()
+        futures::executor::block_on(async {
+            let ctx = QueryContext::new(engine.clone());
+            let syntax = ctx.analyze_file_syntax(c1).await;
+            let c1_ref = syntax.class_index["C1"].reference_id;
+            ctx.component_mapping().await.get(c1_ref).is_some()
+        })
     }
 
     #[test]

@@ -136,6 +136,10 @@ async fn resolve_di_facts(
     module_file: &std::path::Path,
     ctx: &QueryCtx,
 ) -> Option<ClassDiFacts> {
+    if let Some(local_ref) = decl.local_ref {
+        let syntax = ctx.analyze_file_syntax(local_ref.file).await;
+        return syntax.di_facts.get(&local_ref).cloned();
+    }
     let mut visited = HashSet::new();
     let Ok(Some(resolved)) = crate::evaluator::cross_file::cross_file_resolve(
         ctx,
