@@ -105,6 +105,11 @@ export function SECURITY_SCHEMA(): SecuritySchema {
 
   registerContext(SecurityContext.URL, SVG_NAMESPACE, [['a', ['href', 'xlink:href']]]);
 
+  // `<use>` fetches the referenced document and clones its content into the page, where event
+  // handlers and links in the clone stay live, so the reference loads a resource instead of
+  // navigating to one, the same as `iframe[src]`, `embed[src]` and `object[data]`.
+  registerContext(SecurityContext.RESOURCE_URL, SVG_NAMESPACE, [['use', ['href', 'xlink:href']]]);
+
   // Keep this in sync with SECURITY_SENSITIVE_ELEMENTS in packages/core/src/sanitization/sanitization.ts
   // The `unknown` elements refer to cases when we need to validate the input/binding in a directive (host bindings)
   // and the directive can be applied to multiple different elements (with different tag names). In this case we generate
