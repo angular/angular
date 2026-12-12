@@ -171,4 +171,116 @@ describe('optimize mode keys declarations by identity, not class name', () => {
       });
     }
   });
+
+  describe('same-named local classes in separate block scopes', () => {
+    const singleFileTsconfig: TestFile = {
+      path: '/tsconfig.json',
+      content: JSON.stringify({
+        compilerOptions: {strict: true},
+        files: ['app_test.ts'],
+      }),
+    };
+
+    async function compileSingleFile(content: string): Promise<{
+      emitted: string;
+      tcb: string;
+      diagnostics: Array<{code: number; messageText: string}>;
+    }> {
+      const outputs = await runPipeline([singleFileTsconfig, {path: '/app_test.ts', content}], {
+        optimize: true,
+      });
+      const emitted = outputs.find((o) => o.path === '/out/app_test.ts')?.content ?? '';
+      const tcb = outputs.find((o) => o.path === '/out/app_test.ngtypecheck.ts')?.content ?? '';
+      const diagFile = outputs.find((o) => o.path.endsWith('.ngdiag.json'));
+      const diagnostics = diagFile ? JSON.parse(diagFile.content).diagnostics : [];
+      return {emitted, tcb, diagnostics};
+    }
+
+    it('resolves imports to each block scope’s own @Component class', async () => {
+      const {emitted, tcb, diagnostics} = await compileSingleFile(`
+        import {Component} from '@angular/core';
+
+        function testOne() {
+          @Component({selector: 'local-child-one', template: ''})
+          class Child {}
+
+          @Component({template: '<local-child-one />', imports: [Child]})
+          class Host {}
+          return Host;
+        }
+
+        function testTwo() {
+          @Component({selector: 'local-child-two', template: ''})
+          class Child {}
+
+          @Component({template: '<local-child-two />', imports: [Child]})
+          class Host {}
+          return Host;
+        }
+      `);
+
+      expect(diagnostics).toEqual([]);
+      expect(emitted.match(/dependencies: \[Child\]/g)?.length).toBe(2);
+      expect(tcb).not.toContain('Diagnostics:');
+    });
+
+    it('keeps a block-scoped @Component separate from an outer exported class of the same name', async () => {
+      const {emitted, tcb, diagnostics} = await compileSingleFile(`
+        import {Component} from '@angular/core';
+
+        @Component({selector: 'outer-child', template: ''})
+        export class Child {}
+
+        @Component({selector: 'outer-host', template: '<outer-child />', imports: [Child]})
+        export class OuterHost {}
+
+        function scoped() {
+          @Component({selector: 'inner-child', template: ''})
+          class Child {}
+
+          @Component({template: '<inner-child />', imports: [Child]})
+          class InnerHost {}
+          return InnerHost;
+        }
+      `);
+
+      expect(diagnostics).toEqual([]);
+      expect(emitted.match(/dependencies: \[Child\]/g)?.length).toBe(2);
+      expect(tcb).not.toContain('Diagnostics:');
+    });
+
+    it('resolves same-named local @NgModule and declared components per block scope', async () => {
+      const {emitted, tcb, diagnostics} = await compileSingleFile(`
+        import {Component, NgModule} from '@angular/core';
+
+        function testOne() {
+          @Component({selector: 'mod-child-one', template: '', standalone: false})
+          class Child {}
+
+          @Component({template: '<mod-child-one />', standalone: false})
+          class Host {}
+
+          @NgModule({declarations: [Child, Host]})
+          class TestModule {}
+          return TestModule;
+        }
+
+        function testTwo() {
+          @Component({selector: 'mod-child-two', template: '', standalone: false})
+          class Child {}
+
+          @Component({template: '<mod-child-two />', standalone: false})
+          class Host {}
+
+          @NgModule({declarations: [Child, Host]})
+          class TestModule {}
+          return TestModule;
+        }
+      `);
+
+      expect(diagnostics).toEqual([]);
+      expect(emitted.match(/dependencies: \[Child\]/g)?.length).toBe(2);
+      expect(tcb).not.toContain('Diagnostics:');
+    });
+  });
 });
