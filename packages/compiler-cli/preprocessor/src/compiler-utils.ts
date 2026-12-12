@@ -824,6 +824,25 @@ export function makeClassKey(className: string | undefined | null, spanStart: nu
 }
 
 /**
+ * Returns whether `decl` refers to the same local (non-imported) declaration as
+ * `className` / `nameSpan`, disambiguating shadowed same-file classes by
+ * `nameSpan.start` when available.
+ */
+export function isLocalDeclaration(
+  decl: nga.DeclarationMetadata,
+  className: string | null | undefined,
+  nameSpan?: nga.SpanMetadata | null,
+): boolean {
+  return (
+    !!className &&
+    decl.name === className &&
+    decl.ref.localAlias === className &&
+    decl.ref.consumerImport == null &&
+    (nameSpan == null || decl.nameSpan.start === nameSpan.start)
+  );
+}
+
+/**
  * Creates the name-keyed `SelectorlessMatcher` that `R3TargetBinder` uses to recognize foreign
  * components (one registry entry per `foreignImports` name), or `null` when there are none.
  * https://github.com/angular/angular/blob/e3ac727/packages/compiler-cli/src/ngtsc/metadata/src/util.ts#L384-L396

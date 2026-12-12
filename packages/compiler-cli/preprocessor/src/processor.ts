@@ -82,6 +82,7 @@ import {
   createForeignComponentMatcher,
   getOrParseComponentTemplate,
   isDeclarationFilePath,
+  isLocalDeclaration,
   makeClassKey,
   metadataToDeclaration,
   refName,
@@ -981,12 +982,7 @@ function compileClasses(file: FileCompilation): string | null | undefined {
         // class name happens to match `className` (e.g. `import {Foo as OtherFoo}`) is preserved.
         // https://github.com/angular/angular/blob/83622ee/packages/compiler-cli/src/ngtsc/scope/src/standalone.ts#L45-L57
         filteredDeclarations = filteredDeclarations.filter(
-          (d) =>
-            !(
-              d.name === className &&
-              d.ref.localAlias === className &&
-              d.ref.consumerImport == null
-            ),
+          (d) => !isLocalDeclaration(d, className, classMeta.nameSpan),
         );
         filteredDeclarations.unshift(
           metadataToDeclaration(component, classMeta, 'component', parsed.ngContentSelectors),
@@ -1053,10 +1049,8 @@ function compileClasses(file: FileCompilation): string | null | undefined {
       if (ctx.enableHmr) {
         for (const decl of filteredDeclarations) {
           if (
-            decl.name === className &&
-            decl.ref.localAlias === className &&
-            decl.ref.consumerImport == null &&
-            decl.declarationType === 'component'
+            decl.declarationType === 'component' &&
+            isLocalDeclaration(decl, className, classMeta.nameSpan)
           ) {
             continue;
           }
@@ -1530,17 +1524,8 @@ function compileClasses(file: FileCompilation): string | null | undefined {
       // mirroring the reference compiler's naming and conditions.
       // https://github.com/angular/angular/blob/83622ee/packages/compiler-cli/src/ngtsc/annotations/component/src/handler.ts#L2040-L2063
       // https://github.com/angular/angular/blob/83622ee/packages/compiler-cli/src/ngtsc/annotations/common/src/util.ts#L286-L297
-      const isExpressionForwardReference = (d: nga.DeclarationMetadata): boolean => {
-        if (
-          className &&
-          d.name === className &&
-          d.ref.localAlias === className &&
-          d.ref.consumerImport == null
-        ) {
-          return false;
-        }
-        return !!d.isForwardRef;
-      };
+      const isExpressionForwardReference = (d: nga.DeclarationMetadata): boolean =>
+        !isLocalDeclaration(d, className, classMeta.nameSpan) && !!d.isForwardRef;
 
       const hasForwardRef =
         standaloneImportMayBeForwardDeclared ||

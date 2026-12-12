@@ -598,13 +598,24 @@ export function prepareTcbTargets(
   if (tcbTargets.length === 0) return null;
 
   const localClasses = new Map<string, nga.ClassMetadata>();
+  const localClassesByNameSpan = new Map<number, nga.ClassMetadata>();
+  const registerLocalClass = (cls: nga.ClassMetadata) => {
+    if (cls.className) {
+      if (cls.isExported || !localClasses.get(cls.className)?.isExported) {
+        localClasses.set(cls.className, cls);
+      }
+    }
+    if (cls.nameSpan) {
+      localClassesByNameSpan.set(cls.nameSpan.start, cls);
+    }
+  };
   if (classes) {
     for (const cls of classes) {
-      if (cls.className) localClasses.set(cls.className, cls);
+      registerLocalClass(cls);
     }
   } else {
     for (const target of tcbTargets) {
-      if (target.className) localClasses.set(target.className, target.classMeta);
+      registerLocalClass(target.classMeta);
     }
   }
 
@@ -636,7 +647,13 @@ export function prepareTcbTargets(
 
     if (
       !requiresInline &&
-      requiresInlineTypeCheckBlock(comp, adapted.tcbMeta.boundTarget, localClasses)
+      requiresInlineTypeCheckBlock(
+        comp,
+        adapted.tcbMeta.boundTarget,
+        localClasses,
+        filePath,
+        localClassesByNameSpan,
+      )
     ) {
       requiresInline = true;
     }

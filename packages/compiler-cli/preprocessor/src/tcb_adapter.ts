@@ -30,7 +30,12 @@ import {
 
 import type {TcbTargetInput, NgpTypeCheckingConfig} from './tcb.js';
 import * as nga from './types.js';
-import {createForeignComponentMatcher, createSpan, isStaticSourceNode} from './compiler-utils.js';
+import {
+  createForeignComponentMatcher,
+  createSpan,
+  isLocalDeclaration,
+  isStaticSourceNode,
+} from './compiler-utils.js';
 import {NOOP_TRACER, SpanKind, type Tracer} from './perf.js';
 
 export function createInputPropertyMapping(
@@ -170,7 +175,7 @@ export function resolveHostDirectives(
   for (const hd of resolvedHostDirectives) {
     const hostDecl = hd.directive;
     const hostDeclPath = hostDecl.filePath || filePath;
-    const hostKey = `${hostDeclPath}#${hostDecl.name}`;
+    const hostKey = `${hostDeclPath}#${hostDecl.name}#${hostDecl.nameSpan.start}`;
     if (ancestors.has(hostKey)) {
       continue;
     }
@@ -230,11 +235,7 @@ export function adaptTcbInput(
           target.ownDeclaration,
           ...target.declarations.filter(
             (d) =>
-              !(
-                d.name === target.ownDeclaration.name &&
-                d.ref.localAlias === target.ownDeclaration.name &&
-                d.ref.consumerImport == null
-              ),
+              !isLocalDeclaration(d, target.ownDeclaration.name, target.ownDeclaration.nameSpan),
           ),
         ]
       : target.declarations;
@@ -469,7 +470,7 @@ function declarationToMetadata(
     ref: {
       key: (decl.ref.typecheckImport
         ? `${decl.ref.typecheckImport.specifier}#${symbolName}`
-        : `${filePath}#${symbolName}`) as any,
+        : `${filePath}#${symbolName}#${decl.nameSpan.start}`) as any,
       name: symbolName,
       moduleName,
       isLocal,
