@@ -78,17 +78,20 @@ function getFieldManagerFromOptions(options: FieldNodeOptions) {
  * @param options
  */
 function getControlValueSignal<T>(options: CompatFieldNodeOptions) {
-  const value = extractControlPropToSignal<T>(options, (control, destroy$) => {
-    return toSignal(
-      control.valueChanges.pipe(
-        map(() => control.getRawValue()),
-        takeUntil(destroy$),
+  const value = extractControlPropToSignal<T>(
+    options,
+    (control) => control.getRawValue(),
+    (control, destroy$) =>
+      toSignal(
+        control.valueChanges.pipe(
+          map(() => control.getRawValue()),
+          takeUntil(destroy$),
+        ),
+        {
+          initialValue: control.getRawValue(),
+        },
       ),
-      {
-        initialValue: control.getRawValue(),
-      },
-    );
-  }) as WritableSignal<T>;
+  ) as WritableSignal<T>;
 
   value.set = (value: T) => {
     options.control().setValue(value);
@@ -143,6 +146,7 @@ export class CompatStructure extends FieldNodeStructure {
     this.pathKeys = computed(() =>
       this.parent ? [...this.parent.structure.pathKeys(), this.keyInParent()] : [],
     );
+    this.fieldManager.register(this);
   }
 
   override getChild(): FieldNode | undefined {

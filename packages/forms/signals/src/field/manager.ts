@@ -6,7 +6,7 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {APP_ID, effect, Injector, untracked} from '@angular/core';
+import {APP_ID, DestroyRef, effect, Injector, untracked} from '@angular/core';
 import type {FormSubmitOptions} from '../api/types';
 import type {FieldNodeStructure} from './structure';
 
@@ -22,6 +22,12 @@ export class FormFieldManager {
   readonly rootName: string;
   readonly submitOptions: FormSubmitOptions<unknown, unknown> | undefined;
 
+  private destroyed = false;
+
+  get isDestroyed(): boolean {
+    return this.destroyed;
+  }
+
   constructor(
     injector: Injector,
     rootName: string | undefined,
@@ -30,14 +36,44 @@ export class FormFieldManager {
     this.injector = injector;
     this.rootName = rootName ?? `${this.injector.get(APP_ID)}.form${nextFormId++}`;
     this.submitOptions = submitOptions;
+
+    this.injector.get(DestroyRef).onDestroy(() => {
+      this.destroyed = true;
+      this.destroyStructures([...this.structures]);
+    });
   }
 
-  /**
-   * Contains all child field structures that have been created as part of the current form.
-   * New child structures are automatically added when they are created.
-   * Structures are destroyed and removed when they are no longer reachable from the root.
-   */
-  readonly structures = new Set<FieldNodeStructure>();
+  /** All materialized structures whose cleanup still belongs to this manager. */
+  private readonly structures = new Set<FieldNodeStructure>();
+
+  register(structure: FieldNodeStructure): void {
+    if (!this.destroyed) {
+      this.structures.add(structure);
+    }
+  }
+
+  private destroyStructures(structures: FieldNodeStructure[]): void {
+    // Parents are registered before their children. Tear down child field resources first.
+    const errors: unknown[] = [];
+    for (const structure of structures.reverse()) {
+      // A cleanup callback may already have triggered teardown of the whole form.
+      if (!this.structures.delete(structure)) {
+        continue;
+      }
+      try {
+        untracked(() => structure.destroy());
+      } catch (error) {
+        errors.push(error);
+      }
+    }
+
+    if (errors.length === 1) {
+      throw errors[0];
+    }
+    if (errors.length > 1) {
+      throw new AggregateError(errors, ngDevMode ? 'Multiple form fields failed to clean up.' : '');
+    }
+  }
 
   /**
    * Creates an effect that runs when the form's structure changes and checks for structures that
@@ -55,15 +91,21 @@ export class FormFieldManager {
   createFieldManagementEffect(root: FieldNodeStructure): void {
     effect(
       () => {
+        if (this.destroyed) {
+          return;
+        }
+
         const liveStructures = new Set<FieldNodeStructure>();
         this.markStructuresLive(root, liveStructures);
 
-        // Destroy all nodes that are no longer live.
+        let removed: FieldNodeStructure[] | undefined;
         for (const structure of this.structures) {
           if (!liveStructures.has(structure)) {
-            this.structures.delete(structure);
-            untracked(() => structure.destroy());
+            (removed ??= []).push(structure);
           }
+        }
+        if (removed !== undefined) {
+          this.destroyStructures(removed);
         }
       },
       {injector: this.injector},
