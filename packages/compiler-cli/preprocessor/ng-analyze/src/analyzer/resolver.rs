@@ -1,4 +1,5 @@
-use crate::{ClassInfo, DeclarationTuple};
+use crate::types::analysis::DeclarationTarget;
+use crate::ClassInfo;
 use futures::future::{BoxFuture, FutureExt};
 use std::collections::HashSet;
 use std::path::Path;
@@ -9,7 +10,7 @@ use std::path::Path;
 /// the target file has been parsed (running lazy Stage 1 analysis for TS files or definition loading for DTS
 /// files), and traces the symbol through re-exports and wildcard chains recursively to find its origin.
 pub async fn resolve_declaration_async(
-    decl: &DeclarationTuple,
+    decl: &DeclarationTarget,
     module_file: &Path,
     ctx: &crate::QueryCtx,
 ) -> Option<ClassInfo> {

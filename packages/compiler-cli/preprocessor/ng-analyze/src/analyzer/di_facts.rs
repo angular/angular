@@ -11,8 +11,7 @@ use super::utils::{extract_property_key, get_canonical_decorator_name};
 use crate::evaluator::value::{DeclKind, ValueReference};
 use crate::evaluator::{evaluate_expression, EvalInput, Resolved, ResolvedValue};
 use crate::query::{FileId, QueryCtx, ReferenceId};
-use crate::types::analysis::Reference;
-use crate::DeclarationTuple;
+use crate::types::analysis::{DeclarationTarget, Reference};
 
 const INJECTABLE_REGISTERING_DECORATORS: [&str; 5] =
     ["Component", "Directive", "Pipe", "Injectable", "NgModule"];
@@ -69,7 +68,7 @@ pub struct ClassDiFacts {
     pub is_injectable: bool,
     pub ctor_param_count: Option<usize>,
     pub ctor_deps_invalid: bool,
-    pub super_class: Option<DeclarationTuple>,
+    pub super_class: Option<DeclarationTarget>,
 }
 
 /// Facts for a `.ts` class.
@@ -78,7 +77,7 @@ pub(crate) fn ts_class_di_facts<'a>(
     reference_id: ReferenceId,
     semantic: &Semantic<'a>,
     angular_imports: &AngularImports,
-    super_class: Option<DeclarationTuple>,
+    super_class: Option<DeclarationTarget>,
     ctor_params_di: Option<&[super::CtorParamDi]>,
 ) -> Option<ClassDiFacts> {
     let class_name = class.id.as_ref()?.name.to_string();
@@ -100,7 +99,7 @@ pub(crate) fn ts_class_di_facts<'a>(
 pub(crate) fn dts_class_di_facts(
     class: &Class<'_>,
     reference_id: ReferenceId,
-    super_class: Option<DeclarationTuple>,
+    super_class: Option<DeclarationTarget>,
 ) -> Option<ClassDiFacts> {
     let class_name = class.id.as_ref()?.name.to_string();
     let is_injectable = class.body.body.iter().any(|element| {
@@ -133,7 +132,7 @@ pub(crate) fn index_di_facts(facts: Vec<ClassDiFacts>) -> HashMap<String, ClassD
 
 /// The facts of the class `decl` names from `module_file`, following re-exports.
 async fn resolve_di_facts(
-    decl: &DeclarationTuple,
+    decl: &DeclarationTarget,
     module_file: &std::path::Path,
     ctx: &QueryCtx,
 ) -> Option<ClassDiFacts> {
