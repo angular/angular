@@ -40,7 +40,9 @@ pub(crate) async fn resolve_reference_async(
     ctx: &QueryContext,
 ) -> Option<crate::ClassInfo> {
     let evaluated_file = ctx.analyze_file_evaluated(reference.file).await;
-    evaluated_file.class_index.get(&reference.name).cloned()
+    evaluated_file
+        .lookup_class(reference.reference_id(), &reference.name)
+        .cloned()
 }
 
 /// Resolve a scope declaration or imported NgModule. Under a bounded local scope, read Stage-1
@@ -57,7 +59,9 @@ async fn resolve_scope_reference(
     }
 
     let syntax = ctx.analyze_file_syntax(reference.file).await;
-    let mut info = syntax.class_index.get(&reference.name)?.clone();
+    let mut info = syntax
+        .lookup_class(reference.reference_id(), &reference.name)?
+        .clone();
     if let Some(class) = syntax
         .classes
         .iter()
@@ -435,6 +439,7 @@ impl QueryEngine {
         crate::types::analysis::Reference {
             file: info.reference_id.file,
             name: info.class_name.clone(),
+            symbol_id: Some(info.reference_id.symbol),
             owning_reference: None,
             aliases,
             is_default_export: r.is_default_export,
@@ -459,10 +464,11 @@ fn find_ng_module(
 /// at that position (updating `reference` / `owning_reference` to the latest re-export or local
 /// declaration, matching ngtsc's `LocalModuleScopeRegistry.getExportedScope` / `compilationDirectives`).
 fn deduplicate_ngmodule_scope(declarations: Vec<DeclarationData>) -> Vec<DeclarationData> {
-    let mut index_by_id: HashMap<DeclKey, usize> = HashMap::with_capacity(declarations.len());
+    let mut index_by_id: HashMap<crate::types::analysis::Reference, usize> =
+        HashMap::with_capacity(declarations.len());
     let mut result: Vec<DeclarationData> = Vec::with_capacity(declarations.len());
     for decl in declarations {
-        let key = (decl.reference.file, decl.reference.name.clone());
+        let key = decl.reference.clone();
         if let Some(&idx) = index_by_id.get(&key) {
             result[idx] = decl;
         } else {

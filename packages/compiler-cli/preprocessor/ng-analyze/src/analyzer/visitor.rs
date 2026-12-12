@@ -761,9 +761,16 @@ fn process_class_common<'a>(
         data.is_structural = is_structural;
     }
 
-    let is_exported = class_name
-        .as_ref()
-        .is_some_and(|name| local_exported_names.contains(name.as_str()));
+    let is_top_level = matches!(
+        semantic.nodes().parent_kind(class_node_id),
+        oxc_ast::AstKind::Program(_)
+            | oxc_ast::AstKind::ExportDeclaration(_)
+            | oxc_ast::AstKind::ExportDefaultDeclaration(_)
+    );
+    let is_exported = is_top_level
+        && class_name
+            .as_ref()
+            .is_some_and(|name| local_exported_names.contains(name.as_str()));
 
     let decorated_span = oxc_span::Span::new(
         declaration_statement_start(class, class_node_id, semantic),
@@ -1193,7 +1200,7 @@ fn apply_ngmodule_schemas_local(
     classes: &mut [ClassData],
     mut registrations: Option<&mut [RegistrationInfo]>,
 ) {
-    let mut module_schemas: Vec<(String, Vec<String>)> = Vec::new();
+    let mut module_schemas: Vec<(Option<ReferenceId>, String, Vec<String>)> = Vec::new();
 
     for class in classes.iter() {
         let Some(module) = class.as_ng_module() else {
@@ -1206,7 +1213,7 @@ fn apply_ngmodule_schemas_local(
             continue;
         };
         for decl in decls {
-            module_schemas.push((decl.name().to_string(), schemas.clone()));
+            module_schemas.push((decl.reference_id(), decl.name().to_string(), schemas.clone()));
         }
     }
 
@@ -1218,11 +1225,13 @@ fn apply_ngmodule_schemas_local(
         let Some(name) = class.class_name.clone() else {
             continue;
         };
+        let class_ref_id = class.reference_id;
         let Some(component) = class.as_component_mut() else {
             continue;
         };
-        for (decl_name, schemas) in &module_schemas {
-            if &name != decl_name {
+        for (decl_ref_id, decl_name, schemas) in &module_schemas {
+            let matches = decl_ref_id.map_or_else(|| &name == decl_name, |id| class_ref_id == id);
+            if !matches {
                 continue;
             }
             let mut combined = component.schemas.clone().unwrap_or_default();
@@ -1242,8 +1251,10 @@ fn apply_ngmodule_schemas_local(
         if reg.class_type != crate::ClassType::Component {
             continue;
         }
-        for (decl_name, schemas) in &module_schemas {
-            if &reg.class_name != decl_name {
+        for (decl_ref_id, decl_name, schemas) in &module_schemas {
+            let matches =
+                decl_ref_id.map_or_else(|| &reg.class_name == decl_name, |id| reg.reference_id == id);
+            if !matches {
                 continue;
             }
             let mut combined = reg.schemas.clone().unwrap_or_default();
@@ -1262,14 +1273,24 @@ pub fn resolve_local_imports(
     source_text: &str,
     converter: &Utf8ToUtf16,
 ) {
-    let mut local_registry = std::collections::HashMap::new();
+    let mut symbol_registry = std::collections::HashMap::new();
+    let mut name_registry = std::collections::HashMap::new();
     for class in classes.iter() {
+        symbol_registry.insert(class.reference_id, class.clone());
         if let Some(ref name) = class.class_name {
-            local_registry.insert(name.clone(), class.clone());
+            name_registry.insert(name.clone(), class.clone());
         }
     }
 
+    let lookup_local = |file_id: crate::query::FileId, imp: &super::imports::ImportInfo| {
+        match imp.target_symbol_id {
+            Some(sym) => symbol_registry.get(&ReferenceId::new(file_id, sym)),
+            None => name_registry.get(&imp.local_name),
+        }
+    };
+
     for class in classes.iter_mut() {
+        let file_id = class.reference_id.file;
         let DecoratorData::Component(component) = &mut class.decorator else {
             continue;
         };
@@ -1286,7 +1307,7 @@ pub fn resolve_local_imports(
             if imp.import_source.is_some() {
                 continue;
             }
-            let Some(local_class) = local_registry.get(&imp.local_name) else {
+            let Some(local_class) = lookup_local(file_id, imp) else {
                 continue;
             };
 
@@ -1318,13 +1339,15 @@ pub fn resolve_local_imports(
                 Vec<crate::types::analysis::DeclarationData>,
             > = std::collections::HashMap::new();
 
-            let mut name_to_blocks: std::collections::HashMap<String, Vec<String>> =
-                std::collections::HashMap::new();
+            let mut target_to_blocks: std::collections::HashMap<
+                (Option<oxc_semantic::SymbolId>, String),
+                Vec<String>,
+            > = std::collections::HashMap::new();
             if let Some(ref by_block) = component.parsed_deferred_imports_by_block {
                 for (block_name, block_imps) in by_block {
                     for imp in block_imps {
-                        name_to_blocks
-                            .entry(imp.local_name.clone())
+                        target_to_blocks
+                            .entry((imp.target_symbol_id, imp.local_name.clone()))
                             .or_default()
                             .push(block_name.clone());
                     }
@@ -1335,7 +1358,7 @@ pub fn resolve_local_imports(
                 if imp.import_source.is_some() {
                     continue;
                 }
-                let Some(local_class) = local_registry.get(&imp.local_name) else {
+                let Some(local_class) = lookup_local(file_id, imp) else {
                     continue;
                 };
 
@@ -1347,7 +1370,9 @@ pub fn resolve_local_imports(
                     converter,
                 ) {
                     decl.is_explicitly_deferred = true;
-                    if let Some(blocks) = name_to_blocks.get(&imp.local_name) {
+                    if let Some(blocks) =
+                        target_to_blocks.get(&(imp.target_symbol_id, imp.local_name.clone()))
+                    {
                         decl.deferred_blocks = Some(blocks.clone());
                         for b in blocks {
                             resolved_def_by_block

@@ -12,10 +12,13 @@ use crate::evaluator::Resolved;
 use crate::query::ReferenceId;
 
 /// The `imports` entries a class declares, in the shape `may_export_providers` resolves them by.
-fn declaration_targets(imports: &[ImportInfo]) -> Vec<crate::types::analysis::DeclarationTarget> {
+fn declaration_targets(
+    imports: &[ImportInfo],
+    file_id: crate::query::FileId,
+) -> Vec<crate::types::analysis::DeclarationTarget> {
     imports
         .iter()
-        .map(ImportInfo::to_declaration_target)
+        .map(|i| i.to_declaration_target(file_id))
         .collect()
 }
 
@@ -4465,6 +4468,7 @@ impl ClassData {
             let self_ref = crate::types::analysis::Reference {
                 file: self.reference_id.file,
                 name: name.clone(),
+                symbol_id: Some(self.reference_id.symbol),
                 owning_reference: None,
                 aliases: alias_map,
                 is_default_export: false,
@@ -5413,8 +5417,14 @@ impl ClassData {
         // Both a standalone component's and an NgModule's `imports` feed the recursive
         // provider question in `may_export_providers`.
         let raw_imports = match &self.decorator {
-            DecoratorData::Component(c) => Some(declaration_targets(&c.parsed_imports)),
-            DecoratorData::NgModule(m) => Some(declaration_targets(&m.parsed_imports)),
+            DecoratorData::Component(c) => Some(declaration_targets(
+                &c.parsed_imports,
+                self.reference_id.file,
+            )),
+            DecoratorData::NgModule(m) => Some(declaration_targets(
+                &m.parsed_imports,
+                self.reference_id.file,
+            )),
             _ => None,
         };
 

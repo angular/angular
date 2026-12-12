@@ -724,6 +724,10 @@ async fn resolve_signal_facts(
     module_file: &Path,
     ctx: &QueryCtx,
 ) -> Option<ClassSignalFacts> {
+    if let Some(local_ref) = decl.local_ref {
+        let syntax = ctx.analyze_file_syntax(local_ref.file).await;
+        return syntax.signal_facts.get(&local_ref).cloned();
+    }
     let mut visited = HashSet::new();
     let Ok(Some(resolved)) = crate::evaluator::cross_file::cross_file_resolve(
         ctx,
