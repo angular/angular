@@ -29,6 +29,7 @@ import {
   ActivatedRouteSnapshot,
   BaseRouteReuseStrategy,
   DetachedRouteHandle,
+  NavigationEnd,
   NavigationError,
   nonBlocking,
   provideRouter,
@@ -45,7 +46,7 @@ import {
   withRouterConfig,
   withRouterResources,
 } from '@angular/router';
-import {of} from 'rxjs';
+import {of, Subject} from 'rxjs';
 import {delay} from 'rxjs/operators';
 import {timeout, useAutoTick} from '../../private/testing/src/utils';
 import {RouterTestingHarness} from '../testing';
@@ -2291,6 +2292,72 @@ describe('Router resources integration', () => {
         expect(getReuseChecks()).toBe(0);
         expect(activeRoute.routeConfig?.data?.['version']).toBe('v1');
       });
+    });
+  });
+
+  describe('Async activation timing', () => {
+    it('should activate routes asynchronously after resolvers emit when withRouterResources is enabled', async () => {
+      const resolver$ = new Subject<string>();
+      const events: string[] = [];
+
+      const {harness, router} = await setupRouter([
+        {
+          path: 'test',
+          component: TargetCmp,
+          resolve: {data: () => resolver$},
+        },
+      ]);
+
+      router.events.subscribe((e) => {
+        if (e instanceof NavigationEnd) {
+          events.push('NavigationEnd');
+        }
+      });
+
+      const navPromise = harness.navigateByUrl('/test');
+      await timeout();
+
+      events.push('before-next');
+      resolver$.next('value');
+      events.push('after-next');
+      await navPromise;
+
+      expect(events).toEqual(['before-next', 'after-next', 'NavigationEnd']);
+    });
+
+    it('should keep synchronous post-resolver activation when withRouterResources is disabled', async () => {
+      const resolver$ = new Subject<string>();
+      const events: string[] = [];
+
+      TestBed.configureTestingModule({
+        providers: [
+          provideRouter([
+            {
+              path: 'test',
+              component: TargetCmp,
+              resolve: {data: () => resolver$},
+            },
+          ]),
+        ],
+      });
+      const harness = await RouterTestingHarness.create();
+      const router = TestBed.inject(Router);
+
+      router.events.subscribe((e) => {
+        if (e instanceof NavigationEnd) {
+          events.push('NavigationEnd');
+        }
+      });
+
+      const navPromise = harness.navigateByUrl('/test');
+      await timeout();
+
+      events.push('before-next');
+      resolver$.next('value');
+      events.push('after-next');
+      await navPromise;
+
+      expect(events).toEqual(['before-next', 'NavigationEnd', 'after-next']);
     });
   });
 });
