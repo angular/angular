@@ -2554,10 +2554,7 @@ impl QueryEngine {
                     crate::analyzer::DecoratorData::Component(_)
                 ) {
                     let fallback_own;
-                    let own_signals = match class_name
-                        .as_deref()
-                        .and_then(|name| local_result.signal_facts.get(name))
-                    {
+                    let own_signals = match local_result.signal_facts.get(&reference_id) {
                         Some(facts) => &facts.own,
                         None => {
                             fallback_own = crate::analyzer::signal_facts::OwnSignalFacts {
@@ -2577,9 +2574,7 @@ impl QueryEngine {
                 }
             }
 
-            let own_facts = class_name
-                .as_deref()
-                .and_then(|name| local_result.di_facts.get(name));
+            let own_facts = local_result.di_facts.get(&reference_id);
             class.di_issues = class.inherited_ctor_issues(own_facts, ctx).await;
             let provider_issues = class.undecorated_provider_issues(ctx).await;
             class.di_issues.extend(provider_issues);
@@ -2665,14 +2660,7 @@ impl QueryEngine {
                         &directive.duplicate_declaring_ng_modules,
                     )
                     .await;
-                optimize_directive(
-                    ctx,
-                    &file_path,
-                    reference_id,
-                    class_name.as_deref(),
-                    directive,
-                )
-                .await;
+                optimize_directive(ctx, &file_path, reference_id, directive).await;
             } else if let DecoratorData::Pipe(pipe) = &mut class.decorator {
                 let mapping = ctx.component_mapping_for(reference_id.file).await;
                 (

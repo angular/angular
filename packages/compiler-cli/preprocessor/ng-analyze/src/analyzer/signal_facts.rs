@@ -79,10 +79,10 @@ pub(crate) fn dts_class_signal_facts<'a, 's>(
 
 pub(crate) fn index_signal_facts(
     facts: Vec<ClassSignalFacts>,
-) -> HashMap<String, ClassSignalFacts> {
+) -> HashMap<ReferenceId, ClassSignalFacts> {
     facts
         .into_iter()
-        .map(|facts| (facts.class_name.clone(), facts))
+        .map(|facts| (facts.reference_id, facts))
         .collect()
 }
 
@@ -738,12 +738,10 @@ async fn resolve_signal_facts(
     };
     let decl_file_id = ctx.engine.intern_path(&resolved.file_path);
     let syntax = ctx.analyze_file_syntax(decl_file_id).await;
-    let parsed = ctx.parse_file(decl_file_id).await;
-    let guard = parsed.lock().unwrap();
-    guard.with_dependent(|_, dep| {
-        let symbol_name = dep.semantic.scoping().symbol_name(resolved.symbol_id);
-        syntax.signal_facts.get(symbol_name).cloned()
-    })
+    syntax
+        .signal_facts
+        .get(&ReferenceId::new(decl_file_id, resolved.symbol_id))
+        .cloned()
 }
 
 /// Flatten `own` signal members with inherited signal members along the `extends` chain,
