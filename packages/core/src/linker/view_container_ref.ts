@@ -56,6 +56,7 @@ import {
 import {NAMESPACE_URIS} from '../render3/namespaces';
 import {assertTNodeType} from '../render3/node_assert';
 import {destroyLView} from '../render3/node_manipulation';
+import {handleViewError} from '../render3/instructions/change_detection';
 import {getCurrentTNode, getLView} from '../render3/state';
 import {
   getParentInjectorIndex,
@@ -323,7 +324,7 @@ class R3ViewContainerRef extends ViewContainerRef {
   constructor(
     private _lContainer: LContainer,
     private _hostTNode: TElementNode | TContainerNode | TElementContainerNode,
-    private _hostLView: LView,
+    readonly _hostLView: LView,
   ) {
     super();
   }
@@ -674,6 +675,24 @@ class R3ViewContainerRef extends ViewContainerRef {
 
 function getViewRefs(lContainer: LContainer): ViewRef[] | null {
   return lContainer[VIEW_REFS] as ViewRef[];
+}
+
+/**
+ * Routes an error thrown while rendering into a `ViewContainerRef` outside of its host view's
+ * creation or refresh pass (for example a component created in response to an async event)
+ * through the error boundaries that enclose the container, like an error thrown during change
+ * detection of the host view.
+ *
+ * Rethrows the error when called synchronously within the host view's creation or refresh pass,
+ * since it already propagates through the enclosing boundaries, and when no boundary handles it.
+ */
+export function handleViewContainerError(viewContainerRef: ViewContainerRef, error: unknown): void {
+  const hostLView =
+    viewContainerRef instanceof R3ViewContainerRef ? viewContainerRef._hostLView : null;
+  if (hostLView === null || getLView() === hostLView) {
+    throw error;
+  }
+  handleViewError(hostLView, error);
 }
 
 function getOrCreateViewRefs(lContainer: LContainer): ViewRef[] {

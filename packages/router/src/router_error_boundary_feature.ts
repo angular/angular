@@ -6,7 +6,12 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {InjectionToken, type EnvironmentInjector, type ErrorDetails} from '@angular/core';
+import {
+  InjectionToken,
+  type EnvironmentInjector,
+  type ErrorDetails,
+  type ViewContainerRef,
+} from '@angular/core';
 
 import type {RouterOutlet} from './directives/router_outlet';
 import type {ChildrenOutletContexts} from './router_outlet_context';
@@ -23,6 +28,19 @@ export interface RouterErrorBoundaryHandler {
   handleError(
     error: Error,
     details: ErrorDetails | undefined,
+    outlet: RouterOutlet,
+    activatedRoute: ActivatedRoute,
+    environmentInjector: EnvironmentInjector,
+    childContexts: ChildrenOutletContexts,
+  ): void;
+
+  /**
+   * Handles an error thrown while the outlet creates the routed component. Errors that the route
+   * does not handle are passed on to the error boundaries that enclose the outlet's `location`.
+   */
+  handleActivationError(
+    error: Error,
+    location: ViewContainerRef,
     outlet: RouterOutlet,
     activatedRoute: ActivatedRoute,
     environmentInjector: EnvironmentInjector,
