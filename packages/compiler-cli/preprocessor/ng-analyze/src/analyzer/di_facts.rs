@@ -123,10 +123,10 @@ pub(crate) fn dts_class_di_facts(
     })
 }
 
-pub(crate) fn index_di_facts(facts: Vec<ClassDiFacts>) -> HashMap<String, ClassDiFacts> {
+pub(crate) fn index_di_facts(facts: Vec<ClassDiFacts>) -> HashMap<ReferenceId, ClassDiFacts> {
     facts
         .into_iter()
-        .map(|facts| (facts.class_name.clone(), facts))
+        .map(|facts| (facts.reference_id, facts))
         .collect()
 }
 
@@ -150,20 +150,22 @@ async fn resolve_di_facts(
     };
     let decl_file_id = ctx.engine.intern_path(&resolved.file_path);
     let syntax = ctx.analyze_file_syntax(decl_file_id).await;
-    let parsed = ctx.parse_file(decl_file_id).await;
-    let guard = parsed.lock().unwrap();
-    guard.with_dependent(|_, dep| {
-        let symbol_name = dep.semantic.scoping().symbol_name(resolved.symbol_id);
-        syntax.di_facts.get(symbol_name).cloned()
-    })
+    syntax
+        .di_facts
+        .get(&ReferenceId::new(decl_file_id, resolved.symbol_id))
+        .cloned()
 }
 
 /// The facts of the class a reference points at.
 async fn referenced_di_facts(reference: &ValueReference, ctx: &QueryCtx) -> Option<ClassDiFacts> {
-    ctx.analyze_file_syntax(reference.file)
-        .await
+    let syntax = ctx.analyze_file_syntax(reference.file).await;
+    if let Some(ref_id) = reference.reference_id {
+        return syntax.di_facts.get(&ref_id).cloned();
+    }
+    syntax
         .di_facts
-        .get(&reference.name)
+        .values()
+        .find(|facts| facts.class_name == reference.name)
         .cloned()
 }
 

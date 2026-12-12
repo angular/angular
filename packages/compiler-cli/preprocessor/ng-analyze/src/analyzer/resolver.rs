@@ -1,3 +1,4 @@
+use crate::query::ReferenceId;
 use crate::types::analysis::DeclarationTarget;
 use crate::ClassInfo;
 use futures::future::{BoxFuture, FutureExt};
@@ -28,12 +29,10 @@ pub async fn resolve_declaration_async(
     };
     let decl_file_id = ctx.engine.intern_path(&resolved.file_path);
     let evaluated = ctx.analyze_file_evaluated(decl_file_id).await;
-    let parsed = ctx.parse_file(decl_file_id).await;
-    let guard = parsed.lock().unwrap();
-    guard.with_dependent(|_, dep| {
-        let symbol_name = dep.semantic.scoping().symbol_name(resolved.symbol_id);
-        evaluated.class_index.get(symbol_name).cloned()
-    })
+    evaluated
+        .symbol_index
+        .get(&ReferenceId::new(decl_file_id, resolved.symbol_id))
+        .cloned()
 }
 
 fn field_key(field: &crate::AngularFieldMetadata) -> Option<(&str, &str)> {

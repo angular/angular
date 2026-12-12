@@ -730,10 +730,11 @@ pub struct FileData {
     pub(crate) class_index: Arc<HashMap<String, ClassInfo>>,
     /// Declared classes keyed by `ReferenceId` (same Stage 1 selector caveat as `class_index`).
     pub(crate) symbol_index: Arc<HashMap<ReferenceId, ClassInfo>>,
-    /// Constructor facts for every class in the file, decorated or not, keyed by name.
-    pub(crate) di_facts: Arc<HashMap<String, crate::analyzer::di_facts::ClassDiFacts>>,
-    /// Signal member facts for every class in the file, decorated or not, keyed by name.
-    pub(crate) signal_facts: Arc<HashMap<String, crate::analyzer::signal_facts::ClassSignalFacts>>,
+    /// Constructor facts for every class in the file, decorated or not, keyed by `ReferenceId`.
+    pub(crate) di_facts: Arc<HashMap<ReferenceId, crate::analyzer::di_facts::ClassDiFacts>>,
+    /// Signal member facts for every class in the file, decorated or not, keyed by `ReferenceId`.
+    pub(crate) signal_facts:
+        Arc<HashMap<ReferenceId, crate::analyzer::signal_facts::ClassSignalFacts>>,
     /// Facts for the top-level function declarations, keyed by name.
     pub(crate) function_facts: Arc<HashMap<String, crate::analyzer::transforms::FunctionFacts>>,
     /// Re-export table (`export … from …`).
@@ -757,6 +758,20 @@ pub struct FileData {
 }
 
 impl FileData {
+    /// Look up an Angular-decorated class in this file. When `reference_id` is present, matches
+    /// strictly by symbol identity so a non-Angular local class cannot accidentally resolve to
+    /// another same-named decorated class in a different block scope.
+    pub(crate) fn lookup_class(
+        &self,
+        reference_id: Option<ReferenceId>,
+        name: &str,
+    ) -> Option<&ClassInfo> {
+        match reference_id {
+            Some(ref_id) => self.symbol_index.get(&ref_id),
+            None => self.class_index.get(name),
+        }
+    }
+
     pub(crate) fn is_dts(&self) -> bool {
         self.format.is_some_and(crate::host::ModuleFormat::is_dts)
     }

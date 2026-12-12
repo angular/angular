@@ -194,7 +194,8 @@ async fn resolve_host_directive_class(
                 .to_string()
         })
     };
-    let class_info = evaluated.class_index.get(&symbol_name).cloned();
+    let ref_id = ReferenceId::new(decl_file_id, decl.symbol_id);
+    let class_info = evaluated.symbol_index.get(&ref_id).cloned();
 
     Some(HostDirectiveClass {
         reference: crate::types::analysis::Reference {
@@ -507,10 +508,9 @@ async fn resolve_own_host_directives(
     ctx: &QueryCtx,
     file_path: &Path,
     reference_id: ReferenceId,
-    class_name: Option<&str>,
 ) -> Option<Vec<ResolvedHostDirective>> {
     let evaluated = ctx.analyze_file_evaluated(reference_id.file).await;
-    let class_info = evaluated.class_index.get(class_name?)?;
+    let class_info = evaluated.symbol_index.get(&reference_id)?;
     let flattened = flatten_class_info(class_info.clone(), ctx).await;
     resolve_host_directives_for_class(
         ctx,
@@ -530,7 +530,6 @@ pub async fn optimize_directive(
     ctx: &QueryCtx,
     file_path: &Path,
     reference_id: ReferenceId,
-    class_name: Option<&str>,
     directive: &mut DirectiveData,
 ) {
     if directive.has_host_directives_shape_error() {
@@ -538,7 +537,7 @@ pub async fn optimize_directive(
         return;
     }
     directive.resolved_host_directives =
-        resolve_own_host_directives(ctx, file_path, reference_id, class_name).await;
+        resolve_own_host_directives(ctx, file_path, reference_id).await;
     directive.host_directive_diagnostics =
         validate_own_host_directives(ctx, file_path, reference_id, directive).await;
     if !directive.host_directive_diagnostics.is_empty() {
@@ -836,7 +835,7 @@ pub async fn optimize_component(
     // The component's own host directives go on its host element, ahead of the component itself
     // (ngtsc's `directivesOnHost`). Like any host directive they stay out of its template scope.
     component.resolved_host_directives =
-        resolve_own_host_directives(ctx, file_path, reference_id, class_name).await;
+        resolve_own_host_directives(ctx, file_path, reference_id).await;
     component.directive.host_directive_diagnostics =
         validate_own_host_directives(ctx, file_path, reference_id, &component.directive).await;
 
@@ -1107,7 +1106,7 @@ async fn optimize_component_scope(
                 let decl_class = syntax_file
                     .classes
                     .iter()
-                    .find(|c| c.class_name.as_deref() == Some(&reference.name));
+                    .find(|c| c.reference_id == class_info.reference_id);
                 let decl_span_start = decl_class.map(|c| c.span.start).unwrap_or(0);
                 let is_fw = *is_forward_ref || (same_file && decl_span_start > comp_span_start);
 
@@ -1342,7 +1341,7 @@ async fn optimize_component_scope(
                 let decl_class = syntax_file
                     .classes
                     .iter()
-                    .find(|c| c.class_name.as_deref() == Some(&reference.name));
+                    .find(|c| c.reference_id == class_info.reference_id);
                 let decl_span_start = decl_class.map(|c| c.span.start).unwrap_or(0);
                 let is_fw = *is_forward_ref || (same_file && decl_span_start > comp_span_start);
 
