@@ -78,27 +78,33 @@ export const MetadataReducer = {
     };
   },
 
-  /** Creates a reducer that accumulates the min of its individual item values. */
+  /**
+   * Creates a reducer that accumulates the min of its individual item values. `NaN` and invalid
+   * dates are ignored.
+   */
   min<T extends Date | number>(): MetadataReducer<T | undefined, T | undefined> {
     return {
       reduce: (acc, item) => {
-        if (acc === undefined || item === undefined) {
-          return acc ?? item;
+        if (isMissingLimit(item)) {
+          return acc;
         }
-        return item < acc ? item : acc;
+        return acc === undefined || item < acc ? item : acc;
       },
       getInitial: () => undefined,
     };
   },
 
-  /** Creates a reducer that accumulates a the max of its individual item values. */
+  /**
+   * Creates a reducer that accumulates the max of its individual item values. `NaN` and invalid
+   * dates are ignored.
+   */
   max<T extends Date | number>(): MetadataReducer<T | undefined, T | undefined> {
     return {
       reduce: (acc, item) => {
-        if (acc === undefined || item === undefined) {
-          return acc ?? item;
+        if (isMissingLimit(item)) {
+          return acc;
         }
-        return item > acc ? item : acc;
+        return acc === undefined || item > acc ? item : acc;
       },
       getInitial: () => undefined,
     };
@@ -123,6 +129,15 @@ export const MetadataReducer = {
   /** Creates a reducer that always takes the next individual item value as the accumulated value. */
   override,
 } as const;
+
+/**
+ * Whether a limit is `undefined`, `NaN` or an invalid date. Validators such as `min` and `minDate`
+ * already treat these as no limit, so the `min` and `max` reducers skip them too. Otherwise a `NaN`
+ * would win over every other value: comparisons with `NaN` are always `false`.
+ */
+function isMissingLimit(value: Date | number | undefined): value is undefined {
+  return value === undefined || Number.isNaN(typeof value === 'number' ? value : value.getTime());
+}
 
 function override<T>(): MetadataReducer<T | undefined, T>;
 function override<T>(getInitial: () => T): MetadataReducer<T, T>;

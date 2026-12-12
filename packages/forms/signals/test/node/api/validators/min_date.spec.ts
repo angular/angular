@@ -67,4 +67,20 @@ describe('minDate validator', () => {
 
     expect(f().errors()).toEqual([]);
   });
+
+  it('ignores an invalid minimum date when merging', () => {
+    const today = new Date('2026-04-01');
+    const model = signal(new Date('2026-03-31'));
+    const f = form(
+      model,
+      (p) => {
+        minDate(p, new Date('invalid'));
+        minDate(p, today);
+      },
+      {injector: TestBed.inject(Injector)},
+    );
+
+    expect(f().min?.()).toBe(today);
+    expect(f().errors()).toEqual([minDateError(today, {fieldTree: f})]);
+  });
 });
