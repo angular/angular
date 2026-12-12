@@ -29,7 +29,7 @@ import {HttpHeaders} from './headers';
 import {HttpParams} from './params';
 import {HttpRequest} from './request';
 import {HttpResourceOptions, HttpResourceRef, HttpResourceRequest} from './resource_api';
-import {HttpErrorResponse, HttpEventType, HttpProgressEvent} from './response';
+import {HttpErrorResponse, HttpEventType, HttpProgressEvent, HttpResponse} from './response';
 import {CACHE_OPTIONS, HTTP_TRANSFER_CACHE_ORIGIN_MAP} from './transfer_cache';
 
 /**
@@ -238,32 +238,6 @@ function makeHttpResourceFn<TRaw>(responseType: ResponseType) {
     }
     const injector = options?.injector ?? inject(Injector);
 
-    const cacheOptions = injector.get(CACHE_OPTIONS, null, {optional: true});
-    const transferState = cacheOptions?.getTransferState(injector) ?? null;
-    const originMap = injector.get(HTTP_TRANSFER_CACHE_ORIGIN_MAP, null, {optional: true});
-
-    const getInitialStream = (req: HttpRequest<unknown> | undefined) => {
-      if (cacheOptions && transferState && req) {
-        const cachedResponse = cacheOptions.readCache(req, cacheOptions, transferState, originMap);
-        if (cachedResponse) {
-          try {
-            const body = cachedResponse.body as TRaw;
-            const parsed = options?.parse ? options.parse(body) : (body as unknown as TResult);
-            return signal({value: parsed});
-          } catch (e) {
-            if (typeof ngDevMode === 'undefined' || ngDevMode) {
-              console.warn(
-                `Angular detected an error while parsing the cached response for the httpResource at \`${req.url}\`. ` +
-                  `The resource will fall back to its default value and try again asynchronously.`,
-                e,
-              );
-            }
-          }
-        }
-      }
-      return undefined;
-    };
-
     return new HttpResourceImpl(
       injector,
       (ctx: ResourceParamsContext) => normalizeRequest(ctx, request, responseType),
@@ -271,9 +245,111 @@ function makeHttpResourceFn<TRaw>(responseType: ResponseType) {
       options?.debugName,
       options?.parse as (value: unknown) => TResult,
       options?.equal as ValueEqualityFn<unknown>,
-      getInitialStream,
+      createTransferCacheReader(injector),
     ) as HttpResourceRef<TResult>;
   };
+}
+
+/**
+ * Creates a function that reads the response cached in `TransferState` for a request, or returns
+ * `null` if there is none. Returns `undefined` if the transfer cache isn't available (e.g. in an
+ * app rendered on the client only), in which case nothing has to be read.
+ */
+function createTransferCacheReader(
+  injector: Injector,
+): ((request: HttpRequest<unknown>) => HttpResponse<unknown> | null) | undefined {
+  const cacheOptions = injector.get(CACHE_OPTIONS, null, {optional: true});
+  const transferState = cacheOptions?.getTransferState(injector) ?? null;
+  if (!cacheOptions || !transferState) {
+    return undefined;
+  }
+  const originMap = injector.get(HTTP_TRANSFER_CACHE_ORIGIN_MAP, null, {optional: true});
+  return (request) => cacheOptions.readCache(request, cacheOptions, transferState, originMap);
+}
+
+/** The parts of a response cached in `TransferState` that an `httpResource` exposes. */
+interface CachedResponse<T> extends InitialResponse {
+  value: T;
+}
+
+/** The metadata of a response cached in `TransferState`. */
+interface InitialResponse {
+  headers: HttpHeaders;
+  status: number;
+}
+
+/**
+ * Parses a response cached in `TransferState`. Returns `null` if there is no such response or if
+ * it can't be parsed, in which case the resource requests it again.
+ */
+function parseCachedResponse<T>(
+  request: HttpRequest<unknown>,
+  response: HttpResponse<unknown> | null,
+  parse: ((value: unknown) => T) | undefined,
+): CachedResponse<T> | null {
+  if (!response) {
+    return null;
+  }
+  try {
+    return {
+      value: parse ? parse(response.body) : (response.body as T),
+      headers: response.headers,
+      status: response.status,
+    };
+  } catch (e) {
+    if (typeof ngDevMode === 'undefined' || ngDevMode) {
+      console.warn(
+        `Angular detected an error while parsing the cached response for the httpResource at \`${request.url}\`. ` +
+          `The resource will fall back to its default value and try again asynchronously.`,
+        e,
+      );
+    }
+    return null;
+  }
+}
+
+/**
+ * Keeps the response cached in `TransferState` for the first request of an `httpResource`. The
+ * response is read and parsed only once, so that the value, `headers` and `statusCode`, which are
+ * computed separately, all come from it. Only the parts the resource exposes are kept, and only as
+ * long as they can still be used: the value until it is handed to the resource, and the headers
+ * and status code until the resource moves to another request, reloads or gets a value set.
+ */
+function createInitialResponseCache<T>(
+  readCachedResponse: (request: HttpRequest<unknown>) => HttpResponse<unknown> | null,
+  parse: ((value: unknown) => T) | undefined,
+) {
+  let initial: (InitialResponse & {request: HttpRequest<unknown>}) | null | undefined;
+  let initialValue: ResourceStreamItem<T> | undefined;
+  const release = (): void => {
+    initial = null;
+    initialValue = undefined;
+  };
+  const get = (request: HttpRequest<unknown> | undefined): InitialResponse | null => {
+    if (initial === undefined) {
+      const response = request
+        ? parseCachedResponse(request, readCachedResponse(request), parse)
+        : null;
+      if (response) {
+        initial = {request: request!, headers: response.headers, status: response.status};
+        initialValue = {value: response.value};
+      } else {
+        release();
+      }
+    } else if (initial !== null && initial.request !== request) {
+      release();
+    }
+    return initial ?? null;
+  };
+  const getStream = (
+    request: HttpRequest<unknown> | undefined,
+  ): Signal<ResourceStreamItem<T>> | undefined => {
+    const response = get(request);
+    const value = initialValue;
+    initialValue = undefined;
+    return response && value ? signal(value) : undefined;
+  };
+  return {get, getStream, release};
 }
 
 function normalizeRequest(
@@ -331,9 +407,16 @@ class HttpResourceImpl<T>
   implements HttpResourceRef<T>
 {
   private client!: HttpClient;
+  private getInitialResponse?: (
+    request: HttpRequest<unknown> | undefined,
+  ) => InitialResponse | null;
+  private releaseInitialResponse?: () => void;
+  // For the first request, `headers` and `statusCode` come from the response cached in
+  // `TransferState`, if any, like the value does.
   private _headers = linkedSignal({
     source: this.extRequest,
-    computation: () => undefined as HttpHeaders | undefined,
+    computation: (extRequest, previous): HttpHeaders | undefined =>
+      this.getInitialResponseFor(extRequest, previous)?.headers,
   });
   private _progress = linkedSignal({
     source: this.extRequest,
@@ -341,7 +424,8 @@ class HttpResourceImpl<T>
   });
   private _statusCode = linkedSignal({
     source: this.extRequest,
-    computation: () => undefined as number | undefined,
+    computation: (extRequest, previous): number | undefined =>
+      this.getInitialResponseFor(extRequest, previous)?.status,
   });
 
   readonly headers = computed(() =>
@@ -357,10 +441,12 @@ class HttpResourceImpl<T>
     debugName?: string,
     parse?: (value: unknown) => T,
     equal?: ValueEqualityFn<unknown>,
-    getInitialStream?: (
-      request: HttpRequest<unknown> | undefined,
-    ) => Signal<ResourceStreamItem<T>> | undefined,
+    readCachedResponse?: (request: HttpRequest<unknown>) => HttpResponse<unknown> | null,
   ) {
+    const initialResponse = readCachedResponse
+      ? createInitialResponseCache(readCachedResponse, parse)
+      : undefined;
+
     super(
       request,
       ({params: request, abortSignal}) => {
@@ -376,6 +462,9 @@ class HttpResourceImpl<T>
           sub?.unsubscribe();
         };
         abortSignal.addEventListener('abort', onAbort, {once: true});
+
+        // The resource is requesting a response, so it has moved off the cached one.
+        this.releaseInitialResponse?.();
 
         // Start off stream as undefined.
         const stream = signal<ResourceStreamItem<T>>({value: undefined as T});
@@ -438,13 +527,31 @@ class HttpResourceImpl<T>
       debugName,
       injector,
       undefined,
-      getInitialStream,
+      initialResponse?.getStream,
     );
+    this.getInitialResponse = initialResponse?.get;
+    this.releaseInitialResponse = initialResponse?.release;
     this.client = injector.get(HttpClient);
+  }
+
+  /**
+   * Returns the cached response when the signal is computed for the first time and the resource is
+   * still on its first request (not reloaded), or `null` otherwise.
+   */
+  private getInitialResponseFor(
+    {request, reload}: {request?: unknown; reload: number},
+    previous: unknown,
+  ): InitialResponse | null {
+    if (previous !== undefined || reload !== 0) {
+      this.releaseInitialResponse?.();
+      return null;
+    }
+    return this.getInitialResponse?.(request as HttpRequest<unknown> | undefined) ?? null;
   }
 
   override set(value: T): void {
     super.set(value);
+    this.releaseInitialResponse?.();
 
     this._headers.set(undefined);
     this._progress.set(undefined);
