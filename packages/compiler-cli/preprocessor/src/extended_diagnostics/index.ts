@@ -6,7 +6,12 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {BoundTarget, TcbDirectiveMetadata, TypeCheckId} from '@angular/compiler';
+import {
+  BoundTarget,
+  TcbDirectiveMetadata,
+  TmplAstHostElement,
+  TypeCheckId,
+} from '@angular/compiler';
 import {ErrorCode} from '../error_code.js';
 import type {
   DiagnosticCategoryLabel,
@@ -42,9 +47,11 @@ import {
   ExtendedTemplateChecker,
   ExtendedTemplateCheckerImpl,
 } from './extended_template_checker.js';
+import {checkUnusedAnimations} from './unused_animations.js';
 import {checkUnusedStandaloneImports} from './unused_standalone_imports.js';
 
 export {
+  checkUnusedAnimations,
   checkUnusedStandaloneImports,
   diagnosticLabelToCategory,
   EXTENDED_ERROR_DETAILS_PAGE_BASE_URL,
@@ -101,6 +108,7 @@ export function runExtendedDiagnostics(
   unusedStandaloneImports: DiagnosticCategoryLabel = options?.checks?.unusedStandaloneImports ??
     options?.defaultCategory ??
     'warning',
+  hostElement: TmplAstHostElement | null = null,
 ): Diagnostic[] {
   const diagnostics: Diagnostic[] = [];
 
@@ -112,6 +120,22 @@ export function runExtendedDiagnostics(
         unusedStandaloneImportsCat,
         comp,
         boundTarget,
+        filePath,
+      ),
+    );
+  }
+
+  const unusedAnimationsCat = diagnosticLabelToCategory(
+    options?.checks?.unusedAnimations ?? options?.defaultCategory ?? 'warning',
+  );
+  if (unusedAnimationsCat !== null) {
+    diagnostics.push(
+      ...checkUnusedAnimations(
+        typeCheckId,
+        unusedAnimationsCat,
+        comp,
+        boundTarget,
+        hostElement,
         filePath,
       ),
     );

@@ -70,12 +70,49 @@ pub fn parse_decorator<'a>(
     )
 }
 
+fn is_exported_or_imported_identifier<'a>(
+    expr: &Expression<'a>,
+    semantic: &Semantic<'a>,
+) -> bool {
+    let Expression::Identifier(ident_ref) = expr.get_inner_expression() else {
+        return true;
+    };
+    let Some(ref_id) = ident_ref.reference_id.get() else {
+        return true;
+    };
+    let scoping = semantic.scoping();
+    let Some(symbol_id) = scoping.get_reference(ref_id).symbol_id() else {
+        return true;
+    };
+    if scoping
+        .symbol_flags(symbol_id)
+        .contains(oxc_semantic::SymbolFlags::Import)
+    {
+        return true;
+    }
+    let decl_id = scoping.symbol_declaration(symbol_id);
+    for ancestor in semantic.nodes().ancestors(decl_id) {
+        if matches!(
+            ancestor.kind(),
+            oxc_ast::AstKind::ExportDeclaration(_)
+                | oxc_ast::AstKind::ExportNamedDeclaration(_)
+                | oxc_ast::AstKind::ExportDefaultDeclaration(_)
+        ) {
+            return true;
+        }
+    }
+    false
+}
+
 // TODO(#60): Evaluate animation trigger expressions across files instead of only resolving local identifiers.
 fn collect_animation_triggers<'a>(
     expr: &Expression<'a>,
     static_trigger_names: &mut Vec<String>,
+    entries: &mut Vec<super::class_data::DeclaredAnimationTriggerData>,
     includes_dynamic_animations: &mut bool,
     semantic: &Semantic<'a>,
+    usage_span_override: Option<oxc_span::Span>,
+    is_potential_shared: bool,
 ) {
     let resolved = resolve_local_expression(expr, semantic);
     match resolved.get_inner_expression() {
@@ -97,19 +134,60 @@ fn collect_animation_triggers<'a>(
                 *includes_dynamic_animations = true;
                 return;
             };
-            static_trigger_names.push(name);
+            static_trigger_names.push(name.clone());
+            entries.push(super::class_data::DeclaredAnimationTriggerData {
+                name,
+                usage_span: Some(usage_span_override.unwrap_or(call.span)),
+                is_potential_shared,
+            });
         }
         Expression::ArrayExpression(arr) => {
+            let resolved_via_identifier = !matches!(
+                expr.get_inner_expression(),
+                Expression::ArrayExpression(_)
+            );
+            let array_is_shared = is_potential_shared
+                || (resolved_via_identifier && is_exported_or_imported_identifier(expr, semantic));
             for elem in &arr.elements {
+                if let oxc_ast::ast::ArrayExpressionElement::SpreadElement(spread) = elem {
+                    let spread_shared = array_is_shared
+                        || is_exported_or_imported_identifier(&spread.argument, semantic);
+                    collect_animation_triggers(
+                        &spread.argument,
+                        static_trigger_names,
+                        entries,
+                        includes_dynamic_animations,
+                        semantic,
+                        None,
+                        spread_shared,
+                    );
+                    continue;
+                }
                 let Some(nested_expr) = elem.as_expression() else {
                     *includes_dynamic_animations = true;
                     continue;
                 };
+                // If this element is directly inside the inline `animations: [...]` array literal
+                // and resolves to a single `trigger(...)`, anchor diagnostics on the element span
+                // itself (e.g. `MY_ANIM` or `trigger(...)`).
+                let elem_override = if !resolved_via_identifier
+                    && !matches!(
+                        resolve_local_expression(nested_expr, semantic).get_inner_expression(),
+                        Expression::ArrayExpression(_)
+                    )
+                {
+                    Some(nested_expr.span())
+                } else {
+                    None
+                };
                 collect_animation_triggers(
                     nested_expr,
                     static_trigger_names,
+                    entries,
                     includes_dynamic_animations,
                     semantic,
+                    elem_override,
+                    array_is_shared,
                 );
             }
         }
@@ -306,21 +384,27 @@ fn parse_component_metadata<'a>(
             }
             "animations" => {
                 data.animations_span = Some(p.value.span());
+                data.animations_key_span = Some(p.key.span());
 
                 let mut static_trigger_names = Vec::new();
+                let mut trigger_entries = Vec::new();
                 let mut includes_dynamic_animations = false;
 
                 collect_animation_triggers(
                     &p.value,
                     &mut static_trigger_names,
+                    &mut trigger_entries,
                     &mut includes_dynamic_animations,
                     semantic,
+                    None,
+                    false,
                 );
 
                 data.animation_trigger_names = Some(crate::LegacyAnimationTriggerNames {
                     static_trigger_names,
                     includes_dynamic_animations,
                 });
+                data.animation_trigger_entries = trigger_entries;
             }
             _ => {}
         }

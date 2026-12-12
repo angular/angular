@@ -12,14 +12,16 @@ import {ErrorCode, makeDiagnostic} from '../../../diagnostics';
 import {isResolvedModuleWithProviders, ResolvedModuleWithProviders} from '../../ng_module';
 
 import {Reference} from '../../../imports';
+import {DeclaredAnimationTrigger} from '../../../metadata';
 import {
   DynamicValue,
   ForeignFunctionResolver,
+  PartialEvaluator,
   ResolvedValue,
   ResolvedValueMap,
   SyntheticValue,
 } from '../../../partial_evaluator';
-import {ClassDeclaration, isNamedClassDeclaration} from '../../../reflection';
+import {ClassDeclaration, isNamedClassDeclaration, ReflectionHost} from '../../../reflection';
 import {
   createValueHasWrongTypeError,
   getOriginNodeForDiagnostics,
@@ -78,8 +80,118 @@ export const legacyAnimationTriggerResolver: ForeignFunctionResolver = (
   }
   const res = new Map<string, ResolvedValue>();
   res.set('name', resolve(triggerNameExpression));
+  res.set('node', new SyntheticValue(node));
   return res;
 };
+
+/**
+ * Determines if an expression referencing an animations array *might* be coming from a shared
+ * (exported or imported) variable.
+ */
+function isPotentialSharedAnimationArray(expr: ts.Expression, reflector: ReflectionHost): boolean {
+  const unwrapped = unwrapExpression(expr);
+  if (!ts.isIdentifier(unwrapped)) {
+    return true;
+  }
+
+  const decl = reflector.getDeclarationOfIdentifier(unwrapped);
+  if (decl === null || decl.viaModule !== null) {
+    return true;
+  }
+
+  if (decl.node.getSourceFile() !== unwrapped.getSourceFile()) {
+    return true;
+  }
+
+  let current: ts.Node | null = decl.node;
+  while (current !== null) {
+    if (ts.isVariableStatement(current)) {
+      return !!current.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword);
+    }
+    current = current.parent ?? null;
+  }
+
+  return true;
+}
+
+function collectTriggersFromResolvedValue(
+  value: ResolvedValue,
+  fallbackNode: ts.Expression,
+  isPotentialShared: boolean,
+  sourceFile: ts.SourceFile,
+  out: DeclaredAnimationTrigger[],
+): void {
+  if (value instanceof Map) {
+    const name = value.get('name');
+    if (typeof name === 'string') {
+      const nodeVal = value.get('node');
+      const triggerNode =
+        nodeVal instanceof SyntheticValue &&
+        ts.isCallExpression(nodeVal.value as ts.Node) &&
+        (nodeVal.value as ts.CallExpression).getSourceFile() === sourceFile
+          ? (nodeVal.value as ts.CallExpression)
+          : fallbackNode;
+      out.push({name, node: triggerNode, isPotentialShared});
+    }
+  } else if (Array.isArray(value)) {
+    for (const item of value) {
+      collectTriggersFromResolvedValue(item, fallbackNode, isPotentialShared, sourceFile, out);
+    }
+  }
+}
+
+/**
+ * Collects statically-evaluated legacy animation triggers declared in `@Component.animations`,
+ * along with the AST node in the component file to anchor diagnostics on and whether each trigger
+ * may originate from a shared (exported or imported) animations array.
+ */
+export function collectDeclaredAnimationTriggers(
+  animationExpression: ts.Expression,
+  evaluator: PartialEvaluator,
+  reflector: ReflectionHost,
+): DeclaredAnimationTrigger[] {
+  const triggers: DeclaredAnimationTrigger[] = [];
+  const sourceFile = animationExpression.getSourceFile();
+
+  const visitArray = (arrayExpr: ts.ArrayLiteralExpression): void => {
+    for (const elem of arrayExpr.elements) {
+      if (ts.isSpreadElement(elem)) {
+        const resolved = evaluator.evaluate(elem.expression, legacyAnimationTriggerResolver);
+        const isShared = isPotentialSharedAnimationArray(elem.expression, reflector);
+        collectTriggersFromResolvedValue(resolved, elem.expression, isShared, sourceFile, triggers);
+        continue;
+      }
+
+      const unwrappedElem = unwrapExpression(elem);
+      if (ts.isArrayLiteralExpression(unwrappedElem)) {
+        visitArray(unwrappedElem);
+        continue;
+      }
+
+      const resolved = evaluator.evaluate(elem, legacyAnimationTriggerResolver);
+      if (resolved instanceof Map) {
+        const name = resolved.get('name');
+        if (typeof name === 'string') {
+          triggers.push({name, node: elem, isPotentialShared: false});
+        }
+      } else if (Array.isArray(resolved)) {
+        const isShared = isPotentialSharedAnimationArray(elem, reflector);
+        collectTriggersFromResolvedValue(resolved, elem, isShared, sourceFile, triggers);
+      }
+    }
+  };
+
+  const unwrapped = unwrapExpression(animationExpression);
+  if (ts.isArrayLiteralExpression(unwrapped)) {
+    visitArray(unwrapped);
+  } else {
+    const resolved = evaluator.evaluate(animationExpression, legacyAnimationTriggerResolver);
+    const isShared = isPotentialSharedAnimationArray(animationExpression, reflector);
+    collectTriggersFromResolvedValue(resolved, animationExpression, isShared, sourceFile, triggers);
+  }
+
+  return triggers;
+}
 
 export interface FlattenedImports {
   imports: Reference<ClassDeclaration>[];

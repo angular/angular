@@ -183,6 +183,16 @@ pub struct LegacyAnimationTriggerNames {
 }
 
 #[cfg_attr(feature = "napi", napi(object))]
+#[derive(Clone, Debug, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AnimationTriggerEntryMetadata {
+    pub name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub usage_span: Option<SpanMetadata>,
+    pub is_potential_shared: bool,
+}
+
+#[cfg_attr(feature = "napi", napi(object))]
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TypeRefMetadata {
@@ -432,7 +442,11 @@ pub struct ComponentMetadata {
     pub change_detection_span: Option<SpanMetadata>,
     pub preserve_whitespaces: Option<bool>,
     pub animations_span: Option<SpanMetadata>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub animations_key_span: Option<SpanMetadata>,
     pub animation_trigger_names: Option<LegacyAnimationTriggerNames>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub animation_trigger_entries: Option<Vec<AnimationTriggerEntryMetadata>>,
     pub args_span: Option<SpanMetadata>,
     pub preserved_decorator_properties: Option<Vec<SpanMetadata>>,
     #[serde(skip_serializing_if = "Option::is_none")]

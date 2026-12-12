@@ -1213,7 +1213,9 @@ pub struct ComponentData {
     pub change_detection: Option<Resolved<crate::evaluator::ChangeDetectionStrategyValue>>,
     pub preserve_whitespaces: Option<bool>,
     pub animations_span: Option<oxc_span::Span>,
+    pub animations_key_span: Option<oxc_span::Span>,
     pub animation_trigger_names: Option<LegacyAnimationTriggerNames>,
+    pub animation_trigger_entries: Vec<DeclaredAnimationTriggerData>,
     pub parsed_imports: Vec<ImportInfo>,
     pub imports: Option<Resolved<Vec<Reference>>>,
     pub deferred_imports_span: Option<oxc_span::Span>,
@@ -1231,6 +1233,13 @@ pub struct ComponentData {
     pub foreign_imports_span: Option<oxc_span::Span>,
     /// Malformed `foreignImports` shapes recorded during extraction, reported by `validate()`.
     pub foreign_import_issues: Vec<ForeignImportIssue>,
+}
+
+#[derive(Clone, Debug)]
+pub struct DeclaredAnimationTriggerData {
+    pub name: String,
+    pub usage_span: Option<oxc_span::Span>,
+    pub is_potential_shared: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -5306,7 +5315,26 @@ impl ClassData {
             animations_span: c
                 .animations_span
                 .map(|s| crate::types::metadata::SpanMetadata::new(s, cx.converter)),
+            animations_key_span: c
+                .animations_key_span
+                .map(|s| crate::types::metadata::SpanMetadata::new(s, cx.converter)),
             animation_trigger_names: c.animation_trigger_names.clone(),
+            animation_trigger_entries: if c.animation_trigger_entries.is_empty() {
+                None
+            } else {
+                Some(
+                    c.animation_trigger_entries
+                        .iter()
+                        .map(|e| crate::types::metadata::AnimationTriggerEntryMetadata {
+                            name: e.name.clone(),
+                            usage_span: e
+                                .usage_span
+                                .map(|s| crate::types::metadata::SpanMetadata::new(s, cx.converter)),
+                            is_potential_shared: e.is_potential_shared,
+                        })
+                        .collect(),
+                )
+            },
             args_span: c
                 .directive
                 .args_span
@@ -5396,6 +5424,9 @@ impl ClassData {
             DecoratorData::Component(c) => c.animation_trigger_names.clone(),
             _ => None,
         };
+        let host_animation_trigger_names = self
+            .directive_part()
+            .and_then(extract_host_animation_trigger_names);
 
         // TODO(parity): Stage 1 only — `inputs`/`outputs` entries resolved through cross-file
         // constants in Stage 2 (`EvaluatedIo::complete_with` / `fold_pending_io`) are not reflected
@@ -5454,6 +5485,7 @@ impl ClassData {
             has_ng_template_context_guard: self.has_ng_template_context_guard,
             ng_template_guards: self.ng_template_guards.clone(),
             animation_trigger_names,
+            host_animation_trigger_names,
             has_ng_field_directive: self.has_ng_field_directive,
             public_methods: self.public_methods.clone(),
             is_structural,
@@ -5467,6 +5499,66 @@ impl ClassData {
             is_exported: self.is_exported,
             has_non_exported_bounds: self.has_non_exported_bounds,
         })
+    }
+}
+
+fn push_host_animation_trigger(raw_key: &str, out: &mut Vec<String>) {
+    let trigger_name =
+        if let Some(inner) = raw_key.strip_prefix("[@").and_then(|s| s.strip_suffix(']')) {
+            Some(inner)
+        } else if let Some(inner) = raw_key.strip_prefix("(@").and_then(|s| s.strip_suffix(')')) {
+            Some(inner.split('.').next().unwrap_or(inner))
+        } else if let Some(inner) = raw_key.strip_prefix('@') {
+            Some(inner.split('.').next().unwrap_or(inner))
+        } else {
+            None
+        };
+    if let Some(name) = trigger_name {
+        if !name.is_empty() && !out.iter().any(|existing| existing == name) {
+            out.push(name.to_string());
+        }
+    }
+}
+
+pub(crate) fn extract_host_animation_trigger_names(d: &DirectiveData) -> Option<Vec<String>> {
+    let mut triggers = Vec::new();
+    for prop in &d.host_properties {
+        if let Some(text) = &prop.key.text {
+            push_host_animation_trigger(text, &mut triggers);
+        }
+    }
+    if let Some(host_expr) = &d.host_expr {
+        if let Some(host) = host_expr.get_optional() {
+            for (key, _) in &host.0 {
+                push_host_animation_trigger(key, &mut triggers);
+            }
+        }
+    }
+    for binding in &d.host_bindings {
+        let resolved_name = binding
+            .host_property_name
+            .as_ref()
+            .and_then(|r| r.get_optional());
+        if let Some(name) = resolved_name
+            .as_deref()
+            .or_else(|| binding.arguments.first().and_then(|a| a.text.as_deref()))
+        {
+            push_host_animation_trigger(name, &mut triggers);
+        }
+    }
+    for listener in &d.host_listeners {
+        let resolved_name = listener.resolved_event_name.get_optional();
+        if let Some(name) = resolved_name
+            .as_deref()
+            .or_else(|| listener.event_name.as_ref().and_then(|e| e.text.as_deref()))
+        {
+            push_host_animation_trigger(name, &mut triggers);
+        }
+    }
+    if triggers.is_empty() {
+        None
+    } else {
+        Some(triggers)
     }
 }
 
