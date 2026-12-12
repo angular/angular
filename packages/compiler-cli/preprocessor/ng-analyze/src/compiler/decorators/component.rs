@@ -2,8 +2,10 @@ use crate::analyzer::{
     flatten_class_info, resolve_declaration_async, ComponentData, DirectiveData,
 };
 use crate::query::{QueryCtx, ReferenceId};
-use crate::types::analysis::{DeclarationData, OwningReference};
-use crate::{types::analysis::ResolvedHostDirective, ClassType, DeclarationTuple};
+use crate::types::analysis::{
+    DeclarationData, DeclarationTarget, OwningReference, ResolvedHostDirective,
+};
+use crate::ClassType;
 use std::path::Path;
 
 /// Project a resolved declaration into `consumer`'s file frame.
@@ -680,7 +682,7 @@ async fn resolve_import_usage(
 /// The reference for a resolved entry of the legacy identifier-rooted `imports` list.
 fn legacy_import_reference(
     ctx: &QueryCtx,
-    tuple: &DeclarationTuple,
+    tuple: &DeclarationTarget,
     class_info: &crate::ClassInfo,
     consumer_file: crate::query::FileId,
     consumer_path: &Path,
@@ -991,7 +993,7 @@ async fn optimize_component_scope(
                     crate::types::analysis::Reference,
                     Vec<(crate::query::FileId, oxc_span::Span)>,
                 ),
-                Parsed(DeclarationTuple),
+                Parsed(DeclarationTarget),
             }
 
             let mut entries: Option<Vec<(Entry, bool)>> = None;
@@ -1041,7 +1043,7 @@ async fn optimize_component_scope(
                 component
                     .parsed_imports
                     .iter()
-                    .map(|i| (Entry::Parsed(i.to_declaration_tuple()), i.is_forward_ref))
+                    .map(|i| (Entry::Parsed(i.to_declaration_target()), i.is_forward_ref))
                     .collect()
             });
 
@@ -1203,7 +1205,7 @@ async fn optimize_component_scope(
         #[derive(Clone, Debug, PartialEq, Eq, Hash)]
         enum DefEntry {
             Evaluated(crate::types::analysis::Reference),
-            Parsed(DeclarationTuple),
+            Parsed(DeclarationTarget),
         }
 
         let mut def_entries_by_block: Option<
@@ -1275,7 +1277,7 @@ async fn optimize_component_scope(
                 for (block_name, block_imps) in by_block {
                     let block_tuples: Vec<(DefEntry, bool)> = block_imps
                         .iter()
-                        .map(|i| (DefEntry::Parsed(i.to_declaration_tuple()), i.is_forward_ref))
+                        .map(|i| (DefEntry::Parsed(i.to_declaration_target()), i.is_forward_ref))
                         .collect();
                     for entry in &block_tuples {
                         if !flat.iter().any(|(existing, _)| match (existing, &entry.0) {
@@ -1294,7 +1296,7 @@ async fn optimize_component_scope(
                     component
                         .parsed_deferred_imports
                         .iter()
-                        .map(|i| (DefEntry::Parsed(i.to_declaration_tuple()), i.is_forward_ref))
+                        .map(|i| (DefEntry::Parsed(i.to_declaration_target()), i.is_forward_ref))
                         .collect(),
                 );
             }

@@ -469,9 +469,9 @@ pub struct RegistrationInfo {
     pub has_ng_field_directive: bool,
     pub public_methods: Vec<String>,
     pub is_structural: bool,
-    pub raw_imports: Option<Vec<crate::DeclarationTuple>>,
+    pub raw_imports: Option<Vec<crate::types::analysis::DeclarationTarget>>,
     pub may_declare_providers: bool,
-    pub super_class: Option<crate::DeclarationTuple>,
+    pub super_class: Option<crate::types::analysis::DeclarationTarget>,
     pub ng_content_selectors: Option<Vec<String>>,
     pub is_exported: bool,
     pub has_non_exported_bounds: bool,
@@ -508,7 +508,7 @@ struct ParsedCommon {
     control_create: Option<crate::ControlCreateMetadata>,
     is_exported: bool,
     has_non_exported_bounds: bool,
-    super_class: Option<crate::DeclarationTuple>,
+    super_class: Option<crate::types::analysis::DeclarationTarget>,
 }
 
 /// Member-level extraction results (directive API surface; dropped for non-directive
@@ -565,7 +565,7 @@ fn process_class_common<'a>(
     local_exported_names: &HashSet<&str>,
     eval: &crate::evaluator::EvalInput<'a, '_>,
     enable_hmr: bool,
-    super_class: Option<crate::DeclarationTuple>,
+    super_class: Option<crate::types::analysis::DeclarationTarget>,
     ctor_params_di: Vec<super::CtorParamDi>,
     signal_members: Vec<String>,
 ) -> Option<ParsedClass> {
@@ -825,7 +825,7 @@ fn process_class_common<'a>(
 fn evaluate_super_class<'a>(
     class: &Class<'a>,
     eval: &crate::evaluator::EvalInput<'a, '_>,
-) -> Option<crate::DeclarationTuple> {
+) -> Option<crate::types::analysis::DeclarationTarget> {
     let heritage = class.heritage.as_ref()?;
     let evaluated = crate::evaluator::evaluate_expression(&heritage.expression, eval);
     super::imports::resolved_value_to_super_class(&evaluated)

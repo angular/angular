@@ -295,7 +295,7 @@ fn class_name_span(class: &Class, converter: &Utf8ToUtf16) -> SpanMetadata {
 fn evaluate_super_class<'a>(
     class: &Class<'a>,
     eval: &EvalInput<'a, '_>,
-) -> Option<crate::DeclarationTuple> {
+) -> Option<crate::types::analysis::DeclarationTarget> {
     let heritage = class.heritage.as_ref()?;
     let evaluated = crate::evaluator::evaluate_expression(&heritage.expression, eval);
     crate::analyzer::imports::resolved_value_to_super_class(&evaluated)

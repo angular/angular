@@ -183,6 +183,29 @@ impl HostDirectiveEntry {
     }
 }
 
+/// Internal declaration reference decoupled from the wire [`DeclarationTuple`] type.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct DeclarationTarget {
+    pub local_name: String,
+    pub imported_name: Option<String>,
+    pub import_source: Option<String>,
+}
+
+impl DeclarationTarget {
+    /// The name to look the symbol up by in `import_source`.
+    pub fn export_name(&self) -> &str {
+        self.imported_name.as_deref().unwrap_or(&self.local_name)
+    }
+
+    pub fn to_wire(&self) -> DeclarationTuple {
+        DeclarationTuple {
+            local_name: self.local_name.clone(),
+            imported_name: self.imported_name.clone(),
+            import_source: self.import_source.clone(),
+        }
+    }
+}
+
 /// Internal representation of a declaration reference.
 #[derive(Clone, Debug, Eq)]
 pub struct Reference {
@@ -556,10 +579,10 @@ pub struct ClassInfo {
     pub animation_trigger_names: Option<LegacyAnimationTriggerNames>,
     pub has_ng_field_directive: bool,
     pub public_methods: Vec<String>,
-    pub raw_imports: Option<Vec<DeclarationTuple>>,
+    pub raw_imports: Option<Vec<DeclarationTarget>>,
     /// ngtsc's `mayDeclareProviders`: the NgModule literal carries a non-empty `providers`.
     pub may_declare_providers: bool,
-    pub super_class: Option<DeclarationTuple>,
+    pub super_class: Option<DeclarationTarget>,
     pub is_exported: bool,
     pub has_non_exported_bounds: bool,
 }

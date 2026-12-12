@@ -12,8 +12,8 @@ use super::imports::{ImportKind, ImportedSymbol};
 use super::utils::extract_property_key;
 use crate::evaluator::strip_dts_alias_suffix;
 use crate::query::{QueryCtx, ReferenceId};
+use crate::types::analysis::DeclarationTarget;
 use crate::utils::ANGULAR_CORE;
-use crate::DeclarationTuple;
 
 const ANGULAR_RXJS_INTEROP: &str = "@angular/core/rxjs-interop";
 const MAX_OBJECT_LITERAL_DEPTH: usize = 8;
@@ -35,14 +35,14 @@ pub struct ClassSignalFacts {
     pub reference_id: ReferenceId,
     pub class_name: String,
     pub own: OwnSignalFacts,
-    pub super_class: Option<DeclarationTuple>,
+    pub super_class: Option<DeclarationTarget>,
 }
 
 pub(crate) fn ts_class_signal_facts(
     class: &Class<'_>,
     reference_id: ReferenceId,
     own: OwnSignalFacts,
-    super_class: Option<DeclarationTuple>,
+    super_class: Option<DeclarationTarget>,
 ) -> Option<ClassSignalFacts> {
     let class_name = class.id.as_ref()?.name.to_string();
     Some(ClassSignalFacts {
@@ -58,7 +58,7 @@ pub(crate) fn dts_class_signal_facts<'a, 's>(
     reference_id: ReferenceId,
     semantic: &Semantic<'a>,
     import_map: &HashMap<String, ImportedSymbol>,
-    super_class: Option<DeclarationTuple>,
+    super_class: Option<DeclarationTarget>,
     signal_input_names: impl IntoIterator<Item = &'s str>,
 ) -> (OwnSignalFacts, Option<ClassSignalFacts>) {
     let mut own = extract_own_signal_facts(class, semantic, import_map, false, true);
@@ -720,7 +720,7 @@ fn push_unique(out: &mut Vec<String>, item: String) {
 }
 
 async fn resolve_signal_facts(
-    decl: &DeclarationTuple,
+    decl: &DeclarationTarget,
     module_file: &Path,
     ctx: &QueryCtx,
 ) -> Option<ClassSignalFacts> {
@@ -751,7 +751,7 @@ async fn resolve_signal_facts(
 pub(crate) async fn flatten_signal_members(
     own: &OwnSignalFacts,
     reference_id: ReferenceId,
-    super_class: Option<&DeclarationTuple>,
+    super_class: Option<&DeclarationTarget>,
     ctx: &QueryCtx,
 ) -> Vec<String> {
     let mut result = own.signal_members.clone();
