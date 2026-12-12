@@ -1016,7 +1016,11 @@ export class NavigationTransitions {
     const setupResources$ = of(t).pipe(
       this.routerResourcesFeature.setupAndRunResources(abortSignal),
     );
-    return combineLatest([work$, setupResources$]).pipe(map(() => t));
+    return combineLatest([work$, setupResources$]).pipe(
+      // Yield a microtask so activation is always async when router resources are enabled,
+      // even if `setupResources$` settled before `work$`.
+      switchMap(() => Promise.resolve(t)),
+    );
   }
 
   private cancelNavigationTransition(
