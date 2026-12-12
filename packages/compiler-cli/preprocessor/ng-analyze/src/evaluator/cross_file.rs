@@ -28,13 +28,13 @@ pub struct DeclaredSymbol {
     pub export_hops: Vec<(FileId, String)>,
     /// Whether `file_path` exports this symbol under `default` rather than its declared name.
     pub exported_as_default: bool,
+    /// Set when the symbol is declared inside a `declare module '<spec>' { ... }` block.
+    pub ambient_module: Option<String>,
 }
 
 impl DeclaredSymbol {
     pub fn is_type_only(&self) -> bool {
-        self.flags.intersects(SymbolFlags::ConstEnum)
-            || (self.flags.intersects(SymbolFlags::Type)
-                && !self.flags.intersects(SymbolFlags::Value))
+        is_type_only_flags(self.flags)
     }
 }
 
@@ -44,6 +44,8 @@ impl DeclaredSymbol {
 pub struct DefaultExportExpression {
     pub file_path: PathBuf,
     pub owning_reference: Option<OwningReference>,
+    /// Set when the `export default` lives inside a `declare module '<spec>' { ... }` block.
+    pub ambient_module: Option<String>,
 }
 
 /// Where the chase for an exported name ends.
@@ -83,7 +85,7 @@ pub fn cross_file_resolve<'a>(
     file_path: &'a Path,
     specifier: Option<&'a str>,
     export_name: String,
-    visited: &'a mut HashSet<(PathBuf, String)>,
+    visited: &'a mut HashSet<(PathBuf, Option<String>, String)>,
 ) -> BoxFuture<'a, Result<Option<DeclaredSymbol>, ChaseSymbolError>> {
     async move {
         let chased =
@@ -100,7 +102,7 @@ pub fn cross_file_resolve_export<'a>(
     file_path: &'a Path,
     specifier: Option<&'a str>,
     export_name: String,
-    visited: &'a mut HashSet<(PathBuf, String)>,
+    visited: &'a mut HashSet<(PathBuf, Option<String>, String)>,
 ) -> BoxFuture<'a, Result<Option<ChasedExport>, ChaseSymbolError>> {
     cross_file_resolve_export_within(ctx, file_path, specifier, export_name, visited, None)
 }
@@ -114,7 +116,7 @@ pub(crate) fn cross_file_resolve_export_within<'a>(
     file_path: &'a Path,
     specifier: Option<&'a str>,
     export_name: String,
-    visited: &'a mut HashSet<(PathBuf, String)>,
+    visited: &'a mut HashSet<(PathBuf, Option<String>, String)>,
     allowed_files: Option<&'a HashSet<FileId>>,
 ) -> BoxFuture<'a, Result<Option<ChasedExport>, ChaseSymbolError>> {
     async move {
@@ -122,62 +124,39 @@ pub(crate) fn cross_file_resolve_export_within<'a>(
             visited,
             allowed_files,
         };
-        let (target_id, target_file, initial_owning) = match specifier {
+        let importer_id = ctx.engine.intern_path(file_path);
+        match specifier {
             Some(spec) if !spec.is_empty() => {
-                let Some((resolved_id, resolved)) = ctx
-                    .resolve_from_path(file_path, spec, crate::host::ImportKind::Static)
-                    .await
-                else {
-                    return Ok(None);
-                };
-                if !state.allows_file(resolved_id) {
-                    return Ok(None);
-                }
-                let importer_id = ctx.engine.intern_path(file_path);
-                let owning = if OwningReference::is_absolute_specifier(spec) {
-                    let bare = OwningReference::from_source_specifier(spec, export_name.clone());
-                    Some(bare.with_resolution_context(importer_id))
-                } else if !ctx.engine.lookup_external(importer_id)
-                    && ctx.engine.lookup_external(resolved_id)
-                {
-                    let importer_path =
-                        (ctx.engine.lookup_kind(importer_id) == crate::host::IdKind::Path)
-                            .then_some(file_path);
-                    Some(OwningReference::from_external_specifier(
-                        spec,
-                        export_name.clone(),
-                        Some(importer_id),
-                        importer_path,
-                    ))
-                } else {
-                    None
-                };
-                (resolved_id, resolved, owning)
+                chase_specifier(
+                    ctx,
+                    file_path,
+                    importer_id,
+                    spec,
+                    export_name,
+                    crate::host::ImportKind::Static,
+                    None,
+                    &mut state,
+                    0,
+                )
+                .await
             }
             _ => {
-                let id = ctx.engine.intern_path(file_path);
-                if !state.allows_file(id) {
+                if !state.allows_file(importer_id) {
                     return Ok(None);
                 }
-                (id, file_path.to_path_buf(), None)
+                chase_symbol_declaration(
+                    ctx,
+                    file_path.to_path_buf(),
+                    None,
+                    export_name,
+                    None,
+                    &mut state,
+                    0,
+                    false,
+                )
+                .await
             }
-        };
-
-        let entered_from_specifier = specifier.is_some_and(|spec| !spec.is_empty());
-        let mut resolved = chase_symbol_declaration(
-            ctx,
-            target_file,
-            export_name.clone(),
-            initial_owning,
-            &mut state,
-            0,
-            entered_from_specifier,
-        )
-        .await?;
-        if let (Some(chased), true) = (resolved.as_mut(), entered_from_specifier) {
-            chased.record_export_hop(target_id, export_name);
         }
-        Ok(resolved)
     }
     .boxed()
 }
@@ -371,10 +350,19 @@ fn chase_symbol_in_file_inner(
 async fn chase_symbol_in_file(
     ctx: &crate::QueryCtx,
     file_path: &Path,
+    ambient_module: Option<&str>,
     name: &str,
     require_exported: bool,
 ) -> ChaseTarget {
     let file_id = ctx.engine.intern_path(file_path);
+    if let Some(spec) = ambient_module {
+        let parsed_file_arc = ctx.parse_file(file_id).await;
+        let guard = parsed_file_arc.lock().unwrap();
+        return guard.with_dependent(|_, dep| {
+            chase_symbol_in_ambient_module(dep, spec, name, require_exported)
+        });
+    }
+
     let syntax = ctx.analyze_file_syntax(file_id).await;
     let exports = &syntax.file_exports;
 
@@ -428,8 +416,585 @@ async fn chase_symbol_in_file(
     ChaseTarget::NotFound
 }
 
+fn is_type_only_flags(flags: SymbolFlags) -> bool {
+    flags.intersects(SymbolFlags::ConstEnum)
+        || (flags.intersects(SymbolFlags::Type) && !flags.intersects(SymbolFlags::Value))
+}
+
+fn local_binding_in_scope(
+    scoping: &oxc_semantic::Scoping,
+    scope_id: oxc_syntax::scope::ScopeId,
+    name: &str,
+) -> Option<(SymbolId, SymbolFlags)> {
+    let symbol_id = scoping.get_binding(scope_id, name.into())?;
+    let flags = scoping.symbol_flags(symbol_id);
+    let has_local_decl = flags.intersects(
+        SymbolFlags::Class
+            | SymbolFlags::Function
+            | SymbolFlags::Variable
+            | SymbolFlags::RegularEnum
+            | SymbolFlags::ConstEnum
+            | SymbolFlags::TypeAlias
+            | SymbolFlags::Interface
+            | SymbolFlags::ValueModule
+            | SymbolFlags::NamespaceModule,
+    );
+    (has_local_decl || !flags.intersects(SymbolFlags::Import | SymbolFlags::TypeImport))
+        .then_some((symbol_id, flags))
+}
+
+fn chase_symbol_in_ambient_module(
+    dep: &crate::parsed::ParsedFileDependent<'_>,
+    spec: &str,
+    name: &str,
+    require_exported: bool,
+) -> ChaseTarget {
+    let mut type_only_fallback: Option<ChaseTarget> = None;
+    let mut wildcards = Vec::new();
+
+    for stmt in &dep.program.body {
+        let oxc_ast::ast::Statement::TSExternalModuleDeclaration(mod_decl) = stmt else {
+            continue;
+        };
+        if mod_decl.id.value.as_str() != spec {
+            continue;
+        }
+        let Some(block) = &mod_decl.body else {
+            continue;
+        };
+        let Some(scope_id) = mod_decl.scope_id.get() else {
+            continue;
+        };
+        match chase_symbol_in_ambient_block(dep, &block.body, scope_id, name, require_exported) {
+            ChaseTarget::NotFound => {}
+            ChaseTarget::Wildcards(ws) => wildcards.extend(ws),
+            target @ ChaseTarget::LocalBinding(_, flags) if is_type_only_flags(flags) => {
+                if type_only_fallback.is_none() {
+                    type_only_fallback = Some(target);
+                }
+            }
+            target => return target,
+        }
+    }
+
+    if let Some(fallback) = type_only_fallback {
+        return fallback;
+    }
+    if !wildcards.is_empty() {
+        return ChaseTarget::Wildcards(wildcards);
+    }
+    ChaseTarget::NotFound
+}
+
+fn chase_ambient_default_export(
+    decl: &oxc_ast::ast::ExportDefaultDeclarationKind<'_>,
+) -> ChaseTarget {
+    use oxc_ast::ast::{ExportDefaultDeclarationKind, Expression};
+
+    match decl {
+        ExportDefaultDeclarationKind::Identifier(ident) => {
+            ChaseTarget::LocalAlias(ident.name.to_string())
+        }
+        ExportDefaultDeclarationKind::ClassDeclaration(class) => match &class.id {
+            Some(id) => ChaseTarget::LocalAlias(id.name.to_string()),
+            None => ChaseTarget::DefaultExpression,
+        },
+        ExportDefaultDeclarationKind::FunctionDeclaration(func) => match &func.id {
+            Some(id) => ChaseTarget::LocalAlias(id.name.to_string()),
+            None => ChaseTarget::DefaultExpression,
+        },
+        ExportDefaultDeclarationKind::TSInterfaceDeclaration(iface) => {
+            ChaseTarget::LocalAlias(iface.id.name.to_string())
+        }
+        other => match other.as_expression() {
+            Some(Expression::Identifier(ident)) => ChaseTarget::LocalAlias(ident.name.to_string()),
+            _ => ChaseTarget::DefaultExpression,
+        },
+    }
+}
+
+fn chase_ambient_export_assignment(
+    dep: &crate::parsed::ParsedFileDependent<'_>,
+    stmts: &[oxc_ast::ast::Statement<'_>],
+    scope_id: oxc_syntax::scope::ScopeId,
+    assign: &oxc_ast::ast::TSExportAssignment<'_>,
+    name: &str,
+) -> Option<ChaseTarget> {
+    if name == "default" {
+        if let oxc_ast::ast::Expression::Identifier(ident) = &assign.expression {
+            return Some(ChaseTarget::LocalAlias(ident.name.to_string()));
+        }
+        if let Some(path) = extract_dotted_identifier_path(&assign.expression) {
+            let expanded = expand_ambient_import_equals(stmts, &path);
+            if let Some((sym, flags)) =
+                resolve_ambient_namespace_symbol(dep, stmts, scope_id, &expanded)
+            {
+                return Some(ChaseTarget::LocalBinding(sym, flags));
+            }
+        }
+        return Some(ChaseTarget::DefaultExpression);
+    }
+
+    let target = extract_dotted_identifier_path(&assign.expression)?;
+    if let Some(source) = find_namespace_or_require_import_source(stmts, &target) {
+        return Some(ChaseTarget::Exported {
+            original_name: name.to_string(),
+            source,
+            binds_locally: false,
+        });
+    }
+    let expanded = expand_ambient_import_equals(stmts, &target);
+    let member_path = format!("{expanded}.{name}");
+    let (sym, flags) = resolve_ambient_namespace_symbol(dep, stmts, scope_id, &member_path)?;
+    Some(ChaseTarget::LocalBinding(sym, flags))
+}
+
+fn chase_symbol_in_ambient_block(
+    dep: &crate::parsed::ParsedFileDependent<'_>,
+    stmts: &[oxc_ast::ast::Statement<'_>],
+    scope_id: oxc_syntax::scope::ScopeId,
+    name: &str,
+    require_exported: bool,
+) -> ChaseTarget {
+    use oxc_ast::ast::Statement;
+
+    let mut is_explicitly_exported = false;
+    let mut has_export_clause_or_assignment = false;
+    let mut wildcards = Vec::new();
+
+    for stmt in stmts {
+        match stmt {
+            Statement::ExportFromDeclaration(export) => {
+                has_export_clause_or_assignment = true;
+                if !require_exported || export.export_kind.is_type() {
+                    continue;
+                }
+                for spec in &export.specifiers {
+                    if !spec.export_kind.is_type() && spec.exported.name().as_str() == name {
+                        return ChaseTarget::Exported {
+                            original_name: spec.local.name().to_string(),
+                            source: export.source.value.to_string(),
+                            binds_locally: false,
+                        };
+                    }
+                }
+            }
+            Statement::ExportAllDeclaration(export) => {
+                has_export_clause_or_assignment = true;
+                if !require_exported || export.export_kind.is_type() {
+                    continue;
+                }
+                if let Some(exported) = &export.exported {
+                    if exported.name().as_str() == name {
+                        return ChaseTarget::Exported {
+                            original_name: "*".to_string(),
+                            source: export.source.value.to_string(),
+                            binds_locally: false,
+                        };
+                    }
+                } else if name != "default" {
+                    wildcards.push(export.source.value.to_string());
+                }
+            }
+            Statement::ExportNamedDeclaration(export) => {
+                has_export_clause_or_assignment = true;
+                if !require_exported || export.export_kind.is_type() {
+                    continue;
+                }
+                for spec in &export.specifiers {
+                    if spec.export_kind.is_type() || spec.exported.name().as_str() != name {
+                        continue;
+                    }
+                    let local_name = spec.local.name().as_str();
+                    if local_name != name {
+                        return ChaseTarget::LocalAlias(local_name.to_string());
+                    }
+                    is_explicitly_exported = true;
+                }
+            }
+            Statement::ExportDefaultDeclaration(export) => {
+                has_export_clause_or_assignment = true;
+                if require_exported && name == "default" {
+                    return chase_ambient_default_export(&export.declaration);
+                }
+            }
+            Statement::TSExportAssignment(assign) => {
+                has_export_clause_or_assignment = true;
+                if !require_exported {
+                    continue;
+                }
+                if let Some(target) =
+                    chase_ambient_export_assignment(dep, stmts, scope_id, assign, name)
+                {
+                    return target;
+                }
+            }
+            Statement::ExportDeclaration(export)
+                if export_declaration_declares_name(&export.declaration, name) =>
+            {
+                is_explicitly_exported = true;
+            }
+            _ => {}
+        }
+    }
+
+    let can_resolve_local =
+        !require_exported || is_explicitly_exported || !has_export_clause_or_assignment;
+    let can_resolve_import = !require_exported || is_explicitly_exported;
+
+    if !can_resolve_local {
+        return if wildcards.is_empty() {
+            ChaseTarget::NotFound
+        } else {
+            ChaseTarget::Wildcards(wildcards)
+        };
+    }
+
+    if can_resolve_import {
+        if let Some(target) = resolve_ambient_import_equals(dep, stmts, scope_id, name) {
+            return target;
+        }
+    }
+
+    let scoping = dep.semantic.scoping();
+    if let Some((symbol_id, flags)) = local_binding_in_scope(scoping, scope_id, name) {
+        return ChaseTarget::LocalBinding(symbol_id, flags);
+    }
+
+    if can_resolve_import {
+        if let Some(target) = find_ambient_import_entry(stmts, name) {
+            return target;
+        }
+    }
+
+    // Only fall back to enclosing root-scope declarations when chasing an unshadowed local
+    // alias inside the ambient module block (e.g. `declare enum E {} declare module 'm' {
+    // export default E; }`), never as direct exports or past a block-local shadow.
+    let shadowed_in_block = scoping.get_binding(scope_id, name.into()).is_some();
+    if !require_exported && !shadowed_in_block {
+        if let Some((symbol_id, flags)) =
+            local_binding_in_scope(scoping, scoping.root_scope_id(), name)
+        {
+            return ChaseTarget::LocalBinding(symbol_id, flags);
+        }
+        for entry in &dep.module_record.import_entries {
+            if entry.is_type {
+                continue;
+            }
+            if entry.local_name.name.as_str() == name {
+                let original_name = match &entry.import_name {
+                    ImportImportName::Name(ns) => ns.name.to_string(),
+                    ImportImportName::Default(_) => "default".to_string(),
+                    ImportImportName::NamespaceObject => name.to_string(),
+                };
+                return ChaseTarget::Exported {
+                    original_name,
+                    source: entry.module_request.name.to_string(),
+                    binds_locally: true,
+                };
+            }
+        }
+    }
+
+    if !wildcards.is_empty() {
+        return ChaseTarget::Wildcards(wildcards);
+    }
+    ChaseTarget::NotFound
+}
+
+fn export_declaration_declares_name(decl: &oxc_ast::ast::Declaration<'_>, name: &str) -> bool {
+    use oxc_ast::ast::Declaration;
+
+    match decl {
+        Declaration::VariableDeclaration(var_decl) => var_decl.declarations.iter().any(|d| {
+            d.id.get_binding_identifiers()
+                .iter()
+                .any(|ident| ident.name.as_str() == name)
+        }),
+        Declaration::FunctionDeclaration(func) => {
+            func.id.as_ref().is_some_and(|id| id.name.as_str() == name)
+        }
+        Declaration::ClassDeclaration(class) => {
+            class.id.as_ref().is_some_and(|id| id.name.as_str() == name)
+        }
+        Declaration::TSEnumDeclaration(en) => en.id.name.as_str() == name,
+        Declaration::TSNamespaceDeclaration(ns) => ns.id.name.as_str() == name,
+        Declaration::TSInterfaceDeclaration(iface) => iface.id.name.as_str() == name,
+        Declaration::TSTypeAliasDeclaration(alias) => alias.id.name.as_str() == name,
+        Declaration::TSImportEqualsDeclaration(ie) => {
+            !ie.import_kind.is_type() && ie.id.name.as_str() == name
+        }
+        _ => false,
+    }
+}
+
+fn find_ambient_import_entry(
+    stmts: &[oxc_ast::ast::Statement<'_>],
+    name: &str,
+) -> Option<ChaseTarget> {
+    use oxc_ast::ast::{ImportDeclarationSpecifier, Statement};
+
+    for stmt in stmts {
+        let Statement::ImportDeclaration(import_decl) = stmt else {
+            continue;
+        };
+        if import_decl.import_kind.is_type() {
+            continue;
+        }
+        let Some(specifiers) = &import_decl.specifiers else {
+            continue;
+        };
+        for spec in specifiers {
+            match spec {
+                ImportDeclarationSpecifier::ImportSpecifier(named)
+                    if !named.import_kind.is_type() && named.local.name.as_str() == name =>
+                {
+                    return Some(ChaseTarget::Exported {
+                        original_name: named.imported.name().to_string(),
+                        source: import_decl.source.value.to_string(),
+                        binds_locally: true,
+                    });
+                }
+                ImportDeclarationSpecifier::ImportDefaultSpecifier(default)
+                    if default.local.name.as_str() == name =>
+                {
+                    return Some(ChaseTarget::Exported {
+                        original_name: "default".to_string(),
+                        source: import_decl.source.value.to_string(),
+                        binds_locally: true,
+                    });
+                }
+                ImportDeclarationSpecifier::ImportNamespaceSpecifier(ns)
+                    if ns.local.name.as_str() == name =>
+                {
+                    return Some(ChaseTarget::Exported {
+                        original_name: name.to_string(),
+                        source: import_decl.source.value.to_string(),
+                        binds_locally: true,
+                    });
+                }
+                _ => {}
+            }
+        }
+    }
+    None
+}
+
+fn find_namespace_or_require_import_source(
+    stmts: &[oxc_ast::ast::Statement<'_>],
+    name: &str,
+) -> Option<String> {
+    use oxc_ast::ast::{ImportDeclarationSpecifier, Statement, TSModuleReference};
+
+    for stmt in stmts {
+        match stmt {
+            Statement::ImportDeclaration(import_decl) if !import_decl.import_kind.is_type() => {
+                let Some(specifiers) = &import_decl.specifiers else {
+                    continue;
+                };
+                for spec in specifiers {
+                    if let ImportDeclarationSpecifier::ImportNamespaceSpecifier(ns) = spec {
+                        if ns.local.name.as_str() == name {
+                            return Some(import_decl.source.value.to_string());
+                        }
+                    }
+                }
+            }
+            _ => {
+                let Some(decl) = ambient_import_equals_decl(stmt) else {
+                    continue;
+                };
+                if decl.import_kind.is_type() || decl.id.name.as_str() != name {
+                    continue;
+                }
+                if let TSModuleReference::ExternalModuleReference(ext) = &decl.module_reference {
+                    return Some(ext.expression.value.to_string());
+                }
+            }
+        }
+    }
+    None
+}
+
+fn ambient_import_equals_decl<'s, 'a>(
+    stmt: &'s oxc_ast::ast::Statement<'a>,
+) -> Option<&'s oxc_ast::ast::TSImportEqualsDeclaration<'a>> {
+    use oxc_ast::ast::{Declaration, Statement};
+
+    match stmt {
+        Statement::TSImportEqualsDeclaration(decl) => Some(decl.as_ref()),
+        Statement::ExportDeclaration(export) => match &export.declaration {
+            Declaration::TSImportEqualsDeclaration(decl) => Some(decl.as_ref()),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+fn expand_ambient_import_equals(stmts: &[oxc_ast::ast::Statement<'_>], path: &str) -> String {
+    use oxc_ast::ast::TSModuleReference;
+
+    let (head, rest) = path.split_once('.').unwrap_or((path, ""));
+    let target = stmts
+        .iter()
+        .filter_map(ambient_import_equals_decl)
+        .find(|decl| decl.id.name.as_str() == head && !decl.import_kind.is_type())
+        .and_then(|decl| match &decl.module_reference {
+            TSModuleReference::IdentifierReference(ident) => Some(ident.name.to_string()),
+            TSModuleReference::QualifiedName(q) => {
+                Some(crate::analyzer::utils::qualified_name_to_string(q))
+            }
+            TSModuleReference::ExternalModuleReference(_) => None,
+        });
+    let Some(target) = target else {
+        return path.to_string();
+    };
+    if rest.is_empty() {
+        target
+    } else {
+        format!("{target}.{rest}")
+    }
+}
+
+fn resolve_ambient_import_equals(
+    dep: &crate::parsed::ParsedFileDependent<'_>,
+    stmts: &[oxc_ast::ast::Statement<'_>],
+    scope_id: oxc_syntax::scope::ScopeId,
+    name: &str,
+) -> Option<ChaseTarget> {
+    use oxc_ast::ast::TSModuleReference;
+
+    let decl = stmts
+        .iter()
+        .filter_map(ambient_import_equals_decl)
+        .find(|decl| decl.id.name.as_str() == name && !decl.import_kind.is_type())?;
+    match &decl.module_reference {
+        TSModuleReference::ExternalModuleReference(ext) => Some(ChaseTarget::Exported {
+            original_name: "default".to_string(),
+            source: ext.expression.value.to_string(),
+            binds_locally: true,
+        }),
+        TSModuleReference::IdentifierReference(ident) => {
+            let (sym, flags) =
+                resolve_ambient_namespace_symbol(dep, stmts, scope_id, ident.name.as_str())?;
+            Some(ChaseTarget::LocalBinding(sym, flags))
+        }
+        TSModuleReference::QualifiedName(q) => {
+            let path = crate::analyzer::utils::qualified_name_to_string(q);
+            let (sym, flags) = resolve_ambient_namespace_symbol(dep, stmts, scope_id, &path)?;
+            Some(ChaseTarget::LocalBinding(sym, flags))
+        }
+    }
+}
+
+fn resolve_ambient_namespace_symbol(
+    dep: &crate::parsed::ParsedFileDependent<'_>,
+    block_stmts: &[oxc_ast::ast::Statement<'_>],
+    block_scope: oxc_syntax::scope::ScopeId,
+    path: &str,
+) -> Option<(SymbolId, SymbolFlags)> {
+    let scoping = dep.semantic.scoping();
+    resolve_namespace_symbol_in_stmts(block_stmts, block_scope, scoping, path).or_else(|| {
+        resolve_namespace_symbol_in_stmts(&dep.program.body, scoping.root_scope_id(), scoping, path)
+    })
+}
+
+fn resolve_namespace_symbol_in_stmts(
+    stmts: &[oxc_ast::ast::Statement<'_>],
+    scope_id: oxc_syntax::scope::ScopeId,
+    scoping: &oxc_semantic::Scoping,
+    path: &str,
+) -> Option<(SymbolId, SymbolFlags)> {
+    let (namespaces, leaf) = path.rsplit_once('.').unwrap_or(("", path));
+    let mut scopes = Vec::new();
+    if namespaces.is_empty() {
+        scopes.push(scope_id);
+    } else {
+        let parts: Vec<&str> = namespaces.split('.').collect();
+        collect_ambient_namespace_scopes(stmts, &parts, &mut scopes);
+    }
+    let mut type_only_fallback = None;
+    for scope in scopes {
+        let Some(sym) = scoping.get_binding(scope, leaf.into()) else {
+            continue;
+        };
+        let flags = scoping.symbol_flags(sym);
+        if !is_type_only_flags(flags) {
+            return Some((sym, flags));
+        }
+        if type_only_fallback.is_none() {
+            type_only_fallback = Some((sym, flags));
+        }
+    }
+    type_only_fallback
+}
+
+fn collect_ambient_namespace_scopes(
+    stmts: &[oxc_ast::ast::Statement<'_>],
+    path: &[&str],
+    out: &mut Vec<oxc_syntax::scope::ScopeId>,
+) {
+    use oxc_ast::ast::{Declaration, Statement};
+
+    let Some((&first, rest)) = path.split_first() else {
+        return;
+    };
+    for stmt in stmts {
+        let decl = match stmt {
+            Statement::TSNamespaceDeclaration(decl) => decl.as_ref(),
+            Statement::ExportDeclaration(export) => {
+                let Declaration::TSNamespaceDeclaration(decl) = &export.declaration else {
+                    continue;
+                };
+                decl.as_ref()
+            }
+            _ => continue,
+        };
+        collect_from_ambient_namespace_decl(decl, first, rest, out);
+    }
+}
+
+fn collect_from_ambient_namespace_decl(
+    decl: &oxc_ast::ast::TSNamespaceDeclaration<'_>,
+    expected_name: &str,
+    rest: &[&str],
+    out: &mut Vec<oxc_syntax::scope::ScopeId>,
+) {
+    use oxc_ast::ast::TSNamespaceDeclarationBody;
+
+    if decl.id.name.as_str() != expected_name {
+        return;
+    }
+    match (&decl.body, rest.split_first()) {
+        (_, None) => {
+            if let Some(scope_id) = decl.scope_id.get() {
+                out.push(scope_id);
+            }
+        }
+        (TSNamespaceDeclarationBody::TSNamespaceDeclaration(inner), Some((&next, tail))) => {
+            collect_from_ambient_namespace_decl(inner, next, tail, out);
+        }
+        (TSNamespaceDeclarationBody::TSModuleBlock(block), Some(_)) => {
+            collect_ambient_namespace_scopes(&block.body, rest, out);
+        }
+    }
+}
+
+fn extract_dotted_identifier_path(expr: &oxc_ast::ast::Expression<'_>) -> Option<String> {
+    use oxc_ast::ast::Expression;
+
+    match expr {
+        Expression::Identifier(id) => Some(id.name.to_string()),
+        Expression::StaticMemberExpression(member) => {
+            let prefix = extract_dotted_identifier_path(&member.object)?;
+            Some(format!("{prefix}.{}", member.property.name))
+        }
+        _ => None,
+    }
+}
+
 struct ChaseState<'a> {
-    visited: &'a mut HashSet<(PathBuf, String)>,
+    visited: &'a mut HashSet<(PathBuf, Option<String>, String)>,
     allowed_files: Option<&'a HashSet<FileId>>,
 }
 
@@ -440,9 +1005,150 @@ impl ChaseState<'_> {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
+fn chase_specifier<'a, 's>(
+    ctx: &'a crate::QueryCtx,
+    from_file: &'a Path,
+    from_file_id: FileId,
+    spec: &'a str,
+    export_name: String,
+    kind: crate::host::ImportKind,
+    current_owning: Option<&'a OwningReference>,
+    state: &'a mut ChaseState<'s>,
+    depth: usize,
+) -> BoxFuture<'a, Result<Option<ChasedExport>, ChaseSymbolError>> {
+    async move {
+        let is_absolute = OwningReference::is_absolute_specifier(spec);
+        let mut resolved_file_id = None;
+        let mut type_only_fallback: Option<ChasedExport> = None;
+        let mut saw_cycle = false;
+
+        if let Some((resolved_id, resolved_path)) =
+            ctx.resolve_from_path(from_file, spec, kind).await
+        {
+            if !state.allows_file(resolved_id) {
+                return Ok(None);
+            }
+            resolved_file_id = Some(resolved_id);
+            let importer_is_external = ctx.engine.lookup_external(from_file_id);
+            let importer_path = (!importer_is_external
+                && ctx.engine.lookup_kind(from_file_id) == crate::host::IdKind::Path)
+                .then_some(from_file);
+            let next_owning = update_owning_reference(
+                current_owning,
+                spec,
+                &export_name,
+                from_file_id,
+                importer_path,
+                !importer_is_external && ctx.engine.lookup_external(resolved_id),
+            );
+
+            if let Some(mut chased) = chase_symbol_declaration(
+                ctx,
+                resolved_path.clone(),
+                None,
+                export_name.clone(),
+                next_owning.clone(),
+                state,
+                depth,
+                true,
+            )
+            .await?
+            {
+                chased.record_export_hop(resolved_id, export_name.clone());
+                if !chased.is_type_only() {
+                    return Ok(Some(chased));
+                }
+                type_only_fallback = Some(chased);
+            }
+
+            if is_absolute {
+                match chase_symbol_declaration(
+                    ctx,
+                    resolved_path,
+                    Some(spec.to_string()),
+                    export_name.clone(),
+                    next_owning,
+                    state,
+                    depth,
+                    true,
+                )
+                .await
+                {
+                    Ok(Some(chased)) if !chased.is_type_only() => return Ok(Some(chased)),
+                    Ok(Some(chased)) => {
+                        if type_only_fallback.is_none() {
+                            type_only_fallback = Some(chased);
+                        }
+                    }
+                    Err(ChaseSymbolError::CycleDetected) => saw_cycle = true,
+                    Err(err) => return Err(err),
+                    Ok(None) => {}
+                }
+            }
+        }
+
+        if state.allowed_files.is_some() || !is_absolute {
+            if let Some(fallback) = type_only_fallback {
+                return Ok(Some(fallback));
+            }
+            return if saw_cycle {
+                Err(ChaseSymbolError::CycleDetected)
+            } else {
+                Ok(None)
+            };
+        }
+
+        let next_owning = Some(
+            OwningReference::from_source_specifier(spec, export_name.clone())
+                .with_resolution_context(from_file_id),
+        );
+        let candidates = ctx.ambient_module_candidates(spec, from_file_id).await;
+        for candidate_id in candidates {
+            if resolved_file_id == Some(candidate_id) {
+                continue;
+            }
+            let candidate_path = ctx.engine.lookup_path(candidate_id);
+            match chase_symbol_declaration(
+                ctx,
+                candidate_path,
+                Some(spec.to_string()),
+                export_name.clone(),
+                next_owning.clone(),
+                state,
+                depth,
+                true,
+            )
+            .await
+            {
+                Ok(Some(chased)) if !chased.is_type_only() => return Ok(Some(chased)),
+                Ok(Some(chased)) => {
+                    if type_only_fallback.is_none() {
+                        type_only_fallback = Some(chased);
+                    }
+                }
+                Err(ChaseSymbolError::CycleDetected) => saw_cycle = true,
+                Err(err) => return Err(err),
+                Ok(None) => {}
+            }
+        }
+
+        if let Some(fallback) = type_only_fallback {
+            return Ok(Some(fallback));
+        }
+        if saw_cycle {
+            return Err(ChaseSymbolError::CycleDetected);
+        }
+        Ok(None)
+    }
+    .boxed()
+}
+
+#[allow(clippy::too_many_arguments)]
 fn chase_symbol_declaration<'a, 's>(
     ctx: &'a crate::QueryCtx,
     file_path: PathBuf,
+    ambient_module: Option<String>,
     name: String,
     owning_reference: Option<OwningReference>,
     state: &'a mut ChaseState<'s>,
@@ -456,6 +1162,7 @@ fn chase_symbol_declaration<'a, 's>(
 
         let key = (
             file_path.clone(),
+            ambient_module.clone(),
             if require_exported {
                 name.clone()
             } else {
@@ -470,7 +1177,14 @@ fn chase_symbol_declaration<'a, 's>(
         ctx.record_file(file_id);
 
         let res = async {
-            let target = chase_symbol_in_file(ctx, &file_path, &name, require_exported).await;
+            let target = chase_symbol_in_file(
+                ctx,
+                &file_path,
+                ambient_module.as_deref(),
+                &name,
+                require_exported,
+            )
+            .await;
 
             match target {
                 ChaseTarget::Exported {
@@ -483,50 +1197,35 @@ fn chase_symbol_declaration<'a, 's>(
                     } else {
                         crate::host::ImportKind::ReExport
                     };
-                    if let Some((resolved_id, resolved_path)) =
-                        ctx.resolve_from_path(&file_path, &source, kind).await
-                    {
-                        if !state.allows_file(resolved_id) {
-                            return Ok(None);
-                        }
-                        let importer_is_external = ctx.engine.lookup_external(file_id);
-                        let importer_path = (!importer_is_external
-                            && ctx.engine.lookup_kind(file_id) == crate::host::IdKind::Path)
-                            .then_some(file_path.as_path());
-                        let next_owning = update_owning_reference(
-                            owning_reference.as_ref(),
-                            &source,
-                            &original_name,
-                            file_id,
-                            importer_path,
-                            !importer_is_external && ctx.engine.lookup_external(resolved_id),
-                        );
-                        let mut resolved = chase_symbol_declaration(
-                            ctx,
-                            resolved_path,
-                            original_name.clone(),
-                            next_owning,
-                            state,
-                            depth + 1,
-                            true,
-                        )
-                        .await?;
-                        // Record on return so abandoned wildcard branches do not contribute hops.
-                        let Some(chased) = resolved.as_mut() else {
-                            return Ok(None);
-                        };
-                        chased.record_export_hop(resolved_id, original_name);
+                    let mut resolved = chase_specifier(
+                        ctx,
+                        &file_path,
+                        file_id,
+                        &source,
+                        original_name,
+                        kind,
+                        owning_reference.as_ref(),
+                        state,
+                        depth + 1,
+                    )
+                    .await?;
+                    // Record on return so abandoned wildcard branches do not contribute hops.
+                    let Some(chased) = resolved.as_mut() else {
+                        return Ok(None);
+                    };
+                    if ambient_module.is_none() {
                         if let (ChasedExport::Symbol(symbol), true) = (chased, binds_locally) {
                             symbol.aliases.push((file_id, name.clone()));
                         }
-                        return Ok(resolved);
                     }
+                    return Ok(resolved);
                 }
 
                 ChaseTarget::LocalAlias(alias_target) => {
                     match chase_symbol_declaration(
                         ctx,
                         file_path.clone(),
+                        ambient_module.clone(),
                         alias_target,
                         owning_reference.clone(),
                         state,
@@ -537,12 +1236,13 @@ fn chase_symbol_declaration<'a, 's>(
                     {
                         Ok(Some(mut res)) => {
                             // Only mark `exported_as_default` when the declaration lives in this
-                            // file (`import {X} from './a'; export {X as default}` leaves `./a`
+                            // module (`import {X} from './a'; export {X as default}` leaves `./a`
                             // exporting `X` under its declared name).
                             if let (ChasedExport::Symbol(symbol), true) =
                                 (&mut res, name == "default")
                             {
-                                symbol.exported_as_default |= symbol.file_path == file_path;
+                                symbol.exported_as_default |= symbol.file_path == file_path
+                                    && symbol.ambient_module == ambient_module;
                             }
                             return Ok(Some(res));
                         }
@@ -555,47 +1255,22 @@ fn chase_symbol_declaration<'a, 's>(
                     let mut type_only_fallback: Option<ChasedExport> = None;
                     let mut saw_cycle = false;
                     let mut unmatched_deps = HashSet::new();
-                    let importer_is_external = ctx.engine.lookup_external(file_id);
-                    let importer_path = (!importer_is_external
-                        && ctx.engine.lookup_kind(file_id) == crate::host::IdKind::Path)
-                        .then_some(file_path.as_path());
                     for wildcard_source in &wildcards {
-                        let Some((resolved_id, resolved_path)) = ctx
-                            .resolve_from_path(
-                                &file_path,
-                                wildcard_source,
-                                crate::host::ImportKind::ReExport,
-                            )
-                            .await
-                        else {
-                            continue;
-                        };
-                        if !state.allows_file(resolved_id) {
-                            continue;
-                        }
-
-                        let next_owning = update_owning_reference(
-                            owning_reference.as_ref(),
-                            wildcard_source,
-                            &name,
-                            file_id,
-                            importer_path,
-                            !importer_is_external && ctx.engine.lookup_external(resolved_id),
-                        );
                         let branch_ctx = crate::QueryCtx::new(ctx.engine.clone());
-                        match chase_symbol_declaration(
+                        match chase_specifier(
                             &branch_ctx,
-                            resolved_path,
+                            &file_path,
+                            file_id,
+                            wildcard_source,
                             name.clone(),
-                            next_owning,
+                            crate::host::ImportKind::ReExport,
+                            owning_reference.as_ref(),
                             state,
                             depth + 1,
-                            true,
                         )
                         .await
                         {
-                            Ok(Some(mut result)) => {
-                                result.record_export_hop(resolved_id, name.clone());
+                            Ok(Some(result)) => {
                                 if !result.is_type_only() {
                                     ctx.extend_dependencies(branch_ctx.dependencies());
                                     return Ok(Some(result));
@@ -628,14 +1303,20 @@ fn chase_symbol_declaration<'a, 's>(
                 }
 
                 ChaseTarget::LocalBinding(symbol_id, flags) => {
+                    let aliases = if ambient_module.is_none() {
+                        vec![(file_id, name.clone())]
+                    } else {
+                        Vec::new()
+                    };
                     return Ok(Some(ChasedExport::Symbol(DeclaredSymbol {
                         file_path,
                         symbol_id,
                         flags,
                         owning_reference,
-                        aliases: vec![(file_id, name.clone())],
+                        aliases,
                         export_hops: Vec::new(),
                         exported_as_default: false,
+                        ambient_module,
                     })));
                 }
 
@@ -644,6 +1325,7 @@ fn chase_symbol_declaration<'a, 's>(
                         DefaultExportExpression {
                             file_path,
                             owning_reference,
+                            ambient_module,
                         },
                     )));
                 }
@@ -856,5 +1538,472 @@ mod tests {
             });
             assert_eq!(name, declared, "export `{export_name}`");
         }
+    }
+
+    #[test]
+    fn ambient_module_chained_in_same_dts_avoids_false_cycle() {
+        let engine = build_engine(
+            &[
+                (
+                    "/roles.d.ts",
+                    r#"
+                    declare module 'goog:goog.a11y.aria.Role' {
+                        import {Role} from 'google3/third_party/javascript/closure/a11y/aria/roles';
+                        export default Role;
+                    }
+                    declare module 'google3/third_party/javascript/closure/a11y/aria/roles' {
+                        export enum Role {
+                            ROW = 'row',
+                            GRID = 'grid',
+                        }
+                    }
+                    "#,
+                ),
+                (
+                    "/consumer.ts",
+                    "import Role from 'goog:goog.a11y.aria.Role';",
+                ),
+            ],
+            &["/consumer.ts"],
+        );
+        *engine.tsconfig_dts_files.write().unwrap() = vec![PathBuf::from("/roles.d.ts")];
+        let ctx = QueryContext::new(engine.clone());
+
+        let mut visited = HashSet::new();
+        let resolved = futures::executor::block_on(cross_file_resolve(
+            &ctx,
+            Path::new("/consumer.ts"),
+            Some("goog:goog.a11y.aria.Role"),
+            "default".to_string(),
+            &mut visited,
+        ))
+        .expect("chained ambient modules in same .d.ts must not false-cycle")
+        .expect("Role should resolve");
+
+        assert_eq!(resolved.file_path, PathBuf::from("/roles.d.ts"));
+        assert!(resolved.flags.contains(SymbolFlags::RegularEnum));
+        assert!(
+            !resolved.exported_as_default,
+            "the target ambient module exports Role as a named export, not default"
+        );
+        assert_eq!(
+            resolved.owning_reference.as_ref().map(|r| r.specifier()),
+            Some("google3/third_party/javascript/closure/a11y/aria/roles")
+        );
+    }
+
+    #[test]
+    fn ambient_module_true_cycle_is_detected() {
+        let engine = build_engine(
+            &[
+                (
+                    "/cycle.d.ts",
+                    r#"
+                    declare module 'goog:a' {
+                        import { X } from 'goog:b';
+                        export default X;
+                    }
+                    declare module 'goog:b' {
+                        import X from 'goog:a';
+                        export { X };
+                    }
+                    "#,
+                ),
+                ("/consumer.ts", "import X from 'goog:a';"),
+            ],
+            &["/consumer.ts"],
+        );
+        *engine.tsconfig_dts_files.write().unwrap() = vec![PathBuf::from("/cycle.d.ts")];
+        let ctx = QueryContext::new(engine);
+
+        let mut visited = HashSet::new();
+        let err = futures::executor::block_on(cross_file_resolve(
+            &ctx,
+            Path::new("/consumer.ts"),
+            Some("goog:a"),
+            "default".to_string(),
+            &mut visited,
+        ))
+        .expect_err("ambient module cycle should return CycleDetected");
+        assert_eq!(err, ChaseSymbolError::CycleDetected);
+    }
+
+    #[test]
+    fn ambient_module_respects_allowed_files_bound() {
+        let engine = build_engine(
+            &[
+                (
+                    "/roles.d.ts",
+                    r#"
+                    declare module 'goog:goog.a11y.aria.Role' {
+                        export enum Role { ROW = 'row' }
+                    }
+                    "#,
+                ),
+                (
+                    "/consumer.ts",
+                    "import { Role } from 'goog:goog.a11y.aria.Role';",
+                ),
+            ],
+            &["/consumer.ts"],
+        );
+        *engine.tsconfig_dts_files.write().unwrap() = vec![PathBuf::from("/roles.d.ts")];
+        let ctx = QueryContext::new(engine.clone());
+        let consumer_id = engine.intern_path("/consumer.ts");
+        let roles_id = engine.intern_path("/roles.d.ts");
+        let allowed = HashSet::from([consumer_id]);
+
+        let mut visited = HashSet::new();
+        let bounded = futures::executor::block_on(cross_file_resolve_export_within(
+            &ctx,
+            Path::new("/consumer.ts"),
+            Some("goog:goog.a11y.aria.Role"),
+            "Role".to_string(),
+            &mut visited,
+            Some(&allowed),
+        ))
+        .expect("bounded chase should succeed");
+        assert!(
+            bounded.is_none(),
+            "bounded allowed_files must not scan ambient .d.ts files"
+        );
+        assert!(
+            engine
+                .cache
+                .get(&crate::query::QueryKey::ParseFile(roles_id))
+                .is_none(),
+            "roles.d.ts must not be parsed under bounded allowed_files"
+        );
+    }
+
+    #[test]
+    fn ambient_module_export_clauses_and_visibility() {
+        let engine = build_engine(
+            &[
+                (
+                    "/defs.d.ts",
+                    r#"
+                    declare module 'implicit-mod' {
+                        import { HiddenImport } from 'target-mod';
+                        enum ImplicitRole { ROW = 'row' }
+                    }
+                    declare module 'explicit-mod' {
+                        enum PrivateRole { ROW = 'row' }
+                        enum PublicRole { GRID = 'grid' }
+                        export { PublicRole as AliasedRole };
+                    }
+                    declare module 'reexport-mod' {
+                        export { TargetEnum as RenamedEnum } from 'target-mod';
+                        export * from 'star-mod';
+                    }
+                    declare module 'target-mod' {
+                        export enum HiddenImport { A = 'a' }
+                        export enum TargetEnum { B = 'b' }
+                    }
+                    declare module 'star-mod' {
+                        export enum StarEnum { C = 'c' }
+                    }
+                    "#,
+                ),
+                ("/consumer.ts", ""),
+            ],
+            &["/consumer.ts"],
+        );
+        *engine.tsconfig_dts_files.write().unwrap() = vec![PathBuf::from("/defs.d.ts")];
+        let ctx = QueryContext::new(engine);
+
+        let resolve = |spec: &str, name: &str| {
+            let mut visited = HashSet::new();
+            futures::executor::block_on(cross_file_resolve(
+                &ctx,
+                Path::new("/consumer.ts"),
+                Some(spec),
+                name.to_string(),
+                &mut visited,
+            ))
+            .expect("chase should not error")
+        };
+
+        assert!(resolve("implicit-mod", "ImplicitRole").is_some());
+        assert!(
+            resolve("implicit-mod", "HiddenImport").is_none(),
+            "imports inside an ambient module are never implicitly exported"
+        );
+        assert!(resolve("explicit-mod", "AliasedRole").is_some());
+        assert!(
+            resolve("explicit-mod", "PrivateRole").is_none(),
+            "explicit export clause hides non-exported declarations"
+        );
+        assert!(resolve("reexport-mod", "RenamedEnum").is_some());
+        assert!(resolve("reexport-mod", "StarEnum").is_some());
+    }
+
+    #[test]
+    fn ambient_module_type_only_import_shadow_does_not_leak_root_declaration() {
+        let engine = build_engine(
+            &[
+                (
+                    "/defs.d.ts",
+                    r#"
+                    declare enum Role { ROW = 'root-leak' }
+                    declare module 'shadowed-mod' {
+                        import type { Role } from 'other-mod';
+                        export default Role;
+                    }
+                    declare module 'other-mod' {
+                        export enum Role { ROW = 'other' }
+                    }
+                    "#,
+                ),
+                ("/consumer.ts", ""),
+            ],
+            &["/consumer.ts"],
+        );
+        *engine.tsconfig_dts_files.write().unwrap() = vec![PathBuf::from("/defs.d.ts")];
+        let ctx = QueryContext::new(engine);
+
+        let mut visited = HashSet::new();
+        let resolved = futures::executor::block_on(cross_file_resolve(
+            &ctx,
+            Path::new("/consumer.ts"),
+            Some("shadowed-mod"),
+            "default".to_string(),
+            &mut visited,
+        ))
+        .expect("chase should not error");
+        assert!(
+            resolved.is_none(),
+            "block-local `import type` must shadow root `Role` instead of falling through"
+        );
+    }
+
+    #[test]
+    fn ambient_module_unexported_import_equals_is_not_exported() {
+        let engine = build_engine(
+            &[
+                (
+                    "/defs.d.ts",
+                    r#"
+                    declare namespace Internal {
+                        export enum Role { INTERNAL = 'internal' }
+                    }
+                    declare module 'other-mod' {
+                        export default 'from-other';
+                    }
+                    declare module 'single-unexported' {
+                        import Role = Internal.Role;
+                    }
+                    declare module 'single-unexported-req' {
+                        import ReqAlias = require('other-mod');
+                    }
+                    declare module 'merged-mod' {
+                        import Role = Internal.Role;
+                    }
+                    declare module 'merged-mod' {
+                        export enum Role { BLOCK2 = 'block2' }
+                    }
+                    declare module 'exported-ie' {
+                        export import Role = Internal.Role;
+                    }
+                    declare module 'export-clause-ie' {
+                        import Role = Internal.Role;
+                        export { Role };
+                    }
+                    declare module 'export-default-ie' {
+                        import Role = Internal.Role;
+                        export default Role;
+                    }
+                    declare module 'export-assign-ie' {
+                        import Role = Internal.Role;
+                        export = Role;
+                    }
+                    "#,
+                ),
+                ("/consumer.ts", ""),
+            ],
+            &["/consumer.ts"],
+        );
+        *engine.tsconfig_dts_files.write().unwrap() = vec![PathBuf::from("/defs.d.ts")];
+        let ctx = QueryContext::new(engine.clone());
+
+        let resolve = |spec: &str, name: &str| {
+            let mut visited = HashSet::new();
+            futures::executor::block_on(cross_file_resolve(
+                &ctx,
+                Path::new("/consumer.ts"),
+                Some(spec),
+                name.to_string(),
+                &mut visited,
+            ))
+            .expect("chase should not error")
+        };
+
+        assert!(
+            resolve("single-unexported", "Role").is_none(),
+            "unexported `import Role = Internal.Role` inside ambient module must not be exported"
+        );
+        assert!(
+            resolve("single-unexported-req", "ReqAlias").is_none(),
+            "unexported `import ReqAlias = require(...)` inside ambient module must not be exported"
+        );
+
+        let merged_role = resolve("merged-mod", "Role")
+            .expect("merged-mod Role should resolve to block 2's exported enum");
+        let exported_ie = resolve("exported-ie", "Role")
+            .expect("`export import Role = Internal.Role` should resolve");
+        let export_clause_ie = resolve("export-clause-ie", "Role")
+            .expect("`import Role = Internal.Role; export { Role }` should resolve");
+        let export_default_ie = resolve("export-default-ie", "default")
+            .expect("`import Role = Internal.Role; export default Role` should resolve");
+        let export_assign_ie = resolve("export-assign-ie", "default")
+            .expect("`import Role = Internal.Role; export = Role` should resolve");
+
+        assert_eq!(export_clause_ie.symbol_id, exported_ie.symbol_id);
+        assert_eq!(export_default_ie.symbol_id, exported_ie.symbol_id);
+        assert_eq!(export_assign_ie.symbol_id, exported_ie.symbol_id);
+        assert_ne!(
+            merged_role.symbol_id, exported_ie.symbol_id,
+            "merged-mod must resolve block 2's `export enum Role`, not block 1's unexported `import =`"
+        );
+        assert!(merged_role.flags.contains(SymbolFlags::RegularEnum));
+    }
+
+    #[test]
+    fn ambient_module_augmentation_overrides_disk_type_only_declaration() {
+        let fs = create_test_fs(&[
+            (
+                "/node_modules/pkg/index.d.ts",
+                "export interface Token { id: string; }",
+            ),
+            (
+                "/augment.d.ts",
+                r#"
+                declare module 'pkg' {
+                    export const Token: 'augmented';
+                }
+                "#,
+            ),
+            ("/consumer.ts", "import { Token } from 'pkg';"),
+        ]);
+        let resolver = Arc::new(ResolverGeneric::new_with_file_system(
+            fs.clone(),
+            ResolveOptions {
+                extensions: vec![".ts".into(), ".d.ts".into()],
+                alias: vec![(
+                    "pkg".into(),
+                    vec![oxc_resolver::AliasValue::Path(
+                        "/node_modules/pkg/index.d.ts".into(),
+                    )],
+                )],
+                ..ResolveOptions::default()
+            },
+        ));
+        let engine = QueryEngine::new_default(
+            fs,
+            resolver,
+            Arc::new(ResourceRegistry::default()),
+            Arc::new(std::sync::RwLock::new(vec![PathBuf::from("/consumer.ts")])),
+        );
+        *engine.tsconfig_dts_files.write().unwrap() = vec![PathBuf::from("/augment.d.ts")];
+        let ctx = QueryContext::new(engine.clone());
+
+        let mut visited = HashSet::new();
+        let resolved = futures::executor::block_on(cross_file_resolve(
+            &ctx,
+            Path::new("/consumer.ts"),
+            Some("pkg"),
+            "Token".to_string(),
+            &mut visited,
+        ))
+        .expect("chase should succeed")
+        .expect("Token should resolve");
+        assert_eq!(resolved.file_path, PathBuf::from("/augment.d.ts"));
+        assert_eq!(resolved.ambient_module.as_deref(), Some("pkg"));
+        assert!(
+            !resolved.is_type_only(),
+            "separate ambient augmentation value must win over disk type-only interface"
+        );
+
+        // With bounded `allowed_files` excluding `/augment.d.ts`, fall back to the disk interface.
+        let allowed = HashSet::from([
+            engine.intern_path("/consumer.ts"),
+            engine.intern_path("/node_modules/pkg/index.d.ts"),
+        ]);
+        let mut visited = HashSet::new();
+        let bounded = futures::executor::block_on(cross_file_resolve_export_within(
+            &ctx,
+            Path::new("/consumer.ts"),
+            Some("pkg"),
+            "Token".to_string(),
+            &mut visited,
+            Some(&allowed),
+        ))
+        .expect("bounded chase should succeed")
+        .and_then(ChasedExport::into_symbol)
+        .expect("bounded chase should fall back to disk interface");
+        assert_eq!(
+            bounded.file_path,
+            PathBuf::from("/node_modules/pkg/index.d.ts")
+        );
+        assert!(bounded.is_type_only());
+    }
+
+    #[test]
+    fn ambient_module_root_type_only_import_is_not_evaluated_as_value() {
+        let engine = build_engine(
+            &[
+                (
+                    "/defs.d.ts",
+                    r#"
+                    import type { Role } from 'other-mod';
+                    import { type InlineRole } from 'other-mod';
+                    import { ValueRole } from 'other-mod';
+                    declare module 'm-type' {
+                        export default Role;
+                    }
+                    declare module 'm-inline-type' {
+                        export default InlineRole;
+                    }
+                    declare module 'm-value' {
+                        export default ValueRole;
+                    }
+                    declare module 'other-mod' {
+                        export enum Role { ROW = 'row' }
+                        export enum InlineRole { GRID = 'grid' }
+                        export enum ValueRole { CELL = 'cell' }
+                    }
+                    "#,
+                ),
+                ("/consumer.ts", ""),
+            ],
+            &["/consumer.ts"],
+        );
+        *engine.tsconfig_dts_files.write().unwrap() = vec![PathBuf::from("/defs.d.ts")];
+        let ctx = QueryContext::new(engine);
+
+        let resolve_default = |spec: &str| {
+            let mut visited = HashSet::new();
+            futures::executor::block_on(cross_file_resolve(
+                &ctx,
+                Path::new("/consumer.ts"),
+                Some(spec),
+                "default".to_string(),
+                &mut visited,
+            ))
+            .expect("chase should not error")
+        };
+
+        assert!(
+            resolve_default("m-type").is_none(),
+            "root `import type` must not resolve as a runtime value through ambient `export default`"
+        );
+        assert!(
+            resolve_default("m-inline-type").is_none(),
+            "root inline `import {{ type ... }}` must not resolve as a runtime value"
+        );
+        assert!(
+            resolve_default("m-value").is_some(),
+            "root value `import {{ ValueRole }}` should still resolve"
+        );
     }
 }

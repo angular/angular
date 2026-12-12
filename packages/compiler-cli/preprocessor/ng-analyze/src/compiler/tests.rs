@@ -12433,3 +12433,194 @@ export class H7Shared {}
         .unwrap();
     assert_eq!(styles, &[".shared { color: green; }".to_string()]);
 }
+
+#[test]
+fn test_ambient_module_does_not_collide_with_top_level_declarations_in_cross_file_callers() {
+    let colliding_dts = r#"
+        import * as i0 from '@angular/core';
+
+        // Top-level declarations sharing names with `declare module 'mod-a'` exports:
+        // cross-file callers consulting top-level-only maps must NOT pull metadata from these.
+        export declare class Base {
+            constructor(x: string);
+            topSig: i0.Signal<string>;
+        }
+        export declare class DirBase {
+            static ɵdir: i0.ɵɵDirectiveDeclaration<
+                DirBase,
+                never,
+                never,
+                { "topInput": { "alias": "topInput"; "required": false; }; },
+                {},
+                never,
+                never,
+                true,
+                never
+            >;
+        }
+        export declare function myTransform<T>(x: T): number;
+        export declare class AmbientHostDir {
+            static ɵdir: i0.ɵɵDirectiveDeclaration<
+                AmbientHostDir,
+                "[topHost]",
+                never,
+                { "topHostInput": { "alias": "topHostInput"; "required": false; }; },
+                {},
+                never,
+                never,
+                false,
+                never
+            >;
+        }
+
+        declare module 'mod-a' {
+            export class Base {}
+            export class DirBase {}
+            export function myTransform(x: string): number;
+            export class AmbientHostDir {}
+        }
+    "#;
+    let wrapper_dts = r#"
+        import * as i0 from '@angular/core';
+        import { AmbientHostDir } from 'mod-a';
+
+        export declare class WrapperDir {
+            static ɵdir: i0.ɵɵDirectiveDeclaration<
+                WrapperDir,
+                "[wrapper]",
+                never,
+                {},
+                {},
+                never,
+                never,
+                true,
+                [{ directive: typeof AmbientHostDir; inputs: {}; outputs: {}; }]
+            >;
+        }
+    "#;
+    let ambient_ts = r#"
+        declare module 'mod-b' {
+            export function ambientFn(x: string): number;
+        }
+    "#;
+    let app_ts = r#"
+        import { Component, Directive, Input } from '@angular/core';
+        import { Base, DirBase, myTransform } from 'mod-a';
+        import { ambientFn } from 'mod-b';
+        import { WrapperDir } from './wrapper';
+
+        @Directive({ selector: '[child]' })
+        export class Child extends Base {
+            @Input({ transform: myTransform }) fromDts!: number;
+            @Input({ transform: ambientFn }) fromTs!: number;
+        }
+
+        @Directive({ selector: '[dirChild]' })
+        export class DirChild extends DirBase {}
+
+        @Component({
+            selector: 'app-host',
+            standalone: true,
+            imports: [WrapperDir],
+            template: '<div wrapper></div>',
+        })
+        export class HostCmp {}
+    "#;
+
+    let mut virtual_files = HashMap::new();
+    virtual_files.insert(
+        "/project/colliding.d.ts".to_string(),
+        colliding_dts.to_string(),
+    );
+    virtual_files.insert("/project/wrapper.d.ts".to_string(), wrapper_dts.to_string());
+    virtual_files.insert("/project/ambient.ts".to_string(), ambient_ts.to_string());
+    virtual_files.insert("/project/app.ts".to_string(), app_ts.to_string());
+    virtual_files.insert(
+        "/project/tsconfig.json".to_string(),
+        r#"{
+            "compilerOptions": {
+                "baseUrl": ".",
+                "paths": {
+                    "mod-b": ["./ambient.ts"]
+                }
+            },
+            "files": ["app.ts", "ambient.ts", "colliding.d.ts", "wrapper.d.ts"],
+            "angularCompilerOptions": {"strictInjectionParameters": true}
+        }"#
+        .to_string(),
+    );
+
+    let analyzer = Analyzer::new(AnalyzerOptions {
+        tsconfig_path: Some("/project/tsconfig.json".to_string()),
+        optimize: Some(true),
+        virtual_files: Some(virtual_files),
+        ..Default::default()
+    })
+    .unwrap();
+
+    let meta = analyzer
+        .get_metadata_for_file("/project/app.ts".to_string())
+        .expect("app.ts metadata");
+
+    // 1. di_facts.rs & transforms.rs: no false NG2006 (inherited ctor from top-level Base),
+    //    no false NG1010 ("Input transform function cannot be generic" from top-level myTransform
+    //    or "Input transform must be a function" for ambientFn in ambient.ts).
+    assert!(
+        meta.diagnostics.is_empty(),
+        "expected no diagnostics when importing ambient-module symbols colliding with top-level decls, got: {:?}",
+        meta.diagnostics
+    );
+
+    let child = meta
+        .classes
+        .iter()
+        .find(|c| c.class_name.as_deref() == Some("Child"))
+        .expect("Child class metadata");
+
+    // 2. signal_facts.rs: Child must NOT inherit `topSig` from top-level `Base`.
+    assert!(
+        !child.signal_members.iter().any(|s| s == "topSig"),
+        "Child must not inherit signal member `topSig` from top-level Base: {:?}",
+        child.signal_members
+    );
+
+    // 3. resolver.rs: DirChild must NOT inherit `topInput` from top-level `DirBase`.
+    let dir_child = meta
+        .classes
+        .iter()
+        .find(|c| c.class_name.as_deref() == Some("DirChild"))
+        .expect("DirChild class metadata");
+    assert!(
+        !dir_child
+            .fields
+            .iter()
+            .any(|f| f.input.as_ref().is_some_and(|i| i.name == "topInput")),
+        "DirChild must not inherit `topInput` from top-level DirBase: {:?}",
+        dir_child.fields
+    );
+
+    // 4. component.rs: HostCmp importing WrapperDir must NOT pull colliding top-level
+    //    `AmbientHostDir` metadata (`topHostInput`) as a resolved host directive.
+    let host_cmp = meta
+        .classes
+        .iter()
+        .find(|c| c.class_name.as_deref() == Some("HostCmp"))
+        .expect("HostCmp class metadata");
+    let resolved_decls = host_cmp
+        .component
+        .as_ref()
+        .and_then(|c| c.resolved_declarations.as_deref())
+        .unwrap_or(&[]);
+    let wrapper = resolved_decls
+        .iter()
+        .find(|d| d.name == "WrapperDir")
+        .expect("WrapperDir should be in resolved_declarations");
+    let host_dirs = wrapper.resolved_host_directives.as_deref().unwrap_or(&[]);
+    assert!(
+        !host_dirs
+            .iter()
+            .any(|hd| hd.directive.name == "AmbientHostDir"),
+        "WrapperDir must not resolve colliding top-level AmbientHostDir: {:?}",
+        host_dirs
+    );
+}

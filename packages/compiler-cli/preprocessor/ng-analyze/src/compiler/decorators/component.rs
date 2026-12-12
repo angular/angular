@@ -141,7 +141,10 @@ async fn resolve_host_directive_class(
     // lookup in that case so a same-named class in the declaring file cannot shadow the import.
     if direct_file_id != declaring_file_id || hd.directive.owning_reference.is_none() {
         let direct_evaluated = ctx.analyze_file_evaluated(direct_file_id).await;
-        if let Some(class_info) = direct_evaluated.class_index.get(&hd.directive.name).cloned() {
+        if let Some(class_info) = direct_evaluated
+            .lookup_class(hd.directive.reference_id, &hd.directive.name)
+            .cloned()
+        {
             return Some(HostDirectiveClass {
                 reference: hd.directive.clone(),
                 decl_file_id: direct_file_id,
@@ -179,6 +182,9 @@ async fn resolve_host_directive_class(
     else {
         return None;
     };
+    if decl.ambient_module.is_some() {
+        return None;
+    }
 
     let decl_file_id = ctx.engine.intern_path(&decl.file_path);
     let evaluated = ctx.analyze_file_evaluated(decl_file_id).await;
@@ -198,6 +204,7 @@ async fn resolve_host_directive_class(
         reference: crate::types::analysis::Reference {
             file: decl_file_id,
             name: symbol_name.clone(),
+            reference_id: Some(ReferenceId::new(decl_file_id, decl.symbol_id)),
             owning_reference: decl.owning_reference.clone(),
             aliases: decl.aliases.into_iter().collect(),
             is_default_export: decl.exported_as_default,
@@ -555,7 +562,7 @@ async fn resolve_host_directives_for_declaration(
     consumer_path: &Path,
 ) -> Option<Vec<ResolvedHostDirective>> {
     let evaluated = ctx.analyze_file_evaluated(decl.reference.file).await;
-    let class_info = evaluated.class_index.get(&decl.reference.name)?;
+    let class_info = evaluated.lookup_class(decl.reference.reference_id, &decl.reference.name)?;
     let flattened = flatten_class_info(class_info.clone(), ctx).await;
     resolve_host_directives_for_class(
         ctx,
@@ -714,6 +721,7 @@ fn legacy_import_reference(
     crate::types::analysis::Reference {
         file: class_info.reference_id.file,
         name: class_info.class_name.clone(),
+        reference_id: Some(class_info.reference_id),
         owning_reference,
         aliases,
         is_default_export: false,

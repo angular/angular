@@ -119,6 +119,15 @@ pub struct QueryEngine {
     pub(crate) stale_ambient_global_names: Mutex<HashMap<FileId, Vec<AmbientGlobalNames>>>,
     pub(crate) ambient_global_dependents: RwLock<HashMap<String, HashSet<FileId>>>,
     pub(crate) ambient_global_reverse_deps: RwLock<HashMap<FileId, HashSet<String>>>,
+    /// The ambient module specifiers each `.d.ts` indexed by [`QueryKey::AmbientModuleFiles`]
+    /// may declare (see [`ambient_module_names`]).
+    pub(crate) ambient_module_names_by_file: RwLock<HashMap<FileId, Arc<HashSet<String>>>>,
+    /// The ambient module specifiers an invalidated `.d.ts` declared in each version a lookup may
+    /// have read, until [`Self::ensure_singletons_fresh`] diffs them against its current
+    /// specifiers.
+    pub(crate) stale_ambient_module_names: Mutex<HashMap<FileId, Vec<Arc<HashSet<String>>>>>,
+    pub(crate) ambient_module_dependents: RwLock<HashMap<String, HashSet<FileId>>>,
+    pub(crate) ambient_module_reverse_deps: RwLock<HashMap<FileId, HashSet<String>>>,
     pub(crate) last_component_mapping: Mutex<Option<Arc<NgModuleComponentMap>>>,
     pub(crate) last_scope_registry:
         Mutex<Option<Arc<crate::query::module_scope::NgModuleScopeRegistry>>>,
@@ -250,6 +259,10 @@ impl QueryEngine {
             stale_ambient_global_names: Mutex::new(HashMap::new()),
             ambient_global_dependents: RwLock::new(HashMap::new()),
             ambient_global_reverse_deps: RwLock::new(HashMap::new()),
+            ambient_module_names_by_file: RwLock::new(HashMap::new()),
+            stale_ambient_module_names: Mutex::new(HashMap::new()),
+            ambient_module_dependents: RwLock::new(HashMap::new()),
+            ambient_module_reverse_deps: RwLock::new(HashMap::new()),
             last_component_mapping: Mutex::new(None),
             last_scope_registry: Mutex::new(None),
             dirty_wire_files: Mutex::new(None),
@@ -787,6 +800,8 @@ impl QueryEngine {
         }
         self.mark_ambient_global_names_stale(file_id);
         self.clear_ambient_global_dependents_for_file(file_id);
+        self.mark_ambient_module_names_stale(file_id);
+        self.clear_ambient_module_dependents_for_file(file_id);
         self.mark_file_dirty(file_id);
 
         let mut evicted_keys = if let Ok(mut r_index) = self.reverse_index.write() {
@@ -1078,6 +1093,131 @@ impl QueryEngine {
         }
     }
 
+    pub(crate) fn record_ambient_module_dependent(&self, specifier: &str, consumer_file: FileId) {
+        if self
+            .ambient_module_dependents
+            .read()
+            .ok()
+            .is_some_and(|guard| {
+                guard
+                    .get(specifier)
+                    .is_some_and(|files| files.contains(&consumer_file))
+            })
+        {
+            return;
+        }
+        if let Ok(mut guard) = self.ambient_module_dependents.write() {
+            guard
+                .entry(specifier.to_string())
+                .or_default()
+                .insert(consumer_file);
+        }
+        if let Ok(mut rev_guard) = self.ambient_module_reverse_deps.write() {
+            rev_guard
+                .entry(consumer_file)
+                .or_default()
+                .insert(specifier.to_string());
+        }
+    }
+
+    fn clear_ambient_module_dependents_for_file(&self, file_id: FileId) {
+        let Some(specifiers) = self
+            .ambient_module_reverse_deps
+            .write()
+            .ok()
+            .and_then(|mut rev| rev.remove(&file_id))
+        else {
+            return;
+        };
+        let Ok(mut guard) = self.ambient_module_dependents.write() else {
+            return;
+        };
+        for specifier in specifiers {
+            let remove_entry = if let Some(files) = guard.get_mut(&specifier) {
+                files.remove(&file_id);
+                files.is_empty()
+            } else {
+                false
+            };
+            if remove_entry {
+                guard.remove(&specifier);
+            }
+        }
+    }
+
+    fn mark_ambient_module_names_stale(&self, file_id: FileId) {
+        let Some(names) = self
+            .ambient_module_names_by_file
+            .write()
+            .unwrap()
+            .remove(&file_id)
+        else {
+            return;
+        };
+        self.stale_ambient_module_names
+            .lock()
+            .unwrap()
+            .entry(file_id)
+            .or_default()
+            .push(names);
+    }
+
+    async fn ambient_module_names_for_file(&self, file_id: FileId) -> Arc<HashSet<String>> {
+        if let Some(names) = self
+            .ambient_module_names_by_file
+            .read()
+            .unwrap()
+            .get(&file_id)
+        {
+            return names.clone();
+        }
+        let names = Arc::new(match self.load_dts_file(file_id).await {
+            Some(loaded) => ambient_module_names(&loaded.code)
+                .map(str::to_string)
+                .collect(),
+            None => HashSet::new(),
+        });
+        self.ambient_module_names_by_file
+            .write()
+            .unwrap()
+            .entry(file_id)
+            .or_insert(names)
+            .clone()
+    }
+
+    async fn changed_ambient_module_consumers(&self) -> HashSet<FileId> {
+        let stale = std::mem::take(&mut *self.stale_ambient_module_names.lock().unwrap());
+        let mut changed = HashSet::new();
+        if self.ambient_module_dependents.read().unwrap().is_empty() {
+            return changed;
+        }
+        for (file_id, versions) in stale {
+            let current = self.ambient_module_names_for_file(file_id).await;
+            let dependents = self.ambient_module_dependents.read().unwrap();
+            for specifier in versions
+                .iter()
+                .flat_map(|previous| previous.symmetric_difference(&current))
+            {
+                if let Some(consumers) = dependents.get(specifier) {
+                    changed.extend(consumers.iter().copied());
+                }
+            }
+        }
+        changed
+    }
+
+    /// Evict the files whose ambient module lookups may now find a different `.d.ts`, because an
+    /// invalidated `.d.ts` started or stopped declaring a module specifier they looked up.
+    ///
+    /// Edits inside a `.d.ts` that already declared the module evict its consumers directly via
+    /// their `ParseFile` dependency on that `.d.ts`.
+    async fn refresh_ambient_module_lookups(&self) {
+        let changed = self.changed_ambient_module_consumers().await;
+        if !changed.is_empty() {
+            self.evict_evaluated_dependents(changed);
+        }
+    }
+
     /// The canonical [`FileId`] of the `.d.ts` at `position` in the tsconfig's `files`, or `None`
     /// past the end. Paths are canonicalized here, on first use, rather than when the tsconfig is
     /// read, so an ambient global lookup that stops early never canonicalizes the rest.
@@ -1189,6 +1329,7 @@ impl QueryEngine {
     /// any diff-based evictions happen before per-file semantic/wire queries read the cache.
     pub async fn ensure_singletons_fresh(self: &Arc<Self>, is_optimized: bool) {
         self.refresh_ambient_global_lookups().await;
+        self.refresh_ambient_module_lookups().await;
         if !is_optimized && !self.generate_extra_imports_in_local_mode {
             return;
         }
@@ -2242,15 +2383,51 @@ impl QueryEngine {
         for &file_id in &dts_ids {
             ctx.record_file(file_id);
         }
-        let loads = dts_ids.iter().map(|&file_id| self.load_dts_file(file_id));
+        let cached: Vec<Option<Arc<HashSet<String>>>> = {
+            let guard = self.ambient_module_names_by_file.read().unwrap();
+            dts_ids.iter().map(|id| guard.get(id).cloned()).collect()
+        };
+        let uncached_indices: Vec<usize> = cached
+            .iter()
+            .enumerate()
+            .filter_map(|(i, entry)| entry.is_none().then_some(i))
+            .collect();
+        let loads = uncached_indices
+            .iter()
+            .map(|&i| self.load_dts_file(dts_ids[i]));
         let loaded_files = futures::future::join_all(loads).await;
-        let mut index = crate::query::keys::AmbientModuleFiles::new();
-        for (file_id, loaded) in dts_ids.into_iter().zip(loaded_files) {
-            let Some(loaded) = loaded else {
-                continue;
+
+        let mut all_names: Vec<Arc<HashSet<String>>> = Vec::with_capacity(dts_ids.len());
+        let mut loaded_iter = loaded_files.into_iter();
+        let mut newly_extracted: Vec<(FileId, Arc<HashSet<String>>)> =
+            Vec::with_capacity(uncached_indices.len());
+        for (&file_id, existing) in dts_ids.iter().zip(cached) {
+            let names = match existing {
+                Some(names) => names,
+                None => {
+                    let extracted = Arc::new(match loaded_iter.next().flatten() {
+                        Some(loaded) => ambient_module_names(&loaded.code)
+                            .map(str::to_string)
+                            .collect(),
+                        None => HashSet::new(),
+                    });
+                    newly_extracted.push((file_id, extracted.clone()));
+                    extracted
+                }
             };
-            for specifier in ambient_module_names(&loaded.code) {
-                let files = index.entry(specifier.to_string()).or_default();
+            all_names.push(names);
+        }
+        if !newly_extracted.is_empty() {
+            let mut guard = self.ambient_module_names_by_file.write().unwrap();
+            for (file_id, names) in newly_extracted {
+                guard.entry(file_id).or_insert(names);
+            }
+        }
+
+        let mut index = crate::query::keys::AmbientModuleFiles::new();
+        for (file_id, names) in dts_ids.into_iter().zip(all_names) {
+            for specifier in names.iter() {
+                let files = index.entry(specifier.clone()).or_default();
                 if files.last() != Some(&file_id) {
                     files.push(file_id);
                 }
@@ -2946,7 +3123,7 @@ pub fn resolve_symbol_value_kind<'a>(
     name: String,
     file_path: PathBuf,
     ctx: &'a QueryContext,
-    visited: &'a mut HashSet<(PathBuf, String)>,
+    visited: &'a mut HashSet<(PathBuf, Option<String>, String)>,
 ) -> BoxFuture<'a, SymbolValueKind> {
     async move {
         if let Some((ns_prefix, member_name)) = name.split_once('.') {
@@ -3033,9 +3210,13 @@ async fn resolve_qualified_symbol_value_kind(
     member_name: &str,
     file_path: PathBuf,
     ctx: &QueryContext,
-    visited: &mut HashSet<(PathBuf, String)>,
+    visited: &mut HashSet<(PathBuf, Option<String>, String)>,
 ) -> SymbolValueKind {
-    if !visited.insert((file_path.clone(), format!("{ns_prefix}.{member_name}"))) {
+    if !visited.insert((
+        file_path.clone(),
+        None,
+        format!("{ns_prefix}.{member_name}"),
+    )) {
         return SymbolValueKind::Unresolved;
     }
 
@@ -3830,6 +4011,106 @@ mod tests {
         ));
         assert_eq!(found, Some(SymbolValueKind::Value));
         assert!(is_parsed(ambient_id) && !is_parsed(unrelated_id));
+    }
+
+    #[test]
+    fn test_ambient_module_eval_incremental_invalidation() {
+        let files = vec![
+            (
+                "/project/roles.d.ts".to_string(),
+                "declare module 'goog:roles' { export enum Role { ROW = 'row' } }\n".to_string(),
+            ),
+            (
+                "/project/unrelated.d.ts".to_string(),
+                "declare module 'other-pkg' { export const X = 'x'; }\n".to_string(),
+            ),
+            (
+                "/project/app.ts".to_string(),
+                "import { Component } from '@angular/core';\n\
+                 import { Role } from 'goog:roles';\n\
+                 @Component({ selector: `app-${Role.ROW}`, template: '' })\n\
+                 export class AppComp {}\n"
+                    .to_string(),
+            ),
+        ];
+        let (engine, fs) = ambient_global_test_engine(
+            &files,
+            vec![
+                PathBuf::from("/project/roles.d.ts"),
+                PathBuf::from("/project/unrelated.d.ts"),
+            ],
+        );
+        let app_id = engine.intern_path("/project/app.ts");
+        let unrelated_id = engine.intern_path("/project/unrelated.d.ts");
+
+        assert_eq!(app_selector(&engine, true).as_deref(), Some("app-row"));
+        assert_eq!(app_selector(&engine, false).as_deref(), Some("app-row"));
+        assert!(
+            engine
+                .cache
+                .get(&QueryKey::ParseFile(unrelated_id))
+                .is_none(),
+            "unrelated.d.ts must never be parsed"
+        );
+
+        // 1. Editing an unrelated `.d.ts` only evicts `AmbientModuleFiles` and keeps both
+        // `ComponentMapping` and `app.ts` cached.
+        futures::executor::block_on(QueryContext::new(engine.clone()).component_mapping());
+        fs.upsert_file(
+            PathBuf::from("/project/unrelated.d.ts"),
+            "declare module 'other-pkg' { export const X = 'y'; }\n\
+             declare module 'yet-another' { export const Z = 'z'; }\n"
+                .to_string(),
+        );
+        assert_eq!(
+            engine.invalidate_file(Path::new("/project/unrelated.d.ts")),
+            vec![QueryKey::AmbientModuleFiles]
+        );
+        assert!(engine.cache.get(&QueryKey::ComponentMapping).is_some());
+        futures::executor::block_on(engine.ensure_singletons_fresh(true));
+        assert!(engine.has_cached_wire(app_id, true));
+        assert!(engine.has_cached_wire(app_id, false));
+        assert!(engine.cache.get(&QueryKey::ComponentMapping).is_some());
+
+        // 2. Editing the declaring `.d.ts` directly evicts `app.ts` and picks up the new value.
+        fs.upsert_file(
+            PathBuf::from("/project/roles.d.ts"),
+            "declare module 'goog:roles' { export enum Role { ROW = 'cell' } }\n".to_string(),
+        );
+        engine.invalidate_file(Path::new("/project/roles.d.ts"));
+        assert!(!engine.has_cached_wire(app_id, true));
+        assert!(!engine.has_cached_wire(app_id, false));
+        assert_eq!(app_selector(&engine, true).as_deref(), Some("app-cell"));
+        assert_eq!(app_selector(&engine, false).as_deref(), Some("app-cell"));
+
+        // 3. Looking up a not-yet-declared ambient module and later declaring it in a previously
+        // unrelated `.d.ts` evicts `app.ts` during `ensure_singletons_fresh`.
+        fs.upsert_file(
+            PathBuf::from("/project/app.ts"),
+            "import { Component } from '@angular/core';\n\
+             import { Late } from 'goog:late';\n\
+             @Component({ selector: `app-${Late.SEL}`, template: '' })\n\
+             export class AppComp {}\n"
+                .to_string(),
+        );
+        engine.invalidate_file(Path::new("/project/app.ts"));
+        let before = engine.analyze_file_wire_blocking("/project/app.ts", false);
+        assert!(!before.0.as_ref().unwrap().diagnostics.is_empty());
+        let _ = engine.analyze_file_wire_blocking("/project/app.ts", true);
+
+        fs.upsert_file(
+            PathBuf::from("/project/unrelated.d.ts"),
+            "declare module 'goog:late' { export enum Late { SEL = 'late' } }\n".to_string(),
+        );
+        assert_eq!(
+            engine.invalidate_file(Path::new("/project/unrelated.d.ts")),
+            vec![QueryKey::AmbientModuleFiles]
+        );
+        futures::executor::block_on(engine.ensure_singletons_fresh(false));
+        assert!(!engine.has_cached_wire(app_id, true));
+        assert!(!engine.has_cached_wire(app_id, false));
+        assert_eq!(app_selector(&engine, false).as_deref(), Some("app-late"));
+        assert_eq!(app_selector(&engine, true).as_deref(), Some("app-late"));
     }
 
     #[test]

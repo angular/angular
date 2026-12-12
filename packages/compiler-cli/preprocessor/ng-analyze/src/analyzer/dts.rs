@@ -1329,6 +1329,7 @@ fn extract_host_directives_from_type(
         let directive_ref = Reference {
             file: file_id,
             name: target.export_name.clone(),
+            reference_id: None,
             owning_reference: target.module_specifier.map(|specifier| {
                 OwningReference::from_source_specifier(specifier, target.export_name)
             }),

@@ -1837,3 +1837,95 @@ fn ambient_dts_global_values_and_type_only_declarations() {
         vec![(consumer_file, "GLOBAL_ITEM".to_string())]
     );
 }
+
+#[test]
+fn import_equals_type_only_require_and_scoped_alias_in_interpreter() {
+    // `import type x = require('other')` must not produce a runtime import hole.
+    let type_req = eval_source("import type x = require('other');\nx;");
+    assert!(
+        matches!(
+            root_reason(&type_req),
+            DynamicReason::UnknownIdentifier(name) if name == "x"
+        ),
+        "expected Dynamic(UnknownIdentifier(\"x\")) for `import type x = require(...)`, got {type_req:?}"
+    );
+
+    // Value `import x = require('other')` produces a Default import hole targeting `'other'`.
+    let value_req = eval_source("import x = require('other');\nx;");
+    let ResolvedValue::Incomplete(hole) = value_req.unwrap_named() else {
+        panic!(
+            "expected Incomplete import hole for `import x = require('other')`, got {value_req:?}"
+        );
+    };
+    assert!(
+        matches!(
+            &hole.dep,
+            IncompleteDep::Reference(UnresolvedReference {
+                specifier,
+                symbol: ImportKind::Default,
+                ..
+            }) if specifier == "other"
+        ),
+        "unexpected hole for `import x = require('other')`: {hole:?}"
+    );
+
+    // Scoped `import Role = Ns.Role;` inside a namespace must NOT fall back to a same-named
+    // top-level `import { Role } from 'top-level'`.
+    let source = r#"
+        import { Role } from 'top-level';
+        namespace Outer {
+            import Role = Inner.Role;
+            export const V = Role;
+        }
+    "#;
+    let allocator = Allocator::default();
+    let ret = Parser::new(&allocator, source, SourceType::ts()).parse();
+    assert!(ret.diagnostics.is_empty(), "{:?}", ret.diagnostics);
+    let semantic = SemanticBuilder::new()
+        .with_build_nodes(true)
+        .build(&ret.program)
+        .semantic;
+    let import_map = extract_import_map(&ret.module_record);
+    let interner = FileIdInterner::new();
+    let file = interner.intern_path(TEST_FILE);
+    let env = ResolvedEnv::new();
+    let input = EvalInput {
+        semantic: &semantic,
+        file,
+        import_map: &import_map,
+        mode: EvalMode::Syntax,
+        env: &env,
+        foreign: crate::analyzer::resolvers::angular_foreign_resolvers(),
+    };
+    let v_init = ret
+        .program
+        .body
+        .iter()
+        .find_map(|stmt| {
+            let oxc_ast::ast::Statement::TSNamespaceDeclaration(ns) = stmt else {
+                return None;
+            };
+            let oxc_ast::ast::TSNamespaceDeclarationBody::TSModuleBlock(block) = &ns.body else {
+                return None;
+            };
+            block.body.iter().find_map(|inner| {
+                let oxc_ast::ast::Statement::ExportDeclaration(exp) = inner else {
+                    return None;
+                };
+                let oxc_ast::ast::Declaration::VariableDeclaration(var) = &exp.declaration else {
+                    return None;
+                };
+                var.declarations[0].init.as_ref()
+            })
+        })
+        .expect("expected `export const V = Role` inside namespace");
+
+    let scoped_val = evaluate_expression(v_init, &input);
+    assert!(
+        matches!(
+            root_reason(&scoped_val),
+            DynamicReason::UnknownIdentifier(name) if name == "Role"
+        ),
+        "scoped `import Role = Inner.Role` must stay Dynamic instead of falling back to top-level import, got {scoped_val:?}"
+    );
+}

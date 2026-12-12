@@ -424,6 +424,7 @@ fn reference_from_import_hole(
     }
     crate::types::analysis::Reference {
         file: hole_file,
+        reference_id: None,
         owning_reference: Some(
             crate::types::analysis::OwningReference::from_source_specifier(
                 target.specifier.clone(),
@@ -693,6 +694,7 @@ fn local_host_directive_entry(
     let directive = crate::types::analysis::Reference {
         file: origin,
         name: text.clone(),
+        reference_id: None,
         owning_reference: None,
         aliases: std::collections::HashMap::from([(origin, text.clone())]),
         is_default_export: false,

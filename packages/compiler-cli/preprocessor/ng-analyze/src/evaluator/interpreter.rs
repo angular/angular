@@ -307,6 +307,59 @@ fn symbol_value_declaration<'s, 'a>(
     primary
 }
 
+fn import_binding_from_node(
+    semantic: &Semantic<'_>,
+    node: &oxc_semantic::AstNode<'_>,
+) -> Option<ImportedSymbol> {
+    let kind = match node.kind() {
+        AstKind::ImportSpecifier(spec) => ImportKind::Named(spec.imported.name().to_string()),
+        AstKind::ImportDefaultSpecifier(_) => ImportKind::Default,
+        AstKind::ImportNamespaceSpecifier(_) => ImportKind::Namespace,
+        AstKind::TSImportEqualsDeclaration(decl) => {
+            if decl.import_kind.is_type() {
+                return None;
+            }
+            let oxc_ast::ast::TSModuleReference::ExternalModuleReference(ext) =
+                &decl.module_reference
+            else {
+                return None;
+            };
+            return Some(ImportedSymbol {
+                source: ext.expression.value.to_string(),
+                kind: ImportKind::Default,
+            });
+        }
+        _ => return None,
+    };
+    let parent = semantic.nodes().parent_node(node.id());
+    let AstKind::ImportDeclaration(decl) = parent.kind() else {
+        return None;
+    };
+    Some(ImportedSymbol {
+        source: decl.source.value.to_string(),
+        kind,
+    })
+}
+
+/// Resolve an import binding directly via `oxc_semantic`, handling both top-level imports and
+/// scoped imports inside ambient module declarations (`declare module '...' { import ... }`).
+fn resolve_import_binding(
+    semantic: &Semantic<'_>,
+    symbol_id: oxc_semantic::SymbolId,
+) -> Option<ImportedSymbol> {
+    let primary = semantic.symbol_declaration(symbol_id);
+    if let Some(imported) = import_binding_from_node(semantic, primary) {
+        return Some(imported);
+    }
+    for redecl in semantic.scoping().symbol_redeclarations(symbol_id) {
+        let node = semantic.nodes().get_node(redecl.declaration);
+        if let Some(imported) = import_binding_from_node(semantic, node) {
+            return Some(imported);
+        }
+    }
+    None
+}
+
 struct Interpreter<'a, 'e, 'i> {
     input: &'i EvalInput<'a, 'e>,
     /// Local-const-chain cycle guard (`resolve_local_expression` in `analyzer/utils` has no
@@ -1170,13 +1223,13 @@ impl<'a, 'e, 'i> Interpreter<'a, 'e, 'i> {
         );
         if flags.contains(SymbolFlags::Import) && !has_local_decl {
             let local_name = scoping.symbol_name(symbol_id);
-            let Some(imported) = self.input.import_map.get(local_name) else {
+            let Some(imported) = resolve_import_binding(self.input.semantic, symbol_id) else {
                 return self.dynamic(span, DynamicReason::UnknownIdentifier(name.to_string()));
             };
             let target = UnresolvedReference {
                 importer: self.file(),
-                specifier: imported.source.clone(),
-                symbol: imported.kind.clone(),
+                specifier: imported.source,
+                symbol: imported.kind,
                 local_name: Some(local_name.to_string()),
                 is_namespace_member: false,
             };

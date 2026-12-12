@@ -149,6 +149,9 @@ async fn resolve_di_facts(
     else {
         return None;
     };
+    if resolved.ambient_module.is_some() {
+        return None;
+    }
     let decl_file_id = ctx.engine.intern_path(&resolved.file_path);
     let syntax = ctx.analyze_file_syntax(decl_file_id).await;
     let parsed = ctx.parse_file(decl_file_id).await;
@@ -161,11 +164,19 @@ async fn resolve_di_facts(
 
 /// The facts of the class a reference points at.
 async fn referenced_di_facts(reference: &ValueReference, ctx: &QueryCtx) -> Option<ClassDiFacts> {
-    ctx.analyze_file_syntax(reference.file)
+    let facts = ctx
+        .analyze_file_syntax(reference.file)
         .await
         .di_facts
-        .get(&reference.name)
-        .cloned()
+        .get(&reference.name)?
+        .clone();
+    if reference
+        .reference_id
+        .is_some_and(|id| id != facts.reference_id)
+    {
+        return None;
+    }
+    Some(facts)
 }
 
 /// The constructor a class without one of its own inherits.

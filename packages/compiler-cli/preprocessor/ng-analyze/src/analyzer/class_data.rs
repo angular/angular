@@ -4465,6 +4465,7 @@ impl ClassData {
             let self_ref = crate::types::analysis::Reference {
                 file: self.reference_id.file,
                 name: name.clone(),
+                reference_id: Some(self.reference_id),
                 owning_reference: None,
                 aliases: alias_map,
                 is_default_export: false,
