@@ -456,11 +456,23 @@ export class RouterOutlet implements OnDestroy, OnInit, RouterOutletContract {
         onErrorHandler,
       );
     } catch (error: any) {
-      if (onErrorHandler) {
-        onErrorHandler(error);
-        return;
+      if (!errorBoundaryHandler) {
+        throw error;
       }
-      throw error;
+      errorBoundaryHandler.handleActivationError(
+        error,
+        this.location,
+        this,
+        activatedRoute,
+        environmentInjector,
+        childContexts,
+      );
+      // An enclosing `onError` handler may handle the error without destroying this outlet, which
+      // must not keep the route while it renders nothing.
+      if (!this.activated) {
+        this._activatedRoute = null;
+      }
+      return;
     }
 
     // Calling `markForCheck` to make sure we will run the change detection when the
