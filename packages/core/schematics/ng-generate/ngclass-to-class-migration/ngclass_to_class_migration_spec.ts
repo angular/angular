@@ -877,6 +877,81 @@ describe('NgClass migration', () => {
   });
 
   describe('Non-migratable and edge cases', () => {
+    it('should not migrate a static ngClass on an element that has a class attribute', async () => {
+      writeFile(
+        '/app.component.ts',
+        `
+        import {Component} from '@angular/core';
+        import {NgClass} from '@angular/common';
+        @Component({
+        imports: [NgClass],
+        template: \`
+          <div class="base" ngClass="extra"></div>
+        \` })
+        export class Cmp {}
+      `,
+      );
+
+      await runMigration();
+
+      const content = tree.readContent('/app.component.ts');
+      expect(content).toContain(`<div class="base" ngClass="extra"></div>`);
+      expect(content).toContain('imports: [NgClass]');
+    });
+
+    it('should not migrate [ngClass] to [class] on an element that has a [class] binding', async () => {
+      writeFile(
+        '/app.component.ts',
+        `
+        import {Component} from '@angular/core';
+        import {NgClass} from '@angular/common';
+        @Component({
+        imports: [NgClass],
+        template: \`
+          <div [class]="classes" [ngClass]="'first second'"></div>
+          <div [class]="classes" [ngClass]="['first', 'second']"></div>
+          <div [class]="classes" [ngClass]="{first: a, second: b}"></div>
+          <div [class]="classes" [ngClass]="{}"></div>
+        \` })
+        export class Cmp {}
+      `,
+      );
+
+      await runMigration();
+
+      const content = tree.readContent('/app.component.ts');
+      expect(content).toContain(`<div [class]="classes" [ngClass]="'first second'"></div>`);
+      expect(content).toContain(`<div [class]="classes" [ngClass]="['first', 'second']"></div>`);
+      expect(content).toContain(`<div [class]="classes" [ngClass]="{first: a, second: b}"></div>`);
+      expect(content).toContain(`<div [class]="classes" [ngClass]="{}"></div>`);
+      expect(content).toContain('imports: [NgClass]');
+    });
+
+    it('should migrate [ngClass] next to a class attribute or a [class] binding when nothing is overridden', async () => {
+      writeFile(
+        '/app.component.ts',
+        `
+        import {Component} from '@angular/core';
+        import {NgClass} from '@angular/common';
+        @Component({
+        imports: [NgClass],
+        template: \`
+          <div class="base" [ngClass]="'first second'"></div>
+          <div [class]="classes" [ngClass]="{first: a}"></div>
+          <div [class]="classes" ngClass="extra"></div>
+        \` })
+        export class Cmp {}
+      `,
+      );
+
+      await runMigration();
+
+      const content = tree.readContent('/app.component.ts');
+      expect(content).toContain(`<div class="base" [class]="'first second'"></div>`);
+      expect(content).toContain(`<div [class]="classes" [class.first]="a"></div>`);
+      expect(content).toContain(`<div [class]="classes" class="extra"></div>`);
+    });
+
     it('should not migrate invalid object literal syntax', async () => {
       writeFile(
         '/app.component.ts',

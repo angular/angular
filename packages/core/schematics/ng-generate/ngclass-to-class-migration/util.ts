@@ -295,6 +295,12 @@ export class NgClassCollector extends RecursiveVisitor {
       return;
     }
 
+    // Unlike `NgClass`, which adds its classes on top of the element's other classes, a second
+    // `class` attribute or `[class]` binding on the same element replaces the first one. Bindings
+    // that would end up next to one of those are therefore left as they are.
+    const hasClassAttribute = element.attrs.some((attr) => attr.name === 'class');
+    const hasClassBinding = element.attrs.some((attr) => attr.name === '[class]');
+
     for (const attr of element.attrs) {
       if (attr.name === '[ngClass]' && attr.valueSpan) {
         const expr = this.originalTemplate.slice(
@@ -307,6 +313,10 @@ export class NgClassCollector extends RecursiveVisitor {
         const staticLiteral = tryParseStaticStringOrArrayLiteral(expr);
 
         if (staticLiteral !== null) {
+          if (hasClassBinding) {
+            this.skippedNgClassCount++;
+            continue;
+          }
           this.replacements.push({
             start: attr.sourceSpan.start.offset,
             end: attr.sourceSpan.end.offset,
@@ -368,6 +378,11 @@ export class NgClassCollector extends RecursiveVisitor {
           }
         }
 
+        if (hasClassBinding && replacement.startsWith('[class]=')) {
+          this.skippedNgClassCount++;
+          continue;
+        }
+
         this.replacements.push({
           start: attr.sourceSpan.start.offset,
           end: attr.sourceSpan.end.offset,
@@ -377,6 +392,10 @@ export class NgClassCollector extends RecursiveVisitor {
       }
 
       if (attr.name === 'ngClass' && attr.value) {
+        if (hasClassAttribute) {
+          this.skippedNgClassCount++;
+          continue;
+        }
         this.replacements.push({
           start: attr.sourceSpan.start.offset,
           end: attr.sourceSpan.end.offset,
