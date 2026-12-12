@@ -3794,7 +3794,233 @@ runInEachFileSystem((os: string) => {
 
         const errors = env.driveDiagnostics();
         expect(errors.length).toBe(1);
-        expect(errors[0].messageText).toContain('Two incompatible decorators on class');
+        expect(errors[0].messageText).toContain(
+          'Cannot combine @Component and @Directive decorators on the same class',
+        );
+      });
+
+      it('should error on duplicate `@Component` decorators on the same class', () => {
+        env.write(
+          'test.ts',
+          `
+        import {Component} from '@angular/core';
+
+        @Component({selector: 'first', template: ''})
+        @Component({selector: 'second', template: ''})
+        class ShouldNotCompile {}
+      `,
+        );
+
+        const errors = env.driveDiagnostics();
+        expect(errors.length).toBe(1);
+        expect(errors[0].code).toBe(ngErrorCode(ErrorCode.DECORATOR_COLLISION));
+        expect(errors[0].messageText).toContain(
+          'Cannot apply @Component decorator more than once on the same class',
+        );
+      });
+
+      it('should error on aliased duplicate `@Component` decorators on the same class', () => {
+        env.write(
+          'test.ts',
+          `
+        import {Component, Component as Comp} from '@angular/core';
+
+        @Component({selector: 'first', template: ''})
+        @Comp({selector: 'second', template: ''})
+        class ShouldNotCompile {}
+      `,
+        );
+
+        const errors = env.driveDiagnostics();
+        expect(errors.length).toBe(1);
+        expect(errors[0].code).toBe(ngErrorCode(ErrorCode.DECORATOR_COLLISION));
+        expect(errors[0].messageText).toContain(
+          'Cannot apply @Component decorator more than once on the same class',
+        );
+      });
+
+      it('should error on duplicate `@Directive`, `@Pipe`, `@NgModule`, `@Injectable`, and `@Service` decorators on the same class', () => {
+        env.write(
+          'test.ts',
+          `
+        import {Directive, Injectable, NgModule, Pipe, PipeTransform, Service} from '@angular/core';
+
+        @Directive({selector: '[a]'})
+        @Directive({selector: '[b]'})
+        class DupDir {}
+
+        @Pipe({name: 'a'})
+        @Pipe({name: 'b'})
+        class DupPipe implements PipeTransform {
+          transform(v: unknown) { return v; }
+        }
+
+        @NgModule({})
+        @NgModule({})
+        class DupModule {}
+
+        @Injectable({providedIn: 'root'})
+        @Injectable()
+        class DupInjectable {}
+
+        @Service()
+        @Service()
+        class DupService {}
+      `,
+        );
+
+        const errors = env.driveDiagnostics();
+        expect(errors.map((e) => [e.code, e.messageText])).toEqual([
+          [
+            ngErrorCode(ErrorCode.DECORATOR_COLLISION),
+            'Cannot apply @Directive decorator more than once on the same class',
+          ],
+          [
+            ngErrorCode(ErrorCode.DECORATOR_COLLISION),
+            'Cannot apply @Pipe decorator more than once on the same class',
+          ],
+          [
+            ngErrorCode(ErrorCode.DECORATOR_COLLISION),
+            'Cannot apply @NgModule decorator more than once on the same class',
+          ],
+          [
+            ngErrorCode(ErrorCode.DECORATOR_COLLISION),
+            'Cannot apply @Injectable decorator more than once on the same class',
+          ],
+          [
+            ngErrorCode(ErrorCode.DECORATOR_COLLISION),
+            'Cannot apply @Service decorator more than once on the same class',
+          ],
+        ]);
+      });
+
+      it('should error on uncalled duplicate decorators and `@Injectable` + duplicate `@NgModule`', () => {
+        env.write(
+          'test.ts',
+          `
+        import {Component, Injectable, NgModule} from '@angular/core';
+
+        // @ts-ignore
+        @Component
+        @Component({selector: 'second', template: ''})
+        class UncalledAndCalled {}
+
+        // @ts-ignore
+        @Component
+        // @ts-ignore
+        @Component
+        class BothUncalled {}
+
+        // @ts-ignore
+        @Injectable
+        @Injectable()
+        class UncalledAndCalledInjectable {}
+
+        @Injectable()
+        @NgModule({})
+        @NgModule({})
+        class InjectableAndDupModule {}
+      `,
+        );
+
+        const errors = env.driveDiagnostics();
+        expect(errors.map((e) => [e.code, e.messageText])).toEqual([
+          [
+            ngErrorCode(ErrorCode.DECORATOR_COLLISION),
+            'Cannot apply @Component decorator more than once on the same class',
+          ],
+          [
+            ngErrorCode(ErrorCode.DECORATOR_COLLISION),
+            'Cannot apply @Component decorator more than once on the same class',
+          ],
+          [
+            ngErrorCode(ErrorCode.DECORATOR_COLLISION),
+            'Cannot apply @Injectable decorator more than once on the same class',
+          ],
+          [
+            ngErrorCode(ErrorCode.DECORATOR_COLLISION),
+            'Cannot apply @NgModule decorator more than once on the same class',
+          ],
+        ]);
+      });
+
+      it('should report the earliest source-order collision when 3+ decorators collide', () => {
+        env.write(
+          'test.ts',
+          `
+        import * as core from '@angular/core';
+        import {Component, Directive, Injectable, NgModule, Pipe, PipeTransform, Service} from '@angular/core';
+
+        @Directive({selector: '[d]'})
+        @Component({selector: 'c', template: ''})
+        class DirBeforeComp {}
+
+        @Component({selector: 'a', template: ''})
+        @Component({selector: 'b', template: ''})
+        @Directive({selector: '[c]'})
+        class DupCompThenDir {}
+
+        @Directive({selector: '[c]'})
+        @Component({selector: 'a', template: ''})
+        @Component({selector: 'b', template: ''})
+        class DirThenDupComp {}
+
+        @Pipe({name: 'p'})
+        @Directive({selector: '[d]'})
+        @Component({selector: 'c', template: ''})
+        class ThreePrimaries implements PipeTransform {
+          transform(v: unknown) { return v; }
+        }
+
+        @Component({selector: 'c', template: ''})
+        @NgModule({})
+        @Injectable()
+        @Injectable()
+        class CompModDupInj {}
+
+        @Injectable()
+        @Injectable()
+        @Service()
+        @Service()
+        class DupInjThenDupSvc {}
+
+        @core.Component({selector: 'ns1', template: ''})
+        @core.Component({selector: 'ns2', template: ''})
+        class NamespacedDupComp {}
+      `,
+        );
+
+        const errors = env.driveDiagnostics();
+        expect(errors.map((e) => [e.code, e.messageText])).toEqual([
+          [
+            ngErrorCode(ErrorCode.DECORATOR_COLLISION),
+            'Cannot combine @Directive and @Component decorators on the same class',
+          ],
+          [
+            ngErrorCode(ErrorCode.DECORATOR_COLLISION),
+            'Cannot apply @Component decorator more than once on the same class',
+          ],
+          [
+            ngErrorCode(ErrorCode.DECORATOR_COLLISION),
+            'Cannot combine @Directive and @Component decorators on the same class',
+          ],
+          [
+            ngErrorCode(ErrorCode.DECORATOR_COLLISION),
+            'Cannot combine @Pipe and @Directive decorators on the same class',
+          ],
+          [
+            ngErrorCode(ErrorCode.DECORATOR_COLLISION),
+            'Cannot combine @Component and @NgModule decorators on the same class',
+          ],
+          [
+            ngErrorCode(ErrorCode.DECORATOR_COLLISION),
+            'Cannot apply @Injectable decorator more than once on the same class',
+          ],
+          [
+            ngErrorCode(ErrorCode.DECORATOR_COLLISION),
+            'Cannot apply @Component decorator more than once on the same class',
+          ],
+        ]);
       });
 
       it('should leave decorators present on jit: true directives', () => {

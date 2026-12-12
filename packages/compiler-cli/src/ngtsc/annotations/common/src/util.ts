@@ -46,7 +46,7 @@ import {
   TypeValueReference,
   TypeValueReferenceKind,
 } from '../../../reflection';
-import {CompileResult} from '../../../transform';
+import {CompileResult, DetectResult} from '../../../transform';
 
 /** Module name of the framework core. */
 export const CORE_MODULE = '@angular/core';
@@ -156,6 +156,34 @@ export function findAngularDecorator(
   isCore: boolean,
 ): Decorator | undefined {
   return decorators.find((decorator) => isAngularDecorator(decorator, name, isCore));
+}
+
+export function detectAngularDecorator(
+  decorators: Decorator[],
+  name: string,
+  isCore: boolean,
+): DetectResult<Decorator> | undefined {
+  let first: Decorator | undefined;
+  let duplicate: Decorator | undefined;
+  for (const decorator of decorators) {
+    if (isAngularDecorator(decorator, name, isCore)) {
+      if (first === undefined) {
+        first = decorator;
+      } else {
+        duplicate = decorator;
+        break;
+      }
+    }
+  }
+  if (first === undefined) {
+    return undefined;
+  }
+  return {
+    trigger: first.node,
+    decorator: first,
+    ...(duplicate !== undefined ? {duplicateDecorator: duplicate} : undefined),
+    metadata: first,
+  };
 }
 
 export function isAngularDecorator(decorator: Decorator, name: string, isCore: boolean): boolean {

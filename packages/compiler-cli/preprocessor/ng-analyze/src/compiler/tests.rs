@@ -7089,8 +7089,104 @@ fn test_directive_metadata_shape_diagnostics() {
             export class ShouldNotCompile {}
             "#,
             1006,
-            "Two incompatible decorators on class",
+            "Cannot combine @Component and @Directive decorators on the same class",
             "@Component({ selector: 'test', template: 'test' })\n            @Directive({ selector: 'test' })\n            export class ShouldNotCompile {}",
+        ),
+        (
+            "/project/duplicate-component.ts",
+            r#"
+            import { Component } from '@angular/core';
+            @Component({ selector: 'first', template: '' })
+            @Component({ selector: 'second', template: '' })
+            export class DuplicateComponent {}
+            "#,
+            1006,
+            "Cannot apply @Component decorator more than once on the same class",
+            "@Component({ selector: 'first', template: '' })\n            @Component({ selector: 'second', template: '' })\n            export class DuplicateComponent {}",
+        ),
+        (
+            "/project/duplicate-directive.ts",
+            r#"
+            import { Directive } from '@angular/core';
+            @Directive({ selector: '[a]' })
+            @Directive({ selector: '[b]' })
+            export class DuplicateDirective {}
+            "#,
+            1006,
+            "Cannot apply @Directive decorator more than once on the same class",
+            "@Directive({ selector: '[a]' })\n            @Directive({ selector: '[b]' })\n            export class DuplicateDirective {}",
+        ),
+        (
+            "/project/duplicate-pipe.ts",
+            r#"
+            import { Pipe } from '@angular/core';
+            @Pipe({ name: 'a' })
+            @Pipe({ name: 'b' })
+            export class DuplicatePipe {}
+            "#,
+            1006,
+            "Cannot apply @Pipe decorator more than once on the same class",
+            "@Pipe({ name: 'a' })\n            @Pipe({ name: 'b' })\n            export class DuplicatePipe {}",
+        ),
+        (
+            "/project/duplicate-ngmodule.ts",
+            r#"
+            import { NgModule } from '@angular/core';
+            @NgModule({})
+            @NgModule({})
+            export class DuplicateModule {}
+            "#,
+            1006,
+            "Cannot apply @NgModule decorator more than once on the same class",
+            "@NgModule({})\n            @NgModule({})\n            export class DuplicateModule {}",
+        ),
+        (
+            "/project/duplicate-injectable.ts",
+            r#"
+            import { Injectable } from '@angular/core';
+            @Injectable({ providedIn: 'root' })
+            @Injectable()
+            export class DuplicateInjectable {}
+            "#,
+            1006,
+            "Cannot apply @Injectable decorator more than once on the same class",
+            "@Injectable({ providedIn: 'root' })\n            @Injectable()\n            export class DuplicateInjectable {}",
+        ),
+        (
+            "/project/duplicate-service.ts",
+            r#"
+            import { Service } from '@angular/core';
+            @Service()
+            @Service()
+            export class DuplicateService {}
+            "#,
+            1006,
+            "Cannot apply @Service decorator more than once on the same class",
+            "@Service()\n            @Service()\n            export class DuplicateService {}",
+        ),
+        (
+            "/project/duplicate-uncalled-and-called-component.ts",
+            r#"
+            import { Component } from '@angular/core';
+            @Component
+            @Component({ selector: 'second', template: '' })
+            export class UncalledAndCalledComponent {}
+            "#,
+            1006,
+            "Cannot apply @Component decorator more than once on the same class",
+            "@Component\n            @Component({ selector: 'second', template: '' })\n            export class UncalledAndCalledComponent {}",
+        ),
+        (
+            "/project/duplicate-uncalled-component.ts",
+            r#"
+            import { Component } from '@angular/core';
+            @Component
+            @Component
+            export class TwoUncalledComponents {}
+            "#,
+            1006,
+            "Cannot apply @Component decorator more than once on the same class",
+            "@Component\n            @Component\n            export class TwoUncalledComponents {}",
         ),
         (
             "/project/service-collision.ts",
@@ -7101,8 +7197,20 @@ fn test_directive_metadata_shape_diagnostics() {
             export class TestService {}
             "#,
             1006,
-            "Cannot apply more than one Angular decorator on an @Service class.",
+            "Cannot combine @Service and @Pipe decorators on the same class",
             "@Pipe({ name: 'foo' })",
+        ),
+        (
+            "/project/injectable-service-collision.ts",
+            r#"
+            import { Injectable, Service } from '@angular/core';
+            @Injectable()
+            @Service()
+            export class TestInjectableService {}
+            "#,
+            1006,
+            "Cannot combine @Injectable and @Service decorators on the same class",
+            "@Injectable()",
         ),
         (
             "/project/service-ctor.ts",

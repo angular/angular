@@ -47,19 +47,47 @@ runInEachFileSystem(() => {
       env.write(
         'test.ts',
         `
-          import {Service, Pipe} from '@angular/core';
+          import {Injectable, Pipe, Service} from '@angular/core';
 
           @Service()
           @Pipe({name: 'foo'})
-          export class TestService {}
+          export class TestPipeService {}
+
+          @Injectable()
+          @Service()
+          export class TestInjectableService {}
         `,
       );
 
       const diags = env.driveDiagnostics();
-      expect(diags.length).toBe(1);
-      expect(diags[0].messageText).toBe(
-        'Cannot apply more than one Angular decorator on an @Service class.',
+      expect(diags.map((d) => d.messageText)).toEqual([
+        'Cannot combine @Service and @Pipe decorators on the same class',
+        'Cannot combine @Injectable and @Service decorators on the same class',
+      ]);
+    });
+
+    it('should handle aliased @Service with custom and other Angular decorators', () => {
+      env.write(
+        'test.ts',
+        `
+          import {Pipe as MyPipe, Service as Svc} from '@angular/core';
+
+          function Custom(): ClassDecorator { return () => {}; }
+
+          @Svc()
+          @Custom()
+          export class ValidAliasedService {}
+
+          @Svc()
+          @MyPipe({name: 'foo'})
+          export class CollidingAliasedService {}
+        `,
       );
+
+      const diags = env.driveDiagnostics();
+      expect(diags.map((d) => d.messageText)).toEqual([
+        'Cannot combine @Service and @Pipe decorators on the same class',
+      ]);
     });
 
     it('should report if an @Service class uses constructor-based DI from its own constructor', () => {
