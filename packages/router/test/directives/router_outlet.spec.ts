@@ -10,6 +10,7 @@ import {CommonModule, NgForOf} from '@angular/common';
 import {
   Component,
   effect,
+  ErrorHandler,
   inject,
   input,
   Input,
@@ -2149,6 +2150,154 @@ describe('Error boundaries and errorComponent integration', () => {
     expect(harness.routeNativeElement?.innerHTML).toContain('Parent Layout Header');
     // 3. The parent route errorComponent is NOT rendered because the template boundary caught it
     expect(harness.routeNativeElement?.innerHTML).not.toContain('Parent Route Error');
+  });
+
+  describe('when the outlet is activated outside of change detection', () => {
+    @Component({template: 'Home'})
+    class HomeComponent {}
+
+    @Component({template: 'Settings'})
+    class ThrowingSettingsComponent {
+      constructor() {
+        throw new Error('Settings Failed');
+      }
+    }
+
+    @Component({template: 'Layout Error: {{ error?.message }}'})
+    class LayoutErrorComponent {
+      @Input() error?: Error;
+    }
+
+    function layoutRoutes(layout: Type<unknown>, errorComponent?: Type<unknown>): Route[] {
+      return [
+        {
+          path: 'layout',
+          component: layout,
+          errorComponent,
+          children: [
+            {path: 'home', component: HomeComponent},
+            {path: 'settings', component: ThrowingSettingsComponent},
+          ],
+        },
+      ];
+    }
+
+    it('bubbles a child constructor error to the parent errorComponent', async () => {
+      @Component({imports: [RouterOutlet], template: 'Layout <router-outlet />'})
+      class LayoutComponent {}
+
+      TestBed.configureTestingModule({
+        providers: [
+          provideRouterWithBoundaries(layoutRoutes(LayoutComponent, LayoutErrorComponent)),
+        ],
+      });
+      const harness = await RouterTestingHarness.create('/layout/home');
+      expect(harness.routeNativeElement?.innerText).toContain('Layout Home');
+
+      // The layout is reused, so the router activates the child outlet outside of change detection.
+      await harness.navigateByUrl('/layout/settings');
+      await harness.fixture.whenStable();
+
+      expect(harness.routeNativeElement?.innerText).toContain('Layout Error: Settings Failed');
+      expect(TestBed.inject(Router).url).toBe('/layout/settings');
+    });
+
+    it('renders a sibling route again after the parent errorComponent caught a child error', async () => {
+      @Component({imports: [RouterOutlet], template: 'Layout <router-outlet />'})
+      class LayoutComponent {}
+
+      TestBed.configureTestingModule({
+        providers: [
+          provideRouterWithBoundaries(layoutRoutes(LayoutComponent, LayoutErrorComponent)),
+        ],
+      });
+      const harness = await RouterTestingHarness.create('/layout/home');
+      await harness.navigateByUrl('/layout/settings');
+      await harness.fixture.whenStable();
+      expect(harness.routeNativeElement?.innerText).toContain('Layout Error: Settings Failed');
+
+      await harness.navigateByUrl('/layout/home');
+      await harness.fixture.whenStable();
+
+      expect(harness.routeNativeElement?.innerText).toContain('Layout Home');
+      expect(harness.routeNativeElement?.innerText).not.toContain('Layout Error');
+    });
+
+    it('bubbles a child constructor error to a template boundary in the parent', async () => {
+      @Component({
+        imports: [RouterOutlet],
+        template: `
+          Layout
+          @boundary {
+            <router-outlet />
+          } @error (let err) {
+            Template Boundary: {{ err.message }}
+          }
+        `,
+      })
+      class LayoutWithBoundaryComponent {}
+
+      TestBed.configureTestingModule({
+        providers: [
+          provideRouterWithBoundaries(layoutRoutes(LayoutWithBoundaryComponent)),
+          {provide: ErrorHandler, useValue: {handleError: () => {}}},
+        ],
+      });
+      const harness = await RouterTestingHarness.create('/layout/home');
+      expect(harness.routeNativeElement?.innerText).toContain('Home');
+
+      await harness.navigateByUrl('/layout/settings');
+      await harness.fixture.whenStable();
+
+      expect(harness.routeNativeElement?.innerText).toContain('Template Boundary: Settings Failed');
+      expect(harness.routeNativeElement?.innerText).toContain('Layout');
+    });
+
+    it('bubbles a constructor error to a template boundary around the root outlet', async () => {
+      @Component({
+        imports: [RouterOutlet],
+        template: `
+          Shell
+          @boundary {
+            <router-outlet />
+          } @error (let err) {
+            Shell Boundary: {{ err.message }}
+          }
+        `,
+      })
+      class ShellComponent {}
+
+      TestBed.configureTestingModule({
+        providers: [
+          provideRouterWithBoundaries([{path: 'settings', component: ThrowingSettingsComponent}]),
+          {provide: ErrorHandler, useValue: {handleError: () => {}}},
+        ],
+      });
+      const fixture = TestBed.createComponent(ShellComponent);
+      await fixture.whenStable();
+
+      // The root outlet exists before the navigation starts, so even the first navigation
+      // activates it outside of change detection.
+      await TestBed.inject(Router).navigateByUrl('/settings');
+      await fixture.whenStable();
+
+      expect(fixture.nativeElement.textContent).toContain('Shell Boundary: Settings Failed');
+    });
+
+    it('fails the navigation when no boundary catches a child constructor error', async () => {
+      @Component({imports: [RouterOutlet], template: 'Layout <router-outlet />'})
+      class LayoutComponent {}
+
+      TestBed.configureTestingModule({
+        providers: [provideRouterWithBoundaries(layoutRoutes(LayoutComponent))],
+      });
+      const harness = await RouterTestingHarness.create('/layout/home');
+
+      await expectAsync(harness.navigateByUrl('/layout/settings')).toBeRejectedWithError(
+        'Settings Failed',
+      );
+      expect(TestBed.inject(Router).url).toBe('/layout/home');
+    });
   });
 
   it('binds route params, data, and blocking resources to errorComponent when withComponentInputBinding is enabled', async () => {
