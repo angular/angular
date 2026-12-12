@@ -416,7 +416,12 @@ export class NgOptimizedImage implements OnInit, OnChanges {
     // See: https://html.spec.whatwg.org/multipage/images.html#sizes-attributes
     // See also: https://github.com/angular/angular/issues/67055#issuecomment-3898513831
     this.destroyRef.onDestroy(() => {
-      this.renderer.removeAttribute(this.imgElement, 'loading');
+      // Only drop `loading` once the image has actually loaded: removing
+      // it from a not-yet-loaded lazy image makes it eager, so the
+      // browser fetches an image that was never shown (#72461).
+      if (this.imgElement.complete && this.imgElement.naturalWidth) {
+        this.renderer.removeAttribute(this.imgElement, 'loading');
+      }
     });
   }
 

@@ -809,6 +809,41 @@ describe('Image directive', () => {
       const img = nativeElement.querySelector('img')!;
       expect(img.getAttribute('loading')).toBe('lazy');
     });
+
+    it('should keep `loading="lazy"` on destroy if the image has not loaded', async () => {
+      setupTestingModule();
+
+      const template = '<img ngSrc="path/img.png" width="150" height="50">';
+      const fixture = createTestComponent(template);
+      await fixture.whenStable();
+
+      const nativeElement = fixture.nativeElement as HTMLElement;
+      const img = nativeElement.querySelector('img')!;
+      expect(img.getAttribute('loading')).toBe('lazy');
+
+      fixture.destroy();
+
+      // Removing `loading` would make the image eager and fetch it
+      // during teardown even though it was never shown.
+      expect(img.getAttribute('loading')).toBe('lazy');
+    });
+
+    it('should remove `loading` on destroy once the image has loaded', async () => {
+      setupTestingModule();
+
+      const template = '<img ngSrc="path/img.png" width="150" height="50">';
+      const fixture = createTestComponent(template);
+      await fixture.whenStable();
+
+      const nativeElement = fixture.nativeElement as HTMLElement;
+      const img = nativeElement.querySelector('img')!;
+      Object.defineProperty(img, 'complete', {value: true});
+      Object.defineProperty(img, 'naturalWidth', {value: 150});
+
+      fixture.destroy();
+
+      expect(img.getAttribute('loading')).toBeNull();
+    });
   });
 
   describe('decoding attribute', () => {
