@@ -49,6 +49,21 @@ export function parse(value: string): string[] {
   let currentProp: string | null = null;
   while (i < value.length) {
     const token = value.charCodeAt(i++) as Char;
+
+    if (token === Char.BackSlash) {
+      // Skip the escaped character, because it loses its special meaning (e.g. `\"` or `\)`).
+      i++;
+      continue;
+    }
+
+    if (quote !== Char.QuoteNone) {
+      // Everything up to the matching quote is a part of the string.
+      if (token === quote) {
+        quote = Char.QuoteNone;
+      }
+      continue;
+    }
+
     switch (token) {
       case Char.OpenParen:
         parenDepth++;
@@ -57,31 +72,18 @@ export function parse(value: string): string[] {
         parenDepth--;
         break;
       case Char.QuoteSingle:
-        // valueStart needs to be there since prop values don't
-        // have quotes in CSS
-        if (quote === Char.QuoteNone) {
-          quote = Char.QuoteSingle;
-        } else if (quote === Char.QuoteSingle && value.charCodeAt(i - 1) !== Char.BackSlash) {
-          quote = Char.QuoteNone;
-        }
-        break;
       case Char.QuoteDouble:
-        // same logic as above
-        if (quote === Char.QuoteNone) {
-          quote = Char.QuoteDouble;
-        } else if (quote === Char.QuoteDouble && value.charCodeAt(i - 1) !== Char.BackSlash) {
-          quote = Char.QuoteNone;
-        }
+        quote = token;
         break;
       case Char.Colon:
-        if (!currentProp && parenDepth === 0 && quote === Char.QuoteNone) {
+        if (!currentProp && parenDepth === 0) {
           // TODO: Do not hyphenate CSS custom property names like: `--intentionallyCamelCase`
           currentProp = hyphenate(value.substring(propStart, i - 1).trim());
           valueStart = i;
         }
         break;
       case Char.Semicolon:
-        if (currentProp && valueStart > 0 && parenDepth === 0 && quote === Char.QuoteNone) {
+        if (currentProp && valueStart > 0 && parenDepth === 0) {
           const styleVal = value.substring(valueStart, i - 1).trim();
           styles.push(currentProp, styleVal);
           propStart = i;

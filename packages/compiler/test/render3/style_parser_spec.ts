@@ -45,6 +45,35 @@ describe('style parsing', () => {
     expect(result).toEqual(['content', quoteStr, 'width', '123px']);
   });
 
+  it('should not end a quoted string at an escaped quote', () => {
+    const doubleQuoted = parseStyle(String.raw`content: "a\"; b: c"; width: 100px`);
+    expect(doubleQuoted).toEqual(['content', String.raw`"a\"; b: c"`, 'width', '100px']);
+
+    const singleQuoted = parseStyle(String.raw`content: 'a\'; b: c'; width: 100px`);
+    expect(singleQuoted).toEqual(['content', String.raw`'a\'; b: c'`, 'width', '100px']);
+  });
+
+  it('should end a quoted string after an escaped backslash', () => {
+    const result = parseStyle(String.raw`content: "\\"; width: 100px`);
+    expect(result).toEqual(['content', String.raw`"\\"`, 'width', '100px']);
+  });
+
+  it('should ignore parentheses inside of quoted strings', () => {
+    const opening = parseStyle('content: "("; width: 100px');
+    expect(opening).toEqual(['content', '"("', 'width', '100px']);
+
+    const closing = parseStyle(`content: ')'; width: 100px`);
+    expect(closing).toEqual(['content', `')'`, 'width', '100px']);
+
+    const nested = parseStyle('background-image: url("a(b.png"); width: 100px');
+    expect(nested).toEqual(['background-image', 'url("a(b.png")', 'width', '100px']);
+  });
+
+  it('should ignore escaped parentheses', () => {
+    const result = parseStyle(String.raw`background-image: url(a\).png); width: 100px`);
+    expect(result).toEqual(['background-image', String.raw`url(a\).png)`, 'width', '100px']);
+  });
+
   it('should respect parenthesis that are placed within a style', () => {
     const result = parseStyle('background-image: url("foo.jpg")');
     expect(result).toEqual(['background-image', 'url("foo.jpg")']);
