@@ -35,11 +35,18 @@ export function migrateNgStyleBindings(
   replacementCount: number;
   migrated: string;
   changed: boolean;
+  canRemoveNgStyle: boolean;
   canRemoveCommonModule: boolean;
 } {
   const parsed = parseTemplate(template);
   if (!parsed.tree || !parsed.tree.rootNodes.length) {
-    return {migrated: template, changed: false, replacementCount: 0, canRemoveCommonModule: false};
+    return {
+      migrated: template,
+      changed: false,
+      replacementCount: 0,
+      canRemoveNgStyle: true,
+      canRemoveCommonModule: false,
+    };
   }
 
   const visitor = new NgStyleCollector(template, componentNode, typeChecker);
@@ -62,6 +69,7 @@ export function migrateNgStyleBindings(
     migrated: newTemplate,
     changed,
     replacementCount,
+    canRemoveNgStyle: visitor.skippedNgStyleCount === 0,
     canRemoveCommonModule: changed ? canRemoveCommonModule(newTemplate) : false,
   };
 }
@@ -241,6 +249,8 @@ function replaceTemplate(
  */
 class NgStyleCollector extends RecursiveVisitor {
   readonly replacements: {start: number; end: number; replacement: string}[] = [];
+  /** Number of `NgStyle` usages that were left as they are. */
+  skippedNgStyleCount = 0;
   private isNgStyleImported: boolean = true; // Default to true (permissive)
 
   constructor(
@@ -293,6 +303,8 @@ class NgStyleCollector extends RecursiveVisitor {
               end: attr.valueSpan.start.offset,
               replacement: keyReplacement,
             });
+          } else {
+            this.skippedNgStyleCount++;
           }
           continue;
         }
@@ -328,7 +340,10 @@ class NgStyleCollector extends RecursiveVisitor {
           end: attr.sourceSpan.end.offset,
           replacement: `style="${attr.value}"`,
         });
+        continue;
       }
+
+      this.skippedNgStyleCount++;
     }
 
     return super.visitElement(element, config);
