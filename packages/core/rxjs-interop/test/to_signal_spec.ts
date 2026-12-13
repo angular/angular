@@ -193,20 +193,34 @@ describe('toSignal()', () => {
 
   describe('with requireSync', () => {
     it(
-      'should throw if created before a value is emitted',
+      'should unsubscribe and throw if the source does not emit synchronously',
       test(() => {
         const counter$ = new Subject<number>();
-        expect(() => toSignal(counter$, {requireSync: true})).toThrow();
+        expect(() => toSignal(counter$, {requireSync: true})).toThrowError(/NG0601/);
+        expect(counter$.observed).toBe(false);
       }),
     );
 
+    it('should unsubscribe on failure even with manualCleanup', () => {
+      const unsubscribe = jasmine.createSpy('unsubscribe');
+      const source = {subscribe: () => ({unsubscribe})};
+
+      expect(() => toSignal(source, {requireSync: true, manualCleanup: true})).toThrowError(
+        /NG0601/,
+      );
+      expect(unsubscribe).toHaveBeenCalledTimes(1);
+    });
+
     it(
-      'should not throw if a value emits synchronously on creation',
+      'should stay subscribed if the source emits synchronously',
       test(() => {
         const counter$ = new ReplaySubject<number>(1);
         counter$.next(1);
-        const counter = toSignal(counter$);
+        const counter = toSignal(counter$, {requireSync: true});
         expect(counter()).toBe(1);
+
+        counter$.next(2);
+        expect(counter()).toBe(2);
       }),
     );
   });
