@@ -39,9 +39,11 @@ export interface ToSignalOptions<T> {
    * Whether to require that the observable emits synchronously when `toSignal` subscribes.
    *
    * If this is `true`, `toSignal` will assert that the observable produces a value immediately upon
-   * subscription. Setting this option removes the need to either deal with `undefined` in the
-   * signal type or provide an `initialValue`, at the cost of a runtime error if this requirement is
-   * not met.
+   * subscription. If the check fails, `toSignal` unsubscribes before throwing a runtime error,
+   * even when `manualCleanup` is enabled.
+   *
+   * Setting this option removes the need to handle `undefined` in the signal type or provide an
+   * `initialValue`.
    */
   requireSync?: boolean;
 
@@ -188,6 +190,7 @@ export function toSignal<T, U = undefined>(
   });
 
   if (options?.requireSync && state().kind === StateKind.NoValue) {
+    sub.unsubscribe();
     throw new ɵRuntimeError(
       ɵRuntimeErrorCode.REQUIRE_SYNC_WITHOUT_SYNC_EMIT,
       (typeof ngDevMode === 'undefined' || ngDevMode) &&
