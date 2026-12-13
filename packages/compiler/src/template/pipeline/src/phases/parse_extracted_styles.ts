@@ -12,7 +12,8 @@ import * as ir from '../../ir';
 
 import type {CompilationJob} from '../compilation';
 
-// Any changes here should be ported to the Angular Domino fork.
+// Semantic changes to style parsing (e.g. property name normalization) should stay aligned
+// with the Angular Domino fork, though its parser has diverged for runtime SSR hardening:
 // https://github.com/angular/domino/blob/main/lib/style_parser.js
 
 const enum Char {
