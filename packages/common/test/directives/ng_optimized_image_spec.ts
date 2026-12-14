@@ -810,35 +810,48 @@ describe('Image directive', () => {
       expect(img.getAttribute('loading')).toBe('lazy');
     });
 
-    it('should keep the `loading` attribute on destroy when the image has not loaded', async () => {
-      setupTestingModule();
+    describe('on destroy', () => {
+      async function getLoadingAfterDestroy(
+        attributes: string,
+        {loaded}: {loaded: boolean},
+      ): Promise<string | null> {
+        setupTestingModule();
 
-      const template = '<img ngSrc="path/img.png" width="150" height="50">';
-      const fixture = createTestComponent(template);
-      await fixture.whenStable();
+        const fixture = createTestComponent(
+          `<img ngSrc="path/img.png" width="150" height="50" ${attributes}>`,
+        );
+        await fixture.whenStable();
 
-      const img = (fixture.nativeElement as HTMLElement).querySelector('img')!;
-      Object.defineProperty(img, 'complete', {value: false});
+        const img = (fixture.nativeElement as HTMLElement).querySelector('img')!;
+        Object.defineProperty(img, 'complete', {value: loaded});
+        Object.defineProperty(img, 'naturalWidth', {value: loaded ? 150 : 0});
 
-      fixture.destroy();
+        fixture.destroy();
 
-      expect(img.getAttribute('loading')).toBe('lazy');
-    });
+        return img.getAttribute('loading');
+      }
 
-    it('should remove the `loading` attribute on destroy when the image has loaded', async () => {
-      setupTestingModule();
+      for (const attributes of ['sizes="50vw"', 'ngSrcset="100w, 200w"']) {
+        it(`should keep \`loading\` when an image with ${attributes} has not loaded`, async () => {
+          expect(await getLoadingAfterDestroy(attributes, {loaded: false})).toBe('lazy');
+        });
 
-      const template = '<img ngSrc="path/img.png" width="150" height="50">';
-      const fixture = createTestComponent(template);
-      await fixture.whenStable();
+        it(`should remove \`loading\` when an image with ${attributes} has loaded`, async () => {
+          expect(await getLoadingAfterDestroy(attributes, {loaded: true})).toBeNull();
+        });
+      }
 
-      const img = (fixture.nativeElement as HTMLElement).querySelector('img')!;
-      Object.defineProperty(img, 'complete', {value: true});
-      Object.defineProperty(img, 'naturalWidth', {value: 150});
+      it('should keep `loading` when an image does not use automatic sizes', async () => {
+        expect(await getLoadingAfterDestroy('', {loaded: true})).toBe('lazy');
+      });
 
-      fixture.destroy();
-
-      expect(img.hasAttribute('loading')).toBe(false);
+      for (const attributes of ['priority', 'loading="eager"']) {
+        it(`should keep \`loading\` when an image uses ${attributes}`, async () => {
+          expect(await getLoadingAfterDestroy(`sizes="50vw" ${attributes}`, {loaded: true})).toBe(
+            'eager',
+          );
+        });
+      }
     });
   });
 

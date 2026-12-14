@@ -409,19 +409,6 @@ export class NgOptimizedImage implements OnInit, OnChanges {
         }
       });
     }
-
-    // Browsers might re-evaluate the image during DOM teardown when using `sizes="auto"`
-    // with `loading="lazy"`, potentially triggering an unnecessary image fetch.
-    // This is expected behavior per the HTML spec
-    // See: https://html.spec.whatwg.org/multipage/images.html#sizes-attributes
-    // See also: https://github.com/angular/angular/issues/67055#issuecomment-3898513831
-    // An image that has not loaded yet keeps the attribute, otherwise it becomes eager
-    // and the browser fetches an image that was never shown.
-    this.destroyRef.onDestroy(() => {
-      callOnLoadIfImageIsLoaded(this.imgElement, () => {
-        this.renderer.removeAttribute(this.imgElement, 'loading');
-      });
-    });
   }
 
   /** @docs-private */
@@ -513,7 +500,7 @@ export class NgOptimizedImage implements OnInit, OnChanges {
 
     if (this.sizes) {
       if (this.getLoadingBehavior() === 'lazy') {
-        this.setHostAttribute('sizes', 'auto, ' + this.sizes);
+        this.setAutoSizes(this.sizes);
       } else {
         this.setHostAttribute('sizes', this.sizes);
       }
@@ -523,7 +510,7 @@ export class NgOptimizedImage implements OnInit, OnChanges {
         VALID_WIDTH_DESCRIPTOR_SRCSET.test(this.ngSrcset) &&
         this.getLoadingBehavior() === 'lazy'
       ) {
-        this.setHostAttribute('sizes', 'auto, 100vw');
+        this.setAutoSizes('100vw');
       }
     }
 
@@ -537,6 +524,27 @@ export class NgOptimizedImage implements OnInit, OnChanges {
         this.imgElement.getAttribute('crossorigin'),
       );
     }
+  }
+
+  private setAutoSizes(sizes: string): void {
+    this.setHostAttribute('sizes', 'auto, ' + sizes);
+
+    if (typeof ngServerMode !== 'undefined' && ngServerMode) {
+      return;
+    }
+
+    // Browsers might re-evaluate the image during DOM teardown when using `sizes="auto"`
+    // with `loading="lazy"`, potentially triggering an unnecessary image fetch.
+    // This is expected behavior per the HTML spec
+    // See: https://html.spec.whatwg.org/multipage/images.html#sizes-attributes
+    // See also: https://github.com/angular/angular/issues/67055#issuecomment-3898513831
+    // An image that has not loaded yet keeps the attribute, otherwise it becomes eager
+    // and the browser fetches an image that was never shown.
+    this.destroyRef.onDestroy(() => {
+      if (isImageLoaded(this.imgElement)) {
+        this.renderer.removeAttribute(this.imgElement, 'loading');
+      }
+    });
   }
 
   /** @docs-private */
@@ -1446,18 +1454,22 @@ function assertPlaceholderDimensions(dir: NgOptimizedImage, imgElement: HTMLImag
   }
 }
 
-function callOnLoadIfImageIsLoaded(img: HTMLImageElement, callback: VoidFunction): void {
+function isImageLoaded(img: HTMLImageElement): boolean {
   // https://html.spec.whatwg.org/multipage/embedded-content.html#dom-img-complete
   // The spec defines that `complete` is truthy once its request state is fully available.
-  // The image may already be available if it’s loaded from the browser cache.
-  // In that case, the `load` event will not fire at all, meaning that all setup
-  // callbacks listening for the `load` event will not be invoked.
   // In Safari, there is a known behavior where the `complete` property of an
   // `HTMLImageElement` may sometimes return `true` even when the image is not fully loaded.
   // Checking both `img.complete` and `img.naturalWidth` is the most reliable way to
   // determine if an image has been fully loaded, especially in browsers where the
   // `complete` property may return `true` prematurely.
-  if (img.complete && img.naturalWidth) {
+  return img.complete && !!img.naturalWidth;
+}
+
+function callOnLoadIfImageIsLoaded(img: HTMLImageElement, callback: VoidFunction): void {
+  // The image may already be available if it’s loaded from the browser cache.
+  // In that case, the `load` event will not fire at all, meaning that all setup
+  // callbacks listening for the `load` event will not be invoked.
+  if (isImageLoaded(img)) {
     callback();
   }
 }
