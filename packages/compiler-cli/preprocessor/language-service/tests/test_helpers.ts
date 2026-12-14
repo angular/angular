@@ -328,11 +328,17 @@ export class TestEnv {
   }
 
   async editFile(filePath: string, content: string, type: 'virtual' | 'physical' = 'physical') {
+    // A physical edit of a file that is not on disk yet creates it. The analyzer only re-reads
+    // the project's file list for created and deleted files, so reporting a new file as merely
+    // changed would leave it out of the program.
+    const isNewFile = type === 'physical' && !fsSync.existsSync(filePath);
     const {text} = await this.fileManager.editFile(filePath, content, type);
 
     if (type === 'physical') {
       if (!this.openedFiles.includes(filePath)) {
-        await this.compiler?.invalidateFiles([{filePath, updateType: FileUpdateType.Changed}]);
+        await this.compiler?.invalidateFiles([
+          {filePath, updateType: isNewFile ? FileUpdateType.Created : FileUpdateType.Changed},
+        ]);
       }
     } else {
       await this.compiler?.updateFileContent([{filePath, content: text}]);
