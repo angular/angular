@@ -27,6 +27,48 @@ describe('HtmlParser', () => {
   });
 
   describe('parse', () => {
+    describe('slashes in unquoted attributes', () => {
+      for (const [input, tagName, attribute, value] of [
+        ['<img src={{url}}/>', 'img', 'src', '{{url}}'],
+        ['<input type=checkbox/>', 'input', 'type', 'checkbox'],
+        ['<img height=1024/>', 'img', 'height', '1024'],
+        ['<my-comp diameter=100/>', 'my-comp', 'diameter', '100'],
+        ['<my-comp [items]=items/>', 'my-comp', '[items]', 'items'],
+        ['<my-comp header={{title}}/>', 'my-comp', 'header', '{{title}}'],
+        ['<svg><path stroke-width=1/></svg>', ':svg:path', 'stroke-width', '1'],
+      ]) {
+        it(`should preserve the self-closing delimiter in ${input}`, () => {
+          const result = parser.parse(input, 'TestComp');
+          expect(result.errors).toEqual([]);
+          const top = result.rootNodes[0] as html.Element;
+          const element = (top.children[0] as html.Element | undefined) ?? top;
+          expect(element.name).toBe(tagName);
+          expect(element.attrs.map(({name, value}) => [name, value])).toEqual([[attribute, value]]);
+          expect(element.endSourceSpan?.toString()).toBe(element.sourceSpan.toString());
+        });
+      }
+
+      for (const [input, value] of [
+        ['<a href=https://example.test/a>text</a>', 'https://example.test/a'],
+        ['<a href=/assets/a>text</a>', '/assets/a'],
+        ['<a href=https://example.test/a/ >text</a>', 'https://example.test/a/'],
+        ['<a href="https://example.test/a/">text</a>', 'https://example.test/a/'],
+        ['<img src=https://example.test/a>', 'https://example.test/a'],
+        ['<img src=/assets/bird.jpg>', '/assets/bird.jpg'],
+      ]) {
+        it(`should keep the URL in ${input}`, () => {
+          const result = parser.parse(input, 'TestComp');
+          expect(result.errors).toEqual([]);
+          expect((result.rootNodes[0] as html.Element).attrs[0].value).toBe(value);
+        });
+      }
+
+      it('should still interpret a slash adjacent to > as self-closing on a standard element', () => {
+        const result = parser.parse('<a href=https://example.test/a/>text</a>', 'TestComp');
+        expect(result.errors[0].msg).toContain('Only void, custom and foreign elements');
+      });
+    });
+
     describe('text nodes', () => {
       it('should parse root level text nodes', () => {
         expect(humanizeDom(parser.parse('a', 'TestComp'))).toEqual([[html.Text, 'a', 0, ['a']]]);

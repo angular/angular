@@ -1571,6 +1571,56 @@ describe('HtmlLexer', () => {
       ]);
     });
 
+    for (const value of ['https://example.test/a', '/assets/bird.jpg']) {
+      it(`should keep slashes in unquoted attribute value "${value}"`, () => {
+        expect(tokenizeAndHumanizeParts(`<img src=${value}>`)).toEqual([
+          [TokenType.TAG_OPEN_START, '', 'img'],
+          [TokenType.ATTR_NAME, '', 'src'],
+          [TokenType.ATTR_VALUE_TEXT, value],
+          [TokenType.TAG_OPEN_END],
+          [TokenType.EOF],
+        ]);
+      });
+    }
+
+    for (const [input, value, tagEnd] of [
+      ['<img src=icon/>', 'icon', TokenType.TAG_OPEN_END_VOID],
+      ['<img src=icon//>', 'icon/', TokenType.TAG_OPEN_END_VOID],
+      ['<img src=icon/ >', 'icon/', TokenType.TAG_OPEN_END],
+    ] as const) {
+      it(`should distinguish a slash in a value from '/>' in ${input}`, () => {
+        expect(tokenizeAndHumanizeParts(input)).toEqual([
+          [TokenType.TAG_OPEN_START, '', 'img'],
+          [TokenType.ATTR_NAME, '', 'src'],
+          [TokenType.ATTR_VALUE_TEXT, value],
+          [tagEnd],
+          [TokenType.EOF],
+        ]);
+      });
+    }
+
+    it('should self-close when whitespace separates an unquoted value from the slash', () => {
+      expect(tokenizeAndHumanizeParts('<img src=icon />')).toEqual([
+        [TokenType.TAG_OPEN_START, '', 'img'],
+        [TokenType.ATTR_NAME, '', 'src'],
+        [TokenType.ATTR_VALUE_TEXT, 'icon'],
+        [TokenType.TAG_OPEN_END_VOID],
+        [TokenType.EOF],
+      ]);
+    });
+
+    it('should self-close when a quote separates an attribute value from the slash', () => {
+      expect(tokenizeAndHumanizeParts('<img src="icon"/>')).toEqual([
+        [TokenType.TAG_OPEN_START, '', 'img'],
+        [TokenType.ATTR_NAME, '', 'src'],
+        [TokenType.ATTR_QUOTE, '"'],
+        [TokenType.ATTR_VALUE_TEXT, 'icon'],
+        [TokenType.ATTR_QUOTE, '"'],
+        [TokenType.TAG_OPEN_END_VOID],
+        [TokenType.EOF],
+      ]);
+    });
+
     it('should parse attributes with unquoted interpolation value', () => {
       expect(tokenizeAndHumanizeParts('<a a={{link.text}}>')).toEqual([
         [TokenType.TAG_OPEN_START, '', 'a'],

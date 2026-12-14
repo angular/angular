@@ -1010,7 +1010,17 @@ class _Tokenizer {
       );
       this._consumeQuote(quoteChar);
     } else {
-      const endPredicate = () => isNameEnd(this._cursor.peek());
+      const endPredicate = () => {
+        const code = this._cursor.peek();
+        if (code !== chars.$SLASH) {
+          return isNameEnd(code);
+        }
+        // Preserve Angular's '/>' syntax after unquoted values. Other slashes
+        // are part of the value.
+        const next = this._cursor.clone();
+        next.advance();
+        return next.peek() === chars.$GT;
+      };
       this._consumeWithInterpolation(
         TokenType.ATTR_VALUE_TEXT,
         TokenType.ATTR_VALUE_INTERPOLATION,
