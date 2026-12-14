@@ -430,11 +430,18 @@ export class TestEnv {
 
   async editFile(filePath: string, content: string, type: 'virtual' | 'physical' = 'physical') {
     const normPath = await normalizePath(filePath);
+    // A physical edit of a file that is not on disk yet creates it. The server only re-reads a
+    // project's file list for created and deleted files, so reporting a new file as merely
+    // changed would leave it out of the program.
+    const isNewFile = type === 'physical' && !fsSync.existsSync(normPath);
     const {text} = await this.fileManager.editFile(normPath, content, type);
 
     if (type === 'physical') {
       if (!this.openedFiles.includes(normPath)) {
-        await this.lspClient.didChangeWatchedFiles(normPath);
+        await this.lspClient.didChangeWatchedFiles(
+          normPath,
+          isNewFile ? FileChangeType.Created : FileChangeType.Changed,
+        );
       }
     } else {
       if (this.openedFiles.includes(normPath)) {
