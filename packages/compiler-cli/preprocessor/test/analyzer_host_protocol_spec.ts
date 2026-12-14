@@ -25,7 +25,11 @@ import {
   type WasmHostFs,
   type WasmInner,
 } from '../api.js';
-import {resolveFixtureNodeModules, resolveWasmBinding} from './utils.js';
+import {
+  resolveFixtureNodeModules,
+  resolveHostOnlyWasmBinding,
+  resolveWasmBinding,
+} from './utils.js';
 
 function inferModuleFormat(filePath: string): ModuleFormat | undefined {
   if (filePath.endsWith('.d.ts') || filePath.endsWith('.d.mts') || filePath.endsWith('.d.cts')) {
@@ -174,6 +178,32 @@ function createTsTestHost(
 
   return {host, observedBatches};
 }
+
+/** A WebAssembly build of the engine that can serve an {@link AnalyzerHost}. */
+interface HostCapableBuild {
+  name: string;
+  /** Resolves the build's wasm-bindgen glue module. */
+  resolveBinding: () => string;
+  /** How the build's constructor rejects a `WasmHostFs` passed alongside a host. */
+  hostFsRejection: string;
+}
+
+/**
+ * Every {@link AnalyzerHost} spec runs against each of these builds, so the host-only build is
+ * held to the same behavior as the default one.
+ */
+const HOST_CAPABLE_BUILDS: readonly HostCapableBuild[] = [
+  {
+    name: 'default build',
+    resolveBinding: resolveWasmBinding,
+    hostFsRejection: 'host_fs cannot be combined with BatchingHost',
+  },
+  {
+    name: 'host-only build',
+    resolveBinding: resolveHostOnlyWasmBinding,
+    hostFsRejection: 'host_fs is not supported in host-only WebAssembly builds',
+  },
+];
 
 describe('LoadAnalyzerOptions.host validation and backend selection', () => {
   const dummyHost: AnalyzerHost = {
@@ -325,7 +355,27 @@ describe('LoadAnalyzerOptions.host validation and backend selection', () => {
   });
 });
 
-describe('AnalyzerHost end-to-end compilation and parity', () => {
+function defineAnalyzerHostSpecs(build: HostCapableBuild): void {
+  it('loads the requested build instead of falling back to another candidate', async () => {
+    // The loader moves on to its remaining candidates when a binding fails to load, which would
+    // let every spec below pass against a different build than the one it names.
+    const binding = build.resolveBinding();
+    const loaded = await createAnalyzerWithInfo({
+      host: {
+        resolve: async (reqs) => reqs.map(() => null),
+        load: async (reqs) => reqs.map(() => null),
+      },
+      wasmBinding: binding,
+      entryPoints: [],
+    });
+    try {
+      expect(loaded.backend).toBe('wasm');
+      expect(loaded.resolvedFrom).toBe(binding);
+    } finally {
+      loaded.analyzer.close();
+    }
+  });
+
   it('produces byte-identical emitted JS to DefaultFsHost across NgModules, standalone components, and external .d.ts libraries', async () => {
     const rawFiles: Record<string, string> = {
       '/parity/app.module.ts': `import {NgModule} from '@angular/core';
@@ -386,11 +436,11 @@ export declare class ExtBadgeDir {
 
     const entryPoints = ['/parity/app.module.ts', '/parity/page.component.ts'];
     const nodeModulesPath = resolveFixtureNodeModules();
-    const wasmBinding = resolveWasmBinding();
 
+    // The reference is always the default build, the only one with a `DefaultFsHost`.
     const defaultAnalyzer = await createAnalyzer({
       backend: 'wasm',
-      wasmBinding,
+      wasmBinding: resolveWasmBinding(),
       entryPoints,
       virtualFiles: rawFiles,
       optimize: true,
@@ -402,7 +452,7 @@ export declare class ExtBadgeDir {
     );
     const hostAnalyzer = await createAnalyzer({
       host,
-      wasmBinding,
+      wasmBinding: build.resolveBinding(),
       entryPoints,
       optimize: true,
     });
@@ -501,7 +551,7 @@ export class ChildCmp {}
 
     const analyzer = await createAnalyzer({
       host,
-      wasmBinding: resolveWasmBinding(),
+      wasmBinding: build.resolveBinding(),
       entryPoints: [{id: appId, idKind: 'virtual'}],
       optimize: true,
     });
@@ -562,7 +612,7 @@ export class ProtoApp {}
 
     const analyzer = await createAnalyzer({
       host,
-      wasmBinding: resolveWasmBinding(),
+      wasmBinding: build.resolveBinding(),
       entryPoints: ['/proto/app.ts'],
       optimize: true,
     });
@@ -657,7 +707,7 @@ export class DepDir {}
 
     const analyzer = await createAnalyzer({
       host,
-      wasmBinding: resolveWasmBinding(),
+      wasmBinding: build.resolveBinding(),
       entryPoints: ['/proto/app.ts'],
       optimize: true,
     });
@@ -738,7 +788,7 @@ export class VirtSwitchedCmp {}
 
     const analyzer = await createAnalyzer({
       host,
-      wasmBinding: resolveWasmBinding(),
+      wasmBinding: build.resolveBinding(),
       entryPoints: [siblingPath, {id: appId, idKind: 'virtual'}],
       optimize: true,
     });
@@ -820,7 +870,7 @@ export class OtherCmp {}
 
     const analyzer = await createAnalyzer({
       host,
-      wasmBinding: resolveWasmBinding(),
+      wasmBinding: build.resolveBinding(),
       entryPoints: ['/early/fast.ts', '/early/slow.ts'],
       optimize: false,
     });
@@ -892,7 +942,7 @@ export class ExtApp {}
 
     const analyzer = await createAnalyzer({
       host,
-      wasmBinding: resolveWasmBinding(),
+      wasmBinding: build.resolveBinding(),
       entryPoints: ['/ext/app.ts'],
       optimize: true,
     });
@@ -917,7 +967,7 @@ export class ExtApp {}
   });
 
   it('compiles mixed-format apps (ts, tsx, jsx, js, virtual dts, custom .ng) with zero WasmHostFs calls', async () => {
-    const wasmSpec = resolveWasmBinding();
+    const wasmSpec = build.resolveBinding();
     const req = createRequire(import.meta.url);
     const wasmMod = req(wasmSpec) as {
       WasmAnalyzer: new (
@@ -1084,11 +1134,11 @@ export declare class VirtDtsDir {
       },
     };
 
-    // BatchingHost refuses to attach a WasmHostFs bridge (`NoopFs` is wired unconditionally), and
+    // A host-backed engine refuses a WasmHostFs bridge (it has no filesystem to bridge), and
     // `createAnalyzer({host})` cannot take a `hostFs` either, which is what guarantees the compile
     // below never touches a host filesystem.
     expect(() => new wasmMod.WasmAnalyzer(JSON.stringify({}), spyHostFs, true)).toThrowMatching(
-      (err: unknown) => String(err).includes('host_fs cannot be combined with BatchingHost'),
+      (err: unknown) => String(err).includes(build.hostFsRejection),
     );
     expect(wasmFsCalls).toEqual([]);
 
@@ -1161,7 +1211,7 @@ export class XCmp {}
 
     const analyzer = await createAnalyzer({
       host,
-      wasmBinding: resolveWasmBinding(),
+      wasmBinding: build.resolveBinding(),
       entryPoints: [stdFallbackId],
       optimize: true,
     });
@@ -1260,7 +1310,7 @@ export class DynamicItem {}
 
     const analyzer = await createAnalyzer({
       host,
-      wasmBinding: resolveWasmBinding(),
+      wasmBinding: build.resolveBinding(),
       entryPoints: [appPath, otherPath],
       optimize: true,
     });
@@ -1405,7 +1455,7 @@ export class H7App {}
 
     const analyzer = await createAnalyzer({
       host,
-      wasmBinding: resolveWasmBinding(),
+      wasmBinding: build.resolveBinding(),
       entryPoints: [appPath],
       optimize: true,
     });
@@ -1520,7 +1570,7 @@ export class H7Fb {}
 
     const analyzer = await createAnalyzer({
       host,
-      wasmBinding: resolveWasmBinding(),
+      wasmBinding: build.resolveBinding(),
       entryPoints: [appPath],
       optimize: true,
     });
@@ -1590,7 +1640,7 @@ export class H7LinkRec {}
 
       const analyzer = await createAnalyzer({
         host,
-        wasmBinding: resolveWasmBinding(),
+        wasmBinding: build.resolveBinding(),
         entryPoints: [appPath],
         optimize,
       });
@@ -1649,4 +1699,107 @@ export class H7LinkRec {}
       }
     });
   }
+}
+
+for (const build of HOST_CAPABLE_BUILDS) {
+  describe(`AnalyzerHost end-to-end compilation and parity (${build.name})`, () => {
+    defineAnalyzerHostSpecs(build);
+  });
+}
+
+describe('host-only WebAssembly build (without default-fs-host)', () => {
+  it('reports whether the build has a filesystem host through supports_default_fs_host', () => {
+    const req = createRequire(import.meta.url);
+    const supportsDefaultFsHost = (binding: string): boolean =>
+      (req(binding) as {supports_default_fs_host: () => boolean}).supports_default_fs_host();
+
+    expect(supportsDefaultFsHost(resolveWasmBinding())).toBe(true);
+    expect(supportsDefaultFsHost(resolveHostOnlyWasmBinding())).toBe(false);
+  });
+
+  it('is skipped by the loader without a host, before an engine instance is constructed', async () => {
+    // Stands in for a host-only build, counting the engine instances the loader constructs.
+    const req = createRequire(import.meta.url);
+    const dir = fsSync.mkdtempSync(
+      path.join(process.env['TEST_TMPDIR'] || os.tmpdir(), 'ngp-host-only-wasm-'),
+    );
+    const hostOnlyBinding = path.join(dir, 'ng_analyze_wasm_host_only.cjs');
+    fsSync.writeFileSync(
+      hostOnlyBinding,
+      [
+        'exports.probed = 0;',
+        'exports.constructed = 0;',
+        'exports.supports_default_fs_host = () => {',
+        '  exports.probed++;',
+        '  return false;',
+        '};',
+        'exports.WasmAnalyzer = class {',
+        '  constructor() {',
+        '    exports.constructed++;',
+        '  }',
+        '  free() {}',
+        '  pump() {}',
+        '  analyze() {',
+        '    return 1;',
+        '  }',
+        '};',
+      ].join('\n'),
+    );
+
+    try {
+      // The loader goes on to its remaining candidates, so whether an engine loads at all depends
+      // on the environment. If one does, it is not the host-only build.
+      let caughtError: Error | null = null;
+      const loadedFrom = await createAnalyzerWithInfo({
+        backend: 'wasm',
+        wasmBinding: hostOnlyBinding,
+        entryPoints: [],
+        hostFs: null,
+      }).then(
+        (loaded) => {
+          loaded.analyzer.close();
+          return loaded.resolvedFrom;
+        },
+        (err: Error) => {
+          caughtError = err;
+          return null;
+        },
+      );
+
+      expect(loadedFrom).not.toBe(hostOnlyBinding);
+      expect(req(hostOnlyBinding).probed).toBe(1);
+      expect(req(hostOnlyBinding).constructed).toBe(0);
+      if (caughtError !== null) {
+        expect((caughtError as Error).message).toContain('is a host-only engine build');
+      }
+    } finally {
+      delete req.cache[hostOnlyBinding];
+      fsSync.rmSync(dir, {recursive: true, force: true});
+    }
+  });
+
+  it('rejects host_fs and non-host construction with a clear error', () => {
+    const req = createRequire(import.meta.url);
+    const mod = req(resolveHostOnlyWasmBinding()) as {
+      WasmAnalyzer: new (
+        optionsJson: string,
+        hostFs?: unknown,
+        useBatchingHost?: boolean,
+      ) => unknown;
+    };
+    const optionsJson = JSON.stringify({entryPoints: ['/host-only/app.ts']});
+
+    expect(() => new mod.WasmAnalyzer(optionsJson)).toThrowMatching((err: unknown) =>
+      String(err).includes('requires an AnalyzerHost'),
+    );
+    expect(() => new mod.WasmAnalyzer(optionsJson, null)).toThrowMatching((err: unknown) =>
+      String(err).includes('requires an AnalyzerHost'),
+    );
+    expect(() => new mod.WasmAnalyzer(optionsJson, undefined, false)).toThrowMatching(
+      (err: unknown) => String(err).includes('requires an AnalyzerHost'),
+    );
+    expect(() => new mod.WasmAnalyzer(optionsJson, {read: () => null})).toThrowMatching(
+      (err: unknown) => String(err).includes('host_fs is not supported in host-only WebAssembly'),
+    );
+  });
 });

@@ -4,6 +4,7 @@ pub use oxc_ast_visit::utf8_to_utf16::Utf8ToUtf16;
 /// imported from, so this is compared against import specifiers in several places.
 pub const ANGULAR_CORE: &str = "@angular/core";
 use futures::future::FutureExt;
+#[cfg(feature = "default-fs-host")]
 use oxc_resolver::{
     FileSystem, ResolveOptions, ResolverGeneric, TsconfigDiscovery, TsconfigOptions,
     TsconfigReferences,
@@ -87,6 +88,7 @@ impl<K: Eq + std::hash::Hash + Clone, V: 'static> QueryCache<K, V> {
 }
 
 /// Build the module resolver. With a `tsconfig_path`, its `paths`/`baseUrl` mappings apply.
+#[cfg(feature = "default-fs-host")]
 pub fn create_resolver_with_fs<Fs: FileSystem + 'static>(
     tsconfig_path: Option<&Path>,
     fs: Fs,

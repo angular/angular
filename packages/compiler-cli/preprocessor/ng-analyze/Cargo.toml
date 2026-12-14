@@ -48,5 +48,6 @@ tempfile = "3"
 napi-build = { version = "2", optional = true }
 
 [features]
-default = []
+default = ["default-fs-host"]
+default-fs-host = []
 napi = ["dep:napi", "dep:napi-derive", "dep:napi-build"]

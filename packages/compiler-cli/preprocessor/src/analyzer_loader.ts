@@ -69,6 +69,8 @@ export interface LoadAnalyzerOptions extends nga.AnalyzerOptions {
    * Defaults to a Node-backed host reading the local disk. Pass your own to point the
    * engine at a different source (a bundler's module graph, a virtual workspace), or
    * `null` to restrict it to `virtualFiles` only. Ignored by the native engine.
+   *
+   * A host-only wasm build has no filesystem host for this to bridge; it requires `host`.
    */
   hostFs?: WasmHostFs | null;
 
@@ -310,6 +312,20 @@ function describeExports(mod: unknown): string {
   return keys.length > 0 ? `exports: ${keys.join(', ')}` : 'module has no exports';
 }
 
+/**
+ * Whether the wasm build exported by `mod` includes the built-in filesystem host. A host-only
+ * build does not: it analyzes only through an `AnalyzerHost`. Builds that predate this export
+ * all include it.
+ */
+function supportsDefaultFsHost(mod: unknown): boolean {
+  const glue = mod as {
+    supportsDefaultFsHost?: () => boolean;
+    supports_default_fs_host?: () => boolean;
+  };
+  const probe = glue.supportsDefaultFsHost ?? glue.supports_default_fs_host;
+  return typeof probe === 'function' ? probe() : true;
+}
+
 async function constructNative(spec: string, options: LoadAnalyzerOptions): Promise<IAnalyzer> {
   const mod = requireFromHere(spec);
   const Analyzer = mod?.Analyzer as AnalyzerConstructor | undefined;
@@ -352,6 +368,15 @@ async function constructWasm(spec: string, options: LoadAnalyzerOptions): Promis
       inner.free();
       throw error;
     }
+  }
+
+  // Checked before a filesystem bridge or an engine instance is created: a host-only build
+  // rejects both, and its constructor error would not say what the caller should do instead.
+  if (!supportsDefaultFsHost(mod)) {
+    throw new Error(
+      `'${spec}' is a host-only engine build with no built-in filesystem host; ` +
+        "pass an AnalyzerHost through the 'host' option",
+    );
   }
 
   // The engine has no OS beneath it, so without this bridge it can only see

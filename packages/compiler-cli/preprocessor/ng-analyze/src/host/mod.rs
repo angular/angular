@@ -7,6 +7,7 @@
 //!   resolutions and source text without filesystem access in Rust.
 
 mod batching;
+#[cfg(feature = "default-fs-host")]
 mod default_fs;
 
 pub use batching::{
@@ -14,6 +15,7 @@ pub use batching::{
     WireLoadResult, WireResolveRequest, WireResolveResult, WireResourceRequest,
     WireResourceResolveResult, WireSlotOutcome, WireStyleTransformResult,
 };
+#[cfg(feature = "default-fs-host")]
 pub use default_fs::DefaultFsHost;
 
 use futures::future::{BoxFuture, FutureExt};
@@ -566,12 +568,14 @@ impl HostCapabilities {
 /// Composable [`AnalysisHost`] that pairs [`DefaultFsHost`] (`tsconfig.json`, `oxc_resolver`
 /// `.d.ts` resolution, and `OverlayFileSystem` / `hostFs` disk reads) with [`BatchingHost`] for
 /// whichever async callbacks (such as `transform_style`) an external bundler supplies.
+#[cfg(feature = "default-fs-host")]
 pub struct HybridFsHost<Fs: crate::ResourceResolverFs = crate::fs::OverlayFileSystem> {
     fs_host: DefaultFsHost<Fs>,
     batch_host: Arc<BatchingHost>,
     caps: HostCapabilities,
 }
 
+#[cfg(feature = "default-fs-host")]
 impl<Fs: crate::ResourceResolverFs> HybridFsHost<Fs> {
     pub fn new(
         fs_host: DefaultFsHost<Fs>,
@@ -587,6 +591,7 @@ impl<Fs: crate::ResourceResolverFs> HybridFsHost<Fs> {
     }
 }
 
+#[cfg(feature = "default-fs-host")]
 impl<Fs: crate::ResourceResolverFs + Send + Sync + 'static> AnalysisHost for HybridFsHost<Fs> {
     fn resolve(
         &self,
