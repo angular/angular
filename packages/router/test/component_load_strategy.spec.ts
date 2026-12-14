@@ -15,6 +15,7 @@ import {
   NavigationError,
   provideRouter,
   Route,
+  RouteConfigLoadStart,
   Router,
   RouterConfigOptions,
   RouterFeatures,
@@ -262,6 +263,72 @@ describe('componentLoadStrategy', () => {
       expect(matchedParent).toHaveBeenCalledTimes(1);
       expect(child).toHaveBeenCalledTimes(1);
       expect(harness.routeNativeElement?.textContent).toBe('parent:[child]');
+    });
+
+    it('does not invoke loadComponent or loadConfig when aborted during an async child canMatch guard', async () => {
+      const childCanMatch = deferred<boolean>('childCanMatch');
+      const parentComp = jasmine.createSpy('parentComp').and.resolveTo(ParentCmp);
+      const parentConfig = jasmine.createSpy('parentConfig').and.resolveTo({});
+
+      const harness = await createHarness(
+        [
+          {path: 'other', component: OtherCmp},
+          {
+            path: 'parent',
+            loadComponent: parentComp,
+            loadConfig: parentConfig,
+            children: [{path: '', canMatch: [childCanMatch.fn], component: ChildCmp}],
+          },
+        ],
+        {strategy: 'onRecognize'},
+      );
+      const loadStarts: Route[] = [];
+      TestBed.inject(Router).events.subscribe((e) => {
+        if (e instanceof RouteConfigLoadStart) {
+          loadStarts.push(e.route);
+        }
+      });
+
+      const nav1 = harness.navigateByUrl('/parent');
+      await timeout();
+      expect(childCanMatch.fn).toHaveBeenCalledTimes(1);
+      expect(parentComp).not.toHaveBeenCalled();
+      expect(parentConfig).not.toHaveBeenCalled();
+
+      await harness.navigateByUrl('/other');
+      await nav1;
+
+      expect(parentComp).not.toHaveBeenCalled();
+      expect(parentConfig).not.toHaveBeenCalled();
+      expect(loadStarts).toEqual([]);
+      expect(harness.routeNativeElement?.textContent).toBe('other');
+    });
+
+    it('stops preloading remaining routes if aborted during a RouteConfigLoadStart listener', async () => {
+      const parentComp = jasmine.createSpy('parentComp').and.resolveTo(ParentCmp);
+      const childComp = jasmine.createSpy('childComp').and.resolveTo(ChildCmp);
+
+      const harness = await createHarness(
+        [
+          {
+            path: 'parent',
+            loadComponent: parentComp,
+            children: [{path: 'child', loadComponent: childComp}],
+          },
+        ],
+        {strategy: 'onRecognize'},
+      );
+      const router = TestBed.inject(Router);
+      router.events.subscribe((e) => {
+        if (e instanceof RouteConfigLoadStart) {
+          router.currentNavigation()?.abort();
+        }
+      });
+
+      await harness.navigateByUrl('/parent/child');
+
+      expect(parentComp).toHaveBeenCalledTimes(1);
+      expect(childComp).not.toHaveBeenCalled();
     });
 
     it('cancels cleanly when canActivate rejects even if early loadComponent fails', async () => {

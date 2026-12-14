@@ -132,6 +132,9 @@ export class Recognizer {
     if (this.componentLoadStrategy === 'onRecognize') {
       this.preloadComponents(rootNode);
     }
+    if (this.abortSignal.aborted) {
+      throw new Error(this.abortSignal.reason);
+    }
     if (this.hadUnloadedConfig) {
       await this.loadConfigsAndHydrateTree(rootNode);
     }
@@ -309,7 +312,7 @@ export class Recognizer {
         }
         return result;
       } catch (e: any) {
-        if (isEmptyError(e)) {
+        if (isEmptyError(e) && !this.abortSignal.aborted) {
           continue;
         }
         throw e;
@@ -620,7 +623,12 @@ export class Recognizer {
   }
 
   private preloadComponent(route: Route, strategy: ComponentLoadStrategy): void {
-    if (this.componentLoadStrategy === strategy && route.loadComponent && !route._loadedComponent) {
+    if (
+      !this.abortSignal.aborted &&
+      this.componentLoadStrategy === strategy &&
+      route.loadComponent &&
+      !route._loadedComponent
+    ) {
       // Ignore rejections here; `loadComponents` will await or retry and surface errors if activated.
       this.configLoader.loadComponent(this.injector, route).catch(() => {});
     }
