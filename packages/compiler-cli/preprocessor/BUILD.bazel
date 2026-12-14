@@ -38,7 +38,6 @@ ts_project(
         "//:node_modules/magic-string",
         "//packages/compiler",
         "//packages/compiler-cli/preprocessor/ng-analyze:wasm",
-        "//packages/compiler-cli/private:hybrid_preprocessor",
     ],
 )
 
