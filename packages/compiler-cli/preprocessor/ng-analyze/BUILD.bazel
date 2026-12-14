@@ -2,6 +2,7 @@ load("@aspect_rules_js//js:defs.bzl", "js_library")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_shared_library", "rust_test")
 load("@rules_rust_wasm_bindgen//:defs.bzl", "rust_wasm_bindgen")
 load("//tools:defaults.bzl", "copy_to_bin")
+load(":optimized_wasm_crate.bzl", "optimized_wasm_crate")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -41,10 +42,23 @@ rust_shared_library(
     ],
 )
 
+optimized_wasm_crate(
+    name = "ng_analyze_wasm_lib_opt",
+    # This wrapper forwards `TestCrateInfo` (required by `rust_wasm_bindgen.wasm_file`), so the
+    # clippy/rustfmt aspects that `rust_wasm_bindgen` attaches would otherwise treat it as a Rust
+    # crate. Note that those aspects do not propagate through `target` to `:ng_analyze_wasm_lib`.
+    tags = [
+        "no_clippy",
+        "no_rustfmt",
+    ],
+    target = ":ng_analyze_wasm_lib",
+    target_compatible_with = ["@platforms//cpu:wasm32"],
+)
+
 rust_wasm_bindgen(
     name = "ng_analyze_wasm",
     target = "nodejs",
-    wasm_file = ":ng_analyze_wasm_lib",
+    wasm_file = ":ng_analyze_wasm_lib_opt",
 )
 
 copy_to_bin(
