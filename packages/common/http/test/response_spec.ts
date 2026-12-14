@@ -167,4 +167,18 @@ describe('HttpErrorResponse', () => {
     expect(error.message).not.toContain('secret');
     expect(error.message).toContain('https://****:****@example.com/path');
   });
+
+  it('keeps the url unchanged', () => {
+    const url = 'https://user:secret@example.com/path?q=1';
+    const error = new HttpErrorResponse({url, status: 500});
+    expect(error.url).toBe(url);
+    expect(error.message).not.toContain('secret');
+  });
+
+  it('redacts credentials in malformed URLs', () => {
+    const error = new HttpErrorResponse({url: 'https://user:secret@', status: 500});
+    expect(error.message).toContain('https://****:****@');
+    expect(error.message).not.toContain('secret');
+    expect(error.url).toBe('https://user:secret@');
+  });
 });
