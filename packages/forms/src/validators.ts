@@ -387,22 +387,10 @@ export class Validators {
    *
    * ### Pattern matching with the global or sticky flag
    *
-   * `RegExp` objects created with the `g` or `y` flags that are passed into `Validators.pattern`
-   * can produce different results on the same input when validations are run consecutively. This is
-   * due to how the behavior of `RegExp.prototype.test` is
-   * specified in [ECMA-262](https://tc39.es/ecma262/#sec-regexpbuiltinexec)
-   * (`RegExp` preserves the index of the last match when the global or sticky flag is used).
-   * Due to this behavior, it is recommended that when using
-   * `Validators.pattern` you **do not** pass in a `RegExp` object with either the global or sticky
-   * flag enabled.
-   *
-   * ```ts
-   * // Not recommended (since the `g` flag is used)
-   * const controlOne = new FormControl('1', Validators.pattern(/foo/g));
-   *
-   * // Good
-   * const controlTwo = new FormControl('1', Validators.pattern(/foo/));
-   * ```
+   * `RegExp.prototype.test` preserves the index of the last match when the `g` or `y` flag is used,
+   * see [ECMA-262](https://tc39.es/ecma262/#sec-regexpbuiltinexec). The validator resets that index
+   * before each check, so a value is always matched from its start no matter which values were
+   * validated before it.
    *
    * @param pattern A regular expression to be used as is to test the values, or a string.
    * If a string is passed, the `^` character is prepended and the `$` character is
@@ -589,6 +577,11 @@ export function patternValidator(pattern: string | RegExp): ValidatorFn {
       return null; // don't validate empty values to allow optional controls
     }
     const value: string = control.value;
+    // For global and sticky patterns, `test()` starts matching at `lastIndex` and updates it, so
+    // the result would depend on previous calls (e.g. for another control using the same pattern).
+    if (regex.global || regex.sticky) {
+      regex.lastIndex = 0;
+    }
     return regex.test(value)
       ? null
       : {'pattern': {'requiredPattern': regexStr, 'actualValue': value}};

@@ -439,6 +439,22 @@ import {useAutoTick, timeout} from '@angular/private/testing';
 
       it('should work with pattern string not containing any boundary symbols', () =>
         expect(Validators.pattern('[aA]*')(new FormControl('aaAA'))).toBeNull());
+
+      it('should error on failure to match a sticky RegExp object after a match', () => {
+        const validator = Validators.pattern(/[a-zA-Z ]+/y);
+
+        expect(validator(new FormControl('aaAA'))).toBeNull();
+        expect(validator(new FormControl('0aaAA'))).toEqual({
+          'pattern': {'requiredPattern': '/[a-zA-Z ]+/y', 'actualValue': '0aaAA'},
+        });
+      });
+
+      it('should not error on valid values with a global RegExp object', () => {
+        const validator = Validators.pattern(/^[a-zA-Z ]+$/g);
+
+        expect(validator(new FormControl('aaAA'))).toBeNull();
+        expect(validator(new FormControl('bbBB'))).toBeNull();
+      });
     });
 
     describe('compose', () => {
