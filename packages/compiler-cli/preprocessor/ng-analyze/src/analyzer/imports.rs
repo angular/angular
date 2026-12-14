@@ -251,6 +251,30 @@ pub fn extract_imports(
     (static_imports, type_only_static)
 }
 
+/// Every module specifier of the file's import and export declarations, type-only ones included,
+/// in the order of their first declaration. This is the order TypeScript's
+/// `collectExternalModuleReferences` lists a file's static imports in (and so the order the
+/// program visits them in); the module record keys them in a hash map.
+pub fn module_specifiers_in_source_order<'m>(module_record: &'m ModuleRecord<'_>) -> Vec<&'m str> {
+    let mut specifiers: Vec<(u32, &str)> = module_record
+        .requested_modules
+        .iter()
+        .map(|(specifier, requests)| {
+            let first = requests
+                .iter()
+                .map(|request| request.statement_span.start)
+                .min()
+                .unwrap_or(u32::MAX);
+            (first, specifier.as_str())
+        })
+        .collect();
+    specifiers.sort();
+    specifiers
+        .into_iter()
+        .map(|(_, specifier)| specifier)
+        .collect()
+}
+
 /// The module specifiers of the file's dynamic imports, in source order: `import()` calls and
 /// literal import types.
 ///

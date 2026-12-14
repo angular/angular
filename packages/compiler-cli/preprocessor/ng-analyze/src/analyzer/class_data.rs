@@ -636,6 +636,47 @@ impl ComponentData {
             Some(DEFAULT_COMPONENT_SELECTOR),
         )
     }
+
+    /// The resolved `ViewEncapsulation` enum value (`0` = Emulated, `2` = None, `3` = ShadowDom,
+    /// `4` = ExperimentalIsolatedShadowDom), falling back to local text resolution when
+    /// `@angular/core` is not resolved in the virtual filesystem.
+    pub fn effective_encapsulation(&self) -> Option<i32> {
+        self.encapsulation
+            .as_ref()
+            .and_then(|e| e.get_optional())
+            .map(|v| v.0)
+            .or_else(|| {
+                self.encapsulation_text
+                    .as_deref()
+                    .and_then(|text| VIEW_ENCAPSULATION.resolve_locally(text))
+            })
+    }
+
+    /// The resolved `ChangeDetectionStrategy` enum value (`0` = OnPush, `1` = Default/Eager),
+    /// as ngtsc's full-compilation `resolveEnumValue` yields it for
+    /// `R3ComponentMetadata.changeDetection`. Falls back to local text resolution (from
+    /// `source_text`, the declaring file) when `@angular/core` is not resolved in the virtual
+    /// filesystem, and yields `None` for a member of a foreign enum, exactly as the wire
+    /// projection's `read_core_enum_field` does.
+    pub fn effective_change_detection(&self, source_text: &str) -> Option<i32> {
+        if let Some(value) = self
+            .change_detection
+            .as_ref()
+            .and_then(|r| r.get_optional())
+        {
+            return Some(value.0);
+        }
+        if self
+            .change_detection
+            .as_ref()
+            .is_some_and(|r| crate::evaluator::is_enum_member_value(r.raw()))
+        {
+            return None;
+        }
+        self.change_detection_span
+            .and_then(|s| source_text.get(s.start as usize..s.end as usize))
+            .and_then(|text| CHANGE_DETECTION_STRATEGY.resolve_locally(text))
+    }
 }
 /// A decorator or member that failed one of ngtsc's analysis-time checks, reported by
 /// `validate()` on `span` with ngtsc's code and message.
@@ -1449,6 +1490,7 @@ impl ProviderFieldData {
 
 #[derive(Clone, Debug)]
 pub struct DependencyData {
+    pub span: oxc_span::Span,
     pub token_span: Option<oxc_span::Span>,
     pub host: bool,
     pub optional: bool,
@@ -4500,11 +4542,19 @@ impl ClassData {
                 .map(|s| crate::types::metadata::SpanMetadata::new(s, cx.converter)),
             class_name: self.class_name.clone(),
             r#ref: class_ref,
-            constructor_params: self.constructor_params.clone(),
+            constructor_params: self
+                .constructor_params
+                .as_ref()
+                .map(|params| params.iter().map(|p| p.to_wire(cx.converter)).collect()),
             member_decorators: if self.member_decorators.is_empty() {
                 None
             } else {
-                Some(self.member_decorators.clone())
+                Some(
+                    self.member_decorators
+                        .iter()
+                        .map(|m| m.to_wire(cx.converter))
+                        .collect(),
+                )
             },
             later_declaration_references: self
                 .later_declaration_references

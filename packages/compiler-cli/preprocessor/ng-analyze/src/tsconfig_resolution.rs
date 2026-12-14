@@ -480,6 +480,48 @@ fn collect_local_compiler_options(
     map
 }
 
+/// The file a tsconfig's `extends` entry `specifier`, written in a config in `base_dir`, names.
+///
+/// A path (`./base`, `/abs/base.json`) resolves against `base_dir`, with `.json` appended when the
+/// file as written does not exist. A package specifier resolves as TypeScript resolves `extends`
+/// through `node_modules`: the package's `exports` (with the `node`/`import` conditions), else its
+/// `tsconfig` field, else its `tsconfig.json`, and a subpath (`@tsconfig/node20/tsconfig.json`,
+/// `pkg/base`) as a `.json` file. An entry that does not resolve yields the path it names, so the
+/// caller reports the file it could not read.
+pub fn resolve_tsconfig_extends<Fs: FileSystem + 'static>(
+    base_dir: &Path,
+    specifier: &str,
+    fs: &Fs,
+    resolver: &ResolverGeneric<Fs>,
+) -> PathBuf {
+    let is_path = specifier.starts_with('.') || Path::new(specifier).is_absolute();
+    let resolution = if is_path {
+        resolver.resolve(base_dir, specifier)
+    } else {
+        resolver
+            .clone_with_options(ResolveOptions {
+                condition_names: vec!["node".into(), "import".into()],
+                extensions: vec![".json".into()],
+                main_fields: vec!["tsconfig".into()],
+                main_files: vec!["tsconfig".into()],
+                ..ResolveOptions::default()
+            })
+            .resolve(base_dir, specifier)
+    };
+    if let Ok(resolution) = resolution {
+        return resolution.into_path_buf();
+    }
+    let mut extends_path = base_dir.join(specifier);
+    if fs.metadata(&extends_path).is_err()
+        && extends_path.extension().and_then(|e| e.to_str()) != Some("json")
+    {
+        let mut as_json = extends_path.into_os_string();
+        as_json.push(".json");
+        extends_path = PathBuf::from(as_json);
+    }
+    extends_path
+}
+
 fn resolve_extended_options_recursive(
     path: &Path,
     fs: &crate::fs::OverlayFileSystem,
@@ -533,20 +575,7 @@ fn resolve_extended_options_recursive(
     let mut merged = serde_json::Map::new();
     for extends_str in extends_list {
         let base_dir = path.parent().unwrap_or(Path::new("."));
-        let extends_path = match resolver.resolve(base_dir, extends_str) {
-            Ok(resolution) => resolution.into_path_buf(),
-            Err(_) => {
-                let mut extends_path = base_dir.join(extends_str);
-                if fs.metadata(&extends_path).is_err()
-                    && extends_path.extension().and_then(|e| e.to_str()) != Some("json")
-                {
-                    let mut as_json = extends_path.into_os_string();
-                    as_json.push(".json");
-                    extends_path = PathBuf::from(as_json);
-                }
-                extends_path
-            }
-        };
+        let extends_path = resolve_tsconfig_extends(base_dir, extends_str, fs, resolver);
 
         let parent_options =
             resolve_extended_options_recursive(&extends_path, fs, resolver, visited)?;

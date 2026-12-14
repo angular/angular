@@ -558,7 +558,7 @@ impl ParsedClass {
 fn process_class_common<'a>(
     class: &Class<'a>,
     class_node_id: oxc_semantic::NodeId,
-    converter: &Utf8ToUtf16,
+    _converter: &Utf8ToUtf16,
     import_map: &std::collections::HashMap<String, ImportedSymbol>,
     angular_imports: &crate::analyzer::imports::AngularImports,
     semantic: &Semantic<'a>,
@@ -580,7 +580,6 @@ fn process_class_common<'a>(
         class,
         &ctor_params_di,
         semantic,
-        converter,
         import_map,
         angular_imports,
         &mut jit_removal_spans,
@@ -594,7 +593,6 @@ fn process_class_common<'a>(
     let mut member_removal_spans = Vec::new();
     let member_decorators = super::get_member_decorators(
         class,
-        converter,
         semantic,
         angular_imports,
         semantic.source_text(),
@@ -1011,10 +1009,7 @@ pub fn analyze_parsed<'a>(
     );
     visitor.process_classes();
 
-    let mut imports_end = super::imports::find_imports_end(program, source_text);
-    if let Some(mut conv) = converter.converter() {
-        conv.convert_offset(&mut imports_end);
-    }
+    let imports_end = super::imports::find_imports_end(program, source_text);
 
     let output = visitor.into_results();
     let mut source_file_validator_diagnostics = Vec::new();

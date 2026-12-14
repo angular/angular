@@ -4,8 +4,6 @@ use self::utils::{
 };
 use crate::types::metadata::SpanMetadata;
 
-use oxc_ast_visit::utf8_to_utf16::Utf8ToUtf16;
-
 pub mod class_data;
 mod closure_nocollapse;
 mod component;
@@ -15,7 +13,7 @@ mod dts;
 pub(crate) mod evaluated_io;
 mod host_binding;
 pub mod import_emit;
-mod imports;
+pub(crate) mod imports;
 mod initializer_api_usage;
 mod injectable;
 mod input_output;
@@ -38,10 +36,11 @@ pub use import_emit::{
     strip_extension_str, ApfImportStrategy, PrefixImportStrategy, ReferenceEmitStrategy,
 };
 pub use imports::{
-    extract_import_map, ExtractedDependency, FileExportInfo, ImportDeclarationInfo,
-    ImportEqualsDeclarationInfo, ImportKind, ImportedSymbol,
+    extract_import_map, ExtractedDependency, FileExportInfo, ImportBindingInfo,
+    ImportDeclarationInfo, ImportEqualsDeclarationInfo, ImportKind, ImportedSymbol,
 };
 pub use resolver::{flatten_class_info, resolve_declaration_async};
+pub use signal_debug_name::{SignalDebugNameInsertion, SignalDebugNameInsertionKind};
 pub use visitor::{analyze_parsed, ParsedFileAnalysis, RegistrationInfo};
 
 /// Span covering a decorator's argument list (first arg start..last arg end), or `None` when the
@@ -49,15 +48,13 @@ pub use visitor::{analyze_parsed, ParsedFileAnalysis, RegistrationInfo};
 /// each decorator's `args: [...]` verbatim, matching ngtsc which re-emits the original arg nodes.
 fn decorator_args_span(
     decorator: &oxc_ast::ast::Decorator,
-    converter: &Utf8ToUtf16,
 ) -> Option<crate::types::metadata::SpanMetadata> {
     use oxc_span::GetSpan;
     let args = get_decorator_args(decorator)?;
     let first = args.first()?;
     let last = args.last()?;
-    Some(crate::types::metadata::SpanMetadata::new(
+    Some(crate::types::metadata::SpanMetadata::from_byte_span(
         oxc_span::Span::new(first.span().start, last.span().end),
-        converter,
     ))
 }
 
@@ -629,11 +626,10 @@ pub(crate) fn constructor_params_di<'a>(
 }
 
 #[allow(clippy::too_many_arguments)]
-pub fn get_constructor_params<'a>(
+pub(crate) fn get_constructor_params<'a>(
     class: &oxc_ast::ast::Class<'a>,
     params_di: &[CtorParamDi],
     semantic: &oxc_semantic::Semantic<'a>,
-    converter: &Utf8ToUtf16,
     import_map: &std::collections::HashMap<String, ImportedSymbol>,
     angular_imports: &crate::analyzer::imports::AngularImports,
     jit_removal_spans: &mut Vec<oxc_span::Span>,
@@ -678,7 +674,7 @@ pub fn get_constructor_params<'a>(
             } else {
                 None
             };
-            let decorator_span = is_angular.then(|| SpanMetadata::new(decorator.span, converter));
+            let decorator_span = is_angular.then(|| SpanMetadata::from_byte_span(decorator.span));
             if is_angular {
                 collect_decorator_references(
                     decorator,
@@ -723,7 +719,7 @@ pub fn get_constructor_params<'a>(
                 args,
                 decorator_span,
                 args_span: if is_angular {
-                    decorator_args_span(decorator, converter)
+                    decorator_args_span(decorator)
                 } else {
                     None
                 },
@@ -762,9 +758,8 @@ pub fn get_constructor_params<'a>(
 /// guards onto `later_references`, and its HMR top-level reads onto `top_level_reads`.
 /// https://github.com/angular/angular/blob/83622ee/packages/compiler-cli/src/ngtsc/annotations/common/src/metadata.ts#L91-L131
 #[allow(clippy::too_many_arguments)]
-pub fn get_member_decorators<'a>(
+pub(crate) fn get_member_decorators<'a>(
     class: &oxc_ast::ast::Class<'a>,
-    converter: &Utf8ToUtf16,
     semantic: &oxc_semantic::Semantic<'a>,
     angular_imports: &crate::analyzer::imports::AngularImports,
     source_text: &str,
@@ -832,9 +827,9 @@ pub fn get_member_decorators<'a>(
                     name,
                     canonical_name: canonical_name.map(String::from),
                     args: None,
-                    decorator_span: Some(SpanMetadata::new(decorator.span, converter)),
+                    decorator_span: Some(SpanMetadata::from_byte_span(decorator.span)),
                     args_span: if is_angular {
-                        decorator_args_span(decorator, converter)
+                        decorator_args_span(decorator)
                     } else {
                         None
                     },

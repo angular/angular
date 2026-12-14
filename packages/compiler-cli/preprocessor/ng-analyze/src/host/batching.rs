@@ -1,11 +1,13 @@
 use super::{
     AnalysisHost, HostError, HostFuture, IdKind, ImportKind, LoadKind, LoadedModule, ModuleFormat,
     ModuleId, ResolveRequest, ResolvedModule, ResolvedResourceId, ResourceKind,
+    StyleTransformRequest, TransformedStyle,
 };
 use futures::channel::oneshot;
 use futures::future::{FutureExt, Shared, WeakShared};
 use std::collections::{BTreeMap, HashMap};
 use std::fmt;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 
 /// Outbound wire representation of a [`ResolveRequest`] inside a `hostRequests` pump event.
@@ -51,7 +53,7 @@ pub struct WireLoadRequest {
     pub external: bool,
 }
 
-/// A single wave of deduplicated host requests drained by `WasmAnalyzer::pump`.
+/// A single wave of deduplicated host requests drained by `WasmAnalyzer::pump` / `WasmCompiler::pump`.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HostRequestBatch {
@@ -60,6 +62,8 @@ pub struct HostRequestBatch {
     #[serde(default)]
     pub resolve_resource: Vec<WireResourceRequest>,
     pub load: Vec<WireLoadRequest>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub transform_style: Vec<StyleTransformRequest>,
 }
 
 /// Per-slot non-null wire outcome supplied to [`BatchingHost::provide_results`].
@@ -111,6 +115,13 @@ pub struct WireLoadResult {
     pub format: Option<ModuleFormat>,
 }
 
+/// Inbound wire representation of a transformed inline stylesheet from `CompilerHost.transformStyle`.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WireStyleTransformResult {
+    pub code: String,
+}
+
 /// Index-aligned batch results supplied by JS via `provideHostResults`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -121,6 +132,8 @@ pub struct HostBatchResults {
     pub resolve_resource: Vec<Option<WireSlotOutcome<WireResourceResolveResult>>>,
     #[serde(default)]
     pub load: Vec<Option<WireSlotOutcome<WireLoadResult>>>,
+    #[serde(default)]
+    pub transform_style: Vec<Option<WireSlotOutcome<WireStyleTransformResult>>>,
 }
 
 /// Cached source lookup and fallback `AnalyzerHost.load` metadata for host-backed `getFileContent`.
@@ -136,12 +149,15 @@ pub struct HostFileContentLookup {
 type ResolveOutcome = Result<Option<ResolvedModule>, HostError>;
 type ResourceOutcome = Result<Option<ResolvedResourceId>, HostError>;
 type LoadOutcome = Result<Option<LoadedModule>, HostError>;
+type StyleTransformOutcome = Result<TransformedStyle, HostError>;
 type SharedResolveRx = Shared<oneshot::Receiver<ResolveOutcome>>;
 type SharedResourceRx = Shared<oneshot::Receiver<ResourceOutcome>>;
 type SharedLoadRx = Shared<oneshot::Receiver<LoadOutcome>>;
+type SharedStyleTransformRx = Shared<oneshot::Receiver<StyleTransformOutcome>>;
 type WeakResolveRx = WeakShared<oneshot::Receiver<ResolveOutcome>>;
 type WeakResourceRx = WeakShared<oneshot::Receiver<ResourceOutcome>>;
 type WeakLoadRx = WeakShared<oneshot::Receiver<LoadOutcome>>;
+type WeakStyleTransformRx = WeakShared<oneshot::Receiver<StyleTransformOutcome>>;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 struct LoadLookupKey {
@@ -193,10 +209,17 @@ struct PendingLoadSlot {
     tx: oneshot::Sender<LoadOutcome>,
 }
 
+struct PendingStyleTransformSlot {
+    id: u64,
+    key: StyleTransformRequest,
+    tx: oneshot::Sender<StyleTransformOutcome>,
+}
+
 struct InFlightBatch {
     resolve: Vec<PendingResolveSlot>,
     resolve_resource: Vec<PendingResourceSlot>,
     load: Vec<PendingLoadSlot>,
+    transform_style: Vec<PendingStyleTransformSlot>,
 }
 
 struct BatchingState {
@@ -205,9 +228,11 @@ struct BatchingState {
     queued_resolve: Vec<PendingResolveSlot>,
     queued_resolve_resource: Vec<PendingResourceSlot>,
     queued_load: Vec<PendingLoadSlot>,
+    queued_transform_style: Vec<PendingStyleTransformSlot>,
     in_flight_resolve: HashMap<ResolveRequest, (u64, WeakResolveRx)>,
     in_flight_resolve_resource: HashMap<WireResourceRequest, (u64, WeakResourceRx)>,
     in_flight_load: HashMap<LoadLookupKey, (u64, WeakLoadRx)>,
+    in_flight_transform_style: HashMap<StyleTransformRequest, (u64, WeakStyleTransformRx)>,
     active_batches: HashMap<u32, InFlightBatch>,
 }
 
@@ -219,9 +244,11 @@ impl Default for BatchingState {
             queued_resolve: Vec::new(),
             queued_resolve_resource: Vec::new(),
             queued_load: Vec::new(),
+            queued_transform_style: Vec::new(),
             in_flight_resolve: HashMap::new(),
             in_flight_resolve_resource: HashMap::new(),
             in_flight_load: HashMap::new(),
+            in_flight_transform_style: HashMap::new(),
             active_batches: HashMap::new(),
         }
     }
@@ -230,6 +257,7 @@ impl Default for BatchingState {
 struct BatchingHostInner {
     cache: RwLock<CachedModules>,
     state: Mutex<BatchingState>,
+    enable_style_transform: AtomicBool,
 }
 
 impl BatchingHostInner {
@@ -302,6 +330,35 @@ impl BatchingHostInner {
         state.queued_load.push(PendingLoadSlot {
             id: slot_id,
             key: key.clone(),
+            tx,
+        });
+        shared
+    }
+
+    fn enqueue_or_join_transform_style(
+        &self,
+        req: &StyleTransformRequest,
+    ) -> SharedStyleTransformRx {
+        let mut state = self.state.lock().unwrap();
+        if let Some(existing) = state
+            .in_flight_transform_style
+            .get(req)
+            .and_then(|(_, weak)| weak.upgrade())
+        {
+            return existing;
+        }
+        let slot_id = state.next_slot_id;
+        state.next_slot_id += 1;
+        let (tx, rx) = oneshot::channel();
+        let shared = rx.shared();
+        if let Some(weak) = shared.downgrade() {
+            state
+                .in_flight_transform_style
+                .insert(req.clone(), (slot_id, weak));
+        }
+        state.queued_transform_style.push(PendingStyleTransformSlot {
+            id: slot_id,
+            key: req.clone(),
             tx,
         });
         shared
@@ -389,8 +446,23 @@ impl BatchingHost {
             inner: Arc::new(BatchingHostInner {
                 cache: RwLock::new(CachedModules::default()),
                 state: Mutex::new(BatchingState::default()),
+                enable_style_transform: AtomicBool::new(false),
             }),
         }
+    }
+
+    /// Enable or disable suspending inline stylesheet transforms into host request batches.
+    ///
+    /// Disabled by default so hosts without a `transformStyle` callback avoid extra pump waves.
+    pub fn set_style_transform_enabled(&self, enabled: bool) {
+        self.inner
+            .enable_style_transform
+            .store(enabled, Ordering::Relaxed);
+    }
+
+    /// Whether inline stylesheet transforms suspend into host request batches.
+    pub fn style_transform_enabled(&self) -> bool {
+        self.inner.enable_style_transform.load(Ordering::Relaxed)
     }
 
     /// Seed or update proactive file contents (from `virtualFiles` or `updateFileContent`).
@@ -431,6 +503,7 @@ impl BatchingHost {
         let raw_resolve = std::mem::take(&mut state.queued_resolve);
         let raw_resolve_resource = std::mem::take(&mut state.queued_resolve_resource);
         let raw_load = std::mem::take(&mut state.queued_load);
+        let raw_transform_style = std::mem::take(&mut state.queued_transform_style);
 
         let mut live_resolve = Vec::with_capacity(raw_resolve.len());
         for slot in raw_resolve {
@@ -477,7 +550,26 @@ impl BatchingHost {
             }
         }
 
-        if live_resolve.is_empty() && live_resolve_resource.is_empty() && live_load.is_empty() {
+        let mut live_transform_style = Vec::with_capacity(raw_transform_style.len());
+        for slot in raw_transform_style {
+            if slot.tx.is_canceled() {
+                if state
+                    .in_flight_transform_style
+                    .get(&slot.key)
+                    .is_some_and(|(id, _)| *id == slot.id)
+                {
+                    state.in_flight_transform_style.remove(&slot.key);
+                }
+            } else {
+                live_transform_style.push(slot);
+            }
+        }
+
+        if live_resolve.is_empty()
+            && live_resolve_resource.is_empty()
+            && live_load.is_empty()
+            && live_transform_style.is_empty()
+        {
             return None;
         }
 
@@ -500,6 +592,10 @@ impl BatchingHost {
                 external: slot.key.external,
             })
             .collect();
+        let wire_transform_style = live_transform_style
+            .iter()
+            .map(|slot| slot.key.clone())
+            .collect();
 
         state.active_batches.insert(
             id,
@@ -507,6 +603,7 @@ impl BatchingHost {
                 resolve: live_resolve,
                 resolve_resource: live_resolve_resource,
                 load: live_load,
+                transform_style: live_transform_style,
             },
         );
 
@@ -515,6 +612,7 @@ impl BatchingHost {
             resolve: wire_resolve,
             resolve_resource: wire_resolve_resource,
             load: wire_load,
+            transform_style: wire_transform_style,
         })
     }
 
@@ -548,6 +646,13 @@ impl BatchingHost {
                     results.load.len()
                 ));
             }
+            if results.transform_style.len() != expected.transform_style.len() {
+                return Err(format!(
+                    "host batch {batch_id} expected {} transformStyle results, got {}",
+                    expected.transform_style.len(),
+                    results.transform_style.len()
+                ));
+            }
             let batch = state.active_batches.remove(&batch_id).unwrap();
             for slot in &batch.resolve {
                 if state
@@ -574,6 +679,15 @@ impl BatchingHost {
                     .is_some_and(|(id, _)| *id == slot.id)
                 {
                     state.in_flight_load.remove(&slot.key);
+                }
+            }
+            for slot in &batch.transform_style {
+                if state
+                    .in_flight_transform_style
+                    .get(&slot.key)
+                    .is_some_and(|(id, _)| *id == slot.id)
+                {
+                    state.in_flight_transform_style.remove(&slot.key);
                 }
             }
             batch
@@ -640,6 +754,21 @@ impl BatchingHost {
                         format: res.format,
                     })),
                 },
+            };
+            let _ = slot.tx.send(outcome);
+        }
+
+        for (slot, item) in in_flight
+            .transform_style
+            .into_iter()
+            .zip(results.transform_style)
+        {
+            let outcome = match item {
+                None => Ok(TransformedStyle {
+                    code: slot.key.data,
+                }),
+                Some(WireSlotOutcome::Error { error }) => Err(HostError::new(error)),
+                Some(WireSlotOutcome::Ok(res)) => Ok(TransformedStyle { code: res.code }),
             };
             let _ = slot.tx.send(outcome);
         }
@@ -719,6 +848,26 @@ impl AnalysisHost for BatchingHost {
         .boxed()
     }
 
+    fn transform_style(
+        &self,
+        req: StyleTransformRequest,
+    ) -> HostFuture<Result<TransformedStyle, HostError>> {
+        if !self.style_transform_enabled() {
+            return futures::future::ready(Ok(TransformedStyle { code: req.data })).boxed();
+        }
+        let inner = Arc::clone(&self.inner);
+        async move {
+            loop {
+                let rx = inner.enqueue_or_join_transform_style(&req);
+                match rx.await {
+                    Ok(outcome) => return outcome,
+                    Err(_) => continue,
+                }
+            }
+        }
+        .boxed()
+    }
+
     fn is_synchronous(&self) -> bool {
         false
     }
@@ -736,9 +885,11 @@ impl AnalysisHost for BatchingHost {
         state.queued_resolve.clear();
         state.queued_resolve_resource.clear();
         state.queued_load.clear();
+        state.queued_transform_style.clear();
         state.in_flight_resolve.clear();
         state.in_flight_resolve_resource.clear();
         state.in_flight_load.clear();
+        state.in_flight_transform_style.clear();
         state.active_batches.clear();
     }
 }
@@ -1573,5 +1724,108 @@ mod tests {
         .unwrap();
         let style_res = poll_once(&mut style_load).unwrap().unwrap().unwrap();
         assert_eq!(style_res.code.as_ref(), ".a { color: green; }");
+    }
+
+    #[test]
+    fn test_batching_host_transform_style_disabled_passes_through_without_wave() {
+        let host = BatchingHost::new();
+        assert!(!host.style_transform_enabled());
+
+        let req = StyleTransformRequest {
+            containing_file: ModuleId::from("/app/app.ts"),
+            class_name: "AppComponent".to_string(),
+            index: 0,
+            origin: crate::host::StyleOrigin::Component,
+            resource_path: None,
+            data: ".a { color: red; }".to_string(),
+        };
+        let mut fut = host.transform_style(req);
+        let res = poll_once(&mut fut)
+            .expect("disabled transform_style must complete synchronously")
+            .unwrap();
+        assert_eq!(res.code, ".a { color: red; }");
+        assert!(host.take_pending_batch().is_none());
+    }
+
+    #[test]
+    fn test_batching_host_transform_style_batches_dedupes_passthrough_and_errors() {
+        let host = BatchingHost::new();
+        host.set_style_transform_enabled(true);
+
+        let req_same = StyleTransformRequest {
+            containing_file: ModuleId::from("/app/app.ts"),
+            class_name: "AppComponent".to_string(),
+            index: 0,
+            origin: crate::host::StyleOrigin::Component,
+            resource_path: None,
+            data: "$c: red; .a { color: $c; }".to_string(),
+        };
+        let req_passthrough = StyleTransformRequest {
+            containing_file: ModuleId::from("/app/app.ts"),
+            class_name: "AppComponent".to_string(),
+            index: 1,
+            origin: crate::host::StyleOrigin::External,
+            resource_path: Some(ModuleId::from("/app/app.scss")),
+            data: ".keep { display: block; }".to_string(),
+        };
+        let req_err = StyleTransformRequest {
+            containing_file: ModuleId::from("/app/app.html"),
+            class_name: "AppComponent".to_string(),
+            index: 0,
+            origin: crate::host::StyleOrigin::Template,
+            resource_path: None,
+            data: "@bad {}".to_string(),
+        };
+
+        let mut f1 = host.transform_style(req_same.clone());
+        let mut f2 = host.transform_style(req_same);
+        let mut f3 = host.transform_style(req_passthrough);
+        let mut f4 = host.transform_style(req_err);
+
+        assert!(poll_once(&mut f1).is_none());
+        assert!(poll_once(&mut f2).is_none());
+        assert!(poll_once(&mut f3).is_none());
+        assert!(poll_once(&mut f4).is_none());
+
+        let batch = host
+            .take_pending_batch()
+            .expect("transformStyle batch pending");
+        assert_eq!(batch.transform_style.len(), 3, "identical requests deduplicate");
+        assert_eq!(
+            batch.transform_style[0].origin,
+            crate::host::InlineStyleOrigin::Component
+        );
+        assert_eq!(
+            batch.transform_style[2].origin,
+            crate::host::InlineStyleOrigin::Template
+        );
+
+        host.provide_results(
+            batch.id,
+            HostBatchResults {
+                transform_style: vec![
+                    Some(WireSlotOutcome::Ok(WireStyleTransformResult {
+                        code: ".a { color: red; }".to_string(),
+                    })),
+                    None,
+                    Some(WireSlotOutcome::Error {
+                        error: "sass syntax error".to_string(),
+                    }),
+                ],
+                ..Default::default()
+            },
+        )
+        .unwrap();
+
+        assert_eq!(poll_once(&mut f1).unwrap().unwrap().code, ".a { color: red; }");
+        assert_eq!(poll_once(&mut f2).unwrap().unwrap().code, ".a { color: red; }");
+        assert_eq!(
+            poll_once(&mut f3).unwrap().unwrap().code,
+            ".keep { display: block; }"
+        );
+        assert_eq!(
+            poll_once(&mut f4).unwrap().unwrap_err().message,
+            "sass syntax error"
+        );
     }
 }

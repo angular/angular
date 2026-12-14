@@ -56,14 +56,14 @@ pub fn get_local_spawner() -> futures::executor::LocalSpawner {
 }
 
 #[cfg(target_arch = "wasm32")]
-pub(crate) fn step_local_pool() {
+pub fn step_local_pool() {
     LOCAL_POOL.with(|pool| {
         pool.borrow_mut().run_until_stalled();
     });
 }
 
 #[cfg(target_arch = "wasm32")]
-pub(crate) fn try_step_local_pool() {
+pub fn try_step_local_pool() {
     LOCAL_POOL.with(|pool| {
         if let Ok(mut pool) = pool.try_borrow_mut() {
             pool.run_until_stalled();
@@ -266,6 +266,10 @@ pub struct Analyzer {
     resource_registry: Arc<ResourceRegistry>,
     fs: OverlayFileSystem,
     batching_host: Option<Arc<crate::host::BatchingHost>>,
+    /// Whether `update_file_content` / `invalidate_files` store file overlays in `batching_host`
+    /// rather than `self.fs` (`true` for pure `BatchingHost` and for `HybridFsHost` when `load`
+    /// is delegated to JS).
+    uses_batching_overlays: bool,
     engine: Arc<crate::query::QueryEngine>,
     active_handles: Arc<RwLock<Vec<futures::future::RemoteHandle<()>>>>,
     metadata_mutations: Arc<MetadataMutationState>,
@@ -285,6 +289,12 @@ pub struct Analyzer {
 enum ResolvedEntryPoint {
     Path(PathBuf),
     Virtual(String),
+}
+
+enum HostSetup {
+    DefaultFs,
+    PureBatching(Arc<crate::host::BatchingHost>),
+    HybridFs(Arc<crate::host::BatchingHost>, crate::host::HostCapabilities),
 }
 
 /// Every setting an [`Analyzer`] is built from, after merging explicit [`AnalyzerOptions`] over
@@ -549,8 +559,46 @@ impl Analyzer {
     ) -> Result<Self, String> {
         let config = EffectiveConfig::resolve(options, &fs)?;
         let analyzer = tracing::info_span!("ConstructAnalyzer")
-            .in_scope(|| Self::construct(config, fs, None));
+            .in_scope(|| Self::construct(config, fs, HostSetup::DefaultFs));
         Ok(analyzer)
+    }
+
+    /// Construct an analyzer backed by [`crate::host::HybridFsHost`]: `tsconfig.json` discovery,
+    /// `oxc_resolver`, and `OverlayFileSystem`/`PhysicalFs` handle all operations not opted into
+    /// `caps`, while opted-in callbacks (such as `transform_style`) suspend through
+    /// [`crate::host::BatchingHost`].
+    pub fn new_core_with_physical_fs_and_hybrid_host(
+        options: AnalyzerOptions,
+        entry_refs: Option<Vec<crate::host::ModuleRef>>,
+        physical: std::sync::Arc<dyn crate::physical_fs::PhysicalFs>,
+        caps: crate::host::HostCapabilities,
+    ) -> Result<(Self, Arc<crate::host::BatchingHost>), String> {
+        let _span = tracing::info_span!("InitializeHybridHost").entered();
+        let allowed = options
+            .allowed_sources
+            .clone()
+            .map(|files| files.into_iter().map(PathBuf::from).collect());
+        let fs = OverlayFileSystem::new_with_allowed_sources_and_fs(allowed, physical);
+        let batching_host = Arc::new(crate::host::BatchingHost::new());
+        batching_host.set_style_transform_enabled(caps.transform_style);
+        if let Some(ref virtual_files) = options.virtual_files {
+            for (path_str, content) in virtual_files {
+                let path = PathBuf::from(path_str);
+                fs.upsert_file(path, content.clone());
+                if caps.load {
+                    batching_host.upsert_overlay(
+                        crate::host::ModuleId::from(path_str.as_str()),
+                        Arc::from(content.as_str()),
+                        None,
+                    );
+                }
+            }
+        }
+        let config = EffectiveConfig::resolve_with_entry_refs(options, entry_refs, &fs)?;
+        let analyzer = tracing::info_span!("ConstructAnalyzer").in_scope(|| {
+            Self::construct(config, fs, HostSetup::HybridFs(batching_host.clone(), caps))
+        });
+        Ok((analyzer, batching_host))
     }
 
     /// Construct an analyzer backed by [`crate::host::BatchingHost`] over
@@ -592,8 +640,9 @@ impl Analyzer {
             Arc::new(crate::physical_fs::NoopFs),
         );
         let config = EffectiveConfig::resolve_with_entry_refs(options, entry_refs, &fs)?;
-        let analyzer = tracing::info_span!("ConstructAnalyzer")
-            .in_scope(|| Self::construct(config, fs, Some(batching_host.clone())));
+        let analyzer = tracing::info_span!("ConstructAnalyzer").in_scope(|| {
+            Self::construct(config, fs, HostSetup::PureBatching(batching_host.clone()))
+        });
         Ok((analyzer, batching_host))
     }
 
@@ -604,7 +653,7 @@ impl Analyzer {
     ) -> Result<Self, String> {
         let config = EffectiveConfig::resolve_with_entry_refs(options, entry_refs, &fs)?;
         let analyzer = tracing::info_span!("ConstructAnalyzer")
-            .in_scope(|| Self::construct(config, fs, None));
+            .in_scope(|| Self::construct(config, fs, HostSetup::DefaultFs));
         Ok(analyzer)
     }
 
@@ -613,16 +662,22 @@ impl Analyzer {
     fn construct(
         config: EffectiveConfig,
         fs: OverlayFileSystem,
-        batching_host: Option<Arc<crate::host::BatchingHost>>,
+        host_setup: HostSetup,
     ) -> Self {
         fs.set_preserve_symlinks(config.preserve_symlinks);
         fs.set_root_dirs(config.merge_root_dirs);
+
+        let uses_batching_overlays = match &host_setup {
+            HostSetup::DefaultFs => false,
+            HostSetup::PureBatching(_) => true,
+            HostSetup::HybridFs(_, caps) => caps.load,
+        };
 
         let roots_from_tsconfig = config.entry_points.is_none();
         let (entrypoints, virtual_entry_ids, dts_files) = match config.entry_points {
             Some(entry_points) => {
                 let (roots, virtual_ids) =
-                    compilation_roots(entry_points, &fs, batching_host.is_some());
+                    compilation_roots(entry_points, &fs, uses_batching_overlays);
                 let dts = tsconfig_dts_files(config.tsconfig_files);
                 (roots, virtual_ids, dts)
             }
@@ -648,16 +703,30 @@ impl Analyzer {
             _ => Arc::new(ApfImportStrategy::new()),
         };
 
-        let host: Arc<dyn crate::host::AnalysisHost> = match &batching_host {
-            Some(batch_host) => batch_host.clone(),
-            None => {
+        let (batching_host, host): (
+            Option<Arc<crate::host::BatchingHost>>,
+            Arc<dyn crate::host::AnalysisHost>,
+        ) = match host_setup {
+            HostSetup::PureBatching(batch_host) => (Some(batch_host.clone()), batch_host),
+            HostSetup::DefaultFs => {
                 let resolver = Arc::new(create_resolver_with_fs(
                     config.tsconfig_path.as_deref(),
                     fs.clone(),
                     config.preserve_symlinks,
                     config.node_modules_path_override,
                 ));
-                Arc::new(crate::host::DefaultFsHost::new(fs.clone(), resolver))
+                (None, Arc::new(crate::host::DefaultFsHost::new(fs.clone(), resolver)))
+            }
+            HostSetup::HybridFs(batch_host, caps) => {
+                let resolver = Arc::new(create_resolver_with_fs(
+                    config.tsconfig_path.as_deref(),
+                    fs.clone(),
+                    config.preserve_symlinks,
+                    config.node_modules_path_override,
+                ));
+                let fs_host = crate::host::DefaultFsHost::new(fs.clone(), resolver);
+                let hybrid = crate::host::HybridFsHost::new(fs_host, batch_host.clone(), caps);
+                (Some(batch_host), Arc::new(hybrid))
             }
         };
 
@@ -690,6 +759,7 @@ impl Analyzer {
             resource_registry,
             fs,
             batching_host,
+            uses_batching_overlays,
             engine,
             active_handles: Arc::new(RwLock::new(Vec::new())),
             metadata_mutations: Arc::new(MetadataMutationState::new()),
@@ -703,6 +773,28 @@ impl Analyzer {
 
     pub fn batching_host(&self) -> Option<&Arc<crate::host::BatchingHost>> {
         self.batching_host.as_ref()
+    }
+
+    fn overlay_batching_host(&self) -> Option<&Arc<crate::host::BatchingHost>> {
+        self.uses_batching_overlays
+            .then_some(self.batching_host.as_ref())
+            .flatten()
+    }
+
+    /// Access the underlying query engine.
+    pub fn engine(&self) -> &Arc<crate::query::QueryEngine> {
+        &self.engine
+    }
+
+    /// Access the virtual filesystem overlay.
+    pub fn fs(&self) -> &OverlayFileSystem {
+        &self.fs
+    }
+
+    /// The program's files in TypeScript's `Program.getSourceFiles()` order (see
+    /// [`crate::query::QueryEngine::program_files_in_typescript_order_blocking`]).
+    pub fn program_files_in_typescript_order(&self) -> Vec<PathBuf> {
+        self.engine.program_files_in_typescript_order_blocking()
     }
 
     pub fn merged_compiler_options(&self) -> &serde_json::Map<String, serde_json::Value> {
@@ -808,6 +900,41 @@ impl Analyzer {
         if !self.is_synchronous_host() {
             // Queries parked on a host answer would otherwise stay in the cache, with their host
             // requests still queued, and be joined by the next stream. Drop both.
+            self.engine.cancel_in_flight_queries();
+            #[cfg(target_arch = "wasm32")]
+            try_step_local_pool();
+        }
+    }
+
+    /// Asynchronous counterpart to [`Self::cancel_current_analysis`], safe to call from within an
+    /// active async executor without nesting `block_on`.
+    pub async fn cancel_current_analysis_async(&self) {
+        let token = self.current_cancel_token.write().unwrap().take();
+        if let Some(token) = token {
+            token.cancel();
+        }
+
+        let handles = {
+            let mut handles_write = self.active_handles.write().unwrap();
+            std::mem::take(&mut *handles_write)
+        };
+
+        #[cfg(not(target_arch = "wasm32"))]
+        if !handles.is_empty() {
+            let mut pool = FuturesUnordered::new();
+            for h in handles {
+                pool.push(h);
+            }
+            while pool.next().await.is_some() {}
+        }
+
+        #[cfg(target_arch = "wasm32")]
+        {
+            drop(handles);
+            try_step_local_pool();
+        }
+
+        if !self.is_synchronous_host() {
             self.engine.cancel_in_flight_queries();
             #[cfg(target_arch = "wasm32")]
             try_step_local_pool();
@@ -967,6 +1094,47 @@ impl Analyzer {
         self.fs.read_to_string(&path).map_err(|e| e.to_string())
     }
 
+    /// Return cached source text for `file_path` without triggering any asynchronous host I/O.
+    ///
+    /// On synchronous hosts reads from the underlying `OverlayFileSystem`; on asynchronous
+    /// (`BatchingHost`) hosts checks the proactive/inline overlay cache and completed `ParseFile`
+    /// cache.
+    pub fn cached_module_source(&self, file_path: &str) -> Option<String> {
+        if self.is_synchronous_host() {
+            return self.fs.read_to_string(Path::new(file_path)).ok();
+        }
+        self.lookup_host_file_content_core(file_path.to_owned())
+            .ok()
+            .and_then(|lookup| lookup.code)
+    }
+
+    /// Read a module's source text asynchronously through the configured [`crate::host::AnalysisHost`].
+    ///
+    /// Uses cached overlay or parsed text first, falling back to `AnalysisHost::load` for
+    /// uncached modules under asynchronous hosts, or `OverlayFileSystem` under synchronous hosts.
+    pub async fn read_module_source_async(&self, file_path: &str) -> Result<String, String> {
+        if !self.uses_batching_overlays {
+            return self
+                .fs
+                .read_to_string(Path::new(file_path))
+                .map_err(|e| format!("Cannot read {file_path}: {e}"));
+        }
+        let lookup = self.lookup_host_file_content_core(file_path.to_owned())?;
+        if let Some(code) = lookup.code {
+            return Ok(code);
+        }
+        match self
+            .engine
+            .host()
+            .load(&lookup.id, crate::host::LoadKind::Module, lookup.external)
+            .await
+        {
+            Ok(Some(loaded)) => Ok(loaded.code.to_string()),
+            Ok(None) => Err(format!("Cannot read {file_path}: not found")),
+            Err(err) => Err(format!("Cannot read {file_path}: {err}")),
+        }
+    }
+
     /// Look up cached module text or fallback load metadata (`id`, `external`) for host-backed
     /// `WasmAnalyzer.getFileContent`.
     ///
@@ -1118,7 +1286,7 @@ impl Analyzer {
                 let is_virtual_resource = self
                     .resource_registry
                     .has_virtual_resource(&update.file_path);
-                let existed = if let Some(batch_host) = &self.batching_host {
+                let existed = if let Some(batch_host) = self.overlay_batching_host() {
                     batch_host.has_overlay(&module_id)
                         || prev_virtual_fid
                             .is_some_and(|fid| self.engine.cached_parsed_source(fid).is_some())
@@ -1142,7 +1310,7 @@ impl Analyzer {
                 } else {
                     None
                 };
-                if let Some(batch_host) = &self.batching_host {
+                if let Some(batch_host) = self.overlay_batching_host() {
                     batch_host.upsert_overlay(
                         module_id.clone(),
                         Arc::from(update.content.as_str()),
@@ -1165,7 +1333,7 @@ impl Analyzer {
             }
 
             let raw_path = PathBuf::from(&update.file_path);
-            if let Some(batch_host) = &self.batching_host {
+            if let Some(batch_host) = self.overlay_batching_host() {
                 let norm_path = crate::fs::normalize_path_structural(&raw_path).into_owned();
                 let norm_str = crate::fs::path_to_string(norm_path.clone());
                 let interned_fid = self.engine.get_interned_file_id(&norm_path);
@@ -1259,7 +1427,7 @@ impl Analyzer {
                     && self
                         .resource_registry
                         .has_virtual_resource(&update.file_path);
-                if let Some(batch_host) = &self.batching_host {
+                if let Some(batch_host) = self.overlay_batching_host() {
                     batch_host.remove_overlay(&module_id);
                 } else {
                     self.fs.remove_virtual_file(&path);
@@ -1305,7 +1473,7 @@ impl Analyzer {
             if is_structural {
                 structural_paths.push(crate::fs::normalize_path(&raw_path).into_owned());
             }
-            let path = if let Some(batch_host) = &self.batching_host {
+            let path = if let Some(batch_host) = self.overlay_batching_host() {
                 let norm_path = crate::fs::normalize_path_structural(&raw_path).into_owned();
                 let norm_str = crate::fs::path_to_string(norm_path.clone());
                 let norm_id = crate::host::ModuleId::from(norm_str.as_str());

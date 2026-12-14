@@ -11,7 +11,7 @@
 #![deny(dead_code)]
 #![allow(clippy::too_many_arguments)]
 
-mod analyzer;
+pub mod analyzer;
 pub mod compiler;
 pub mod evaluator;
 pub mod fs;
@@ -34,20 +34,23 @@ pub mod wasm;
 
 pub use analyzer::{
     flatten_class_info, resolve_declaration_async, strip_extension_str, ApfImportStrategy,
-    ParsedFileAnalysis, PrefixImportStrategy, ReferenceEmitStrategy, WireContext, WireMode,
+    ImportBindingInfo, ImportDeclarationInfo, ParsedFileAnalysis, PrefixImportStrategy,
+    ReferenceEmitStrategy, SignalDebugNameInsertion, SignalDebugNameInsertionKind, WireContext,
+    WireMode,
 };
 pub use compiler::{AnalysisIterator, Analyzer, SharedQuery, Spawner};
 pub use evaluator::cross_file::{cross_file_resolve, ChaseSymbolError, DeclaredSymbol};
 pub use host::{
-    AnalysisHost, BatchingHost, DefaultFsHost, HostBatchResults, HostError, HostFileContentLookup,
-    HostFuture, HostRequestBatch, IdKind, ImportKind, LoadKind, LoadedModule, ModuleFormat,
-    ModuleId, ModuleRef, ResolveRequest, ResolvedModule, ResolvedResourceId, ResourceKind,
-    WireLoadRequest, WireLoadResult, WireResolveRequest, WireResolveResult, WireResourceRequest,
-    WireResourceResolveResult, WireSlotOutcome,
+    AnalysisHost, BatchingHost, DefaultFsHost, HostBatchResults, HostCapabilities, HostError,
+    HostFileContentLookup, HostFuture, HostRequestBatch, HybridFsHost, IdKind, ImportKind,
+    InlineStyleOrigin, LoadKind, LoadedModule, ModuleFormat, ModuleId, ModuleRef, ResolveRequest,
+    ResolvedModule, ResolvedResourceId, ResourceKind, StyleOrigin, StyleTransformRequest,
+    TransformedStyle, WireLoadRequest, WireLoadResult, WireResolveRequest, WireResolveResult,
+    WireResourceRequest, WireResourceResolveResult, WireSlotOutcome, WireStyleTransformResult,
 };
 pub use physical_fs::{DirEntry, PhysicalFs};
-pub use query::{QueryCtx, QueryEngine, QueryKey, QueryValue, ReferenceId};
-pub use utils::QueryCache;
+pub use query::{FileId, QueryCtx, QueryEngine, QueryKey, QueryValue, ReferenceId};
+pub use utils::{create_resolver_with_fs, QueryCache};
 
 pub use types::*;
 
