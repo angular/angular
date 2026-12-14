@@ -233,7 +233,7 @@ describe('metadata', () => {
     const date = new Date('2026-04-01');
 
     const f = form(
-      signal({x: 0, y: 0}),
+      signal({x: 0, y: 0, z: 0}),
       (p) => {
         metadata(p.x, NUMBER_KEY, () => NaN);
         metadata(p.x, DATE_KEY, () => new Date('invalid'));
@@ -242,6 +242,11 @@ describe('metadata', () => {
         metadata(p.y, NUMBER_KEY, () => 10);
         metadata(p.y, DATE_KEY, () => new Date('invalid'));
         metadata(p.y, DATE_KEY, () => date);
+
+        metadata(p.z, NUMBER_KEY, () => 10);
+        metadata(p.z, NUMBER_KEY, () => NaN);
+        metadata(p.z, DATE_KEY, () => date);
+        metadata(p.z, DATE_KEY, () => new Date('invalid'));
       },
       {injector: TestBed.inject(Injector)},
     );
@@ -250,6 +255,8 @@ describe('metadata', () => {
     expect(f.x().metadata(DATE_KEY)?.()).toBe(undefined);
     expect(f.y().metadata(NUMBER_KEY)?.()).toBe(10);
     expect(f.y().metadata(DATE_KEY)?.()).toBe(date);
+    expect(f.z().metadata(NUMBER_KEY)?.()).toBe(10);
+    expect(f.z().metadata(DATE_KEY)?.()).toBe(date);
   });
 
   it('should ignore NaN and invalid dates with MetadataReducer.min', () => {
@@ -258,7 +265,7 @@ describe('metadata', () => {
     const date = new Date('2026-04-01');
 
     const f = form(
-      signal({x: 0, y: 0}),
+      signal({x: 0, y: 0, z: 0}),
       (p) => {
         metadata(p.x, NUMBER_KEY, () => NaN);
         metadata(p.x, DATE_KEY, () => new Date('invalid'));
@@ -267,6 +274,11 @@ describe('metadata', () => {
         metadata(p.y, NUMBER_KEY, () => 10);
         metadata(p.y, DATE_KEY, () => new Date('invalid'));
         metadata(p.y, DATE_KEY, () => date);
+
+        metadata(p.z, NUMBER_KEY, () => 10);
+        metadata(p.z, NUMBER_KEY, () => NaN);
+        metadata(p.z, DATE_KEY, () => date);
+        metadata(p.z, DATE_KEY, () => new Date('invalid'));
       },
       {injector: TestBed.inject(Injector)},
     );
@@ -275,6 +287,8 @@ describe('metadata', () => {
     expect(f.x().metadata(DATE_KEY)?.()).toBe(undefined);
     expect(f.y().metadata(NUMBER_KEY)?.()).toBe(10);
     expect(f.y().metadata(DATE_KEY)?.()).toBe(date);
+    expect(f.z().metadata(NUMBER_KEY)?.()).toBe(10);
+    expect(f.z().metadata(DATE_KEY)?.()).toBe(date);
   });
 
   it('should reduce values with MetadataReducer.override', () => {

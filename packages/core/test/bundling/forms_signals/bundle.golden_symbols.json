@@ -775,7 +775,6 @@
       "isIterable",
       "isLContainer",
       "isLView",
-      "isMissingLimit",
       "isNameOnlyAttributeMarker",
       "isNativeFormElement",
       "isNodeMatchingSelector",
