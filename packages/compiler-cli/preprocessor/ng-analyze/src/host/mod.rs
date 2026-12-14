@@ -12,11 +12,11 @@ mod default_fs;
 pub use batching::{
     BatchingHost, HostBatchResults, HostFileContentLookup, HostRequestBatch, WireLoadRequest,
     WireLoadResult, WireResolveRequest, WireResolveResult, WireResourceRequest,
-    WireResourceResolveResult, WireSlotOutcome,
+    WireResourceResolveResult, WireSlotOutcome, WireStyleTransformResult,
 };
 pub use default_fs::DefaultFsHost;
 
-use futures::future::BoxFuture;
+use futures::future::{BoxFuture, FutureExt};
 use std::borrow::Borrow;
 use std::fmt;
 use std::path::{Path, PathBuf};
@@ -287,6 +287,50 @@ pub enum ResourceKind {
     Style,
 }
 
+/// Where a component stylesheet passed to [`AnalysisHost::transform_style`] originated.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum StyleOrigin {
+    /// An entry from `@Component({ styles: [...] })` (after static expression evaluation).
+    Component,
+    /// An inline `<style>...</style>` block inside a component's template.
+    Template,
+    /// An external stylesheet loaded from `styleUrl`, `styleUrls`, or a template `<link rel="stylesheet">`.
+    External,
+}
+
+/// Backwards-compatible alias for [`StyleOrigin`].
+pub type InlineStyleOrigin = StyleOrigin;
+
+/// Parameters for a single [`AnalysisHost::transform_style`] request.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StyleTransformRequest {
+    /// File owning the stylesheet (the component file for `@Component({ styles })`, `styleUrl(s)`,
+    /// and inline templates; or the resolved external template file for `<style>` / `<link>` inside
+    /// `templateUrl`).
+    pub containing_file: ModuleId,
+    /// Name of the `@Component` class owning this stylesheet.
+    pub class_name: String,
+    /// Zero-based index of the stylesheet within its origin list.
+    pub index: u32,
+    /// Whether the stylesheet came from `@Component({ styles })`, a template `<style>` block,
+    /// or an external `styleUrl(s)` / `<link rel="stylesheet">` resource.
+    pub origin: StyleOrigin,
+    /// Resolved stylesheet path for [`StyleOrigin::External`]; `None` for inline stylesheets.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resource_path: Option<ModuleId>,
+    /// Raw extracted or loaded stylesheet text before host preprocessing and Angular `ShadowCss` scoping.
+    pub data: String,
+}
+
+/// Preprocessed CSS returned by [`AnalysisHost::transform_style`].
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TransformedStyle {
+    pub code: String,
+}
+
 /// Error reported by an [`AnalysisHost`] operation for a specific request slot.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct HostError {
@@ -455,6 +499,18 @@ pub trait AnalysisHost: Send + Sync + 'static {
         kind: ResourceKind,
     ) -> HostFuture<Result<Option<ResolvedResourceId>, HostError>>;
 
+    /// Transform an inline stylesheet extracted from `@Component({ styles })` or a template
+    /// `<style>` block before Angular runs CSS encapsulation (`ShadowCss`) and emits the
+    /// component definition.
+    ///
+    /// Default implementation returns `req.data` unchanged without suspending.
+    fn transform_style(
+        &self,
+        req: StyleTransformRequest,
+    ) -> HostFuture<Result<TransformedStyle, HostError>> {
+        futures::future::ready(Ok(TransformedStyle { code: req.data })).boxed()
+    }
+
     /// Whether every future returned by this host resolves immediately on first poll.
     ///
     /// Blocking entry points (such as the TypeScript `*Sync` APIs) require this to be `true`.
@@ -482,6 +538,143 @@ pub trait AnalysisHost: Send + Sync + 'static {
     /// Canonicalize a filesystem path when supported by the host.
     fn canonicalize_path(&self, _path: &Path) -> Option<PathBuf> {
         None
+    }
+}
+
+/// Which [`AnalysisHost`] callbacks a hybrid host delegates asynchronously to [`BatchingHost`]
+/// instead of serving synchronously from [`DefaultFsHost`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HostCapabilities {
+    #[serde(default)]
+    pub resolve: bool,
+    #[serde(default)]
+    pub resolve_resource: bool,
+    #[serde(default)]
+    pub load: bool,
+    #[serde(default)]
+    pub transform_style: bool,
+}
+
+impl HostCapabilities {
+    /// Returns `true` when at least one host operation delegates asynchronously to [`BatchingHost`].
+    pub fn any_async(self) -> bool {
+        self.resolve || self.resolve_resource || self.load || self.transform_style
+    }
+}
+
+/// Composable [`AnalysisHost`] that pairs [`DefaultFsHost`] (`tsconfig.json`, `oxc_resolver`
+/// `.d.ts` resolution, and `OverlayFileSystem` / `hostFs` disk reads) with [`BatchingHost`] for
+/// whichever async callbacks (such as `transform_style`) an external bundler supplies.
+pub struct HybridFsHost<Fs: crate::ResourceResolverFs = crate::fs::OverlayFileSystem> {
+    fs_host: DefaultFsHost<Fs>,
+    batch_host: Arc<BatchingHost>,
+    caps: HostCapabilities,
+}
+
+impl<Fs: crate::ResourceResolverFs> HybridFsHost<Fs> {
+    pub fn new(
+        fs_host: DefaultFsHost<Fs>,
+        batch_host: Arc<BatchingHost>,
+        caps: HostCapabilities,
+    ) -> Self {
+        batch_host.set_style_transform_enabled(caps.transform_style);
+        Self {
+            fs_host,
+            batch_host,
+            caps,
+        }
+    }
+}
+
+impl<Fs: crate::ResourceResolverFs + Send + Sync + 'static> AnalysisHost for HybridFsHost<Fs> {
+    fn resolve(
+        &self,
+        req: ResolveRequest,
+    ) -> HostFuture<Result<Option<ResolvedModule>, HostError>> {
+        if self.caps.resolve {
+            self.batch_host.resolve(req)
+        } else {
+            self.fs_host.resolve(req)
+        }
+    }
+
+    fn load(
+        &self,
+        id: &ModuleId,
+        kind: LoadKind,
+        external: bool,
+    ) -> HostFuture<Result<Option<LoadedModule>, HostError>> {
+        if self.caps.load {
+            self.batch_host.load(id, kind, external)
+        } else {
+            self.fs_host.load(id, kind, external)
+        }
+    }
+
+    fn resolve_resource(
+        &self,
+        containing: &ModuleId,
+        url: &str,
+        kind: ResourceKind,
+    ) -> HostFuture<Result<Option<ResolvedResourceId>, HostError>> {
+        if self.caps.resolve_resource {
+            self.batch_host.resolve_resource(containing, url, kind)
+        } else if self.caps.load {
+            self.fs_host
+                .resolve_resource(containing, url, kind)
+                .map(|res| {
+                    res.map(|opt| {
+                        opt.map(|mut resolved| {
+                            resolved.code = None;
+                            resolved
+                        })
+                    })
+                })
+                .boxed()
+        } else {
+            self.fs_host.resolve_resource(containing, url, kind)
+        }
+    }
+
+    fn transform_style(
+        &self,
+        req: StyleTransformRequest,
+    ) -> HostFuture<Result<TransformedStyle, HostError>> {
+        if self.caps.transform_style {
+            self.batch_host.transform_style(req)
+        } else {
+            self.fs_host.transform_style(req)
+        }
+    }
+
+    fn is_synchronous(&self) -> bool {
+        !self.caps.resolve && !self.caps.resolve_resource && !self.caps.load
+    }
+
+    fn has_overlay(&self, id: &ModuleId) -> bool {
+        if self.caps.load {
+            self.batch_host.has_overlay(id)
+        } else {
+            self.fs_host.has_overlay(id)
+        }
+    }
+
+    fn clear_cache(&self) {
+        self.fs_host.clear_cache();
+        self.batch_host.clear_cache();
+    }
+
+    fn cancel_pending(&self) {
+        self.batch_host.cancel_pending();
+    }
+
+    fn resolve_backing_path(&self, path: &Path) -> Option<PathBuf> {
+        self.fs_host.resolve_backing_path(path)
+    }
+
+    fn canonicalize_path(&self, path: &Path) -> Option<PathBuf> {
+        self.fs_host.canonicalize_path(path)
     }
 }
 

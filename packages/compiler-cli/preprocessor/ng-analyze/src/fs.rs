@@ -297,6 +297,10 @@ pub fn normalize_path_structural<'a>(path: &'a Path) -> std::borrow::Cow<'a, Pat
 
 impl OverlayFileSystem {
     /// Create a new overlay filesystem.
+    pub fn new() -> Self {
+        Self::new_with_overlay()
+    }
+
     pub fn new_with_overlay() -> Self {
         Self::new_with_allowed_sources(None)
     }
@@ -672,6 +676,12 @@ impl crate::resource_loader::ResourceResolverFs for OverlayFileSystem {
             Some(vf) => vf.path,
             None => resolved,
         })
+    }
+}
+
+impl Default for OverlayFileSystem {
+    fn default() -> Self {
+        Self::new()
     }
 }
 

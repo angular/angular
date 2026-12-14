@@ -109,12 +109,15 @@ fn parse_dep_entry<'a>(
     semantic: &Semantic<'a>,
     angular_imports: &crate::analyzer::imports::AngularImports,
 ) -> DependencyData {
-    let expr = expr.get_inner_expression();
-    if let Expression::ArrayExpression(arr) = expr {
+    let span = expr.span();
+    let inner_expr = expr.get_inner_expression();
+    let mut dep = if let Expression::ArrayExpression(arr) = inner_expr {
         parse_dep_array(arr, semantic, angular_imports)
     } else {
-        parse_dep_single(expr)
-    }
+        parse_dep_single(inner_expr)
+    };
+    dep.span = span;
+    dep
 }
 
 fn parse_dep_array<'a>(
@@ -150,6 +153,7 @@ fn parse_dep_array<'a>(
     }
 
     DependencyData {
+        span: arr.span,
         token_span,
         host: false,
         optional,
@@ -160,6 +164,7 @@ fn parse_dep_array<'a>(
 
 fn parse_dep_single(expr: &Expression) -> DependencyData {
     DependencyData {
+        span: expr.span(),
         token_span: Some(expr.span()),
         host: false,
         optional: false,

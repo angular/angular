@@ -51,6 +51,8 @@ enum WasmStreamEvent<'a> {
         #[serde(rename = "resolveResource")]
         resolve_resource: &'a [crate::host::WireResourceRequest],
         load: &'a [crate::host::WireLoadRequest],
+        #[serde(rename = "transformStyle", skip_serializing_if = "<[_]>::is_empty")]
+        transform_style: &'a [crate::host::StyleTransformRequest],
     },
 }
 
@@ -417,6 +419,7 @@ impl WasmAnalyzer {
             resolve: &batch.resolve,
             resolve_resource: &batch.resolve_resource,
             load: &batch.load,
+            transform_style: &batch.transform_style,
         })
         .ok()
     }

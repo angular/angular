@@ -227,7 +227,7 @@ function invalidModuleFormat(format: unknown): string | null {
  * Validates `slot` as a `ResolveResult` and returns a clean wire object containing only the fields
  * `WireResolveResult` in `ng-analyze/src/host/batching.rs` consumes, or an error reason string.
  */
-function normalizeResolveResult(slot: Record<string, unknown>): ResolveResult | string {
+export function normalizeResolveResult(slot: Record<string, unknown>): ResolveResult | string {
   const id = slot['id'];
   if (typeof id !== 'string') {
     return "'id' must be a string";
@@ -267,7 +267,7 @@ function normalizeResolveResult(slot: Record<string, unknown>): ResolveResult | 
  * the fields `WireResourceResolveResult` in `ng-analyze/src/host/batching.rs` consumes, or an
  * error reason string.
  */
-function normalizeResourceResolveResult(
+export function normalizeResourceResolveResult(
   slot: Record<string, unknown>,
 ): ResourceResolveResult | string {
   const id = slot['id'];
@@ -296,7 +296,7 @@ function normalizeResourceResolveResult(
  * Validates `slot` as a `LoadResult` and returns a clean wire object containing only the fields
  * `WireLoadResult` in `ng-analyze/src/host/batching.rs` consumes, or an error reason string.
  */
-function normalizeLoadResult(slot: Record<string, unknown>): LoadResult | string {
+export function normalizeLoadResult(slot: Record<string, unknown>): LoadResult | string {
   const code = slot['code'];
   if (typeof code !== 'string') {
     return "'code' must be a string";
@@ -345,7 +345,7 @@ function checkedHostSlot<Res>(
   return typeof normalized === 'string' ? invalid(normalized) : normalized;
 }
 
-async function settleHostSubBatch<Req, Res>(
+export async function settleHostSubBatch<Req, Res>(
   requests: readonly Req[],
   run: (reqs: readonly Req[]) => Promise<ReadonlyArray<Res | HostItemError | null>>,
   label: string,
@@ -377,7 +377,7 @@ async function settleHostSubBatch<Req, Res>(
  * URLs if the `./`-prefixed lookup returns `null` (so package or virtual resource specifiers
  * still resolve).
  */
-async function resolveResourcesViaResolveFallback(
+export async function resolveResourcesViaResolveFallback(
   host: AnalyzerHost,
   requests: readonly ResourceRequest[],
 ): Promise<ReadonlyArray<ResourceResolveResult | HostItemError | null>> {

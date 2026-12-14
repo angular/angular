@@ -10270,6 +10270,7 @@ fn test_batching_host_analyzer_matches_default_fs_host_wire_output() {
             resolve,
             resolve_resource,
             load,
+            ..Default::default()
         }
     });
 
@@ -11931,6 +11932,7 @@ fn test_batching_host_resources_virtual_ids_missing_recovery_and_async_read() {
                 resolve,
                 resolve_resource,
                 load,
+                ..Default::default()
             }
         }
     };
@@ -12188,6 +12190,7 @@ fn test_batching_host_linked_virtual_stylesheet_overlay_without_id_kind() {
             resolve,
             resolve_resource,
             load,
+            ..Default::default()
         }
     };
 
@@ -12340,6 +12343,7 @@ export class H7Shared {}
             resolve,
             resolve_resource,
             load,
+            ..Default::default()
         }
     };
 

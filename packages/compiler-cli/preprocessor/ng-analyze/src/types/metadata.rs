@@ -20,6 +20,22 @@ impl SpanMetadata {
         }
         Self { start, end }
     }
+
+    /// A span kept in UTF-8 byte offsets, the unit of every span the analyzer holds internally
+    /// (the Rust emitter slices the source `&str` with them). Only a wire projection
+    /// (`to_wire`) may re-express it in UTF-16 code units, through [`Self::to_utf16`].
+    pub fn from_byte_span(span: oxc_span::Span) -> Self {
+        Self {
+            start: span.start,
+            end: span.end,
+        }
+    }
+
+    /// Re-expresses a span built with [`Self::from_byte_span`] in the UTF-16 code units the JS
+    /// side of the napi boundary indexes strings with.
+    pub fn to_utf16(self, converter: &crate::utils::Utf8ToUtf16) -> Self {
+        Self::new(oxc_span::Span::new(self.start, self.end), converter)
+    }
 }
 
 /// Text to splice into the source at `position`, a UTF-16 offset.
@@ -923,6 +939,21 @@ pub struct ConstructorParamMetadata {
     pub decorators: Vec<DecoratorMetadata>,
 }
 
+impl ConstructorParamMetadata {
+    /// The wire projection: decorator spans re-expressed in UTF-16 code units (see
+    /// [`DecoratorMetadata::to_wire`]).
+    pub fn to_wire(&self, converter: &crate::utils::Utf8ToUtf16) -> Self {
+        Self {
+            decorators: self
+                .decorators
+                .iter()
+                .map(|d| d.to_wire(converter))
+                .collect(),
+            ..self.clone()
+        }
+    }
+}
+
 #[cfg_attr(feature = "napi", napi(object))]
 #[derive(Clone, Debug, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -957,6 +988,20 @@ pub struct DecoratorMetadata {
     pub is_angular: bool,
 }
 
+impl DecoratorMetadata {
+    /// The wire projection. While held in the analyzer's `ClassData`, `decorator_span` and
+    /// `args_span` are UTF-8 byte offsets ([`SpanMetadata::from_byte_span`]) like every other
+    /// internal span, since the Rust emitter slices the source `&str` with them; the JS side
+    /// indexes strings in UTF-16 code units, so they are converted here.
+    pub fn to_wire(&self, converter: &crate::utils::Utf8ToUtf16) -> Self {
+        Self {
+            decorator_span: self.decorator_span.map(|s| s.to_utf16(converter)),
+            args_span: self.args_span.map(|s| s.to_utf16(converter)),
+            ..self.clone()
+        }
+    }
+}
+
 /// A non-static, non-private class member that carries at least one decorator. Mirrors the
 /// per-member entries ngtsc builds for the property-decorator map of `ɵsetClassMetadata`.
 /// https://github.com/angular/angular/blob/83622ee/packages/compiler-cli/src/ngtsc/annotations/common/src/metadata.ts#L91-L131
@@ -968,6 +1013,21 @@ pub struct DecoratedMemberMetadata {
     /// Whether the member name must be quoted (the name node is a string literal).
     pub is_string_literal: bool,
     pub decorators: Vec<DecoratorMetadata>,
+}
+
+impl DecoratedMemberMetadata {
+    /// The wire projection: decorator spans re-expressed in UTF-16 code units (see
+    /// [`DecoratorMetadata::to_wire`]).
+    pub fn to_wire(&self, converter: &crate::utils::Utf8ToUtf16) -> Self {
+        Self {
+            decorators: self
+                .decorators
+                .iter()
+                .map(|d| d.to_wire(converter))
+                .collect(),
+            ..self.clone()
+        }
+    }
 }
 
 /// Which primitive a [`ConstEnumMemberMetadata::value`] encodes.

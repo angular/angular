@@ -717,27 +717,29 @@ impl NgModuleComponentMap {
 /// boundary via [`FileData::to_wire`].
 #[derive(Clone)]
 pub struct FileData {
-    pub(crate) file_id: FileId,
-    pub(crate) file_path: PathBuf,
-    pub(crate) format: Option<crate::host::ModuleFormat>,
-    pub(crate) converter: Arc<crate::utils::Utf8ToUtf16>,
+    pub file_id: FileId,
+    pub file_path: PathBuf,
+    pub format: Option<crate::host::ModuleFormat>,
+    pub converter: Arc<crate::utils::Utf8ToUtf16>,
 
-    pub(crate) imports_end: u32,
-    pub(crate) classes: Vec<crate::analyzer::ClassData>,
+    /// UTF-8 byte offset just past the leading import block. Like every span in `FileData`,
+    /// it indexes the source `&str`; [`Self::to_wire`] converts it to UTF-16.
+    pub imports_end: u32,
+    pub classes: Vec<crate::analyzer::ClassData>,
     /// Static `import` declarations in source order.
-    pub(crate) import_declarations: Vec<crate::analyzer::ImportDeclarationInfo>,
-    pub(crate) import_equals_declarations: Vec<crate::analyzer::ImportEqualsDeclarationInfo>,
-    pub(crate) type_only_exports: Vec<String>,
+    pub import_declarations: Vec<crate::analyzer::ImportDeclarationInfo>,
+    pub import_equals_declarations: Vec<crate::analyzer::ImportEqualsDeclarationInfo>,
+    pub type_only_exports: Vec<String>,
     /// Resolved on-disk TS paths of static imports (edges of the static import graph).
-    pub(crate) resolved_dependencies: Vec<PathBuf>,
+    pub resolved_dependencies: Vec<PathBuf>,
     /// Resolved on-disk TS paths of dynamic `import()` calls and literal import types (included in
     /// the program closure, excluded from static cycle detection).
-    pub(crate) dynamic_dependencies: Vec<PathBuf>,
+    pub dynamic_dependencies: Vec<PathBuf>,
     /// Declared classes keyed by name. A cross-file `selector` is `None` here in Stage 1;
     /// see `QueryKey::AnalyzeFileEvaluated`.
-    pub(crate) class_index: Arc<HashMap<String, ClassInfo>>,
+    pub class_index: Arc<HashMap<String, ClassInfo>>,
     /// Declared classes keyed by `ReferenceId` (same Stage 1 selector caveat as `class_index`).
-    pub(crate) symbol_index: Arc<HashMap<ReferenceId, ClassInfo>>,
+    pub symbol_index: Arc<HashMap<ReferenceId, ClassInfo>>,
     /// Constructor facts for every class in the file, decorated or not, keyed by `ReferenceId`.
     pub(crate) di_facts: Arc<HashMap<ReferenceId, crate::analyzer::di_facts::ClassDiFacts>>,
     /// Signal member facts for every class in the file, decorated or not, keyed by `ReferenceId`.
@@ -746,23 +748,22 @@ pub struct FileData {
     /// Facts for the top-level function declarations, keyed by name.
     pub(crate) function_facts: Arc<HashMap<String, crate::analyzer::transforms::FunctionFacts>>,
     /// Re-export table (`export … from …`).
-    pub(crate) file_exports: Arc<crate::analyzer::FileExportInfo>,
+    pub file_exports: Arc<crate::analyzer::FileExportInfo>,
     #[cfg_attr(not(test), allow(dead_code))]
-    pub(crate) errors: Vec<String>,
-    pub(crate) diagnostics: Vec<crate::NgDiagnostic>,
-    pub(crate) source_file_validator_diagnostics: Vec<crate::NgDiagnostic>,
+    pub errors: Vec<String>,
+    pub diagnostics: Vec<crate::NgDiagnostic>,
+    pub source_file_validator_diagnostics: Vec<crate::NgDiagnostic>,
     /// Byte offsets for implicit signal `debugName` insertions.
-    pub(crate) signal_debug_names:
-        Vec<crate::analyzer::signal_debug_name::SignalDebugNameInsertion>,
+    pub signal_debug_names: Vec<crate::analyzer::signal_debug_name::SignalDebugNameInsertion>,
     /// Whether this file is compiled as part of `@angular/core` itself (see
     /// [`crate::AnalyzerOptions::angular_core_compilation`]). Always `false` for `.d.ts` files.
-    pub(crate) is_core: bool,
+    pub is_core: bool,
     /// Root-scope runtime binding names for HMR (`None` unless the engine runs with
     /// `enable_hmr`).
-    pub(crate) top_level_value_bindings: Option<Vec<String>>,
+    pub top_level_value_bindings: Option<Vec<String>>,
     /// Names in the file a generated namespace import alias must avoid
     /// ([`crate::analyzer::imports::namespace_alias_conflicts`]).
-    pub(crate) namespace_alias_conflicts: Vec<String>,
+    pub namespace_alias_conflicts: Vec<String>,
 }
 
 impl FileData {
@@ -780,14 +781,14 @@ impl FileData {
         }
     }
 
-    pub(crate) fn is_dts(&self) -> bool {
+    pub fn is_dts(&self) -> bool {
         self.format.is_some_and(crate::host::ModuleFormat::is_dts)
     }
 
     /// Static and dynamic import dependencies included in the program closure (`ProgramFiles`).
     ///
     /// TODO(parity): follow `/// <reference path="…" />` directives (tsc's `processReferencedFiles`).
-    pub(crate) fn program_dependencies(&self) -> impl Iterator<Item = &PathBuf> {
+    pub fn program_dependencies(&self) -> impl Iterator<Item = &PathBuf> {
         self.resolved_dependencies
             .iter()
             .chain(&self.dynamic_dependencies)
@@ -807,16 +808,18 @@ impl FileData {
         })
     }
 
-    /// Project analysis into the serialized wire shape using the provided `WireContext`.
-    pub fn to_wire(
+    /// Classes that emit Angular definitions for the given compilation mode. Classes that failed
+    /// fatally are excluded here so `FileData` and `AnalysisResult::classes` stay in 1-to-1 lockstep.
+    pub fn emitted_classes(
         &self,
-        cx: &crate::analyzer::WireContext,
-    ) -> Result<crate::AnalysisResult, crate::analyzer::WireError> {
-        let classes = self
-            .classes
+        _mode: crate::analyzer::WireMode,
+        emit_declaration_only: bool,
+        experimental_local_compilation: bool,
+    ) -> impl Iterator<Item = &crate::analyzer::ClassData> {
+        self.classes
             .iter()
-            .filter(|c| {
-                !((cx.emit_declaration_only || cx.experimental_local_compilation)
+            .filter(move |c| {
+                !((emit_declaration_only || experimental_local_compilation)
                     && !c.non_ng_decorator_spans.is_empty())
             })
             // TODO(parity): In ngtsc, a co-located `@Injectable()` on a class whose `@NgModule`
@@ -826,16 +829,36 @@ impl FileData {
             // without `ɵfac` on a fatally errored NgModule class triggers cascading TS6133/TS2339
             // errors; we therefore suppress wire codegen for the entire class in full mode while
             // preserving both `NG6xxx` and `@Injectable` (`NG2003`) diagnostics.
-            .filter(|c| {
-                !(!cx.emit_declaration_only
-                    && !cx.experimental_local_compilation
+            .filter(move |c| {
+                !(!emit_declaration_only
+                    && !experimental_local_compilation
                     && matches!(
                         &c.decorator,
                         crate::analyzer::DecoratorData::NgModule(m) if m.analysis_failed
                     ))
             })
+    }
+
+    /// Project analysis into the serialized wire shape using the provided `WireContext`.
+    pub fn to_wire(
+        &self,
+        cx: &crate::analyzer::WireContext,
+    ) -> Result<crate::AnalysisResult, crate::analyzer::WireError> {
+        let classes = self
+            .emitted_classes(
+                cx.mode,
+                cx.emit_declaration_only,
+                cx.experimental_local_compilation,
+            )
             .map(|c| c.to_wire(cx))
             .collect::<Result<Vec<_>, _>>()?;
+
+        // Every offset is re-expressed through the context's converter, like the classes'
+        // spans, so a projection asked for in UTF-8 byte offsets gets them throughout.
+        let mut imports_end = self.imports_end;
+        if let Some(mut converter) = cx.converter.converter() {
+            converter.convert_offset(&mut imports_end);
+        }
 
         let id_kind = cx.kind_of(self.file_id);
         Ok(crate::AnalysisResult {
@@ -843,16 +866,16 @@ impl FileData {
             file_path: self.file_path.to_string_lossy().into(),
             id_kind: Some(id_kind),
             format: self.format,
-            imports_end: self.imports_end,
+            imports_end,
             classes,
-            imports: self.wire_imports(),
+            imports: self.wire_imports(cx.converter),
             import_equals_declarations: self
                 .import_equals_declarations
                 .iter()
                 .map(|info| {
                     crate::types::metadata::ImportEqualsDeclarationMetadata::to_wire(
                         info,
-                        &self.converter,
+                        cx.converter,
                     )
                 })
                 .collect(),
@@ -865,7 +888,7 @@ impl FileData {
                 .map(|insertion| {
                     crate::types::metadata::SignalDebugNameMetadata::to_wire(
                         insertion,
-                        &self.converter,
+                        cx.converter,
                     )
                 })
                 .collect(),
@@ -903,12 +926,13 @@ impl FileData {
     }
 
     /// The import table is single-file syntactic data, identical in both projections.
-    fn wire_imports(&self) -> Vec<crate::types::metadata::ImportDeclarationMetadata> {
+    fn wire_imports(
+        &self,
+        converter: &crate::utils::Utf8ToUtf16,
+    ) -> Vec<crate::types::metadata::ImportDeclarationMetadata> {
         self.import_declarations
             .iter()
-            .map(|info| {
-                crate::types::metadata::ImportDeclarationMetadata::to_wire(info, &self.converter)
-            })
+            .map(|info| crate::types::metadata::ImportDeclarationMetadata::to_wire(info, converter))
             .collect()
     }
 

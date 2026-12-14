@@ -87,7 +87,7 @@ impl<K: Eq + std::hash::Hash + Clone, V: 'static> QueryCache<K, V> {
 }
 
 /// Build the module resolver. With a `tsconfig_path`, its `paths`/`baseUrl` mappings apply.
-pub(crate) fn create_resolver_with_fs<Fs: FileSystem + 'static>(
+pub fn create_resolver_with_fs<Fs: FileSystem + 'static>(
     tsconfig_path: Option<&Path>,
     fs: Fs,
     preserve_symlinks: bool,
