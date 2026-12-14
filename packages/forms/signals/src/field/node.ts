@@ -356,7 +356,9 @@ export class FieldNode implements FieldState<unknown> {
    * Reloads all asynchronous validators for this field and its descendants.
    */
   reloadValidation(): void {
-    untracked(() => this._reloadValidation());
+    if (!this.structure.fieldManager.isDestroyed) {
+      untracked(() => this._reloadValidation());
+    }
   }
 
   private _reloadValidation(): void {
