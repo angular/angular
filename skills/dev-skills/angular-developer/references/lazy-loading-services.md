@@ -30,7 +30,7 @@ export class Report {
 ```
 
 - The first call triggers the dynamic import and resolves the service through the regular DI system, so it can still inject other services.
-- Later calls reuse the same promise, so the chunk is fetched only once.
+- The import is memoized, so later calls and prefetching share it and the chunk is fetched only once.
 - If the service is the default export of its module, pass the import directly and Angular unwraps `default`: `injectAsync(() => import('./report-exporter'))`.
 
 ## Prefetching
