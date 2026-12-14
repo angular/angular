@@ -1586,6 +1586,72 @@ describe('@defer', () => {
         expect(fixture.nativeElement.textContent).not.toContain('Failed!');
       });
 
+      it('should ignore the `when` trigger while loading again', async () => {
+        @Component({selector: 'nested-cmp', template: 'Loaded'})
+        class NestedCmp {}
+
+        @Component({
+          imports: [NestedCmp],
+          template: `
+            @defer (when show()) {
+              <nested-cmp />
+            } @placeholder {
+              Placeholder
+            } @error {
+              <button (click)="$reset()">Failed</button>
+            }
+          `,
+        })
+        class MyCmp {
+          show = signal(false);
+        }
+
+        let loadCount = 0;
+        const deferDepsInterceptor = {
+          intercept() {
+            return () => [
+              loadCount++ === 0 ? failedDynamicImport() : dynamicImportOf(NestedCmp, 100),
+            ];
+          },
+        };
+
+        TestBed.configureTestingModule({
+          providers: [
+            {provide: ɵDEFER_BLOCK_DEPENDENCY_INTERCEPTOR, useValue: deferDepsInterceptor},
+          ],
+        });
+
+        clearDirectiveDefs(MyCmp);
+
+        const fixture = TestBed.createComponent(MyCmp);
+        fixture.autoDetectChanges();
+        const text = () => fixture.nativeElement.textContent.trim();
+        const state = () =>
+          (getControlFlowBlocks(fixture.nativeElement)[0] as DeferBlockData).state;
+
+        await fixture.whenStable();
+        fixture.componentInstance.show.set(true);
+        await fixture.whenStable();
+        expect(text()).toBe('Failed');
+
+        fixture.nativeElement.querySelector('button').click();
+
+        // Without a `@loading` block, `@error` stays until the dependencies load,
+        // even if the condition changes in the meantime.
+        fixture.componentInstance.show.set(false);
+        await timeout(20);
+        expect(text()).toBe('Failed');
+        expect(state()).toBe('error');
+
+        fixture.componentInstance.show.set(true);
+        await timeout(20);
+        expect(text()).toBe('Failed');
+
+        await fixture.whenStable();
+        expect(text()).toBe('Loaded');
+        expect(loadCount).toBe(2);
+      });
+
       it('should keep the error state when `$reset` is called in manual mode', async () => {
         @Component({
           template: `

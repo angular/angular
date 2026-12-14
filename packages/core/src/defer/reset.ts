@@ -51,8 +51,9 @@ function resetDeferBlock(lView: LView, tNode: TNode): void {
     return;
   }
 
-  // States only move forward, so reset the block to its initial state.
-  lDetails[DEFER_BLOCK_STATE] = DeferBlockInternalState.Initial;
+  // States only move forward, so move the block back. Not to `Initial`: `@error` stays rendered
+  // while loading, and the `when` trigger would render `@placeholder` or trigger the block again.
+  lDetails[DEFER_BLOCK_STATE] = DeferBlockInternalState.Reset;
   lDetails[NEXT_DEFER_BLOCK_STATE] = null;
   lDetails[SSR_BLOCK_STATE] = null;
 
