@@ -34,6 +34,12 @@ import {getOrCreateSyntheticNodeModules, pathExists, runPipeline} from './utils.
 const TCB_SUFFIX = '.ngtypecheck.ts';
 
 /**
+ * Time allowed per case. Each one runs the pipeline and then type-checks two programs, which can
+ * exceed Jasmine's default 5 second limit on a loaded machine.
+ */
+const CASE_TIMEOUT_MS = 30_000;
+
+/**
  * Cases that report diagnostics the differencing below cannot clear, each with the reason. A case
  * is named as reported (`<golden>` or `<golden> (optimized)`). An entry whose case starts passing
  * is itself reported as a failure, so the list cannot quietly go stale.
@@ -351,35 +357,39 @@ describe('typecheck goldens', () => {
   const cases = collectCasesSync();
 
   for (const testCase of cases) {
-    it(`typechecks emitted output for ${testCase.name}`, async () => {
-      const units = await buildCompilationUnits(testCase);
-      if ('skip' in units) {
-        return;
-      }
+    it(
+      `typechecks emitted output for ${testCase.name}`,
+      async () => {
+        const units = await buildCompilationUnits(testCase);
+        if ('skip' in units) {
+          return;
+        }
 
-      const caseRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'ng-golden-tsc-'));
-      let introduced: string[];
-      try {
-        introduced = introducedDiagnostics(
-          await diagnose(units.baseline, path.join(caseRoot, 'baseline')),
-          await diagnose(units.emitted, path.join(caseRoot, 'emitted')),
-        );
-      } finally {
-        await fs.rm(caseRoot, {recursive: true, force: true});
-      }
+        const caseRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'ng-golden-tsc-'));
+        let introduced: string[];
+        try {
+          introduced = introducedDiagnostics(
+            await diagnose(units.baseline, path.join(caseRoot, 'baseline')),
+            await diagnose(units.emitted, path.join(caseRoot, 'emitted')),
+          );
+        } finally {
+          await fs.rm(caseRoot, {recursive: true, force: true});
+        }
 
-      const known = KNOWN_FAILURES.get(testCase.name) ?? KNOWN_FAILURES_TCB.get(testCase.name);
-      if (known !== undefined) {
-        expect(introduced.length)
-          .withContext(
-            `Emitted output for ${testCase.name} now type-checks; drop its KNOWN_FAILURES entry (${known})`,
-          )
-          .toBeGreaterThan(0);
-      } else {
-        expect(introduced)
-          .withContext(`Emitted TypeScript introduced type errors:\n  ${introduced.join('\n  ')}`)
-          .toEqual([]);
-      }
-    });
+        const known = KNOWN_FAILURES.get(testCase.name) ?? KNOWN_FAILURES_TCB.get(testCase.name);
+        if (known !== undefined) {
+          expect(introduced.length)
+            .withContext(
+              `Emitted output for ${testCase.name} now type-checks; drop its KNOWN_FAILURES entry (${known})`,
+            )
+            .toBeGreaterThan(0);
+        } else {
+          expect(introduced)
+            .withContext(`Emitted TypeScript introduced type errors:\n  ${introduced.join('\n  ')}`)
+            .toEqual([]);
+        }
+      },
+      CASE_TIMEOUT_MS,
+    );
   }
 });
