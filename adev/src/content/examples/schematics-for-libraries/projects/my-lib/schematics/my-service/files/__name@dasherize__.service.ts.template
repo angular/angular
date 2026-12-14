@@ -1,5 +1,5 @@
 // #docregion template
-import { Service } from '@angular/core';
+import { Service, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 
 @Service()

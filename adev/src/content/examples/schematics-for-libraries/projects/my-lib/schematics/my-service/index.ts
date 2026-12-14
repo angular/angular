@@ -12,7 +12,7 @@ import {
   mergeWith,
 } from '@angular-devkit/schematics';
 
-import {strings, normalize, virtualFs, workspaces} from '@angular-devkit/core';
+import {strings, normalize, workspaces} from '@angular-devkit/core';
 // #enddocregion schematics-imports
 
 import {Schema as MyServiceSchema} from './schema';
@@ -21,11 +21,7 @@ import {Schema as MyServiceSchema} from './schema';
 function createHost(tree: Tree): workspaces.WorkspaceHost {
   return {
     async readFile(path: string): Promise<string> {
-      const data = tree.read(path);
-      if (!data) {
-        throw new SchematicsException('File not found.');
-      }
-      return virtualFs.fileBufferToString(data);
+      return tree.readText(path);
     },
     async writeFile(path: string, data: string): Promise<void> {
       return tree.overwrite(path, data);

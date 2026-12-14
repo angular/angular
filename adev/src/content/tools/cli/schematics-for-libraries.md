@@ -85,6 +85,12 @@ To tell the library how to build the schematics, add a `tsconfig.schematics.json
    | `rootDir` | Specifies that your `schematics` folder contains the input files to be compiled.                                 |
    | `outDir`  | Maps to the library's output folder. By default, this is the `dist/my-lib` folder at the root of your workspace. |
 
+1. Add a `package.json` file to the `schematics` folder to mark your schematics as CommonJS.
+   The `ng build` command outputs your library as ES modules (`"type": "module"` in `dist/my-lib/package.json`).
+   Without this file, Node.js loads your compiled schematics as ES modules too.
+
+   <docs-code header="projects/my-lib/schematics/package.json (Module Format)" path="adev/src/content/examples/schematics-for-libraries/projects/my-lib/schematics/package.json"/>
+
 1. To make sure your schematics source files get compiled into the library bundle, add the following scripts to the `package.json` file in your library project's root folder \(`projects/my-lib`\).
 
    <docs-code header="projects/my-lib/package.json (Build Scripts)" path="adev/src/content/examples/schematics-for-libraries/projects/my-lib/package.json"/>
@@ -151,7 +157,7 @@ Schematic templates support special syntax to execute code and variable substitu
 
    ```ts {header: "projects/my-lib/schematics/my-service/files/__name@dasherize__.service.ts.template (Schematic Template)"}
 
-   import { Service } from '@angular/core';
+   import { Service, inject } from '@angular/core';
    import { HttpClient } from '@angular/common/http';
 
    @Service()
@@ -210,8 +216,6 @@ The `Tree` methods give you access to the complete file tree in your workspace, 
    Add the following code to your factory function.
 
    <docs-code header="projects/my-lib/schematics/my-service/index.ts (Schema Import)" path="adev/src/content/examples/schematics-for-libraries/projects/my-lib/schematics/my-service/index.ts" region="workspace"/>
-
-   Be sure to check that the context exists and throw the appropriate error.
 
 1. Now that you have the project name, use it to retrieve the project-specific configuration information.
 
