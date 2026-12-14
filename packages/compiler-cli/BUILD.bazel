@@ -7,7 +7,6 @@ package(default_visibility = ["//visibility:public"])
 PUBLIC_TARGETS = [
     ":compiler-cli",
     "//packages/compiler-cli/private:private",
-    "//packages/compiler-cli/private:hybrid_preprocessor",
     "//packages/compiler-cli/src/ngtsc/diagnostics:error_code",
     "//packages/compiler-cli/linker:linker",
     "//packages/compiler-cli/linker/babel:babel",
@@ -45,7 +44,6 @@ esbuild(
         "//packages/compiler-cli/linker/babel:files",
         "//packages/compiler-cli/private:files",
         "//packages/compiler-cli/private:hybrid_analysis",
-        "//packages/compiler-cli/private:hybrid_preprocessor_files",
     ],
     external = [
         "@angular/compiler",

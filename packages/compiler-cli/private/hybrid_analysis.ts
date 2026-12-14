@@ -6,18 +6,8 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-export {
-  type TemplateDiagnostic,
-  type SourceMapping,
-  type SymbolReference,
-  SymbolKind,
-} from '../src/ngtsc/typecheck/api';
-export {RegistryDomSchemaChecker} from '../src/ngtsc/typecheck/src/dom';
-export {Environment} from '../src/ngtsc/typecheck/src/environment';
-export {ImportManager} from '../src/ngtsc/translator';
-export {type ReferenceEmitter} from '../src/ngtsc/imports';
-export * from './hybrid_preprocessor';
-export type {ReflectionHost, ClassDeclaration} from '../src/ngtsc/reflection';
+export {type SymbolReference, SymbolKind} from '../src/ngtsc/typecheck/api';
+export type {ClassDeclaration} from '../src/ngtsc/reflection';
 export {
   findSourceLocation,
   findTypeCheckBlock,
@@ -37,5 +27,3 @@ export {
   SymbolBoundTarget,
   SymbolDirectiveMeta,
 } from '../src/ngtsc/typecheck/src/template_symbol_builder';
-
-export * from '../src/ngtsc/indexer';
