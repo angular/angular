@@ -8,9 +8,12 @@
 import {
   type ɵControlDirectiveHost as ControlDirectiveHost,
   type Signal,
+  untracked,
   type WritableSignal,
 } from '@angular/core';
 import type {ValidationError} from '../api/rules';
+import type {FieldNode} from '../field/node';
+import {shallowArrayEquals} from '../util/array';
 import {createParser} from '../util/parser';
 import {
   bindingUpdated,
@@ -43,12 +46,32 @@ export function nativeControlCreate(
   let updateMode = false;
   const input = parent.nativeFormElement;
 
+  // The value last read from this control, kept until the next update pass. The control already
+  // shows it, possibly as unfinished text (`60.`) that writing the value back would destroy.
+  // An edit is never `undefined`.
+  let ownEditValue: unknown;
+  // The field that edit was made in, plus its path snapshot. Kept after the update pass if the
+  // write was skipped, as the text has to be replaced once the control is bound to another field,
+  // even one of equal value. Comparing `(root, pathKeys)` as a fallback avoids treating an
+  // immutable array rebuild (which recreates the `FieldNode` at the same path) as a field switch.
+  let ownEditNode: FieldNode | undefined;
+  let ownEditPath: readonly string[] | undefined;
+
   // TODO: (perf) ok to always create this?
   const parser = createParser(
     // Read from the model value
     () => parent.state().value(),
     // Write to the buffered "control value"
-    (rawValue: unknown) => parent.state().controlValue.set(rawValue),
+    (rawValue: unknown) => {
+      const node = parent.state() as unknown as FieldNode;
+      if (untracked(node.structure.isOrphaned)) {
+        return;
+      }
+      ownEditNode = node;
+      ownEditPath = untracked(node.structure.pathKeys);
+      ownEditValue = rawValue;
+      node.controlValue.set(rawValue);
+    },
     // Our parse function doesn't care about the raw value that gets passed in,
     // It just reads the newly parsed value directly off the input element.
     (_rawValue: unknown) => getNativeControlValue(input, parent.state().value, validityMonitor),
@@ -57,6 +80,9 @@ export function nativeControlCreate(
   parseErrorsSource.set(parser.errors);
   parent.onReset = () => {
     parser.reset();
+    ownEditNode = undefined;
+    ownEditPath = undefined;
+    ownEditValue = undefined;
     const value = parent.state().value();
     bindings['controlValue'] = value;
     setNativeControlValue(input, value);
@@ -133,8 +159,23 @@ export function nativeControlCreate(
     const radioValueChanged =
       input.type === 'radio' && bindingUpdated(bindings, 'radioValue', input.value);
 
-    if (controlValueChanged || radioValueChanged) {
+    const node = state as unknown as FieldNode;
+    const sameField =
+      ownEditNode === node ||
+      (ownEditNode !== undefined &&
+        ownEditNode.structure.root === node.structure.root &&
+        shallowArrayEquals(ownEditPath!, untracked(node.structure.pathKeys)));
+    const isOwnEdit =
+      ownEditValue !== undefined && sameField && Object.is(ownEditValue, controlValue);
+    const showsOtherField = ownEditNode !== undefined && !sameField;
+    ownEditValue = undefined;
+
+    if ((controlValueChanged && !isOwnEdit) || radioValueChanged || showsOtherField) {
+      ownEditNode = undefined;
+      ownEditPath = undefined;
       setNativeControlValue(input, controlValue);
+    } else if (sameField && ownEditNode !== node) {
+      ownEditNode = node;
     }
 
     updateMode = true;
