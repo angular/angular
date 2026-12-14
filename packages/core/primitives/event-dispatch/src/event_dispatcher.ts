@@ -25,6 +25,12 @@ export type Replayer = (eventInfoWrappers: Event[]) => void;
 export const PROPAGATION_STOPPED_SYMBOL: unique symbol =
   /* @__PURE__ */ Symbol.for('propagationStopped');
 
+/** Internal symbols used to patch an `Event` only once, even across separate bundles. */
+export const PREPARED_FOR_BUBBLING_SYMBOL: unique symbol =
+  /* @__PURE__ */ Symbol.for('preparedForBubbling');
+export const PREPARED_FOR_REPLAY_SYMBOL: unique symbol =
+  /* @__PURE__ */ Symbol.for('preparedForReplay');
+
 /** Extra event phases beyond what the browser provides. */
 export const EventPhase = {
   REPLAY: 101,
@@ -44,6 +50,8 @@ const COMPOSED_PATH_ERROR_MESSAGE = `\`composedPath\` called during event replay
 declare global {
   interface Event {
     [PROPAGATION_STOPPED_SYMBOL]?: boolean;
+    [PREPARED_FOR_BUBBLING_SYMBOL]?: boolean;
+    [PREPARED_FOR_REPLAY_SYMBOL]?: boolean;
   }
 }
 
@@ -84,6 +92,10 @@ export class EventDispatcher {
       prepareEventForReplay(eventInfoWrapper);
     }
     prepareEventForBubbling(eventInfoWrapper);
+    // An earlier dispatch of the same `Event`, for example by a nested app, may have stopped it.
+    if (propagationStopped(eventInfoWrapper)) {
+      return;
+    }
     while (eventInfoWrapper.getAction()) {
       prepareEventForDispatch(eventInfoWrapper);
       // If this is a capture event, ONLY dispatch if the action element is the target.
@@ -104,6 +116,10 @@ export class EventDispatcher {
 
 function prepareEventForBubbling(eventInfoWrapper: EventInfoWrapper) {
   const event = eventInfoWrapper.getEvent();
+  if (event[PREPARED_FOR_BUBBLING_SYMBOL]) {
+    return;
+  }
+  event[PREPARED_FOR_BUBBLING_SYMBOL] = true;
   const originalStopPropagation = eventInfoWrapper.getEvent().stopPropagation.bind(event);
   const stopPropagation = () => {
     event[PROPAGATION_STOPPED_SYMBOL] = true;
@@ -121,9 +137,13 @@ function propagationStopped(eventInfoWrapper: EventInfoWrapper) {
 function prepareEventForReplay(eventInfoWrapper: EventInfoWrapper) {
   const event = eventInfoWrapper.getEvent();
   const target = eventInfoWrapper.getTargetElement();
-  const originalPreventDefault = event.preventDefault.bind(event);
   patchEventInstance(event, 'target', target);
   patchEventInstance(event, 'eventPhase', EventPhase.REPLAY);
+  if (event[PREPARED_FOR_REPLAY_SYMBOL]) {
+    return;
+  }
+  event[PREPARED_FOR_REPLAY_SYMBOL] = true;
+  const originalPreventDefault = event.preventDefault.bind(event);
   patchEventInstance(event, 'preventDefault', () => {
     originalPreventDefault();
     throw new Error(
@@ -141,10 +161,7 @@ function prepareEventForDispatch(eventInfoWrapper: EventInfoWrapper) {
   const event = eventInfoWrapper.getEvent();
   const currentTarget = eventInfoWrapper.getAction()?.element;
   if (currentTarget) {
-    patchEventInstance(event, 'currentTarget', currentTarget, {
-      // `currentTarget` is going to get reassigned every dispatch.
-      configurable: true,
-    });
+    patchEventInstance(event, 'currentTarget', currentTarget);
   }
 }
 
@@ -169,13 +186,9 @@ function prepareEventForDispatch(eventInfoWrapper: EventInfoWrapper) {
  *    either to fill in information that the browser may have removed, or to throw errors in methods
  *    that no longer behave as expected.
  */
-function patchEventInstance<T>(
-  event: Event,
-  property: string,
-  value: T,
-  {configurable = false}: {configurable?: boolean} = {},
-) {
-  Object.defineProperty(event, property, {value, configurable});
+function patchEventInstance<T>(event: Event, property: string, value: T) {
+  // The same `Event` can be dispatched more than once, for example by two apps on one page.
+  Object.defineProperty(event, property, {value, configurable: true});
 }
 
 /**
