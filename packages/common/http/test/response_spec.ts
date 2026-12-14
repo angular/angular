@@ -7,7 +7,13 @@
  */
 
 import {HttpHeaders} from '../src/headers';
-import {HttpEvent, HttpEventType, HttpResponse, HttpStatusCode} from '../src/response';
+import {
+  HttpErrorResponse,
+  HttpEvent,
+  HttpEventType,
+  HttpResponse,
+  HttpStatusCode,
+} from '../src/response';
 
 describe('HttpResponse', () => {
   describe('constructor()', () => {
@@ -115,5 +121,50 @@ describe('HttpResponse', () => {
         const partialText: string | undefined = httpEvent.partialText;
       }
     });
+  });
+});
+
+describe('HttpErrorResponse', () => {
+  it('redacts credentials in the error message', () => {
+    const error = new HttpErrorResponse({
+      url: 'https://user:secret@example.com/path?q=1',
+      status: 500,
+      statusText: 'Server Error',
+    });
+    expect(error.message).not.toContain('user:secret');
+    expect(error.message).not.toContain('secret');
+    expect(error.message).toContain('https://****:****@example.com/path?q=1');
+  });
+
+  it('redacts a username without a password', () => {
+    const error = new HttpErrorResponse({
+      url: 'https://token@example.com/path',
+      status: 500,
+    });
+    expect(error.message).not.toContain('token');
+    expect(error.message).toContain('https://****@example.com/path');
+  });
+
+  it('keeps URLs without credentials unchanged', () => {
+    const error = new HttpErrorResponse({
+      url: 'https://example.com/path?q=1',
+      status: 500,
+    });
+    expect(error.message).toContain('https://example.com/path?q=1');
+  });
+
+  it('keeps relative URLs unchanged', () => {
+    const error = new HttpErrorResponse({url: '/api/test', status: 500});
+    expect(error.message).toContain('/api/test');
+  });
+
+  it('redacts credentials for parse errors', () => {
+    const error = new HttpErrorResponse({
+      url: 'https://user:secret@example.com/path',
+      status: 200,
+    });
+    expect(error.message).toContain('Http failure during parsing for');
+    expect(error.message).not.toContain('secret');
+    expect(error.message).toContain('https://****:****@example.com/path');
   });
 });

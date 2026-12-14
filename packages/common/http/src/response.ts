@@ -9,6 +9,33 @@
 import {HttpHeaders} from './headers';
 
 /**
+ * Replaces the userinfo component of a URL with asterisks so that credentials
+ * embedded in the URL are not exposed in error messages.
+ */
+function redactUrlCredentials(url: string): string {
+  try {
+    const parsed = new URL(url);
+    if (!parsed.username && !parsed.password) {
+      return url;
+    }
+    if (parsed.username) {
+      parsed.username = '****';
+    }
+    if (parsed.password) {
+      parsed.password = '****';
+    }
+    return parsed.toString();
+  } catch {
+    const match = /^((?:[a-z][a-z0-9+.-]*:)?\/\/)([^/?#@]*)@/i.exec(url);
+    if (!match) {
+      return url;
+    }
+    const userinfo = match[2].includes(':') ? '****:****' : '****';
+    return `${match[1]}${userinfo}@${url.slice(match[0].length)}`;
+  }
+}
+
+/**
  * Type enumeration for the different kinds of `HttpEvent`.
  *
  * @see [Receiving raw progress event](guide/http/making-requests#receiving-raw-progress-events)
@@ -423,13 +450,12 @@ export class HttpErrorResponse extends HttpResponseBase implements Error {
     // If the response was successful, then this was a parse error. Otherwise, it was
     // a protocol-level failure of some sort. Either the request failed in transit
     // or the server returned an unsuccessful status code.
+    const url = init.url ? redactUrlCredentials(init.url) : '(unknown url)';
     if (this.status >= 200 && this.status < 300) {
-      this.message = `Http failure during parsing for ${init.url || '(unknown url)'}`;
+      this.message = `Http failure during parsing for ${url}`;
     } else {
       // TODO: Cleanup G3 to update the tests that rely on having the status text in the Error message.
-      this.message = `Http failure response for ${init.url || '(unknown url)'}: ${init.status} ${
-        init.statusText
-      }`;
+      this.message = `Http failure response for ${url}: ${init.status} ${init.statusText}`;
     }
     this.error = init.error || null;
   }
