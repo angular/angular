@@ -8,6 +8,7 @@ ts_project(
     deps = [
         "//vscode-ng-language-service:node_modules/@types/jasmine",
         "//vscode-ng-language-service:node_modules/@types/vscode",
+        "//vscode-ng-language-service:node_modules/vscode-languageclient",
         "//vscode-ng-language-service:node_modules/vscode-languageserver-textdocument",
         "//vscode-ng-language-service/client/src",
     ],
