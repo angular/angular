@@ -809,6 +809,37 @@ describe('Image directive', () => {
       const img = nativeElement.querySelector('img')!;
       expect(img.getAttribute('loading')).toBe('lazy');
     });
+
+    it('should keep the `loading` attribute on destroy when the image has not loaded', async () => {
+      setupTestingModule();
+
+      const template = '<img ngSrc="path/img.png" width="150" height="50">';
+      const fixture = createTestComponent(template);
+      await fixture.whenStable();
+
+      const img = (fixture.nativeElement as HTMLElement).querySelector('img')!;
+      Object.defineProperty(img, 'complete', {value: false});
+
+      fixture.destroy();
+
+      expect(img.getAttribute('loading')).toBe('lazy');
+    });
+
+    it('should remove the `loading` attribute on destroy when the image has loaded', async () => {
+      setupTestingModule();
+
+      const template = '<img ngSrc="path/img.png" width="150" height="50">';
+      const fixture = createTestComponent(template);
+      await fixture.whenStable();
+
+      const img = (fixture.nativeElement as HTMLElement).querySelector('img')!;
+      Object.defineProperty(img, 'complete', {value: true});
+      Object.defineProperty(img, 'naturalWidth', {value: 150});
+
+      fixture.destroy();
+
+      expect(img.hasAttribute('loading')).toBe(false);
+    });
   });
 
   describe('decoding attribute', () => {
