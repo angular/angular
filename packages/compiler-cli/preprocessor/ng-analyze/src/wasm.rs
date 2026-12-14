@@ -150,6 +150,46 @@ impl WasmAnalyzer {
     }
 }
 
+fn parse_wasm_options(
+    options_json: &str,
+) -> Result<(AnalyzerOptions, Option<Vec<crate::host::ModuleRef>>), String> {
+    let mut raw: serde_json::Value =
+        serde_json::from_str(options_json).map_err(|e| e.to_string())?;
+    let entry_refs: Option<Vec<crate::host::ModuleRef>> = match raw
+        .as_object_mut()
+        .and_then(|obj| obj.remove("entryPoints"))
+    {
+        Some(serde_json::Value::Null) | None => None,
+        Some(val) => Some(serde_json::from_value(val).map_err(|e| e.to_string())?),
+    };
+    let options: AnalyzerOptions = serde_json::from_value(raw).map_err(|e| e.to_string())?;
+    Ok((options, entry_refs))
+}
+
+/// Whether this build includes the built-in filesystem host (the `default-fs-host` feature).
+///
+/// A host-only build returns `false`: it can only be constructed with `use_batching_host` and
+/// without a `host_fs`. The JavaScript loader reads this before constructing an analyzer, so a
+/// host-only build that is asked to run without an `AnalyzerHost` is reported up front.
+#[wasm_bindgen]
+pub fn supports_default_fs_host() -> bool {
+    cfg!(feature = "default-fs-host")
+}
+
+impl WasmAnalyzer {
+    fn from_analyzer(analyzer: Analyzer) -> Self {
+        Self {
+            analyzer: Arc::new(analyzer),
+            next_id: 1,
+            active_stream_id: Mutex::new(None),
+            receivers: BTreeMap::new(),
+            metadata_receivers: BTreeMap::new(),
+            resource_receivers: BTreeMap::new(),
+        }
+    }
+}
+
+#[cfg(feature = "default-fs-host")]
 #[wasm_bindgen]
 impl WasmAnalyzer {
     /// Constructs an analyzer backed either by `BatchingHost` (`use_batching_host == Some(true)`)
@@ -160,17 +200,7 @@ impl WasmAnalyzer {
         host_fs: Option<crate::physical_fs::JsHostFs>,
         use_batching_host: Option<bool>,
     ) -> Result<WasmAnalyzer, String> {
-        let mut raw: serde_json::Value =
-            serde_json::from_str(options_json).map_err(|e| e.to_string())?;
-        let entry_refs: Option<Vec<crate::host::ModuleRef>> = match raw
-            .as_object_mut()
-            .and_then(|obj| obj.remove("entryPoints"))
-        {
-            Some(serde_json::Value::Null) | None => None,
-            Some(val) => Some(serde_json::from_value(val).map_err(|e| e.to_string())?),
-        };
-        let options: AnalyzerOptions =
-            serde_json::from_value(raw).map_err(|e| e.to_string())?;
+        let (options, entry_refs) = parse_wasm_options(options_json)?;
 
         let analyzer = if use_batching_host == Some(true) {
             if host_fs.is_some() {
@@ -189,16 +219,43 @@ impl WasmAnalyzer {
             Analyzer::new_core_with_physical_fs_and_entry_refs(options, entry_refs, physical)?
         };
 
-        Ok(Self {
-            analyzer: Arc::new(analyzer),
-            next_id: 1,
-            active_stream_id: Mutex::new(None),
-            receivers: BTreeMap::new(),
-            metadata_receivers: BTreeMap::new(),
-            resource_receivers: BTreeMap::new(),
-        })
+        Ok(Self::from_analyzer(analyzer))
     }
+}
 
+#[cfg(not(feature = "default-fs-host"))]
+#[wasm_bindgen]
+impl WasmAnalyzer {
+    /// Constructs a host-only analyzer backed by `BatchingHost` (compiled without
+    /// `default-fs-host`). Keeps the same 3-argument JS constructor shape as the default build and
+    /// rejects `host_fs` or `use_batching_host != Some(true)` with a clear error.
+    #[wasm_bindgen(constructor)]
+    pub fn new(
+        options_json: &str,
+        host_fs: JsValue,
+        use_batching_host: Option<bool>,
+    ) -> Result<WasmAnalyzer, String> {
+        let (options, entry_refs) = parse_wasm_options(options_json)?;
+        if !host_fs.is_undefined() && !host_fs.is_null() {
+            return Err(
+                "host_fs is not supported in host-only WebAssembly builds; configure an AnalyzerHost instead"
+                    .to_string(),
+            );
+        }
+        if use_batching_host != Some(true) {
+            return Err(
+                "This WebAssembly build requires an AnalyzerHost (default-fs-host feature is disabled)"
+                    .to_string(),
+            );
+        }
+        let (analyzer, _) =
+            Analyzer::new_core_with_batching_host_and_entry_refs(options, entry_refs)?;
+        Ok(Self::from_analyzer(analyzer))
+    }
+}
+
+#[wasm_bindgen]
+impl WasmAnalyzer {
     pub fn analyze(&mut self) -> Result<u32, String> {
         let rx = self.analyzer.analyze_core(get_local_spawner())?;
         let id = self.next_id;

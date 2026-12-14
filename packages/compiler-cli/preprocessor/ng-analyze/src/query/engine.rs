@@ -3,8 +3,10 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 
+#[cfg(feature = "default-fs-host")]
 use crate::ResourceResolverFs;
 use futures::future::{BoxFuture, FutureExt};
+#[cfg(feature = "default-fs-host")]
 use oxc_resolver::ResolverGeneric;
 use tracing::Instrument;
 
@@ -154,6 +156,7 @@ pub struct QueryEngine {
 }
 
 impl QueryEngine {
+    #[cfg(feature = "default-fs-host")]
     pub fn new<Fs: ResourceResolverFs + Clone + 'static>(
         fs: Fs,
         resolver: Arc<ResolverGeneric<Fs>>,
@@ -181,6 +184,7 @@ impl QueryEngine {
         )
     }
 
+    #[cfg(feature = "default-fs-host")]
     #[allow(clippy::too_many_arguments)]
     pub fn new_with_options<Fs: ResourceResolverFs + Clone + 'static>(
         fs: Fs,
@@ -279,6 +283,7 @@ impl QueryEngine {
         })
     }
 
+    #[cfg(feature = "default-fs-host")]
     pub fn new_default<Fs: ResourceResolverFs + Clone + 'static>(
         fs: Fs,
         resolver: Arc<ResolverGeneric<Fs>>,

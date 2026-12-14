@@ -1,9 +1,13 @@
+#[cfg(feature = "default-fs-host")]
 use crate::fs::OverlayFileSystem;
 use crate::query::keys::QueryKey;
 use crate::query::{FileId, QueryContext};
 use crate::resource_registry::ResourceRegistry;
+#[cfg(feature = "default-fs-host")]
 use crate::tsconfig_resolution;
-use crate::utils::{create_resolver_with_fs, is_compilation_root, is_ts_file};
+#[cfg(feature = "default-fs-host")]
+use crate::utils::create_resolver_with_fs;
+use crate::utils::{is_compilation_root, is_ts_file};
 use crate::{
     AnalysisResult, AnalyzerOptions, CompilationChunk, FileData, FileInvalidation, FileUpdate,
 };
@@ -12,6 +16,7 @@ use futures::prelude::*;
 use futures::stream::FuturesUnordered;
 use futures::task::{Spawn, SpawnExt};
 use futures::StreamExt;
+#[cfg(feature = "default-fs-host")]
 use oxc_resolver::FileSystem;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -261,25 +266,145 @@ enum MetadataAttemptOutcome<T> {
 #[cfg(feature = "napi")]
 use napi_derive::napi;
 
+enum HostBackend {
+    Batching(Arc<crate::host::BatchingHost>),
+    #[cfg(feature = "default-fs-host")]
+    DefaultFs {
+        fs: OverlayFileSystem,
+        /// The tsconfig, re-read after file updates for the `.d.ts` files it lists and, while
+        /// `roots_from_tsconfig`, for its root files.
+        tsconfig_path: Option<PathBuf>,
+        /// Whether the roots still come from the tsconfig (no explicit `entry_points`, and
+        /// `set_entry_points` not called).
+        roots_from_tsconfig: AtomicBool,
+    },
+    #[cfg(feature = "default-fs-host")]
+    HybridFs {
+        fs: OverlayFileSystem,
+        batch_host: Arc<crate::host::BatchingHost>,
+        caps: crate::host::HostCapabilities,
+        /// The tsconfig, re-read after file updates for the `.d.ts` files it lists and, while
+        /// `roots_from_tsconfig`, for its root files.
+        tsconfig_path: Option<PathBuf>,
+        /// Whether the roots still come from the tsconfig (no explicit `entry_points`, and
+        /// `set_entry_points` not called).
+        roots_from_tsconfig: AtomicBool,
+    },
+}
+
+/// Where `update_file_content` / `invalidate_files` store file overlays.
+enum OverlayBackend<'a> {
+    Batching(&'a Arc<crate::host::BatchingHost>),
+    #[cfg(feature = "default-fs-host")]
+    Fs(&'a OverlayFileSystem),
+}
+
+impl HostBackend {
+    /// Whether `update_file_content` / `invalidate_files` store file overlays in `BatchingHost`
+    /// rather than `OverlayFileSystem` (`true` for pure `BatchingHost` and for `HybridFsHost`
+    /// when `load` is delegated to the batching host).
+    fn uses_batching_overlays(&self) -> bool {
+        match self {
+            HostBackend::Batching(_) => true,
+            #[cfg(feature = "default-fs-host")]
+            HostBackend::DefaultFs { .. } => false,
+            #[cfg(feature = "default-fs-host")]
+            HostBackend::HybridFs { caps, .. } => caps.load,
+        }
+    }
+
+    fn batching_host(&self) -> Option<&Arc<crate::host::BatchingHost>> {
+        match self {
+            HostBackend::Batching(host) => Some(host),
+            #[cfg(feature = "default-fs-host")]
+            HostBackend::HybridFs { batch_host, .. } => Some(batch_host),
+            #[cfg(feature = "default-fs-host")]
+            HostBackend::DefaultFs { .. } => None,
+        }
+    }
+
+    fn overlay(&self) -> OverlayBackend<'_> {
+        match self {
+            HostBackend::Batching(host) => OverlayBackend::Batching(host),
+            #[cfg(feature = "default-fs-host")]
+            HostBackend::HybridFs {
+                batch_host, caps, ..
+            } if caps.load => OverlayBackend::Batching(batch_host),
+            #[cfg(feature = "default-fs-host")]
+            HostBackend::DefaultFs { fs, .. } | HostBackend::HybridFs { fs, .. } => {
+                OverlayBackend::Fs(fs)
+            }
+        }
+    }
+
+    #[cfg(feature = "default-fs-host")]
+    fn fs(&self) -> Option<&OverlayFileSystem> {
+        match self {
+            HostBackend::Batching(_) => None,
+            HostBackend::DefaultFs { fs, .. } | HostBackend::HybridFs { fs, .. } => Some(fs),
+        }
+    }
+
+    #[cfg(feature = "default-fs-host")]
+    fn tsconfig_state(&self) -> Option<(&OverlayFileSystem, Option<&Path>, &AtomicBool)> {
+        match self {
+            HostBackend::Batching(_) => None,
+            HostBackend::DefaultFs {
+                fs,
+                tsconfig_path,
+                roots_from_tsconfig,
+            }
+            | HostBackend::HybridFs {
+                fs,
+                tsconfig_path,
+                roots_from_tsconfig,
+                ..
+            } => Some((fs, tsconfig_path.as_deref(), roots_from_tsconfig)),
+        }
+    }
+
+    fn canonical_root(&self, path: &Path) -> PathBuf {
+        match self {
+            HostBackend::Batching(_) => crate::fs::normalize_path_structural(path).into_owned(),
+            #[cfg(feature = "default-fs-host")]
+            HostBackend::DefaultFs { fs, .. } | HostBackend::HybridFs { fs, .. } => {
+                canonical_root_with_fs(path, fs)
+            }
+        }
+    }
+
+    fn metadata_fs(&self) -> MetadataFs {
+        MetadataFs {
+            #[cfg(feature = "default-fs-host")]
+            fs: self.fs().cloned(),
+        }
+    }
+}
+
+#[derive(Clone)]
+struct MetadataFs {
+    #[cfg(feature = "default-fs-host")]
+    fs: Option<OverlayFileSystem>,
+}
+
+impl MetadataFs {
+    fn is_missing_in_sync_fs(&self, engine: &crate::query::QueryEngine, path: &Path) -> bool {
+        #[cfg(feature = "default-fs-host")]
+        if let Some(fs) = &self.fs {
+            return engine.is_synchronous_host() && !fs.metadata(path).is_ok_and(|m| m.is_file());
+        }
+        let _ = (engine, path);
+        false
+    }
+}
+
 #[cfg_attr(feature = "napi", napi)]
 pub struct Analyzer {
     resource_registry: Arc<ResourceRegistry>,
-    fs: OverlayFileSystem,
-    batching_host: Option<Arc<crate::host::BatchingHost>>,
-    /// Whether `update_file_content` / `invalidate_files` store file overlays in `batching_host`
-    /// rather than `self.fs` (`true` for pure `BatchingHost` and for `HybridFsHost` when `load`
-    /// is delegated to JS).
-    uses_batching_overlays: bool,
+    backend: HostBackend,
     engine: Arc<crate::query::QueryEngine>,
     active_handles: Arc<RwLock<Vec<futures::future::RemoteHandle<()>>>>,
     metadata_mutations: Arc<MetadataMutationState>,
-
-    /// The tsconfig, re-read after file updates for the `.d.ts` files it lists and, while
-    /// `roots_from_tsconfig`, for its root files.
-    tsconfig_path: Option<PathBuf>,
-    /// Whether the roots still come from the tsconfig (no explicit `entry_points`, and
-    /// `set_entry_points` not called).
-    roots_from_tsconfig: AtomicBool,
     entrypoints: Arc<RwLock<Vec<PathBuf>>>,
     current_cancel_token: RwLock<Option<CancellationToken>>,
     merged_compiler_options: serde_json::Map<String, serde_json::Value>,
@@ -291,10 +416,51 @@ enum ResolvedEntryPoint {
     Virtual(String),
 }
 
-enum HostSetup {
-    DefaultFs,
-    PureBatching(Arc<crate::host::BatchingHost>),
-    HybridFs(Arc<crate::host::BatchingHost>, crate::host::HostCapabilities),
+/// Values loaded from `tsconfig.json` (or their defaults when no tsconfig is used).
+struct TsconfigDefaults {
+    #[cfg(feature = "default-fs-host")]
+    preserve_symlinks: bool,
+    use_host_for_import_generation: bool,
+    generate_extra_imports_in_local_mode: bool,
+    compile_non_exported_classes: bool,
+    enable_hmr: bool,
+    strict_standalone: bool,
+    compile_poisoned_components: bool,
+    strict_injection_parameters: bool,
+    implicit_standalone: bool,
+    emit_declaration_only: bool,
+    experimental_local_compilation: bool,
+    is_angular_core_compilation: Option<bool>,
+    #[cfg(feature = "default-fs-host")]
+    files: Vec<PathBuf>,
+    root_dirs: Option<Vec<PathBuf>>,
+    workspace_name: Option<String>,
+    merged_compiler_options: serde_json::Map<String, serde_json::Value>,
+}
+
+impl Default for TsconfigDefaults {
+    fn default() -> Self {
+        Self {
+            #[cfg(feature = "default-fs-host")]
+            preserve_symlinks: false,
+            use_host_for_import_generation: false,
+            generate_extra_imports_in_local_mode: false,
+            compile_non_exported_classes: true,
+            enable_hmr: false,
+            strict_standalone: false,
+            compile_poisoned_components: false,
+            strict_injection_parameters: false,
+            implicit_standalone: true,
+            emit_declaration_only: false,
+            experimental_local_compilation: false,
+            is_angular_core_compilation: None,
+            #[cfg(feature = "default-fs-host")]
+            files: Vec::new(),
+            root_dirs: None,
+            workspace_name: None,
+            merged_compiler_options: serde_json::Map::new(),
+        }
+    }
 }
 
 /// Every setting an [`Analyzer`] is built from, after merging explicit [`AnalyzerOptions`] over
@@ -303,22 +469,27 @@ enum HostSetup {
 struct EffectiveConfig {
     /// The tsconfig, if any. After construction it is re-read for its file list, and the module
     /// resolver reads its `paths`/`baseUrl` mappings.
+    #[cfg(feature = "default-fs-host")]
     tsconfig_path: Option<PathBuf>,
     /// Explicit `entry_points`, which replace the tsconfig's root files. Not yet canonicalized
-    /// (that needs the configured `fs`).
+    /// (that needs the configured backend).
     entry_points: Option<Vec<ResolvedEntryPoint>>,
     /// The tsconfig's file list (root files and `.d.ts` files), empty without a tsconfig. Its
     /// `.d.ts` files are used even when `entry_points` replace its roots.
+    #[cfg(feature = "default-fs-host")]
     tsconfig_files: Vec<PathBuf>,
     r3_symbols_file: Option<PathBuf>,
     /// `angular_core_compilation` > `angularCompilerOptions._isAngularCoreCompilation` > `true`
     /// with an explicit `r3_symbols_file` > none (detected from `r3_symbols.ts` by the engine).
     angular_core_compilation: Option<bool>,
     /// `default_host.preserve_symlinks` > `compilerOptions.preserveSymlinks` > `false`.
+    #[cfg(feature = "default-fs-host")]
     preserve_symlinks: bool,
     /// `default_host.root_dirs` > `compilerOptions.rootDirs` > `[tsconfig dir]` > none.
+    #[cfg(feature = "default-fs-host")]
     merge_root_dirs: Vec<PathBuf>,
     /// `default_host.node_modules_path_override` > `node_modules_path_override`.
+    #[cfg(feature = "default-fs-host")]
     node_modules_path_override: Option<String>,
     /// `workspace_name` > `angularCompilerOptions.workspaceName` (or `bazelOptions`).
     workspace_name: Option<String>,
@@ -338,25 +509,60 @@ struct EffectiveConfig {
 }
 
 impl EffectiveConfig {
+    #[cfg(feature = "default-fs-host")]
     fn resolve(options: AnalyzerOptions, fs: &OverlayFileSystem) -> Result<Self, String> {
         Self::resolve_with_entry_refs(options, None, fs)
     }
 
+    #[cfg(feature = "default-fs-host")]
     fn resolve_with_entry_refs(
         options: AnalyzerOptions,
         entry_refs: Option<Vec<crate::host::ModuleRef>>,
         fs: &OverlayFileSystem,
     ) -> Result<Self, String> {
-        let tsconfig_path = options.tsconfig_path.map(PathBuf::from);
-        let resolved = match &tsconfig_path {
-            Some(path) => Some(
-                tracing::info_span!("ResolveTsconfig")
+        let tsconfig_path = options.tsconfig_path.clone().map(PathBuf::from);
+        let tsconfig = match &tsconfig_path {
+            Some(path) => {
+                let r = tracing::info_span!("ResolveTsconfig")
                     .in_scope(|| tsconfig_resolution::load_and_resolve_tsconfig(path, fs))
-                    .map_err(|e| e.to_string())?,
-            ),
-            None => None,
+                    .map_err(|e| e.to_string())?;
+                TsconfigDefaults {
+                    preserve_symlinks: r.preserve_symlinks,
+                    use_host_for_import_generation: r.use_host_for_import_generation,
+                    generate_extra_imports_in_local_mode: r.generate_extra_imports_in_local_mode,
+                    compile_non_exported_classes: r.compile_non_exported_classes,
+                    enable_hmr: r.enable_hmr,
+                    strict_standalone: r.strict_standalone,
+                    compile_poisoned_components: r.compile_poisoned_components,
+                    strict_injection_parameters: r.strict_injection_parameters,
+                    implicit_standalone: r.implicit_standalone,
+                    emit_declaration_only: r.emit_declaration_only,
+                    experimental_local_compilation: r.experimental_local_compilation,
+                    is_angular_core_compilation: r.is_angular_core_compilation,
+                    files: r.files,
+                    root_dirs: r.compiler_options.root_dirs,
+                    workspace_name: r.workspace_name,
+                    merged_compiler_options: r.merged_compiler_options,
+                }
+            }
+            None => TsconfigDefaults::default(),
         };
+        Self::resolve_from_parts(options, entry_refs, tsconfig_path, tsconfig)
+    }
 
+    fn resolve_without_tsconfig(
+        options: AnalyzerOptions,
+        entry_refs: Option<Vec<crate::host::ModuleRef>>,
+    ) -> Result<Self, String> {
+        Self::resolve_from_parts(options, entry_refs, None, TsconfigDefaults::default())
+    }
+
+    fn resolve_from_parts(
+        options: AnalyzerOptions,
+        entry_refs: Option<Vec<crate::host::ModuleRef>>,
+        tsconfig_path: Option<PathBuf>,
+        tsconfig: TsconfigDefaults,
+    ) -> Result<Self, String> {
         // Relative paths resolve against the tsconfig directory; without a tsconfig there is no
         // base to resolve them against.
         let base_dir = tsconfig_path
@@ -380,64 +586,44 @@ impl EffectiveConfig {
                 .collect()
         };
 
-        // A tsconfig-provided flag, or its default without a tsconfig.
-        let tsconfig_flag = |pick: fn(&tsconfig_resolution::ResolvedTsConfig) -> bool, default| {
-            resolved.as_ref().map_or(default, pick)
-        };
         let default_host = options.default_host.unwrap_or_default();
+        #[cfg(feature = "default-fs-host")]
         let preserve_symlinks = default_host
             .preserve_symlinks
-            .unwrap_or_else(|| tsconfig_flag(|r| r.preserve_symlinks, false));
+            .unwrap_or(tsconfig.preserve_symlinks);
         let use_host_for_import_generation = options
             .use_host_for_import_generation
-            .unwrap_or_else(|| tsconfig_flag(|r| r.use_host_for_import_generation, false));
+            .unwrap_or(tsconfig.use_host_for_import_generation);
         let generate_extra_imports_in_local_mode = options
             .generate_extra_imports_in_local_mode
-            .unwrap_or_else(|| tsconfig_flag(|r| r.generate_extra_imports_in_local_mode, false));
+            .unwrap_or(tsconfig.generate_extra_imports_in_local_mode);
         let compile_non_exported_classes = options
             .compile_non_exported_classes
-            .unwrap_or_else(|| tsconfig_flag(|r| r.compile_non_exported_classes, true));
-        let enable_hmr = options
-            .enable_hmr
-            .unwrap_or_else(|| tsconfig_flag(|r| r.enable_hmr, false));
+            .unwrap_or(tsconfig.compile_non_exported_classes);
+        let enable_hmr = options.enable_hmr.unwrap_or(tsconfig.enable_hmr);
         let strict_standalone = options
             .strict_standalone
-            .unwrap_or_else(|| tsconfig_flag(|r| r.strict_standalone, false));
+            .unwrap_or(tsconfig.strict_standalone);
         let use_poisoned_data = options
             .use_poisoned_data
-            .unwrap_or_else(|| tsconfig_flag(|r| r.compile_poisoned_components, false));
+            .unwrap_or(tsconfig.compile_poisoned_components);
         let strict_injection_parameters = options
             .strict_injection_parameters
-            .unwrap_or_else(|| tsconfig_flag(|r| r.strict_injection_parameters, false));
+            .unwrap_or(tsconfig.strict_injection_parameters);
         let implicit_standalone = options
             .implicit_standalone
-            .unwrap_or_else(|| tsconfig_flag(|r| r.implicit_standalone, true));
-        let emit_declaration_only = tsconfig_flag(|r| r.emit_declaration_only, false);
-        let experimental_local_compilation =
-            tsconfig_flag(|r| r.experimental_local_compilation, false);
+            .unwrap_or(tsconfig.implicit_standalone);
+        let emit_declaration_only = tsconfig.emit_declaration_only;
+        let experimental_local_compilation = tsconfig.experimental_local_compilation;
         let angular_core_compilation = options
             .angular_core_compilation
-            .or_else(|| {
-                resolved
-                    .as_ref()
-                    .and_then(|r| r.is_angular_core_compilation)
-            })
+            .or(tsconfig.is_angular_core_compilation)
             .or_else(|| options.r3_symbols_file.is_some().then_some(true));
-
-        let (tsconfig_files, tsconfig_root_dirs, tsconfig_workspace_name, merged_compiler_options) =
-            match resolved {
-                Some(r) => (
-                    r.files,
-                    r.compiler_options.root_dirs,
-                    r.workspace_name,
-                    r.merged_compiler_options,
-                ),
-                None => (Vec::new(), None, None, serde_json::Map::new()),
-            };
 
         let mut merge_root_dirs = match default_host.root_dirs {
             Some(dirs) => absolutize_all(dirs)?,
-            None => tsconfig_root_dirs
+            None => tsconfig
+                .root_dirs
                 .unwrap_or_default()
                 .into_iter()
                 .map(absolutize)
@@ -482,18 +668,22 @@ impl EffectiveConfig {
 
         Ok(Self {
             entry_points,
-            tsconfig_files,
+            #[cfg(feature = "default-fs-host")]
+            tsconfig_files: tsconfig.files,
             r3_symbols_file: options
                 .r3_symbols_file
                 .map(|path| absolutize(PathBuf::from(path)))
                 .transpose()?,
             angular_core_compilation,
+            #[cfg(feature = "default-fs-host")]
             preserve_symlinks,
+            #[cfg(feature = "default-fs-host")]
             merge_root_dirs,
+            #[cfg(feature = "default-fs-host")]
             node_modules_path_override: default_host
                 .node_modules_path_override
                 .or(options.node_modules_path_override),
-            workspace_name: options.workspace_name.or(tsconfig_workspace_name),
+            workspace_name: options.workspace_name.or(tsconfig.workspace_name),
             import_prefix_roots,
             use_host_for_import_generation,
             generate_extra_imports_in_local_mode,
@@ -505,13 +695,15 @@ impl EffectiveConfig {
             implicit_standalone,
             emit_declaration_only,
             experimental_local_compilation,
+            #[cfg(feature = "default-fs-host")]
             tsconfig_path,
-            merged_compiler_options,
+            merged_compiler_options: tsconfig.merged_compiler_options,
         })
     }
 }
 
 impl Analyzer {
+    #[cfg(feature = "default-fs-host")]
     pub fn new_core(options: AnalyzerOptions) -> Result<Self, String> {
         let physical = std::sync::Arc::new(crate::physical_fs::default_physical_fs());
         Self::new_core_with_physical_fs(options, physical)
@@ -519,6 +711,7 @@ impl Analyzer {
 
     /// Like [`Self::new_core`], but with an explicit physical filesystem (used by the WASM build to
     /// supply a JS-backed filesystem).
+    #[cfg(feature = "default-fs-host")]
     pub fn new_core_with_physical_fs(
         options: AnalyzerOptions,
         physical: std::sync::Arc<dyn crate::physical_fs::PhysicalFs>,
@@ -529,6 +722,7 @@ impl Analyzer {
     /// Like [`Self::new_core_with_physical_fs`], accepting [`crate::host::ModuleRef`] entry points
     /// so [`crate::host::IdKind::Virtual`] roots bypass path validation while path roots still
     /// resolve against `tsconfig_path`.
+    #[cfg(feature = "default-fs-host")]
     pub fn new_core_with_physical_fs_and_entry_refs(
         options: AnalyzerOptions,
         entry_refs: Option<Vec<crate::host::ModuleRef>>,
@@ -553,13 +747,19 @@ impl Analyzer {
         }
     }
 
+    #[cfg(feature = "default-fs-host")]
     pub fn new_core_with_fs(
         options: AnalyzerOptions,
         fs: OverlayFileSystem,
     ) -> Result<Self, String> {
         let config = EffectiveConfig::resolve(options, &fs)?;
-        let analyzer = tracing::info_span!("ConstructAnalyzer")
-            .in_scope(|| Self::construct(config, fs, HostSetup::DefaultFs));
+        let backend = HostBackend::DefaultFs {
+            fs,
+            tsconfig_path: config.tsconfig_path.clone(),
+            roots_from_tsconfig: AtomicBool::new(config.entry_points.is_none()),
+        };
+        let analyzer =
+            tracing::info_span!("ConstructAnalyzer").in_scope(|| Self::construct(config, backend));
         Ok(analyzer)
     }
 
@@ -567,6 +767,7 @@ impl Analyzer {
     /// `oxc_resolver`, and `OverlayFileSystem`/`PhysicalFs` handle all operations not opted into
     /// `caps`, while opted-in callbacks (such as `transform_style`) suspend through
     /// [`crate::host::BatchingHost`].
+    #[cfg(feature = "default-fs-host")]
     pub fn new_core_with_physical_fs_and_hybrid_host(
         options: AnalyzerOptions,
         entry_refs: Option<Vec<crate::host::ModuleRef>>,
@@ -595,17 +796,22 @@ impl Analyzer {
             }
         }
         let config = EffectiveConfig::resolve_with_entry_refs(options, entry_refs, &fs)?;
-        let analyzer = tracing::info_span!("ConstructAnalyzer").in_scope(|| {
-            Self::construct(config, fs, HostSetup::HybridFs(batching_host.clone(), caps))
-        });
+        let backend = HostBackend::HybridFs {
+            fs,
+            batch_host: batching_host.clone(),
+            caps,
+            tsconfig_path: config.tsconfig_path.clone(),
+            roots_from_tsconfig: AtomicBool::new(config.entry_points.is_none()),
+        };
+        let analyzer =
+            tracing::info_span!("ConstructAnalyzer").in_scope(|| Self::construct(config, backend));
         Ok((analyzer, batching_host))
     }
 
-    /// Construct an analyzer backed by [`crate::host::BatchingHost`] over
-    /// [`crate::physical_fs::NoopFs`].
+    /// Construct an analyzer backed solely by [`crate::host::BatchingHost`].
     ///
     /// Every resolution and content read goes through `BatchingHost` (plus any proactive
-    /// `virtual_files` / `updateFileContent` overlay entries); no physical filesystem is consulted.
+    /// `virtual_files` / `updateFileContent` overlay entries); no filesystem backend is constructed.
     pub fn new_core_with_batching_host(
         options: AnalyzerOptions,
     ) -> Result<(Self, Arc<crate::host::BatchingHost>), String> {
@@ -635,60 +841,60 @@ impl Analyzer {
                 );
             }
         }
-        let fs = OverlayFileSystem::new_with_allowed_sources_and_fs(
-            None,
-            Arc::new(crate::physical_fs::NoopFs),
-        );
-        let config = EffectiveConfig::resolve_with_entry_refs(options, entry_refs, &fs)?;
-        let analyzer = tracing::info_span!("ConstructAnalyzer").in_scope(|| {
-            Self::construct(config, fs, HostSetup::PureBatching(batching_host.clone()))
-        });
+        let config = EffectiveConfig::resolve_without_tsconfig(options, entry_refs)?;
+        let analyzer = tracing::info_span!("ConstructAnalyzer")
+            .in_scope(|| Self::construct(config, HostBackend::Batching(batching_host.clone())));
         Ok((analyzer, batching_host))
     }
 
+    #[cfg(feature = "default-fs-host")]
     pub fn new_core_with_fs_and_entry_refs(
         options: AnalyzerOptions,
         entry_refs: Option<Vec<crate::host::ModuleRef>>,
         fs: OverlayFileSystem,
     ) -> Result<Self, String> {
         let config = EffectiveConfig::resolve_with_entry_refs(options, entry_refs, &fs)?;
-        let analyzer = tracing::info_span!("ConstructAnalyzer")
-            .in_scope(|| Self::construct(config, fs, HostSetup::DefaultFs));
+        let backend = HostBackend::DefaultFs {
+            fs,
+            tsconfig_path: config.tsconfig_path.clone(),
+            roots_from_tsconfig: AtomicBool::new(config.entry_points.is_none()),
+        };
+        let analyzer =
+            tracing::info_span!("ConstructAnalyzer").in_scope(|| Self::construct(config, backend));
         Ok(analyzer)
     }
 
-    /// Build the analyzer from fully merged settings. Order matters: the symlink mode and the
-    /// `rootDirs` must be set on `fs` before entry points are canonicalized through it.
-    fn construct(
-        config: EffectiveConfig,
-        fs: OverlayFileSystem,
-        host_setup: HostSetup,
-    ) -> Self {
-        fs.set_preserve_symlinks(config.preserve_symlinks);
-        fs.set_root_dirs(config.merge_root_dirs);
+    /// Build the analyzer from fully merged settings. Order matters: when backed by an
+    /// `OverlayFileSystem`, the symlink mode and `rootDirs` must be set on `fs` before entry points
+    /// are canonicalized through it.
+    fn construct(config: EffectiveConfig, backend: HostBackend) -> Self {
+        #[cfg(feature = "default-fs-host")]
+        if let Some(fs) = backend.fs() {
+            fs.set_preserve_symlinks(config.preserve_symlinks);
+            fs.set_root_dirs(config.merge_root_dirs);
+        }
 
-        let uses_batching_overlays = match &host_setup {
-            HostSetup::DefaultFs => false,
-            HostSetup::PureBatching(_) => true,
-            HostSetup::HybridFs(_, caps) => caps.load,
-        };
-
-        let roots_from_tsconfig = config.entry_points.is_none();
         let (entrypoints, virtual_entry_ids, dts_files) = match config.entry_points {
             Some(entry_points) => {
-                let (roots, virtual_ids) =
-                    compilation_roots(entry_points, &fs, uses_batching_overlays);
+                let (roots, virtual_ids) = compilation_roots(entry_points, &backend);
+                #[cfg(feature = "default-fs-host")]
                 let dts = tsconfig_dts_files(config.tsconfig_files);
+                #[cfg(not(feature = "default-fs-host"))]
+                let dts = Vec::new();
                 (roots, virtual_ids, dts)
             }
-            None => {
-                let (roots, dts) = partition_tsconfig_files(config.tsconfig_files, &fs);
-                (roots, Vec::new(), dts)
-            }
+            None => match &backend {
+                HostBackend::Batching(_) => (Vec::new(), Vec::new(), Vec::new()),
+                #[cfg(feature = "default-fs-host")]
+                HostBackend::DefaultFs { fs, .. } | HostBackend::HybridFs { fs, .. } => {
+                    let (roots, dts) = partition_tsconfig_files(config.tsconfig_files, fs);
+                    (roots, Vec::new(), dts)
+                }
+            },
         };
         let r3_symbols_file = config
             .r3_symbols_file
-            .map(|path| canonical_root(&path, &fs));
+            .map(|path| backend.canonical_root(&path));
         let entrypoints_lock = Arc::new(RwLock::new(entrypoints));
 
         let resource_registry = Arc::new(ResourceRegistry::default());
@@ -703,30 +909,40 @@ impl Analyzer {
             _ => Arc::new(ApfImportStrategy::new()),
         };
 
-        let (batching_host, host): (
-            Option<Arc<crate::host::BatchingHost>>,
-            Arc<dyn crate::host::AnalysisHost>,
-        ) = match host_setup {
-            HostSetup::PureBatching(batch_host) => (Some(batch_host.clone()), batch_host),
-            HostSetup::DefaultFs => {
+        let host: Arc<dyn crate::host::AnalysisHost> = match &backend {
+            HostBackend::Batching(batch_host) => batch_host.clone(),
+            #[cfg(feature = "default-fs-host")]
+            HostBackend::DefaultFs {
+                fs, tsconfig_path, ..
+            } => {
                 let resolver = Arc::new(create_resolver_with_fs(
-                    config.tsconfig_path.as_deref(),
+                    tsconfig_path.as_deref(),
                     fs.clone(),
                     config.preserve_symlinks,
                     config.node_modules_path_override,
                 ));
-                (None, Arc::new(crate::host::DefaultFsHost::new(fs.clone(), resolver)))
+                Arc::new(crate::host::DefaultFsHost::new(fs.clone(), resolver))
             }
-            HostSetup::HybridFs(batch_host, caps) => {
+            #[cfg(feature = "default-fs-host")]
+            HostBackend::HybridFs {
+                fs,
+                batch_host,
+                caps,
+                tsconfig_path,
+                ..
+            } => {
                 let resolver = Arc::new(create_resolver_with_fs(
-                    config.tsconfig_path.as_deref(),
+                    tsconfig_path.as_deref(),
                     fs.clone(),
                     config.preserve_symlinks,
                     config.node_modules_path_override,
                 ));
                 let fs_host = crate::host::DefaultFsHost::new(fs.clone(), resolver);
-                let hybrid = crate::host::HybridFsHost::new(fs_host, batch_host.clone(), caps);
-                (Some(batch_host), Arc::new(hybrid))
+                Arc::new(crate::host::HybridFsHost::new(
+                    fs_host,
+                    batch_host.clone(),
+                    *caps,
+                ))
             }
         };
 
@@ -757,14 +973,10 @@ impl Analyzer {
 
         Analyzer {
             resource_registry,
-            fs,
-            batching_host,
-            uses_batching_overlays,
+            backend,
             engine,
             active_handles: Arc::new(RwLock::new(Vec::new())),
             metadata_mutations: Arc::new(MetadataMutationState::new()),
-            tsconfig_path: config.tsconfig_path,
-            roots_from_tsconfig: AtomicBool::new(roots_from_tsconfig),
             entrypoints: entrypoints_lock,
             current_cancel_token: RwLock::new(None),
             merged_compiler_options: config.merged_compiler_options,
@@ -772,13 +984,7 @@ impl Analyzer {
     }
 
     pub fn batching_host(&self) -> Option<&Arc<crate::host::BatchingHost>> {
-        self.batching_host.as_ref()
-    }
-
-    fn overlay_batching_host(&self) -> Option<&Arc<crate::host::BatchingHost>> {
-        self.uses_batching_overlays
-            .then_some(self.batching_host.as_ref())
-            .flatten()
+        self.backend.batching_host()
     }
 
     /// Access the underlying query engine.
@@ -787,8 +993,14 @@ impl Analyzer {
     }
 
     /// Access the virtual filesystem overlay.
+    ///
+    /// Panics if the analyzer was constructed with a pure [`crate::host::BatchingHost`] (which has
+    /// no filesystem overlay).
+    #[cfg(feature = "default-fs-host")]
     pub fn fs(&self) -> &OverlayFileSystem {
-        &self.fs
+        self.backend
+            .fs()
+            .expect("Analyzer::fs() requires a filesystem-backed host")
     }
 
     /// The program's files in TypeScript's `Program.getSourceFiles()` order (see
@@ -1090,8 +1302,13 @@ impl Analyzer {
     /// go through [`Self::lookup_host_file_content_core`] + `AnalyzerHost.load`.
     pub fn get_file_content_core(&self, file_path: String) -> Result<String, String> {
         self.ensure_synchronous_host()?;
-        let path = PathBuf::from(&file_path);
-        self.fs.read_to_string(&path).map_err(|e| e.to_string())
+        #[cfg(feature = "default-fs-host")]
+        if let Some(fs) = self.backend.fs() {
+            let path = PathBuf::from(&file_path);
+            return fs.read_to_string(&path).map_err(|e| e.to_string());
+        }
+        let _ = file_path;
+        Err(crate::host::SYNC_HOST_REQUIRED_MSG.to_string())
     }
 
     /// Return cached source text for `file_path` without triggering any asynchronous host I/O.
@@ -1100,8 +1317,11 @@ impl Analyzer {
     /// (`BatchingHost`) hosts checks the proactive/inline overlay cache and completed `ParseFile`
     /// cache.
     pub fn cached_module_source(&self, file_path: &str) -> Option<String> {
+        #[cfg(feature = "default-fs-host")]
         if self.is_synchronous_host() {
-            return self.fs.read_to_string(Path::new(file_path)).ok();
+            if let Some(fs) = self.backend.fs() {
+                return fs.read_to_string(Path::new(file_path)).ok();
+            }
         }
         self.lookup_host_file_content_core(file_path.to_owned())
             .ok()
@@ -1113,11 +1333,13 @@ impl Analyzer {
     /// Uses cached overlay or parsed text first, falling back to `AnalysisHost::load` for
     /// uncached modules under asynchronous hosts, or `OverlayFileSystem` under synchronous hosts.
     pub async fn read_module_source_async(&self, file_path: &str) -> Result<String, String> {
-        if !self.uses_batching_overlays {
-            return self
-                .fs
-                .read_to_string(Path::new(file_path))
-                .map_err(|e| format!("Cannot read {file_path}: {e}"));
+        #[cfg(feature = "default-fs-host")]
+        if !self.backend.uses_batching_overlays() {
+            if let Some(fs) = self.backend.fs() {
+                return fs
+                    .read_to_string(Path::new(file_path))
+                    .map_err(|e| format!("Cannot read {file_path}: {e}"));
+            }
         }
         let lookup = self.lookup_host_file_content_core(file_path.to_owned())?;
         if let Some(code) = lookup.code {
@@ -1147,7 +1369,7 @@ impl Analyzer {
         &self,
         file_path: String,
     ) -> Result<crate::host::HostFileContentLookup, String> {
-        let Some(batch_host) = &self.batching_host else {
+        let Some(batch_host) = self.batching_host() else {
             return Err(
                 "lookupHostFileContent requires an analyzer configured with a host".to_string(),
             );
@@ -1194,7 +1416,8 @@ impl Analyzer {
     ) -> Result<Option<AnalysisResult>, String> {
         self.ensure_synchronous_host()?;
         let module_ref = crate::ModuleRef::Path(file_path);
-        let Some(file_id) = resolve_metadata_target(&self.engine, &self.fs, &module_ref) else {
+        let metadata_fs = self.backend.metadata_fs();
+        let Some(file_id) = resolve_metadata_target(&self.engine, &metadata_fs, &module_ref) else {
             return Ok(None);
         };
         Ok(self.engine.get_metadata_for_file_id_blocking(file_id))
@@ -1239,13 +1462,15 @@ impl Analyzer {
                 {
                     return path;
                 }
-                crate::fs::path_to_string(self.canonical_host_path(Path::new(&path)))
+                #[cfg(feature = "default-fs-host")]
+                if let Some(fs) = self.backend.fs() {
+                    return crate::fs::path_to_string(
+                        fs.canonicalize_without_root_dirs(Path::new(&path)),
+                    );
+                }
+                path
             })
             .collect()
-    }
-
-    fn canonical_host_path(&self, path: &Path) -> PathBuf {
-        self.fs.canonicalize_without_root_dirs(path)
     }
 
     fn resolve_update_kind(
@@ -1275,25 +1500,30 @@ impl Analyzer {
         let mut paths_to_invalidate = Vec::new();
         let mut structural_paths = Vec::new();
         let mut files_created = false;
+        #[cfg_attr(not(feature = "default-fs-host"), allow(unused_mut))]
         let mut config_changed = false;
 
         for update in updates {
             let kind = self.resolve_update_kind(&update.file_path, update.id_kind);
             if kind == crate::host::IdKind::Virtual {
-                let path = PathBuf::from(&update.file_path);
                 let module_id = crate::host::ModuleId::from(update.file_path.as_str());
                 let prev_virtual_fid = self.engine.get_virtual_if_interned(&update.file_path);
                 let is_virtual_resource = self
                     .resource_registry
                     .has_virtual_resource(&update.file_path);
-                let existed = if let Some(batch_host) = self.overlay_batching_host() {
-                    batch_host.has_overlay(&module_id)
-                        || prev_virtual_fid
-                            .is_some_and(|fid| self.engine.cached_parsed_source(fid).is_some())
-                        || is_virtual_resource
-                } else {
-                    prev_virtual_fid.is_some()
-                        && (!self.engine.is_synchronous_host() || self.fs.metadata(&path).is_ok())
+                let existed = match self.backend.overlay() {
+                    OverlayBackend::Batching(batch_host) => {
+                        batch_host.has_overlay(&module_id)
+                            || prev_virtual_fid
+                                .is_some_and(|fid| self.engine.cached_parsed_source(fid).is_some())
+                            || is_virtual_resource
+                    }
+                    #[cfg(feature = "default-fs-host")]
+                    OverlayBackend::Fs(fs) => {
+                        prev_virtual_fid.is_some()
+                            && (!self.engine.is_synchronous_host()
+                                || fs.metadata(Path::new(&update.file_path)).is_ok())
+                    }
                 };
                 files_created |= !existed;
                 let file_id = if prev_virtual_fid.is_some()
@@ -1310,14 +1540,23 @@ impl Analyzer {
                 } else {
                     None
                 };
-                if let Some(batch_host) = self.overlay_batching_host() {
-                    batch_host.upsert_overlay(
-                        module_id.clone(),
-                        Arc::from(update.content.as_str()),
-                        update.format,
-                    );
-                } else if self.engine.is_synchronous_host() {
-                    self.fs.upsert_file(path.clone(), update.content.clone());
+                match self.backend.overlay() {
+                    OverlayBackend::Batching(batch_host) => {
+                        batch_host.upsert_overlay(
+                            module_id.clone(),
+                            Arc::from(update.content.as_str()),
+                            update.format,
+                        );
+                    }
+                    #[cfg(feature = "default-fs-host")]
+                    OverlayBackend::Fs(fs) => {
+                        if self.engine.is_synchronous_host() {
+                            fs.upsert_file(
+                                PathBuf::from(&update.file_path),
+                                update.content.clone(),
+                            );
+                        }
+                    }
                 }
                 paths_to_invalidate.push(update.file_path.clone());
                 self.handle_template_change(
@@ -1333,62 +1572,65 @@ impl Analyzer {
             }
 
             let raw_path = PathBuf::from(&update.file_path);
-            if let Some(batch_host) = self.overlay_batching_host() {
-                let norm_path = crate::fs::normalize_path_structural(&raw_path).into_owned();
-                let norm_str = crate::fs::path_to_string(norm_path.clone());
-                let interned_fid = self.engine.get_interned_file_id(&norm_path);
-                let module_id = match interned_fid {
-                    Some(fid) => self.engine.lookup_id(fid),
-                    None => crate::host::ModuleId::from(norm_str.as_str()),
-                };
-                let existed = batch_host.has_overlay(&module_id)
-                    || interned_fid
-                        .is_some_and(|fid| self.engine.cached_parsed_source(fid).is_some())
-                    || self
-                        .resource_registry
-                        .has_resource(&module_id, crate::host::IdKind::Path);
-                if !existed {
-                    files_created = true;
-                    structural_paths.push(crate::fs::normalize_path(&norm_path).into_owned());
-                }
-                if update.format.is_some() {
-                    let (_, kind_evicted) = self.engine.intern_updated(
-                        &module_id,
-                        crate::host::IdKind::Path,
+            match self.backend.overlay() {
+                OverlayBackend::Batching(batch_host) => {
+                    let norm_path = crate::fs::normalize_path_structural(&raw_path).into_owned();
+                    let norm_str = crate::fs::path_to_string(norm_path.clone());
+                    let interned_fid = self.engine.get_interned_file_id(&norm_path);
+                    let module_id = match interned_fid {
+                        Some(fid) => self.engine.lookup_id(fid),
+                        None => crate::host::ModuleId::from(norm_str.as_str()),
+                    };
+                    let existed = batch_host.has_overlay(&module_id)
+                        || interned_fid
+                            .is_some_and(|fid| self.engine.cached_parsed_source(fid).is_some())
+                        || self
+                            .resource_registry
+                            .has_resource(&module_id, crate::host::IdKind::Path);
+                    if !existed {
+                        files_created = true;
+                        structural_paths.push(crate::fs::normalize_path(&norm_path).into_owned());
+                    }
+                    if update.format.is_some() {
+                        let (_, kind_evicted) = self.engine.intern_updated(
+                            &module_id,
+                            crate::host::IdKind::Path,
+                            update.format,
+                        );
+                        self.push_evicted_paths(kind_evicted, &mut paths_to_invalidate);
+                    }
+                    batch_host.upsert_overlay(
+                        module_id.clone(),
+                        Arc::from(update.content.as_str()),
                         update.format,
                     );
-                    self.push_evicted_paths(kind_evicted, &mut paths_to_invalidate);
+                    paths_to_invalidate.push(module_id.as_str().to_owned());
+                    self.invalidate_changed_path(&norm_path, &mut paths_to_invalidate);
                 }
-                batch_host.upsert_overlay(
-                    module_id.clone(),
-                    Arc::from(update.content.as_str()),
-                    update.format,
-                );
-                paths_to_invalidate.push(module_id.as_str().to_owned());
-                self.invalidate_changed_path(&norm_path, &mut paths_to_invalidate);
-                continue;
-            }
+                #[cfg(feature = "default-fs-host")]
+                OverlayBackend::Fs(fs) => {
+                    let path = fs.canonicalize_without_root_dirs(&raw_path);
+                    if !fs.exists_without_root_dirs(&path) {
+                        files_created = true;
+                        structural_paths.push(crate::fs::normalize_path(&path).into_owned());
+                    }
+                    config_changed |= path
+                        .extension()
+                        .is_some_and(|ext| ext.eq_ignore_ascii_case("json"));
+                    if update.format.is_some() {
+                        let (_, kind_evicted) = self.engine.intern_updated(
+                            &crate::host::ModuleId::from_path(&path),
+                            crate::host::IdKind::Path,
+                            update.format,
+                        );
+                        self.push_evicted_paths(kind_evicted, &mut paths_to_invalidate);
+                    }
+                    fs.upsert_file(path.clone(), update.content.clone());
 
-            let path = self.fs.canonicalize_without_root_dirs(&raw_path);
-            if !self.fs.exists_without_root_dirs(&path) {
-                files_created = true;
-                structural_paths.push(crate::fs::normalize_path(&path).into_owned());
+                    paths_to_invalidate.push(path.to_string_lossy().into_owned());
+                    self.invalidate_changed_path(&path, &mut paths_to_invalidate);
+                }
             }
-            config_changed |= path
-                .extension()
-                .is_some_and(|ext| ext.eq_ignore_ascii_case("json"));
-            if update.format.is_some() {
-                let (_, kind_evicted) = self.engine.intern_updated(
-                    &crate::host::ModuleId::from_path(&path),
-                    crate::host::IdKind::Path,
-                    update.format,
-                );
-                self.push_evicted_paths(kind_evicted, &mut paths_to_invalidate);
-            }
-            self.fs.upsert_file(path.clone(), update.content.clone());
-
-            paths_to_invalidate.push(path.to_string_lossy().into_owned());
-            self.invalidate_changed_path(&path, &mut paths_to_invalidate);
         }
 
         self.finalize_file_updates(
@@ -1410,6 +1652,7 @@ impl Analyzer {
         let mut ts_paths_to_invalidate = Vec::new();
         let mut structural_paths = Vec::new();
         let mut files_created_or_deleted = false;
+        #[cfg_attr(not(feature = "default-fs-host"), allow(unused_mut))]
         let mut config_changed = false;
 
         for update in updates {
@@ -1420,17 +1663,20 @@ impl Analyzer {
             files_created_or_deleted |= is_structural;
             let kind = self.resolve_update_kind(&update.file_path, update.id_kind);
             if kind == crate::host::IdKind::Virtual {
-                let path = PathBuf::from(&update.file_path);
                 let module_id = crate::host::ModuleId::from(update.file_path.as_str());
                 let prev_virtual_fid = self.engine.get_virtual_if_interned(&update.file_path);
                 let is_pure_virtual_resource = prev_virtual_fid.is_none()
                     && self
                         .resource_registry
                         .has_virtual_resource(&update.file_path);
-                if let Some(batch_host) = self.overlay_batching_host() {
-                    batch_host.remove_overlay(&module_id);
-                } else {
-                    self.fs.remove_virtual_file(&path);
+                match self.backend.overlay() {
+                    OverlayBackend::Batching(batch_host) => {
+                        batch_host.remove_overlay(&module_id);
+                    }
+                    #[cfg(feature = "default-fs-host")]
+                    OverlayBackend::Fs(fs) => {
+                        fs.remove_virtual_file(Path::new(&update.file_path));
+                    }
                 }
                 self.resource_registry
                     .unregister_owner(&module_id, crate::host::IdKind::Virtual);
@@ -1473,25 +1719,29 @@ impl Analyzer {
             if is_structural {
                 structural_paths.push(crate::fs::normalize_path(&raw_path).into_owned());
             }
-            let path = if let Some(batch_host) = self.overlay_batching_host() {
-                let norm_path = crate::fs::normalize_path_structural(&raw_path).into_owned();
-                let norm_str = crate::fs::path_to_string(norm_path.clone());
-                let norm_id = crate::host::ModuleId::from(norm_str.as_str());
-                batch_host.remove_overlay(&norm_id);
-                if let Some(fid) = self.engine.get_interned_file_id(&norm_path) {
-                    let canonical_id = self.engine.lookup_id(fid);
-                    if canonical_id != norm_id {
-                        batch_host.remove_overlay(&canonical_id);
+            let path = match self.backend.overlay() {
+                OverlayBackend::Batching(batch_host) => {
+                    let norm_path = crate::fs::normalize_path_structural(&raw_path).into_owned();
+                    let norm_str = crate::fs::path_to_string(norm_path.clone());
+                    let norm_id = crate::host::ModuleId::from(norm_str.as_str());
+                    batch_host.remove_overlay(&norm_id);
+                    if let Some(fid) = self.engine.get_interned_file_id(&norm_path) {
+                        let canonical_id = self.engine.lookup_id(fid);
+                        if canonical_id != norm_id {
+                            batch_host.remove_overlay(&canonical_id);
+                        }
                     }
+                    norm_path
                 }
-                norm_path
-            } else {
-                let canonical = self.fs.canonicalize_without_root_dirs(&raw_path);
-                self.fs.remove_virtual_file(&canonical);
-                config_changed |= canonical
-                    .extension()
-                    .is_some_and(|ext| ext.eq_ignore_ascii_case("json"));
-                canonical
+                #[cfg(feature = "default-fs-host")]
+                OverlayBackend::Fs(fs) => {
+                    let canonical = fs.canonicalize_without_root_dirs(&raw_path);
+                    fs.remove_virtual_file(&canonical);
+                    config_changed |= canonical
+                        .extension()
+                        .is_some_and(|ext| ext.eq_ignore_ascii_case("json"));
+                    canonical
+                }
             };
             if is_structural {
                 let norm_canonical = crate::fs::normalize_path(&path).into_owned();
@@ -1538,9 +1788,13 @@ impl Analyzer {
         config_changed: bool,
         structural_paths: &[PathBuf],
     ) -> Result<Vec<String>, String> {
+        #[cfg(feature = "default-fs-host")]
         if structure_changed {
-            self.fs.clear_allowed_cache();
+            if let Some(fs) = self.backend.fs() {
+                fs.clear_allowed_cache();
+            }
         }
+        #[cfg(feature = "default-fs-host")]
         if structure_changed || config_changed {
             self.re_resolve_entrypoints(&mut invalidated_paths);
         }
@@ -1561,18 +1815,20 @@ impl Analyzer {
     /// Re-read the tsconfig's file list, which changes when files matching its `include` globs are
     /// added or removed. Its `.d.ts` files are always applied; its root files only while the roots
     /// come from the tsconfig.
+    #[cfg(feature = "default-fs-host")]
     fn re_resolve_entrypoints(&self, invalidated_paths: &mut Vec<String>) {
-        let Some(tsconfig_path) = &self.tsconfig_path else {
+        let Some((fs, Some(tsconfig_path), roots_from_tsconfig)) = self.backend.tsconfig_state()
+        else {
             return;
         };
         let Ok(resolved_config) =
-            tsconfig_resolution::load_and_resolve_tsconfig(tsconfig_path, &self.fs)
+            tsconfig_resolution::load_and_resolve_tsconfig(tsconfig_path, fs)
         else {
             return;
         };
         let files = resolved_config.files;
-        let (roots, dts_files) = if self.roots_from_tsconfig.load(Ordering::SeqCst) {
-            let (roots, dts_files) = partition_tsconfig_files(files, &self.fs);
+        let (roots, dts_files) = if roots_from_tsconfig.load(Ordering::SeqCst) {
+            let (roots, dts_files) = partition_tsconfig_files(files, fs);
             (Some(roots), dts_files)
         } else {
             (None, tsconfig_dts_files(files))
@@ -1613,7 +1869,10 @@ impl Analyzer {
 
         let _mutation = self.pause_metadata_requests();
         self.cancel_current_analysis();
-        self.roots_from_tsconfig.store(false, Ordering::SeqCst);
+        #[cfg(feature = "default-fs-host")]
+        if let Some((_, _, roots_from_tsconfig)) = self.backend.tsconfig_state() {
+            roots_from_tsconfig.store(false, Ordering::SeqCst);
+        }
         let mut invalidated_paths = Vec::new();
         let mut roots = Vec::new();
         let allow_custom_ext = !self.engine.is_synchronous_host();
@@ -1622,7 +1881,7 @@ impl Analyzer {
                 crate::host::IdKind::Path => {
                     let path = PathBuf::from(id);
                     if is_root_path(&self.engine, &path, allow_custom_ext) {
-                        roots.push(canonical_root(&path, &self.fs));
+                        roots.push(self.backend.canonical_root(&path));
                     }
                 }
                 crate::host::IdKind::Virtual => {
@@ -1643,7 +1902,10 @@ impl Analyzer {
     pub fn clear_resolution_cache_core(&self) -> Result<Vec<String>, String> {
         let _mutation = self.pause_metadata_requests();
         self.cancel_current_analysis();
-        self.fs.clear_allowed_cache();
+        #[cfg(feature = "default-fs-host")]
+        if let Some(fs) = self.backend.fs() {
+            fs.clear_allowed_cache();
+        }
         let mut invalidated_paths = Vec::new();
         let evicted = self.engine.clear_resolution_cache();
         self.push_evicted_paths(evicted, &mut invalidated_paths);
@@ -1688,16 +1950,16 @@ impl Analyzer {
         spawner: S,
     ) -> Result<oneshot::Receiver<Result<Option<AnalysisResult>, String>>, String> {
         let (tx, rx) = oneshot::channel();
+        let metadata_fs = self.backend.metadata_fs();
         if !self.metadata_mutations.has_active_mutation()
-            && resolve_metadata_target(&self.engine, &self.fs, &module_ref).is_none()
+            && resolve_metadata_target(&self.engine, &metadata_fs, &module_ref).is_none()
         {
             let _ = tx.send(Ok(None));
             return Ok(rx);
         }
         let engine = Arc::clone(&self.engine);
-        let fs = self.fs.clone();
         let mutations = Arc::clone(&self.metadata_mutations);
-        let task = run_metadata_request(engine, fs, mutations, module_ref, tx);
+        let task = run_metadata_request(engine, metadata_fs, mutations, module_ref, tx);
         spawner.spawn(task).map_err(|e| e.to_string())?;
         Ok(rx)
     }
@@ -1727,7 +1989,7 @@ impl Analyzer {
 
 fn resolve_metadata_target(
     engine: &crate::query::QueryEngine,
-    fs: &OverlayFileSystem,
+    metadata_fs: &MetadataFs,
     module_ref: &crate::host::ModuleRef,
 ) -> Option<FileId> {
     let (id, id_kind) = match module_ref {
@@ -1753,7 +2015,7 @@ fn resolve_metadata_target(
         {
             return None;
         }
-        if engine.is_synchronous_host() && !fs.metadata(path).is_ok_and(|m| m.is_file()) {
+        if metadata_fs.is_missing_in_sync_fs(engine, path) {
             return None;
         }
         return Some(engine.intern_module(id, crate::host::IdKind::Path));
@@ -1841,14 +2103,14 @@ async fn run_restartable_request<T, Fut: std::future::Future<Output = T>>(
 
 async fn run_metadata_request(
     engine: Arc<crate::query::QueryEngine>,
-    fs: OverlayFileSystem,
+    metadata_fs: MetadataFs,
     mutations: Arc<MetadataMutationState>,
     module_ref: crate::host::ModuleRef,
     tx: oneshot::Sender<Result<Option<AnalysisResult>, String>>,
 ) {
     run_restartable_request(mutations, tx, || {
         // A target that is not an analyzable module is answered without running a query.
-        let Some(file_id) = resolve_metadata_target(&engine, &fs, &module_ref) else {
+        let Some(file_id) = resolve_metadata_target(&engine, &metadata_fs, &module_ref) else {
             return Err(None);
         };
         Ok(engine.get_metadata_for_file_id(file_id))
@@ -1884,6 +2146,7 @@ fn replace_if_changed<T: PartialEq>(lock: &RwLock<T>, value: T) -> bool {
 /// transitive `.d.ts` files, so they never cost a canonicalize call here: the engine canonicalizes
 /// them lazily, as the ambient module index and ambient global lookups first read them
 /// (`QueryEngine::tsconfig_dts_file_id`). Other files are filtered out.
+#[cfg(feature = "default-fs-host")]
 fn partition_tsconfig_files(
     files: Vec<PathBuf>,
     fs: &OverlayFileSystem,
@@ -1892,7 +2155,7 @@ fn partition_tsconfig_files(
     let mut dts_files = Vec::new();
     for path in files {
         if is_compilation_root(&path) {
-            roots.push(canonical_root(&path, fs));
+            roots.push(canonical_root_with_fs(&path, fs));
         } else if crate::utils::is_dts(&path) {
             dts_files.push(crate::fs::normalize_path_structural(&path).into_owned());
         }
@@ -1926,19 +2189,19 @@ fn is_root_path(
 }
 
 /// The compilation roots among `entries`, canonicalizing [`ResolvedEntryPoint::Path`] entries
-/// through `fs` and passing [`ResolvedEntryPoint::Virtual`] IDs through verbatim.
+/// through `backend` and passing [`ResolvedEntryPoint::Virtual`] IDs through verbatim.
 fn compilation_roots(
     entries: Vec<ResolvedEntryPoint>,
-    fs: &OverlayFileSystem,
-    allow_custom_extensions: bool,
+    backend: &HostBackend,
 ) -> (Vec<PathBuf>, Vec<String>) {
+    let allow_custom_extensions = backend.uses_batching_overlays();
     let mut roots = Vec::new();
     let mut virtual_ids = Vec::new();
     for entry in entries {
         match entry {
             ResolvedEntryPoint::Path(path) => {
                 if is_valid_path_root(&path, allow_custom_extensions) {
-                    roots.push(canonical_root(&path, fs));
+                    roots.push(backend.canonical_root(&path));
                 }
             }
             ResolvedEntryPoint::Virtual(id) => {
@@ -1952,6 +2215,7 @@ fn compilation_roots(
 
 /// The `.d.ts` files among the tsconfig's `files`, when its roots are replaced. See
 /// [`partition_tsconfig_files`].
+#[cfg(feature = "default-fs-host")]
 fn tsconfig_dts_files(files: Vec<PathBuf>) -> Vec<PathBuf> {
     files
         .into_iter()
@@ -1960,20 +2224,21 @@ fn tsconfig_dts_files(files: Vec<PathBuf>) -> Vec<PathBuf> {
         .collect()
 }
 
-fn canonical_root(path: &Path, fs: &OverlayFileSystem) -> PathBuf {
+#[cfg(feature = "default-fs-host")]
+fn canonical_root_with_fs(path: &Path, fs: &OverlayFileSystem) -> PathBuf {
     fs.canonicalize(path)
         .unwrap_or_else(|_| crate::fs::normalize_path_structural(path).into_owned())
 }
 
 #[cfg_attr(feature = "napi", napi)]
 impl Analyzer {
-    #[cfg(feature = "napi")]
+    #[cfg(all(feature = "napi", feature = "default-fs-host"))]
     #[napi(constructor)]
     pub fn new(options: AnalyzerOptions) -> napi::Result<Self> {
         Self::new_core(options).map_err(napi::Error::from_reason)
     }
 
-    #[cfg(not(feature = "napi"))]
+    #[cfg(all(not(feature = "napi"), feature = "default-fs-host"))]
     pub fn new(options: AnalyzerOptions) -> Result<Self, String> {
         Self::new_core(options)
     }

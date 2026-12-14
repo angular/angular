@@ -37,25 +37,17 @@ export function pathExists(p: string): Promise<boolean> {
   );
 }
 
-export function resolveWasmBinding(): string {
-  if (process.env['NGP_WASM_BINDING']) {
-    return process.env['NGP_WASM_BINDING'];
+function resolveNamedWasmBinding(targetName: string, envVar?: string): string {
+  if (envVar && process.env[envVar]) {
+    return process.env[envVar]!;
   }
+  const relPath = `packages/compiler-cli/preprocessor/ng-analyze/${targetName}/${targetName}.js`;
   const runfilesDir = process.env['JS_BINARY__RUNFILES'] || process.env['RUNFILES_DIR'];
   if (runfilesDir) {
     const candidates = [
-      path.join(
-        runfilesDir,
-        '_main/packages/compiler-cli/preprocessor/ng-analyze/ng_analyze_wasm/ng_analyze_wasm.js',
-      ),
-      path.join(
-        runfilesDir,
-        'angular/packages/compiler-cli/preprocessor/ng-analyze/ng_analyze_wasm/ng_analyze_wasm.js',
-      ),
-      path.join(
-        runfilesDir,
-        'packages/compiler-cli/preprocessor/ng-analyze/ng_analyze_wasm/ng_analyze_wasm.js',
-      ),
+      path.join(runfilesDir, `_main/${relPath}`),
+      path.join(runfilesDir, `angular/${relPath}`),
+      path.join(runfilesDir, relPath),
     ];
     for (const c of candidates) {
       if (fsSync.existsSync(c)) {
@@ -64,14 +56,8 @@ export function resolveWasmBinding(): string {
     }
   }
   const relativeCandidates = [
-    path.resolve(
-      process.cwd(),
-      '../../packages/compiler-cli/preprocessor/ng-analyze/ng_analyze_wasm/ng_analyze_wasm.js',
-    ),
-    path.resolve(
-      process.cwd(),
-      'dist/bin/packages/compiler-cli/preprocessor/ng-analyze/ng_analyze_wasm/ng_analyze_wasm.js',
-    ),
+    path.resolve(process.cwd(), `../../${relPath}`),
+    path.resolve(process.cwd(), `dist/bin/${relPath}`),
   ];
   for (const c of relativeCandidates) {
     if (fsSync.existsSync(c)) {
@@ -79,8 +65,16 @@ export function resolveWasmBinding(): string {
     }
   }
   throw new Error(
-    `Could not find ng_analyze_wasm.js in runfiles. Checked runfilesDir=${runfilesDir}, cwd=${process.cwd()}`,
+    `Could not find ${targetName}.js in runfiles. Checked runfilesDir=${runfilesDir}, cwd=${process.cwd()}`,
   );
+}
+
+export function resolveWasmBinding(): string {
+  return resolveNamedWasmBinding('ng_analyze_wasm', 'NGP_WASM_BINDING');
+}
+
+export function resolveHostOnlyWasmBinding(): string {
+  return resolveNamedWasmBinding('ng_analyze_wasm_host_only', 'NGP_HOST_ONLY_WASM_BINDING');
 }
 
 export function resolveSidecarBinary(): string {

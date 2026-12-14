@@ -1,64 +1,58 @@
 load("@aspect_rules_js//js:defs.bzl", "js_library")
-load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_shared_library", "rust_test")
-load("@rules_rust_wasm_bindgen//:defs.bzl", "rust_wasm_bindgen")
+load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools:defaults.bzl", "copy_to_bin")
-load(":optimized_wasm_crate.bzl", "optimized_wasm_crate")
+load(":ng_analyze_wasm.bzl", "ng_analyze_wasm")
 
 package(default_visibility = ["//visibility:public"])
 
-rust_shared_library(
-    name = "ng_analyze_wasm_lib",
-    srcs = glob(
-        include = ["src/**/*.rs"],
-        exclude = [
-            "src/bin/**",
-            "src/main.rs",
-        ],
-    ),
-    crate_name = "ng_analyze",
-    edition = "2021",
-    target_compatible_with = ["@platforms//cpu:wasm32"],
-    deps = [
-        "@crates//:futures",
-        "@crates//:glob",
-        "@crates//:js-sys",
-        "@crates//:json-strip-comments",
-        "@crates//:oxc_allocator",
-        "@crates//:oxc_ast",
-        "@crates//:oxc_ast_visit",
-        "@crates//:oxc_diagnostics",
-        "@crates//:oxc_parser",
-        "@crates//:oxc_resolver",
-        "@crates//:oxc_semantic",
-        "@crates//:oxc_span",
-        "@crates//:oxc_syntax",
-        "@crates//:pathdiff",
-        "@crates//:regex",
-        "@crates//:self_cell",
-        "@crates//:serde",
-        "@crates//:serde_json",
-        "@crates//:tracing",
-        "@crates//:wasm-bindgen",
+_NG_ANALYZE_SRCS = glob(
+    include = ["src/**/*.rs"],
+    exclude = [
+        "src/bin/**",
+        "src/main.rs",
     ],
 )
 
-optimized_wasm_crate(
-    name = "ng_analyze_wasm_lib_opt",
-    # This wrapper forwards `TestCrateInfo` (required by `rust_wasm_bindgen.wasm_file`), so the
-    # clippy/rustfmt aspects that `rust_wasm_bindgen` attaches would otherwise treat it as a Rust
-    # crate. Note that those aspects do not propagate through `target` to `:ng_analyze_wasm_lib`.
-    tags = [
-        "no_clippy",
-        "no_rustfmt",
-    ],
-    target = ":ng_analyze_wasm_lib",
-    target_compatible_with = ["@platforms//cpu:wasm32"],
-)
+_NG_ANALYZE_CORE_DEPS = [
+    "@crates//:futures",
+    "@crates//:oxc_allocator",
+    "@crates//:oxc_ast",
+    "@crates//:oxc_ast_visit",
+    "@crates//:oxc_diagnostics",
+    "@crates//:oxc_parser",
+    "@crates//:oxc_semantic",
+    "@crates//:oxc_span",
+    "@crates//:oxc_syntax",
+    "@crates//:pathdiff",
+    "@crates//:self_cell",
+    "@crates//:serde",
+    "@crates//:serde_json",
+    "@crates//:tracing",
+]
 
-rust_wasm_bindgen(
+_NG_ANALYZE_DEFAULT_FS_DEPS = [
+    "@crates//:glob",
+    "@crates//:json-strip-comments",
+    "@crates//:oxc_resolver",
+]
+
+# The default WebAssembly build: includes `DefaultFsHost` and its JavaScript filesystem bridge.
+ng_analyze_wasm(
     name = "ng_analyze_wasm",
-    target = "nodejs",
-    wasm_file = ":ng_analyze_wasm_lib_opt",
+    srcs = _NG_ANALYZE_SRCS,
+    crate_features = ["default-fs-host"],
+    crate_name = "ng_analyze",
+    deps = _NG_ANALYZE_CORE_DEPS + _NG_ANALYZE_DEFAULT_FS_DEPS + [
+        "@crates//:js-sys",
+    ],
+)
+
+# The host-only WebAssembly build: every resolution and load goes through an `AnalyzerHost`.
+ng_analyze_wasm(
+    name = "ng_analyze_wasm_host_only",
+    srcs = _NG_ANALYZE_SRCS,
+    crate_name = "ng_analyze_host_only",
+    deps = _NG_ANALYZE_CORE_DEPS,
 )
 
 copy_to_bin(
@@ -74,36 +68,20 @@ js_library(
     ],
 )
 
+js_library(
+    name = "wasm_host_only",
+    srcs = [
+        ":ng_analyze_wasm_host_only",
+        ":package_json",
+    ],
+)
+
 rust_library(
     name = "ng_analyze",
-    srcs = glob(
-        include = ["src/**/*.rs"],
-        exclude = [
-            "src/bin/**",
-            "src/main.rs",
-        ],
-    ),
+    srcs = _NG_ANALYZE_SRCS,
+    crate_features = ["default-fs-host"],
     edition = "2021",
-    deps = [
-        "@crates//:futures",
-        "@crates//:glob",
-        "@crates//:json-strip-comments",
-        "@crates//:oxc_allocator",
-        "@crates//:oxc_ast",
-        "@crates//:oxc_ast_visit",
-        "@crates//:oxc_diagnostics",
-        "@crates//:oxc_parser",
-        "@crates//:oxc_resolver",
-        "@crates//:oxc_semantic",
-        "@crates//:oxc_span",
-        "@crates//:oxc_syntax",
-        "@crates//:pathdiff",
-        "@crates//:regex",
-        "@crates//:self_cell",
-        "@crates//:serde",
-        "@crates//:serde_json",
-        "@crates//:tracing",
-    ] + select({
+    deps = _NG_ANALYZE_CORE_DEPS + _NG_ANALYZE_DEFAULT_FS_DEPS + select({
         "@platforms//cpu:wasm32": [
             "@crates//:js-sys",
             "@crates//:wasm-bindgen",
@@ -146,6 +124,7 @@ genrule(
 rust_test(
     name = "test",
     crate = ":ng_analyze",
+    crate_features = ["default-fs-host"],
     deps = [
         "@crates//:tempfile",
     ],
