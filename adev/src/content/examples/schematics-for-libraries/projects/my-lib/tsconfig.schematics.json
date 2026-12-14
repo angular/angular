@@ -1,10 +1,9 @@
 {
   "compilerOptions": {
-    "baseUrl": ".",
     "lib": ["es2018", "dom"],
     "declaration": true,
-    "module": "commonjs",
-    "moduleResolution": "node",
+    "module": "node16",
+    "moduleResolution": "node16",
     "noEmitOnError": true,
     "noFallthroughCasesInSwitch": true,
     "noImplicitAny": true,
@@ -17,7 +16,7 @@
     "skipLibCheck": true,
     "sourceMap": true,
     "target": "es6",
-    "types": ["jasmine", "node"]
+    "types": []
   },
   "include": ["schematics/**/*"],
   "exclude": ["schematics/*/files/**/*"]
