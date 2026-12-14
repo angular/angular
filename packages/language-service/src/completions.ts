@@ -18,6 +18,7 @@ import {
   ParsedEventType,
   PropertyRead,
   SafePropertyRead,
+  ScopedNode,
   ThisReceiver,
   TmplAstBoundAttribute,
   TmplAstBoundEvent,
@@ -156,7 +157,7 @@ export class CompletionBuilder<N extends TmplAstNode | AST> {
   private readonly templateTypeChecker: TemplateTypeChecker;
   private readonly nodeParent: TmplAstNode | AST | null;
   private readonly nodeContext: CompletionNodeContext;
-  private readonly template: TmplAstTemplate | null;
+  private readonly scopedNode: ScopedNode | null;
   private readonly position: number;
 
   constructor(
@@ -170,7 +171,7 @@ export class CompletionBuilder<N extends TmplAstNode | AST> {
     this.templateTypeChecker = this.compiler.getTemplateTypeChecker();
     this.nodeParent = this.targetDetails.parent;
     this.nodeContext = nodeContextFromTarget(this.targetDetails.context);
-    this.template = this.targetDetails.template;
+    this.scopedNode = this.targetDetails.scopedNode;
     this.position = this.targetDetails.position;
   }
 
@@ -523,7 +524,7 @@ export class CompletionBuilder<N extends TmplAstNode | AST> {
     options: ts.GetCompletionsAtPositionOptions | undefined,
   ): ts.WithMetadata<ts.CompletionInfo> | undefined {
     const completions = this.templateTypeChecker.getGlobalCompletions(
-      this.template,
+      this.scopedNode,
       this.component,
       this.node,
     );
@@ -621,7 +622,7 @@ export class CompletionBuilder<N extends TmplAstNode | AST> {
     data: ts.CompletionEntryData | undefined,
   ): ts.CompletionEntryDetails | undefined {
     const completions = this.templateTypeChecker.getGlobalCompletions(
-      this.template,
+      this.scopedNode,
       this.component,
       this.node,
     );
@@ -678,7 +679,7 @@ export class CompletionBuilder<N extends TmplAstNode | AST> {
     entryName: string,
   ): ts.Symbol | undefined {
     const completions = this.templateTypeChecker.getGlobalCompletions(
-      this.template,
+      this.scopedNode,
       this.component,
       this.node,
     );

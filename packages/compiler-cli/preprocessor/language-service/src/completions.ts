@@ -11,6 +11,7 @@ import {
   AST,
   ASTWithSource,
   BindingPipe,
+  CssSelector,
   EmptyExpr,
   ImplicitReceiver,
   LiteralPrimitive,
@@ -25,34 +26,24 @@ import {
   TmplAstElement,
   TmplAstLetDeclaration,
   TmplAstNode,
-  TmplAstReference,
   TmplAstSwitchBlock,
   TmplAstTemplate,
   TmplAstText,
   TmplAstTextAttribute,
-  TmplAstVariable,
-  TmplAstForLoopBlock,
-  TmplAstForLoopBlockEmpty,
-  TmplAstIfBlock,
-  TmplAstIfBlockBranch,
-  TmplAstDeferredBlock,
-  TmplAstDeferredBlockPlaceholder,
-  TmplAstDeferredBlockLoading,
-  TmplAstDeferredBlockError,
-  BoundTarget,
-  ScopedNode,
-  CssSelector,
-  ExpressionIdentifier,
+  TypeCheckId,
 } from '@angular/compiler';
-import {findFirstMatchingNode} from '@angular/compiler-cli/private/hybrid_analysis';
+import {
+  AbsoluteFsPath,
+  CompletionEngine,
+  CompletionKind,
+  findTypeCheckBlock,
+} from '@angular/compiler-cli/private/hybrid_analysis';
 import {
   CompletionItem,
   CompletionItemKind,
   CompletionList,
   InsertTextFormat,
 } from 'vscode-languageserver';
-
-import ts from 'typescript';
 
 import {
   addAttributeCompletionEntries,
@@ -74,15 +65,34 @@ import {
 import {HybridCompiler} from '../../src/hybrid_compiler.js';
 import {TsGoFacade} from './facade.js';
 import {getSetup, SetupResult} from './type_checker_setup.js';
-import {offsetToPosition} from './tcb_ls_util.js';
+import {getTcbPath, offsetToPosition} from './tcb_ls_util.js';
 
 export {CompletionNodeContext};
+
+function formatTemplateContextEntry(
+  name: string,
+  kind: CompletionKind,
+): {kind: CompletionItemKind; detail: string} {
+  let detail: string;
+  if (kind === CompletionKind.Reference) {
+    detail = `(reference) ${name}`;
+  } else if (kind === CompletionKind.LetDeclaration) {
+    detail = `(let) ${name}`;
+  } else {
+    detail = `(variable) ${name}`;
+  }
+  return {
+    kind: CompletionItemKind.Variable,
+    detail,
+  };
+}
 
 export class CompletionBuilder {
   private readonly node: AST | TmplAstNode;
   private readonly nodeParent: AST | TmplAstNode | null;
   private readonly nodeContext: CompletionNodeContext;
   private readonly position: number;
+  private completionEngine: CompletionEngine | null | undefined = undefined;
 
   constructor(
     private readonly hybridCompiler: HybridCompiler,
@@ -97,6 +107,35 @@ export class CompletionBuilder {
     this.nodeParent = this.targetDetails.parent;
     this.nodeContext = nodeContextFromTarget(this.targetDetails.context);
     this.position = this.targetDetails.position;
+  }
+
+  private async getCompletionEngine(): Promise<CompletionEngine | null> {
+    if (this.completionEngine !== undefined) {
+      return this.completionEngine;
+    }
+
+    const boundTarget = await this.hybridCompiler.getBoundTarget(
+      this.setup.tsFilePath,
+      this.setup.meta.classKey,
+    );
+    const typeCheckIdMap = await this.hybridCompiler.getTypeCheckIdMap(this.setup.tsFilePath);
+    const typeCheckId = typeCheckIdMap?.get(this.setup.meta.classKey);
+    const tcbBlock =
+      typeCheckId !== undefined
+        ? findTypeCheckBlock(this.setup.tcbSf, typeCheckId as TypeCheckId, false)
+        : null;
+    if (!boundTarget || !tcbBlock) {
+      this.completionEngine = null;
+      return null;
+    }
+
+    this.completionEngine = new CompletionEngine(
+      tcbBlock,
+      boundTarget,
+      getTcbPath(this.setup.tsFilePath) as AbsoluteFsPath,
+      /* tcbIsShim */ true,
+    );
+    return this.completionEngine;
   }
 
   async getCompletions(): Promise<CompletionList | null> {
@@ -125,18 +164,31 @@ export class CompletionBuilder {
 
   async resolveCompletionItem(item: CompletionItem): Promise<CompletionItem | null> {
     let entry = item;
-    if (!entry.data) {
-      const tcbUri = this.setup.tsFilePath.replace(/\.ts$/, '.ngtypecheck.ts');
-      await this.facade.ensureDocument(tcbUri, this.setup.tcbCode);
-      const globalRead = findFirstMatchingNode(this.setup.tcbSf, {
-        filter: (n: ts.Node): n is ts.PropertyAccessExpression =>
-          ts.isPropertyAccessExpression(n) &&
-          (n.expression.kind === ts.SyntaxKind.ThisKeyword ||
-            (ts.isIdentifier(n.expression) &&
-              n.expression.text === ExpressionIdentifier.COMPONENT_COMPLETION)),
-      });
-      if (globalRead) {
-        const componentCtxPos = offsetToPosition(this.setup.tcbCode, globalRead.name.getStart());
+    if (!entry.data && (this.isGlobalPropertyExpression() || this.isLetCompletion())) {
+      const engine = await this.getCompletionEngine();
+      const globalCompletions = engine?.getGlobalCompletions(
+        this.targetDetails.scopedNode,
+        this.node,
+      );
+      if (globalCompletions) {
+        const templateEntry = !this.isExplicitThisReceiver()
+          ? globalCompletions.templateContext.get(entry.label)
+          : undefined;
+        if (templateEntry !== undefined) {
+          const formatted = formatTemplateContextEntry(entry.label, templateEntry.kind);
+          return {
+            ...entry,
+            kind: entry.kind ?? formatted.kind,
+            detail: entry.detail ?? formatted.detail,
+          };
+        }
+
+        const tcbUri = globalCompletions.componentContext.tcbPath;
+        await this.facade.ensureDocument(tcbUri, this.setup.tcbCode);
+        const componentCtxPos = offsetToPosition(
+          this.setup.tcbCode,
+          globalCompletions.componentContext.positionInFile,
+        );
         const completions = await this.facade.getCompletionsAtPosition(tcbUri, componentCtxPos);
         const match = completions?.items.find((it: CompletionItem) => it.label === entry.label);
         if (match) {
@@ -165,6 +217,23 @@ export class CompletionBuilder {
     return entry;
   }
 
+  private isExplicitThisReceiver(): boolean {
+    return (
+      (this.node instanceof PropertyRead || this.node instanceof SafePropertyRead) &&
+      this.node.receiver instanceof ThisReceiver
+    );
+  }
+
+  private isGlobalPropertyExpression(): boolean {
+    return (
+      this.node instanceof EmptyExpr ||
+      this.node instanceof TmplAstBoundEvent ||
+      ((this.node instanceof PropertyRead || this.node instanceof SafePropertyRead) &&
+        (this.node.receiver instanceof ImplicitReceiver ||
+          this.node.receiver instanceof ThisReceiver))
+    );
+  }
+
   private isLetCompletion(): boolean {
     return (
       this.node instanceof TmplAstLetDeclaration ||
@@ -191,120 +260,60 @@ export class CompletionBuilder {
   }
 
   private async getPropertyExpressionCompletion(): Promise<CompletionList | null> {
-    if (
-      this.node instanceof EmptyExpr ||
-      this.node instanceof TmplAstBoundEvent ||
-      (this.node instanceof PropertyRead &&
-        (this.node.receiver instanceof ImplicitReceiver ||
-          this.node.receiver instanceof ThisReceiver))
-    ) {
+    if (this.isGlobalPropertyExpression()) {
       return this.getGlobalPropertyExpressionCompletion();
     }
 
-    const node = this.node as PropertyRead | SafePropertyRead;
-    let tsExpr =
-      findFirstMatchingNode(this.setup.tcbSf, {
-        filter: ts.isPropertyAccessExpression,
-        withSpan: node.nameSpan,
-      }) ??
-      findFirstMatchingNode(this.setup.tcbSf, {
-        filter: ts.isPropertyAccessExpression,
-        withSpan: (node as any).sourceSpan,
-      });
-
-    if (!tsExpr && node instanceof SafePropertyRead) {
-      const ternaryExpr = findFirstMatchingNode(this.setup.tcbSf, {
-        filter: ts.isParenthesizedExpression,
-        withSpan: node.sourceSpan,
-      });
-      if (ternaryExpr && ts.isConditionalExpression(ternaryExpr.expression)) {
-        const whenTrue = ternaryExpr.expression.whenTrue;
-        if (ts.isPropertyAccessExpression(whenTrue)) {
-          tsExpr = whenTrue;
-        } else if (
-          ts.isCallExpression(whenTrue) &&
-          ts.isPropertyAccessExpression(whenTrue.expression)
-        ) {
-          tsExpr = whenTrue.expression;
-        }
-      }
-    }
-
-    if (
-      !tsExpr &&
-      node.receiver &&
-      !(node.receiver instanceof ImplicitReceiver) &&
-      !(node.receiver instanceof ThisReceiver)
-    ) {
-      const receiverName = (node.receiver as any).name;
-      tsExpr = findFirstMatchingNode(this.setup.tcbSf, {
-        filter: (n: ts.Node): n is ts.PropertyAccessExpression => {
-          if (!ts.isPropertyAccessExpression(n)) return false;
-          let expr: ts.Expression = n.expression;
-          while (ts.isParenthesizedExpression(expr)) {
-            expr = expr.expression;
-          }
-          if (receiverName && ts.isIdentifier(expr) && expr.text === receiverName) return true;
-          return ts.isPropertyAccessExpression(expr);
-        },
-      });
-    }
-
-    if (!tsExpr) {
+    const engine = await this.getCompletionEngine();
+    if (!engine) {
       return null;
     }
 
-    const tcbUri = this.setup.tsFilePath.replace(/\.ts$/, '.ngtypecheck.ts');
-    await this.facade.ensureDocument(tcbUri, this.setup.tcbCode);
-    const targetOffset =
-      tsExpr.name && tsExpr.name.getStart() > 0 ? tsExpr.name.getStart() : tsExpr.getEnd();
-    const tcbPos = offsetToPosition(this.setup.tcbCode, targetOffset);
-    return this.facade.getCompletionsAtPosition(tcbUri, tcbPos);
+    const location = engine.getExpressionCompletionLocation(
+      this.node as PropertyRead | SafePropertyRead,
+    );
+    if (location === null) {
+      return null;
+    }
+
+    await this.facade.ensureDocument(location.tcbPath, this.setup.tcbCode);
+    const tcbPos = offsetToPosition(this.setup.tcbCode, location.positionInFile);
+    return this.facade.getCompletionsAtPosition(location.tcbPath, tcbPos);
   }
 
   private async getGlobalPropertyExpressionCompletion(): Promise<CompletionList | null> {
-    const tcbUri = this.setup.tsFilePath.replace(/\.ts$/, '.ngtypecheck.ts');
+    const engine = await this.getCompletionEngine();
+    if (!engine) {
+      return null;
+    }
+
+    const completions = engine.getGlobalCompletions(this.targetDetails.scopedNode, this.node);
+    if (completions === null) {
+      return null;
+    }
+
+    const {componentContext, templateContext, nodeContext} = completions;
+    const isExplicitThis = this.isExplicitThisReceiver();
+    const tcbUri = componentContext.tcbPath;
     await this.facade.ensureDocument(tcbUri, this.setup.tcbCode);
 
-    const globalRead = findFirstMatchingNode(this.setup.tcbSf, {
-      filter: (n: ts.Node): n is ts.PropertyAccessExpression =>
-        ts.isPropertyAccessExpression(n) &&
-        (n.expression.kind === ts.SyntaxKind.ThisKeyword ||
-          (ts.isIdentifier(n.expression) &&
-            n.expression.text === ExpressionIdentifier.COMPONENT_COMPLETION)),
-    });
+    const componentCtxPos = offsetToPosition(this.setup.tcbCode, componentContext.positionInFile);
+    const tsCompletions = await this.facade.getCompletionsAtPosition(tcbUri, componentCtxPos);
 
-    let tsCompletions: CompletionList | null = null;
-    if (globalRead) {
-      const componentCtxPos = offsetToPosition(this.setup.tcbCode, globalRead.name.getStart());
-      tsCompletions = await this.facade.getCompletionsAtPosition(tcbUri, componentCtxPos);
+    const items: CompletionItem[] = [];
+    if (tsCompletions) {
+      for (const tsCompletion of tsCompletions.items) {
+        // Skip completions that are shadowed by a template entity definition,
+        // unless accessed via an explicit `this.` receiver.
+        if (!isExplicitThis && templateContext.has(tsCompletion.label)) {
+          continue;
+        }
+        items.push(tsCompletion);
+      }
     }
 
-    const items: CompletionItem[] = tsCompletions ? [...tsCompletions.items] : [];
-
-    let astNodeLocation: ts.Node | null = null;
-    if (this.node instanceof EmptyExpr) {
-      astNodeLocation = findFirstMatchingNode(this.setup.tcbSf, {
-        filter: (n: ts.Node): n is ts.Node => true,
-        withSpan: this.node.sourceSpan,
-      });
-    } else if (
-      this.node instanceof PropertyRead &&
-      (this.node.receiver instanceof ImplicitReceiver || this.node.receiver instanceof ThisReceiver)
-    ) {
-      astNodeLocation =
-        findFirstMatchingNode(this.setup.tcbSf, {
-          filter: ts.isPropertyAccessExpression,
-          withSpan: this.node.sourceSpan,
-        }) ??
-        findFirstMatchingNode(this.setup.tcbSf, {
-          filter: (n: ts.Node): n is ts.Node => true,
-          withSpan: this.node.sourceSpan,
-        });
-    }
-
-    if (astNodeLocation) {
-      const astPos = offsetToPosition(this.setup.tcbCode, astNodeLocation.getStart());
+    if (!isExplicitThis && nodeContext !== null) {
+      const astPos = offsetToPosition(this.setup.tcbCode, nodeContext.positionInFile);
       const astCompletions = await this.facade.getCompletionsAtPosition(tcbUri, astPos);
       if (astCompletions) {
         for (const it of astCompletions.items) {
@@ -313,7 +322,10 @@ export class CompletionBuilder {
             it.kind === CompletionItemKind.Keyword ||
             (it.kind === CompletionItemKind.Variable && it.label === 'undefined')
           ) {
-            if (!items.some((existing) => existing.label === it.label)) {
+            if (
+              !templateContext.has(it.label) &&
+              !items.some((existing) => existing.label === it.label)
+            ) {
               items.push(it);
             }
           }
@@ -321,25 +333,13 @@ export class CompletionBuilder {
       }
     }
 
-    if (this.setup.parsedTemplate.nodes) {
-      const boundTarget = await this.hybridCompiler.getBoundTarget(
-        this.setup.tsFilePath,
-        this.setup.meta.classKey,
-      );
-      const inScopeEntities = collectAllEntitiesInScope(
-        this.setup.parsedTemplate.nodes,
-        this.position,
-        boundTarget,
-      );
-      for (const entity of inScopeEntities.values()) {
-        if (!items.some((it) => it.label === entity.name)) {
-          items.push({
-            label: entity.name,
-            kind: entity.kind,
-            sortText: entity.name,
-            detail: entity.detail,
-          });
-        }
+    if (!isExplicitThis) {
+      for (const [name, entity] of templateContext) {
+        items.push({
+          label: name,
+          sortText: name,
+          ...formatTemplateContextEntry(name, entity.kind),
+        });
       }
     }
 
@@ -539,48 +539,21 @@ export class CompletionBuilder {
   }
 
   private async getLiteralCompletions(): Promise<CompletionList | null> {
-    let tsExpr: ts.StringLiteral | ts.NumericLiteral | null = null;
-    if (this.node instanceof TmplAstTextAttribute) {
-      const strNode = findFirstMatchingNode(this.setup.tcbSf, {
-        filter: ts.isParenthesizedExpression,
-        withSpan: this.node.sourceSpan,
-      });
-      if (strNode !== null && ts.isStringLiteral(strNode.expression)) {
-        tsExpr = strNode.expression;
-      } else {
-        tsExpr =
-          findFirstMatchingNode(this.setup.tcbSf, {
-            filter: (n: ts.Node): n is ts.StringLiteral => ts.isStringLiteral(n),
-            withSpan: this.node.sourceSpan,
-          }) ??
-          (this.node.valueSpan
-            ? findFirstMatchingNode(this.setup.tcbSf, {
-                filter: (n: ts.Node): n is ts.StringLiteral => ts.isStringLiteral(n),
-                withSpan: this.node.valueSpan,
-              })
-            : null);
-      }
-    } else {
-      tsExpr = findFirstMatchingNode(this.setup.tcbSf, {
-        filter: (n: ts.Node): n is ts.NumericLiteral | ts.StringLiteral =>
-          ts.isStringLiteral(n) || ts.isNumericLiteral(n),
-        withSpan: (this.node as any).sourceSpan,
-      });
-    }
-
-    if (!tsExpr) {
+    const engine = await this.getCompletionEngine();
+    if (!engine) {
       return null;
     }
 
-    let positionInShimFile = tsExpr.getEnd();
-    if (ts.isStringLiteral(tsExpr)) {
-      positionInShimFile -= 1;
+    const location = engine.getLiteralCompletionLocation(
+      this.node as LiteralPrimitive | TmplAstTextAttribute,
+    );
+    if (location === null) {
+      return null;
     }
 
-    const tcbUri = this.setup.tsFilePath.replace(/\.ts$/, '.ngtypecheck.ts');
-    await this.facade.ensureDocument(tcbUri, this.setup.tcbCode);
-    const tcbPos = offsetToPosition(this.setup.tcbCode, positionInShimFile);
-    const tsResults = await this.facade.getCompletionsAtPosition(tcbUri, tcbPos);
+    await this.facade.ensureDocument(location.tcbPath, this.setup.tcbCode);
+    const tcbPos = offsetToPosition(this.setup.tcbCode, location.positionInFile);
+    const tsResults = await this.facade.getCompletionsAtPosition(location.tcbPath, tcbPos);
     if (!tsResults) {
       return null;
     }
@@ -656,182 +629,6 @@ function createDisplayString(
   return `(${kind}) ${container}${name}${typeStr}`;
 }
 
-function findInnermostScopedNode(nodes: TmplAstNode[], offset: number): ScopedNode | null {
-  let matched: ScopedNode | null = null;
-
-  function visit(node: TmplAstNode) {
-    const span = node.sourceSpan;
-    if (span && offset >= span.start.offset && offset <= span.end.offset) {
-      if (
-        node instanceof TmplAstForLoopBlock ||
-        node instanceof TmplAstIfBlockBranch ||
-        node instanceof TmplAstTemplate ||
-        node instanceof TmplAstForLoopBlockEmpty ||
-        node instanceof TmplAstDeferredBlock ||
-        node instanceof TmplAstDeferredBlockPlaceholder ||
-        node instanceof TmplAstDeferredBlockLoading ||
-        node instanceof TmplAstDeferredBlockError
-      ) {
-        matched = node as unknown as ScopedNode;
-      }
-    }
-
-    if (node instanceof TmplAstIfBlock) {
-      for (const branch of node.branches) {
-        visit(branch);
-      }
-    } else if (node instanceof TmplAstForLoopBlock) {
-      if (node.empty) {
-        visit(node.empty);
-      }
-      for (const child of node.children) {
-        visit(child);
-      }
-    } else if (node instanceof TmplAstSwitchBlock) {
-      for (const group of node.groups) {
-        for (const child of group.children) {
-          visit(child);
-        }
-      }
-    } else if ('children' in node && Array.isArray((node as any).children)) {
-      for (const child of (node as any).children) {
-        visit(child);
-      }
-    }
-  }
-
-  for (const node of nodes) {
-    visit(node);
-  }
-
-  return matched;
-}
-
-function collectAllEntitiesInScope(
-  nodes: TmplAstNode[],
-  offset: number,
-  boundTarget?: BoundTarget<any> | null,
-): Map<string, {name: string; kind: CompletionItemKind; detail: string}> {
-  const result = new Map<string, {name: string; kind: CompletionItemKind; detail: string}>();
-
-  const scopedNode = findInnermostScopedNode(nodes, offset);
-  if (boundTarget) {
-    const entities = boundTarget.getEntitiesInScope(scopedNode);
-    for (const entity of entities) {
-      let kind = CompletionItemKind.Variable;
-      let detail = `(variable) ${entity.name}`;
-      if (entity instanceof TmplAstReference) {
-        detail = `(reference) ${entity.name}`;
-      } else if (entity instanceof TmplAstLetDeclaration) {
-        detail = `(let) ${entity.name}`;
-      }
-      result.set(entity.name, {name: entity.name, kind, detail});
-    }
-  }
-
-  function visitPath(currentNodes: TmplAstNode[]) {
-    for (const node of currentNodes) {
-      const span = node.sourceSpan;
-
-      if (node instanceof TmplAstReference) {
-        result.set(node.name, {
-          name: node.name,
-          kind: CompletionItemKind.Variable,
-          detail: `(reference) ${node.name}`,
-        });
-      } else if (node instanceof TmplAstElement || node instanceof TmplAstTemplate) {
-        for (const ref of node.references) {
-          result.set(ref.name, {
-            name: ref.name,
-            kind: CompletionItemKind.Variable,
-            detail: `(reference) ${ref.name}`,
-          });
-        }
-      }
-
-      if (node instanceof TmplAstLetDeclaration) {
-        if (node.sourceSpan.start.offset <= offset) {
-          result.set(node.name, {
-            name: node.name,
-            kind: CompletionItemKind.Variable,
-            detail: `(let) ${node.name}`,
-          });
-        }
-      }
-
-      if (span && offset >= span.start.offset && offset <= span.end.offset) {
-        if (node instanceof TmplAstTemplate) {
-          for (const v of node.variables) {
-            result.set(v.name, {
-              name: v.name,
-              kind: CompletionItemKind.Variable,
-              detail: `(variable) ${v.name}`,
-            });
-          }
-          visitPath(node.children);
-        } else if (node instanceof TmplAstForLoopBlock) {
-          if (
-            node.mainBlockSpan &&
-            offset >= node.mainBlockSpan.start.offset &&
-            offset <= node.mainBlockSpan.end.offset
-          ) {
-            result.set(node.item.name, {
-              name: node.item.name,
-              kind: CompletionItemKind.Variable,
-              detail: `(variable) ${node.item.name}`,
-            });
-            for (const cv of node.contextVariables) {
-              result.set(cv.name, {
-                name: cv.name,
-                kind: CompletionItemKind.Variable,
-                detail: `(variable) ${cv.name}`,
-              });
-            }
-            visitPath(node.children);
-          } else if (
-            node.empty &&
-            offset >= node.empty.sourceSpan.start.offset &&
-            offset <= node.empty.sourceSpan.end.offset
-          ) {
-            visitPath(node.empty.children);
-          } else {
-            visitPath(node.children);
-          }
-        } else if (node instanceof TmplAstIfBlock) {
-          for (const branch of node.branches) {
-            if (
-              offset >= branch.sourceSpan.start.offset &&
-              offset <= branch.sourceSpan.end.offset
-            ) {
-              if (branch.expressionAlias) {
-                result.set(branch.expressionAlias.name, {
-                  name: branch.expressionAlias.name,
-                  kind: CompletionItemKind.Variable,
-                  detail: `(variable) ${branch.expressionAlias.name}`,
-                });
-              }
-              visitPath(branch.children);
-            }
-          }
-        } else if (node instanceof TmplAstSwitchBlock) {
-          for (const group of node.groups) {
-            if (offset >= group.sourceSpan.start.offset && offset <= group.sourceSpan.end.offset) {
-              visitPath(group.children);
-            }
-          }
-        } else if (node instanceof TmplAstDeferredBlock) {
-          visitPath(node.children);
-        } else if ('children' in node && Array.isArray((node as any).children)) {
-          visitPath((node as any).children);
-        }
-      }
-    }
-  }
-
-  visitPath(nodes);
-  return result;
-}
-
 export async function getCompletionsAtPosition(
   filePath: string,
   offset: number,
@@ -872,6 +669,7 @@ export async function getCompletionsAtPosition(
         },
         parent: null,
         template: null,
+        scopedNode: null,
         position: offset,
       } as any;
     } else {
@@ -890,6 +688,7 @@ export async function getCompletionsAtPosition(
             },
             parent: null,
             template: null,
+            scopedNode: null,
             position: offset,
           } as any;
         }

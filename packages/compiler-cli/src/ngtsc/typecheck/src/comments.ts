@@ -209,3 +209,21 @@ export function readDirectiveIdFromComment(
   });
   return id;
 }
+
+export function readImplicitVariableNameFromComment(
+  sourceFile: ts.SourceFile,
+  node: ts.Node,
+): string | null {
+  let name: string | null = null;
+  ts.forEachTrailingCommentRange(sourceFile.text, node.getEnd(), (pos, end, kind) => {
+    if (kind !== ts.SyntaxKind.MultiLineCommentTrivia) {
+      return;
+    }
+    const commentText = sourceFile.text.substring(pos + 2, end - 2);
+    const prefix = `${CommentTriviaType.EXPRESSION_TYPE_IDENTIFIER}:${ExpressionIdentifier.IMPLICIT_VARIABLE}:`;
+    if (commentText.startsWith(prefix)) {
+      name = commentText.substring(prefix.length);
+    }
+  });
+  return name;
+}

@@ -21,6 +21,7 @@ import {
   PropertyRead,
   SafeKeyedRead,
   SafePropertyRead,
+  TmplAstBoundaryBlock,
   TmplAstBoundAttribute,
   TmplAstBoundText,
   TmplAstElement,
@@ -621,6 +622,76 @@ runInEachFileSystem(() => {
           const iSymbol = templateTypeChecker.getSymbolOfNode(iVar, cmp)!;
           expect(iVar).toBeTruthy();
           expectIndexSymbol(iSymbol, '$index');
+        });
+
+        it('finds distinct symbols and accurate types for all ambient @for variables regardless of reference order', () => {
+          const fileName = absoluteFrom('/ambient.ts');
+          const {templateTypeChecker: ttc, program: prog} = setup([
+            {
+              fileName,
+              // Reference $first before $index to ensure TCB emission order does not affect lookup.
+              templates: {
+                'AmbientCmp': `@for (user of users; track user) { {{$first}} {{$index}} }`,
+              },
+              source: `export class AmbientCmp { users!: string[]; }`,
+            },
+          ]);
+          const sf = getSourceFileOrError(prog, fileName);
+          const ambientCmp = getClass(sf, 'AmbientCmp');
+          const loop = ttc.getTemplate(ambientCmp)![0] as unknown as TmplAstForLoopBlock;
+
+          const expectedTypes: Record<string, string> = {
+            '$index': 'number',
+            '$first': 'boolean',
+            '$last': 'boolean',
+            '$even': 'boolean',
+            '$odd': 'boolean',
+            '$count': 'number',
+          };
+          const seenPositions = new Set<number>();
+          for (const [name, expectedType] of Object.entries(expectedTypes)) {
+            const variable = loop.contextVariables.find((v) => v.name === name)!;
+            const symbol = ttc.getSymbolOfNode(variable, ambientCmp)!;
+            assertVariableSymbol(symbol);
+            expect(prog.getTypeChecker().typeToString(ttc.getTypeOfSymbol(symbol)!))
+              .withContext(name)
+              .toEqual(expectedType);
+            seenPositions.add(symbol.localVarLocation.positionInFile);
+          }
+          expect(seenPositions.size).toEqual(Object.keys(expectedTypes).length);
+        });
+
+        it('finds distinct symbols and accurate types for ambient @boundary @error variables', () => {
+          const fileName = absoluteFrom('/boundary.ts');
+          const {templateTypeChecker: ttc, program: prog} = setup([
+            {
+              fileName,
+              templates: {
+                'BoundaryCmp': `@boundary { ok } @error { {{$reset()}} {{$error.message}} }`,
+              },
+              source: `export class BoundaryCmp {}`,
+            },
+          ]);
+          const sf = getSourceFileOrError(prog, fileName);
+          const boundaryCmp = getClass(sf, 'BoundaryCmp');
+          const boundary = ttc.getTemplate(boundaryCmp)![0] as unknown as TmplAstBoundaryBlock;
+          const errorBlock = boundary.errorBlocks[0];
+
+          const errorVar = errorBlock.contextVariables.find((v) => v.name === '$error')!;
+          const resetVar = errorBlock.contextVariables.find((v) => v.name === '$reset')!;
+          const errorSymbol = ttc.getSymbolOfNode(errorVar, boundaryCmp)!;
+          const resetSymbol = ttc.getSymbolOfNode(resetVar, boundaryCmp)!;
+          assertVariableSymbol(errorSymbol);
+          assertVariableSymbol(resetSymbol);
+          expect(prog.getTypeChecker().typeToString(ttc.getTypeOfSymbol(errorSymbol)!)).toEqual(
+            'Error',
+          );
+          expect(prog.getTypeChecker().typeToString(ttc.getTypeOfSymbol(resetSymbol)!)).toEqual(
+            '() => void',
+          );
+          expect(errorSymbol.localVarLocation.positionInFile).not.toEqual(
+            resetSymbol.localVarLocation.positionInFile,
+          );
         });
 
         it('finds symbol when using the index in the body', () => {

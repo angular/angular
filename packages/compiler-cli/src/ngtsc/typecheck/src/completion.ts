@@ -13,11 +13,13 @@ import {
   LiteralPrimitive,
   PropertyRead,
   SafePropertyRead,
+  ScopedNode,
+  TemplateEntity,
   ThisReceiver,
+  TmplAstForLoopBlock,
   TmplAstLetDeclaration,
   TmplAstNode,
   TmplAstReference,
-  TmplAstTemplate,
   TmplAstTextAttribute,
   TmplAstVariable,
 } from '@angular/compiler';
@@ -34,7 +36,14 @@ import {
 } from '../api';
 
 import {ExpressionIdentifier, findFirstMatchingNode} from './comments';
-import {TypeCheckData} from './context';
+
+/**
+ * Minimal slice of `BoundTarget` needed by `CompletionEngine` to resolve template-local entities
+ * (references, variables, and `@let` declarations) in a given scope.
+ */
+export interface CompletionBoundTarget {
+  getEntitiesInScope(node: ScopedNode | null): ReadonlySet<TemplateEntity>;
+}
 
 /**
  * Powers autocompletion for a specific component.
@@ -54,7 +63,7 @@ export class CompletionEngine {
    * Memoizes `getTemplateContextCompletions`.
    */
   private templateContextCache = new Map<
-    TmplAstTemplate | null,
+    ScopedNode | null,
     Map<string, ReferenceCompletion | VariableCompletion | LetDeclarationCompletion>
   >();
 
@@ -65,7 +74,7 @@ export class CompletionEngine {
 
   constructor(
     private tcb: ts.Node,
-    private data: TypeCheckData,
+    private boundTarget: CompletionBoundTarget,
     private tcbPath: AbsoluteFsPath,
     private tcbIsShim: boolean,
   ) {
@@ -102,22 +111,46 @@ export class CompletionEngine {
   /**
    * Get global completions within the given template context and AST node.
    *
-   * @param context the given template context - either a `TmplAstTemplate` embedded view, or `null`
-   *     for the root
-   * template context.
+   * @param context the given template context - either a `ScopedNode` (such as `TmplAstTemplate`,
+   *     `@for` loop, `@if` branch, `@defer` block, etc.), or `null` for the root template context.
    * @param node the given AST node
    */
   getGlobalCompletions(
-    context: TmplAstTemplate | null,
+    context: ScopedNode | null,
     node: AST | TmplAstNode,
   ): GlobalCompletion | null {
     if (this.componentContext === null) {
       return null;
     }
 
-    const templateContext = this.getTemplateContextCompletions(context);
+    let templateContext = this.getTemplateContextCompletions(context);
     if (templateContext === null) {
       return null;
+    }
+
+    if (
+      context instanceof TmplAstForLoopBlock &&
+      context.trackBy !== null &&
+      node instanceof AST &&
+      node.sourceSpan.start >= context.trackBy.sourceSpan.start &&
+      node.sourceSpan.end <= context.trackBy.sourceSpan.end
+    ) {
+      // Tracking expressions may only access the loop item, `$index` (or aliases to `$index`),
+      // and component members (matching `TcbForLoopTrackTranslator` / NG8110).
+      const trackContext = new Map<
+        string,
+        ReferenceCompletion | VariableCompletion | LetDeclarationCompletion
+      >();
+      for (const [name, entry] of templateContext) {
+        if (
+          entry.kind === CompletionKind.Variable &&
+          (entry.node === context.item ||
+            (context.contextVariables.includes(entry.node) && entry.node.value === '$index'))
+        ) {
+          trackContext.set(name, entry);
+        }
+      }
+      templateContext = trackContext;
     }
 
     let nodeContext: TcbLocation | null = null;
@@ -257,11 +290,11 @@ export class CompletionEngine {
   }
 
   /**
-   * Get global completions within the given template context - either a `TmplAstTemplate` embedded
-   * view, or `null` for the root context.
+   * Get global completions within the given template context - either a `ScopedNode` embedded
+   * view/block, or `null` for the root context.
    */
   private getTemplateContextCompletions(
-    context: TmplAstTemplate | null,
+    context: ScopedNode | null,
   ): Map<string, ReferenceCompletion | VariableCompletion | LetDeclarationCompletion> | null {
     if (this.templateContextCache.has(context)) {
       return this.templateContextCache.get(context)!;
@@ -273,8 +306,8 @@ export class CompletionEngine {
     >();
 
     // The bound template already has details about the references and variables in scope in the
-    // `context` template - they just need to be converted to `Completion`s.
-    for (const node of this.data.boundTarget.getEntitiesInScope(context)) {
+    // `context` scope - they just need to be converted to `Completion`s.
+    for (const node of this.boundTarget.getEntitiesInScope(context)) {
       if (node instanceof TmplAstReference) {
         templateContext.set(node.name, {
           kind: CompletionKind.Reference,

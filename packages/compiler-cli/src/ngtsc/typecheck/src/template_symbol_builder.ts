@@ -59,7 +59,12 @@ import {
   TemplateSymbol,
   VariableSymbol,
 } from '../api';
-import {findAllMatchingNodes, findFirstMatchingNode, readDirectiveIdFromComment} from './comments';
+import {
+  findAllMatchingNodes,
+  findFirstMatchingNode,
+  readDirectiveIdFromComment,
+  readImplicitVariableNameFromComment,
+} from './comments';
 
 import {isAccessExpression, isDirectiveDeclaration} from './ts_util';
 
@@ -480,9 +485,22 @@ export class SymbolBuilder {
   }
 
   private getSymbolOfVariable(variable: TmplAstVariable): VariableSymbol | null {
+    const isAmbient = variable.sourceSpan.start.offset === variable.sourceSpan.end.offset;
+    const sf = this.typeCheckBlock.getSourceFile();
     const node = findFirstMatchingNode(this.typeCheckBlock, {
       withSpan: variable.sourceSpan,
-      filter: ts.isVariableDeclaration,
+      filter: (n): n is ts.VariableDeclaration => {
+        if (!ts.isVariableDeclaration(n)) {
+          return false;
+        }
+        if (isAmbient) {
+          const implicitVarName = readImplicitVariableNameFromComment(sf, n.name);
+          if (implicitVarName !== null) {
+            return implicitVarName === variable.name;
+          }
+        }
+        return true;
+      },
     });
     if (node === null) {
       return null;

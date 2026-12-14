@@ -7,17 +7,28 @@
  */
 
 import {
+  ArrowFunction,
   CssSelector,
   ParseError,
   parseTemplate,
   TmplAstBlockNode,
+  TmplAstBoundaryBlock,
+  TmplAstBoundaryErrorBlock,
   TmplAstBoundAttribute,
   TmplAstBoundEvent,
   TmplAstDeferredBlock,
+  TmplAstDeferredBlockError,
+  TmplAstDeferredBlockLoading,
+  TmplAstDeferredBlockPlaceholder,
   TmplAstDeferredTrigger,
   TmplAstElement,
+  TmplAstForLoopBlock,
+  TmplAstForLoopBlockEmpty,
+  TmplAstIfBlockBranch,
   TmplAstNode,
   TmplAstSwitchBlock,
+  TmplAstSwitchBlockCaseGroup,
+  TmplAstTemplate,
   TmplAstTextAttribute,
 } from '@angular/compiler';
 
@@ -450,6 +461,75 @@ describe('shared :ast modules', () => {
         '<span>',
         '@error',
       ]);
+    });
+  });
+
+  describe('template_target scopedNode', () => {
+    it('tracks innermost ScopedNode across templates and control-flow blocks', () => {
+      const cases: ReadonlyArray<[string, jasmine.Constructor | null]> = [
+        ['{{ tit¦le }}', null],
+        [
+          '@for (item of items; track $index) { {{ it¦em }} } @empty { {{ x }} }',
+          TmplAstForLoopBlock,
+        ],
+        ['@for (item of items; track $in¦dex) { {{ item }} }', TmplAstForLoopBlock],
+        ['@for (item of it¦ems; track $index) { {{ item }} }', null],
+        [
+          '@for (item of items; track $index) { {{ item }} } @empty { {{ x¦ }} }',
+          TmplAstForLoopBlockEmpty,
+        ],
+        ['@if (user; as alias) { {{ al¦ias }} }', TmplAstIfBlockBranch],
+        ['@if (us¦er; as alias) { {{ alias }} }', null],
+        ['@switch (x) { @case (val) { {{ y¦ }} } }', TmplAstSwitchBlockCaseGroup],
+        ['@switch (x) { @case (va¦l) { {{ y }} } }', null],
+        ['@defer (when cond) { {{ a¦ }} } @placeholder { {{ b }} }', TmplAstDeferredBlock],
+        ['@defer (when co¦nd) { {{ a }} }', null],
+        [
+          '@defer { a } @placeholder { {{ b¦ }} } @loading { {{ c }} } @error { {{ d }} }',
+          TmplAstDeferredBlockPlaceholder,
+        ],
+        [
+          '@defer { a } @placeholder { {{ b }} } @loading { {{ c¦ }} } @error { {{ d }} }',
+          TmplAstDeferredBlockLoading,
+        ],
+        [
+          '@defer { a } @placeholder { {{ b }} } @loading { {{ c }} } @error { {{ d¦ }} }',
+          TmplAstDeferredBlockError,
+        ],
+        ['@boundary { {{ a¦ }} } @error { {{ b }} }', TmplAstBoundaryBlock],
+        ['@boundary { {{ a }} } @error { {{ b¦ }} }', TmplAstBoundaryErrorBlock],
+        ['@boundary { {{ a }} } @error (when $er¦ror) { {{ b }} }', TmplAstBoundaryErrorBlock],
+        ['{{ (x) => x¦ }}', ArrowFunction],
+        ['{{ (x¦) => x }}', null],
+        ['@for (item of items; track item) { {{ (x) => x¦ }} }', ArrowFunction],
+        ['@for (item of items; track item) { {{ (x¦) => x }} }', TmplAstForLoopBlock],
+      ];
+
+      for (const [template, expectedCtor] of cases) {
+        const {nodes, position} = parse(template);
+        const scopedNode = getTargetAtPosition(nodes, position)!.scopedNode;
+        if (expectedCtor === null) {
+          expect(scopedNode).withContext(template).toBeNull();
+        } else {
+          expect(scopedNode).withContext(template).toBeInstanceOf(expectedCtor);
+        }
+      }
+    });
+
+    it('keeps template intact while tracking innermost ScopedNode in mixed nesting and structural directives', () => {
+      const mixed = parse('<div *ngIf="ok">@for (item of items; track item) { {{ it¦em }} }</div>');
+      const mixedTarget = getTargetAtPosition(mixed.nodes, mixed.position)!;
+      expect(mixedTarget.template).toBeInstanceOf(TmplAstTemplate);
+      expect(mixedTarget.scopedNode).toBeInstanceOf(TmplAstForLoopBlock);
+
+      const structuralExpr = parse(
+        '<div *ngFor="let outer of outers"><div *ngFor="let inner of ou¦ter"></div></div>',
+      );
+      const structuralTarget = getTargetAtPosition(structuralExpr.nodes, structuralExpr.position)!;
+      const outerTemplate = structuralExpr.nodes[0] as TmplAstTemplate;
+      // The inner *ngFor expression is evaluated in the outer template's scope, not the inner one.
+      expect(structuralTarget.scopedNode).toBe(outerTemplate);
+      expect(structuralTarget.template).not.toBe(outerTemplate);
     });
   });
 });
