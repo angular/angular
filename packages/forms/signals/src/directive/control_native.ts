@@ -43,12 +43,19 @@ export function nativeControlCreate(
   let updateMode = false;
   const input = parent.nativeFormElement;
 
+  // The value last read from this control, kept until the next update pass. The control already
+  // shows it, possibly as unfinished text (`60.`) that writing the value back would destroy.
+  let ownEdit: {readonly value: unknown} | undefined;
+
   // TODO: (perf) ok to always create this?
   const parser = createParser(
     // Read from the model value
     () => parent.state().value(),
     // Write to the buffered "control value"
-    (rawValue: unknown) => parent.state().controlValue.set(rawValue),
+    (rawValue: unknown) => {
+      ownEdit = {value: rawValue};
+      parent.state().controlValue.set(rawValue);
+    },
     // Our parse function doesn't care about the raw value that gets passed in,
     // It just reads the newly parsed value directly off the input element.
     (_rawValue: unknown) => getNativeControlValue(input, parent.state().value, validityMonitor),
@@ -57,6 +64,7 @@ export function nativeControlCreate(
   parseErrorsSource.set(parser.errors);
   parent.onReset = () => {
     parser.reset();
+    ownEdit = undefined;
     const value = parent.state().value();
     bindings['controlValue'] = value;
     setNativeControlValue(input, value);
@@ -133,7 +141,10 @@ export function nativeControlCreate(
     const radioValueChanged =
       input.type === 'radio' && bindingUpdated(bindings, 'radioValue', input.value);
 
-    if (controlValueChanged || radioValueChanged) {
+    const isOwnEdit = ownEdit !== undefined && Object.is(ownEdit.value, controlValue);
+    ownEdit = undefined;
+
+    if ((controlValueChanged && !isOwnEdit) || radioValueChanged) {
       setNativeControlValue(input, controlValue);
     }
 
