@@ -75,9 +75,7 @@ export function parse(value: string): string[] {
         break;
       case Char.Colon:
         if (!currentProp && parenDepth === 0 && quote === Char.QuoteNone) {
-          const prop = value.substring(propStart, i - 1).trim();
-          // CSS custom property names are case-sensitive.
-          currentProp = prop.startsWith('--') ? prop : hyphenate(prop);
+          currentProp = normalizeStylePropName(value.substring(propStart, i - 1).trim());
           valueStart = i;
         }
         break;
@@ -99,6 +97,13 @@ export function parse(value: string): string[] {
   }
 
   return styles;
+}
+
+/**
+ * Normalizes a style prop name by hyphenating it (unless it's a CSS custom property).
+ */
+export function normalizeStylePropName(name: string): string {
+  return name.startsWith('--') ? name : hyphenate(name);
 }
 
 export function hyphenate(value: string): string {

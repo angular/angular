@@ -10,7 +10,7 @@ import {sanitizeIdentifier} from '../../../../parse_util';
 import {CONTEXT_NAME} from '../../../../render3/view/util';
 import * as ir from '../../ir';
 
-import {hyphenate} from './parse_extracted_styles';
+import {normalizeStylePropName} from './parse_extracted_styles';
 
 import {type CompilationJob, type CompilationUnit, ViewCompilationUnit} from '../compilation';
 
@@ -202,13 +202,6 @@ function getVariableName(variable: ir.SemanticVariable, state: {index: number}):
     }
   }
   return variable.name;
-}
-
-/**
- * Normalizes a style prop name by hyphenating it (unless its a CSS variable).
- */
-function normalizeStylePropName(name: string) {
-  return name.startsWith('--') ? name : hyphenate(name);
 }
 
 /**
