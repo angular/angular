@@ -987,6 +987,17 @@ describe('host binding sanitization', () => {
         namespace: MATH_ML_NAMESPACE_URI,
       });
     });
+
+    it(`should allow safe ${attrName} host bindings on dynamic MathML ${tagName} hosts`, async () => {
+      await expectHostBinding({
+        tagName,
+        attrName,
+        value: '0;1',
+        staticAttrs: {attributeName: 'opacity'},
+        expected: '0;1',
+        namespace: MATH_ML_NAMESPACE_URI,
+      });
+    });
   }
 
   it('should sanitize a dynamic directive host binding against the concrete host element', async () => {

@@ -74,6 +74,11 @@ export function SECURITY_SCHEMA(): SecuritySchema {
   _SECURITY_SCHEMA = createNullObj();
 
   // Case is insignificant below, all element and attribute names are lower-cased for lookup.
+  // Invariant: `checkSecurityContext` prioritizes exact default/HTML tag entries ahead of
+  // namespace wildcards (`*`) so e.g. MathML's `*` (`URL`) cannot downgrade `base[href]` or
+  // `link[href]` (`RESOURCE_URL`). Any future namespace wildcard stricter than an exact HTML
+  // entry on the same attribute must also register an explicit exact-tag override in that
+  // namespace (or update the lookup precedence in `checkSecurityContext`).
 
   registerContext(SecurityContext.HTML, /** Namespace */ undefined, [
     ['iframe', ['srcdoc']],
@@ -174,7 +179,8 @@ function registerContext(
 
 /**
  * Checks the SecurityContext for a given tag and property.
- * @param tagName The tag name (e.g. 'div', or 'a')
+ * @param tagName The tag name (e.g. 'div', 'a', or ':ns:tag' such as ':svg:a' when `namespace` is
+ *     omitted or `null`)
  * @param propName The property or attribute name
  * @param namespace The namespace of the element, if any (e.g. 'svg' or 'math')
  */
@@ -196,7 +202,7 @@ export function checkSecurityContext(
     return SecurityContext.NONE;
   }
 
-  if (namespace === undefined && tagName.charCodeAt(0) === 58 /* ':' */) {
+  if (namespace == null && tagName.charCodeAt(0) === 58 /* ':' */) {
     const colonIdx = tagName.indexOf(':', 1);
     if (colonIdx > 1) {
       namespace = tagName.slice(1, colonIdx);
@@ -225,6 +231,18 @@ export function checkSecurityContext(
     if (svgContext === SecurityContext.ATTRIBUTE_NO_BINDING) {
       context = svgContext;
     }
+  }
+
+  // Custom/unknown namespace prefixes (e.g. `foo:`, `xhtml:`) are stripped during compilation and
+  // SSR HTML serialization; inside `<math>`, the browser re-parses such elements in the MathML
+  // namespace where `href`/`xlink:href` are URL sinks on every element.
+  if (
+    context === undefined &&
+    nsLower !== undefined &&
+    nsLower !== SVG_NAMESPACE &&
+    nsLower !== MATH_ML_NAMESPACE
+  ) {
+    context = attrSchema[MATH_ML_NAMESPACE]?.[MATCH_ALL_ELEMENTS];
   }
 
   return context ?? SecurityContext.NONE;

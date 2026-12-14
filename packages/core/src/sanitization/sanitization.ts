@@ -12,7 +12,7 @@ import {getTemplateLocationDetails} from '../render3/instructions/element_valida
 import {getDocument} from '../render3/interfaces/document';
 import {TNode, TNodeName, TNodeType} from '../render3/interfaces/node';
 import {RElement} from '../render3/interfaces/renderer_dom';
-import {ENVIRONMENT} from '../render3/interfaces/view';
+import {ENVIRONMENT, LView} from '../render3/interfaces/view';
 import {getLView, getSelectedIndex, getSelectedTNode} from '../render3/state';
 import {renderStringify} from '../render3/util/stringify_utils';
 import {getNativeByTNode} from '../render3/util/view_utils';
@@ -304,26 +304,13 @@ function getElementLocalName(element: RElement & {localName?: string}): string |
   return undefined;
 }
 
-function getSecurityContext(
-  tagName: string,
-  propName: string,
-  tNode?: TNode | null,
-): SecurityContext {
-  if (tagName.charCodeAt(0) === 58 /* ':' */) {
-    const colonIdx = tagName.indexOf(':', 1);
-    if (colonIdx > 1) {
-      return checkSecurityContext(
-        tagName.slice(colonIdx + 1),
-        propName,
-        tagName.slice(1, colonIdx),
-      );
-    }
+function getSecurityContext(tagName: string, propName: string): SecurityContext {
+  if (tagName.charCodeAt(0) === 58 /* ':' */ && tagName.indexOf(':', 1) > 1) {
+    return checkSecurityContext(tagName, propName);
   }
 
-  if (tNode === undefined) {
-    const index = getSelectedIndex();
-    tNode = index === -1 ? null : getSelectedTNode();
-  }
+  const index = getSelectedIndex();
+  const tNode = index === -1 ? null : getSelectedTNode();
   let namespace = tNode?.namespace;
 
   if (tagName === TNodeName.DynamicHost && tNode?.type === TNodeType.Element) {
@@ -361,26 +348,45 @@ export function ɵɵvalidateAttribute<T = any>(value: T, tagName: string, attrib
     return value;
   }
 
-  if (getSecurityContext(tagName, attributeName, tNode) !== SecurityContext.ATTRIBUTE_NO_BINDING) {
-    return value;
-  }
-
-  const lView = getLView();
+  let lView: LView | undefined;
+  let element: (RElement & {localName?: string; namespaceURI?: string | null}) | undefined;
+  let namespace: string | null | undefined;
   let resolvedTagName = tagName;
+
   if (tagName.charCodeAt(0) === 58 /* ':' */) {
     const colonIdx = tagName.indexOf(':', 1);
     if (colonIdx > 1) {
+      namespace = tagName.slice(1, colonIdx);
       resolvedTagName = tagName.slice(colonIdx + 1);
     }
-  } else if (tagName === TNodeName.DynamicHost && tNode) {
-    const element = getNativeByTNode(tNode, lView) as RElement & {localName?: string};
-    resolvedTagName = getElementLocalName(element) ?? tagName;
+  }
+  if (namespace === undefined) {
+    namespace = tNode?.namespace;
+    if (tagName === TNodeName.DynamicHost && tNode) {
+      lView = getLView();
+      element = getNativeByTNode(tNode, lView) as RElement & {
+        localName?: string;
+        namespaceURI?: string | null;
+      };
+      resolvedTagName = getElementLocalName(element) ?? tagName;
+      if (namespace == null) {
+        namespace = getNamespaceFromURI(element.namespaceURI);
+      }
+    }
+  }
+
+  if (
+    checkSecurityContext(resolvedTagName, attributeName, namespace) !==
+    SecurityContext.ATTRIBUTE_NO_BINDING
+  ) {
+    return value;
   }
 
   const tagLower = resolvedTagName.toLowerCase();
   if (tNode) {
     if (tagLower === 'iframe') {
-      const element = getNativeByTNode(tNode, lView) as RElement;
+      lView ??= getLView();
+      element ??= getNativeByTNode(tNode, lView) as RElement;
       enforceIframeSecurity(element as HTMLIFrameElement);
     } else if (tagLower === 'animate' || tagLower === 'set') {
       const attrLower = attributeName.toLowerCase();
@@ -388,8 +394,11 @@ export function ɵɵvalidateAttribute<T = any>(value: T, tagName: string, attrib
         attrLower === 'to' ||
         (tagLower === 'animate' && (attrLower === 'values' || attrLower === 'from'))
       ) {
-        const element = getNativeByTNode(tNode, lView) as SVGAnimateElement;
-        const attributeNameValue = getSecuritySensitiveSVGAnimationAttributeName(element);
+        lView ??= getLView();
+        element ??= getNativeByTNode(tNode, lView) as RElement;
+        const attributeNameValue = getSecuritySensitiveSVGAnimationAttributeName(
+          element as SVGAnimateElement,
+        );
 
         if (attributeNameValue) {
           const errorMessage =
@@ -412,7 +421,7 @@ export function ɵɵvalidateAttribute<T = any>(value: T, tagName: string, attrib
   const errorMessage =
     ngDevMode &&
     `Angular has detected that the \`${attributeName}\` was applied ` +
-      `as a binding to the <${tagLower}> element${tNode ? getTemplateLocationDetails(lView) : ''}. ` +
+      `as a binding to the <${tagLower}> element${tNode ? getTemplateLocationDetails(lView ?? getLView()) : ''}. ` +
       `For security reasons, the \`${attributeName}\` can be set on the <${tagLower}> element ` +
       `as a static attribute only. \n` +
       `To fix this, switch the \`${attributeName}\` binding to a static attribute ` +

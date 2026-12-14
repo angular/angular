@@ -912,12 +912,10 @@ export function calcPossibleSecurityContexts(
     ctxs = allKnownElements.map(nameToContext);
   } else {
     ctxs = [];
-    const nsLower = namespaceKey?.toLowerCase();
-    const isKnownForeignNs = nsLower === SVG_NAMESPACE || nsLower === MATH_ML_NAMESPACE;
     CssSelector.parse(baseSelector).forEach((selector) => {
       const hasElement = selector.element !== null && selector.element !== '*';
       let elementNames = hasElement ? [selector.element!] : allKnownElements;
-      if (!isKnownForeignNs && hasElement && !registry.hasElement(selector.element!, [])) {
+      if (!namespaceKey && hasElement && !registry.hasElement(selector.element!, [])) {
         const svgElement = `:${SVG_NAMESPACE}:${selector.element}`;
         const mathElement = `:${MATH_ML_NAMESPACE}:${selector.element}`;
         if (registry.hasElement(svgElement, [])) {

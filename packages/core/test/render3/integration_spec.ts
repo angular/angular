@@ -1148,21 +1148,23 @@ describe('sanitization', () => {
   }
 
   for (const ns of ['foo', 'xhtml']) {
-    it(`should sanitize [attr.href] on custom-namespaced <${ns}:mi> inside <math>`, async () => {
-      @Component({
-        schemas: [NO_ERRORS_SCHEMA],
-        template: `<math><${ns}:mi [attr.href]="unsafeUrl()">Link</${ns}:mi></math>`,
-      })
-      class TestComp {
-        unsafeUrl = signal('javascript:alert(1)');
-      }
+    for (const tag of ['mi', 'set', 'text', 'foobar']) {
+      it(`should sanitize [attr.href] on custom-namespaced <${ns}:${tag}> inside <math>`, async () => {
+        @Component({
+          schemas: [NO_ERRORS_SCHEMA],
+          template: `<math><${ns}:${tag} [attr.href]="unsafeUrl()">Link</${ns}:${tag}></math>`,
+        })
+        class TestComp {
+          unsafeUrl = signal('javascript:alert(1)');
+        }
 
-      const fixture = TestBed.createComponent(TestComp);
-      await fixture.whenStable();
+        const fixture = TestBed.createComponent(TestComp);
+        await fixture.whenStable();
 
-      const el = fixture.nativeElement.querySelector('mi')!;
-      expect(el.getAttribute('href')).toBe('unsafe:javascript:alert(1)');
-    });
+        const el = fixture.nativeElement.querySelector(tag)!;
+        expect(el.getAttribute('href')).toBe('unsafe:javascript:alert(1)');
+      });
+    }
   }
 
   it('should create uppercase <SVG:a> in SVG namespace and sanitize [attr.href]', async () => {

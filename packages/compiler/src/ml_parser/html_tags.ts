@@ -11,7 +11,7 @@ import {DomElementSchemaRegistry} from '../schema/dom_element_schema_registry';
 import {getNsPrefix, TagContentType, TagDefinition} from './tags';
 
 export class HtmlTagDefinition implements TagDefinition {
-  private closedByChildren: {[key: string]: boolean} = {};
+  private closedByChildren: {[key: string]: boolean} = Object.create(null);
   private contentType:
     TagContentType | {default: TagContentType; [namespace: string]: TagContentType};
 
