@@ -224,9 +224,12 @@ export function buildTypeCheckingConfig(
       // Since we don't have any of that here we just default to true.
       allowSignalsInTwoWayBindings: true,
       allowDomEventAssertion: true,
-      checkUnclaimedEventNames: false,
-      checkUnknownElements: false,
-      checkTypeOfNgTemplateBindings: false,
+      checkUnclaimedEventNames: false, // 3p-only
+      // g3-only checkUnclaimedEventNames: true,
+      checkUnknownElements: false, // 3p-only
+      // g3-only checkUnknownElements: true,
+      checkTypeOfNgTemplateBindings: false, // 3p-only
+      // g3-only checkTypeOfNgTemplateBindings: true,
     };
   } else {
     typeCheckingConfig = {
@@ -265,7 +268,8 @@ export function buildTypeCheckingConfig(
       allowDomEventAssertion: true,
       checkUnclaimedEventNames: false,
       checkUnknownElements: false,
-      checkTypeOfNgTemplateBindings: false,
+      checkTypeOfNgTemplateBindings: false, // 3p-only
+      // g3-only checkTypeOfNgTemplateBindings: true,
     };
   }
 
