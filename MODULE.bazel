@@ -32,7 +32,7 @@ git_override(
 bazel_dep(name = "devinfra")
 git_override(
     module_name = "devinfra",
-    commit = "fff372112f27d1ebfc106d4f3c012034829e473e",
+    commit = "e06a4b5d27accc1c6a1c73501d8585b17ddf9b52",
     remote = "https://github.com/angular/dev-infra.git",
 )
 
