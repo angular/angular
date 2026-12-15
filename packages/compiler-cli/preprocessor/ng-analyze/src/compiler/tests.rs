@@ -7497,6 +7497,136 @@ fn test_strict_standalone_diagnostics() {
 }
 
 #[test]
+fn test_jit_disallowed_signal_decorator_diagnostics() {
+    let invalid_source = r#"
+        import {
+            Component,
+            ContentChildren,
+            Directive,
+            Input,
+            Output,
+            ViewChild,
+            contentChildren,
+            input,
+            model,
+            output,
+            viewChild,
+        } from '@angular/core';
+
+        @Component({ selector: 'jit-cmp', template: '', jit: true })
+        export class JitCmp {
+            @Input() sigInput = input<string>();
+            @Input() sigModel = model<number>(0);
+            @Output() sigModelOut = model<number>(0);
+            @Output() sigOut = output<void>();
+            @ViewChild('el') sigChild = viewChild('el');
+        }
+
+        @Directive({ selector: '[jitDir]', jit: true })
+        export class JitDir {
+            @Input() dirInput = input<string>();
+            @ContentChildren('item') dirChildren = contentChildren('item');
+        }
+    "#;
+    let valid_source = r#"
+        import { Component, Input, ViewChild, input, viewChild } from '@angular/core';
+        declare const dynamicAlias: any;
+        declare const dynamicLocator: any;
+
+        @Component({ selector: 'valid-jit', template: '', jit: true })
+        export class ValidJitCmp {
+            sigInput = input<string>();
+            sigChild = viewChild('el');
+            @Input(dynamicAlias) dynInput = '';
+            @ViewChild(dynamicLocator) dynChild: any;
+        }
+    "#;
+
+    for optimize in [true, false] {
+        let mut virtual_files = HashMap::new();
+        virtual_files.insert("/project/invalid.ts".to_string(), invalid_source.to_string());
+        virtual_files.insert("/project/valid.ts".to_string(), valid_source.to_string());
+        virtual_files.insert(
+            "/project/tsconfig.json".to_string(),
+            r#"{"files": ["invalid.ts", "valid.ts"]}"#.to_string(),
+        );
+        let analyzer = Analyzer::new(AnalyzerOptions {
+            tsconfig_path: Some("/project/tsconfig.json".to_string()),
+            optimize: Some(optimize),
+            virtual_files: Some(virtual_files),
+            ..Default::default()
+        })
+        .unwrap();
+
+        let (invalid_meta, valid_meta) = if optimize {
+            (
+                analyzer
+                    .get_metadata_for_file("/project/invalid.ts".to_string())
+                    .expect("invalid.ts metadata"),
+                analyzer
+                    .get_metadata_for_file("/project/valid.ts".to_string())
+                    .expect("valid.ts metadata"),
+            )
+        } else {
+            let iterator = analyzer.analyze().unwrap();
+            let mut by_path = HashMap::new();
+            while let Some(chunk) = futures::executor::block_on(iterator.next()).unwrap() {
+                for file in chunk.files {
+                    by_path.insert(file.file_path.clone(), file);
+                }
+            }
+            (
+                by_path.remove("/project/invalid.ts").expect("invalid.ts result"),
+                by_path.remove("/project/valid.ts").expect("valid.ts result"),
+            )
+        };
+
+        let found: Vec<(u32, &str, &str)> = invalid_meta
+            .diagnostics
+            .iter()
+            .map(|diag| {
+                let span = diag.span.as_ref().expect("diagnostic span");
+                (
+                    diag.code,
+                    diag.message_text.as_str(),
+                    &invalid_source[span.start as usize..span.end as usize],
+                )
+            })
+            .collect();
+        assert_eq!(
+            found,
+            vec![
+                (1050, "Using @Input with a signal input is not allowed.", "@Input()"),
+                (1050, "Using @Input with a model input is not allowed.", "@Input()"),
+                (1050, "Using @Output with a model input is not allowed.", "@Output()"),
+                (
+                    1050,
+                    "Using \"@Output\" with \"output()\" is not allowed.",
+                    "@Output()"
+                ),
+                (
+                    1050,
+                    "Using @ViewChild with a signal-based query is not allowed.",
+                    "@ViewChild('el')"
+                ),
+                (1050, "Using @Input with a signal input is not allowed.", "@Input()"),
+                (
+                    1050,
+                    "Using @ContentChildren with a signal-based query is not allowed.",
+                    "@ContentChildren('item')"
+                ),
+            ],
+            "optimize={optimize}"
+        );
+        assert!(
+            valid_meta.diagnostics.is_empty(),
+            "optimize={optimize}: {:?}",
+            valid_meta.diagnostics
+        );
+    }
+}
+
+#[test]
 fn test_dependency_injection_diagnostics() {
     let files: Vec<(&str, &str)> = vec![
         (

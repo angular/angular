@@ -2348,9 +2348,15 @@ impl ClassData {
         for issue in &self.decorator_issues {
             push_issue(diagnostics, file_path, converter, issue);
         }
-        if self.directive_part().is_some_and(|d| d.is_jit)
-            || matches!(&self.decorator, DecoratorData::NgModule(m) if m.is_jit)
-        {
+        if let Some(d) = self.directive_part().filter(|d| d.is_jit) {
+            for issue in &d.io_issues {
+                if issue.code == crate::ErrorCode::INITIALIZER_API_WITH_DISALLOWED_DECORATOR {
+                    push_issue(diagnostics, file_path, converter, issue);
+                }
+            }
+            return;
+        }
+        if matches!(&self.decorator, DecoratorData::NgModule(m) if m.is_jit) {
             return;
         }
         let has_hd_shape_err = cx.mode == WireMode::Semantic
