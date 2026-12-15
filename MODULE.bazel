@@ -25,28 +25,28 @@ bazel_dep(name = "yq.bzl", version = "0.4.0")
 bazel_dep(name = "rules_angular")
 git_override(
     module_name = "rules_angular",
-    commit = "247f4798cde04b4111c75c4882f6ef769332fcee",
+    commit = "44633f55c44cf28da05d8d657cdc3c15e7a92882",
     remote = "https://github.com/angular/rules_angular.git",
 )
 
 bazel_dep(name = "devinfra")
 git_override(
     module_name = "devinfra",
-    commit = "923659393f9a36c7ff5d37a2a1fdb805e4fa7bb0",
+    commit = "fff372112f27d1ebfc106d4f3c012034829e473e",
     remote = "https://github.com/angular/dev-infra.git",
 )
 
 bazel_dep(name = "rules_sass")
 git_override(
     module_name = "rules_sass",
-    commit = "817dc54b12a3bd40996bbb783f785cc9b24d0abb",
+    commit = "d213895454c521f36a2afdea0a99df4b55334de2",
     remote = "https://github.com/angular/rules_sass.git",
 )
 
 bazel_dep(name = "rules_browsers")
 git_override(
     module_name = "rules_browsers",
-    commit = "dcc60608f9f7a83938d1f45942a6acb10cb1d861",
+    commit = "0659ebfaa647265283ea0e0846b242c4e5ce3b64",
     remote = "https://github.com/angular/rules_browsers.git",
 )
 

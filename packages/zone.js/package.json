@@ -15,7 +15,7 @@
     "@types/node": "^24.3.0",
     "@types/systemjs": "6.15.4",
     "bluebird": "3.7.2",
-    "domino": "https://github.com/angular/domino.git#da2ec444db127525fa0fa44b11dc364b3be5c6bb",
+    "domino": "https://github.com/angular/domino.git#15dc0d0d52ab593f7d014f9f33cbd9a8afc1d28c",
     "esbuild-plugin-umd-wrapper": "3.0.0",
     "jest-environment-jsdom": "30.5.2",
     "jest-environment-node": "30.5.2",
