@@ -38,6 +38,6 @@ export class AngieComponent {
   protected readonly type = input.required<AngieType>();
   protected readonly size = input.required<AngieSize>();
 
-  protected readonly src = computed(() => `/assets/angie/angie-${this.type()}.svg`);
+  protected readonly src = computed(() => `assets/angie/angie-${this.type()}.svg`);
   protected readonly sizePx = computed(() => PX_SIZE[this.size()]);
 }

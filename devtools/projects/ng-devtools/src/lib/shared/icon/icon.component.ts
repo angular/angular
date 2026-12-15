@@ -14,7 +14,7 @@ export type IconName = 'graph_downstream' | 'graph_upstream';
   selector: 'ng-icon',
   template: `
     <svg class="svg">
-      <use [attr.xlink:href]="'/assets/sprite.svg#' + name()"></use>
+      <use [attr.xlink:href]="'assets/sprite.svg#' + name()"></use>
     </svg>
   `,
   styleUrl: './icon.component.scss',
