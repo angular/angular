@@ -907,6 +907,11 @@ function compileClasses(file: FileCompilation): string | null | undefined {
           }
         }
 
+        if (externalRuntimeStyles && resource !== null && resource.resolvedPath) {
+          externalStyles.push(resource.resolvedPath);
+          continue;
+        }
+
         if (resource?.error !== undefined) {
           file.hasUnresolvedStyleLinks = true;
           const span = component.templateUrlSpan ?? component.templateSpan;
@@ -918,11 +923,6 @@ function compileClasses(file: FileCompilation): string | null | undefined {
             filePath,
             span: span ? {start: span.start, end: span.end} : undefined,
           });
-          continue;
-        }
-
-        if (externalRuntimeStyles && resource !== null && resource.resolvedPath) {
-          externalStyles.push(resource.resolvedPath);
           continue;
         }
 

@@ -2150,7 +2150,9 @@ export class H8LinkErr {}
       });
 
       try {
-        // Under externalRuntimeStyles, failed/unresolved stylesheets must not emit empty URLs.
+        // Under externalRuntimeStyles, resolved stylesheet links are still emitted (matching
+        // ngtsc, which resolves them without loading), while unresolved stylesheets are omitted
+        // without emitting empty URLs.
         const extCompiler = new HybridCompiler(analyzer, {
           optimize,
           externalRuntimeStyles: true,
@@ -2159,10 +2161,12 @@ export class H8LinkErr {}
         });
         const extOut = await extCompiler.compile();
         const extJs = extOut.get(appPath)!.magicString.toString();
-        expect(extJs).not.toContain('ɵɵExternalStylesFeature');
+        expect(extJs).toMatch(
+          /ɵɵExternalStylesFeature\(\s*\[\s*['"]\/h8link\/empty-err\.css['"]\s*\]\s*\)/,
+        );
         expect(extCompiler.getDiagnostics().filter((d) => d.code === 2008)).toEqual([]);
         expect(extCompiler.getDiagnostics().filter((d) => d.code === HOST_ERROR_CODE).length).toBe(
-          3,
+          2,
         );
 
         // Normal mode reports resolve, empty-string load, and decorator resolve host errors

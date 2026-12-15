@@ -2326,7 +2326,8 @@ impl QueryEngine {
     ///    (for example lazy Stage-2 `resolve_from_id` / `resolve_from_path` lookups).
     /// 2. Load errors and transitive resolve/load errors on unemitted dependencies (external
     ///    modules, `.d.ts`/`.js`, or virtual/custom-extension modules without a known format)
-    ///    that `file_id`'s queries actually read, anchored on `file_id`'s import specifier span.
+    ///    that `file_id`'s queries actually read — including those reached through emitted local
+    ///    re-export barrels — anchored on `file_id`'s import specifier span.
     fn collect_unemitted_dependency_host_errors(
         &self,
         file_id: FileId,
@@ -2367,22 +2368,18 @@ impl QueryEngine {
         }
 
         let ctx_deps = ctx.dependencies();
-        let mut direct_unemitted: Vec<(u32, String, FileId, Option<oxc_span::Span>)> = self
+        let mut direct_deps: Vec<(u32, String, FileId, Option<oxc_span::Span>)> = self
             .resolution_cache
             .resolved_targets_for_importer(file_id)
             .into_iter()
-            .filter(|&(_, target_id)| {
-                target_id != file_id
-                    && ctx_deps.contains(&target_id)
-                    && !self.is_emitted_program_file(target_id)
-            })
+            .filter(|&(_, target_id)| target_id != file_id && ctx_deps.contains(&target_id))
             .map(|(spec, target_id)| {
                 let span = span_by_specifier.get(spec.as_str()).copied();
                 let order = span.map_or(u32::MAX, |s| s.start);
                 (order, spec, target_id, span)
             })
             .collect();
-        direct_unemitted.sort_by(|a, b| {
+        direct_deps.sort_by(|a, b| {
             a.0.cmp(&b.0)
                 .then_with(|| a.1.cmp(&b.1))
                 .then(a.2.cmp(&b.2))
@@ -2394,46 +2391,48 @@ impl QueryEngine {
             Option<oxc_span::Span>,
         )> = std::collections::VecDeque::new();
         let mut visited: HashSet<FileId> = HashSet::new();
-        for (_, spec, target_id, span) in direct_unemitted {
+        for (_, spec, target_id, span) in direct_deps {
             if visited.insert(target_id) {
                 queue.push_back((target_id, Some(spec), span));
             }
         }
 
         while let Some((dep_id, direct_spec, anchor_span)) = queue.pop_front() {
-            let span_meta =
-                anchor_span.map(|s| crate::types::metadata::SpanMetadata::new(s, converter));
-            let dep_id_arc = self.lookup_id(dep_id);
-            if let Some(load_err) = self.cached_parse_load_error(dep_id) {
-                let label = direct_spec.as_deref().unwrap_or(dep_id_arc.as_str());
-                let message = format!("Failed to load module '{label}': {load_err}");
-                if seen_messages.insert(message.clone()) {
-                    extra.push(crate::NgDiagnostic::host_error(
-                        file_path_str.clone(),
-                        span_meta.clone(),
-                        message,
-                    ));
+            // Only emit errors owned by unemitted dependencies. Emitted local files report their
+            // own load and direct resolve errors on their own wire results, but we still traverse
+            // through them so unemitted failures reached only via a local re-export barrel are
+            // surfaced on the consuming file.
+            if !self.is_emitted_program_file(dep_id) {
+                let span_meta =
+                    anchor_span.map(|s| crate::types::metadata::SpanMetadata::new(s, converter));
+                let dep_id_arc = self.lookup_id(dep_id);
+                if let Some(load_err) = self.cached_parse_load_error(dep_id) {
+                    let label = direct_spec.as_deref().unwrap_or(dep_id_arc.as_str());
+                    let message = format!("Failed to load module '{label}': {load_err}");
+                    if seen_messages.insert(message.clone()) {
+                        extra.push(crate::NgDiagnostic::host_error(
+                            file_path_str.clone(),
+                            span_meta.clone(),
+                            message,
+                        ));
+                    }
                 }
-            }
-            for (specifier, err_msg) in self.resolution_cache.errors_for_importer(dep_id) {
-                let message = format!(
-                    "Failed to resolve module '{specifier}' from '{}': {err_msg}",
-                    dep_id_arc
-                );
-                if seen_messages.insert(message.clone()) {
-                    extra.push(crate::NgDiagnostic::host_error(
-                        file_path_str.clone(),
-                        span_meta.clone(),
-                        message,
-                    ));
+                for (specifier, err_msg) in self.resolution_cache.errors_for_importer(dep_id) {
+                    let message = format!(
+                        "Failed to resolve module '{specifier}' from '{}': {err_msg}",
+                        dep_id_arc
+                    );
+                    if seen_messages.insert(message.clone()) {
+                        extra.push(crate::NgDiagnostic::host_error(
+                            file_path_str.clone(),
+                            span_meta.clone(),
+                            message,
+                        ));
+                    }
                 }
             }
             for (_, next_id) in self.resolution_cache.resolved_targets_for_importer(dep_id) {
-                if next_id != file_id
-                    && ctx_deps.contains(&next_id)
-                    && !self.is_emitted_program_file(next_id)
-                    && visited.insert(next_id)
-                {
+                if next_id != file_id && ctx_deps.contains(&next_id) && visited.insert(next_id) {
                     queue.push_back((next_id, None, anchor_span));
                 }
             }
@@ -9560,6 +9559,165 @@ mod tests {
         assert_eq!(
             &DEPS_APP_SRC[resolve_span.start as usize..resolve_span.end as usize],
             "'@pkg/broken-reexport'"
+        );
+    }
+
+    #[test]
+    fn host_unemitted_dependency_load_error_through_local_barrel_surfaces_on_importer() {
+        use crate::host::{
+            AnalysisHost, HostError, HostFuture, IdKind, LoadKind, LoadedModule, ModuleFormat,
+            ModuleId, ResolveRequest, ResolvedModule, ResolvedResourceId, ResourceKind,
+        };
+        use std::sync::atomic::{AtomicBool, Ordering};
+
+        struct BarrelHost {
+            fail_ext_load: AtomicBool,
+        }
+
+        let app = "/h8_barrel/app.ts";
+        let barrel = "/h8_barrel/barrel.ts";
+        let ext_dts = "/nm/ext-lib/index.d.ts";
+        const BARREL_APP_SRC: &str = "import {Component} from '@angular/core';\n\
+            import {ExtDir} from './barrel';\n\
+            @Component({selector: 'h8-barrel', template: '', imports: [ExtDir]})\n\
+            export class AppComponent {}\n";
+        const BARREL_SRC: &str = "export {ExtDir} from '@pkg/ext-lib';\n";
+        const EXT_DTS_SRC: &str = "import * as i0 from '@angular/core';\n\
+            export declare class ExtDir {\n\
+              static ɵdir: i0.ɵɵDirectiveDeclaration<ExtDir, '[extDir]', never, {}, {}, never, never, true, never>;\n\
+            }\n";
+
+        impl AnalysisHost for BarrelHost {
+            fn is_synchronous(&self) -> bool {
+                false
+            }
+            fn resolve(
+                &self,
+                req: ResolveRequest,
+            ) -> HostFuture<Result<Option<ResolvedModule>, HostError>> {
+                Box::pin(async move {
+                    match (req.importer.as_str(), req.specifier.as_str()) {
+                        ("/h8_barrel/app.ts", "./barrel") => Ok(Some(ResolvedModule {
+                            id: ModuleId::from("/h8_barrel/barrel.ts"),
+                            id_kind: IdKind::Path,
+                            external: false,
+                            format: Some(ModuleFormat::Ts),
+                        })),
+                        ("/h8_barrel/barrel.ts", "@pkg/ext-lib") => Ok(Some(ResolvedModule {
+                            id: ModuleId::from("/nm/ext-lib/index.d.ts"),
+                            id_kind: IdKind::Path,
+                            external: true,
+                            format: Some(ModuleFormat::Dts),
+                        })),
+                        _ => Ok(None),
+                    }
+                })
+            }
+            fn load(
+                &self,
+                id: &ModuleId,
+                _kind: LoadKind,
+                _external: bool,
+            ) -> HostFuture<Result<Option<LoadedModule>, HostError>> {
+                let fail = self.fail_ext_load.load(Ordering::SeqCst);
+                let id_str = id.as_str().to_string();
+                Box::pin(async move {
+                    match id_str.as_str() {
+                        "/h8_barrel/app.ts" => Ok(Some(LoadedModule {
+                            code: Arc::from(BARREL_APP_SRC),
+                            format: Some(ModuleFormat::Ts),
+                        })),
+                        "/h8_barrel/barrel.ts" => Ok(Some(LoadedModule {
+                            code: Arc::from(BARREL_SRC),
+                            format: Some(ModuleFormat::Ts),
+                        })),
+                        "/nm/ext-lib/index.d.ts" => {
+                            if fail {
+                                Err(HostError::new("ext-lib dts unreadable"))
+                            } else {
+                                Ok(Some(LoadedModule {
+                                    code: Arc::from(EXT_DTS_SRC),
+                                    format: Some(ModuleFormat::Dts),
+                                }))
+                            }
+                        }
+                        _ => Ok(None),
+                    }
+                })
+            }
+            fn resolve_resource(
+                &self,
+                _containing_file: &ModuleId,
+                _url: &str,
+                _kind: ResourceKind,
+            ) -> HostFuture<Result<Option<ResolvedResourceId>, HostError>> {
+                Box::pin(async { Ok(None) })
+            }
+        }
+
+        let host = Arc::new(BarrelHost {
+            fail_ext_load: AtomicBool::new(true),
+        });
+        let engine = QueryEngine::new_default_with_host(
+            host.clone(),
+            Arc::new(ResourceRegistry::default()),
+            Arc::new(RwLock::new(vec![PathBuf::from(app)])),
+        );
+        let app_id = engine.intern_path(app);
+        let barrel_id = engine.intern_path(barrel);
+
+        // `barrel.ts` itself never loads the external `.d.ts`, so it has no diagnostics.
+        let barrel_wire = block_on_with_timeout({
+            let ctx = QueryContext::new(engine.clone());
+            async move { ctx.analyze_file_wire(barrel_id, true).await }
+        });
+        assert!(
+            barrel_wire.0.as_ref().unwrap().diagnostics.is_empty(),
+            "barrel.ts should not report external dts load errors it did not load: {:?}",
+            barrel_wire.0.as_ref().unwrap().diagnostics
+        );
+
+        // `app.ts` chases `ExtDir` through `barrel.ts` to the external `.d.ts` and surfaces its
+        // load failure anchored on `app.ts`'s `'./barrel'` specifier.
+        let app_wire = block_on_with_timeout({
+            let ctx = QueryContext::new(engine.clone());
+            async move { ctx.analyze_file_wire(app_id, true).await }
+        });
+        let app_res = app_wire.0.as_ref().expect("wire analysis for app");
+        let host_diags: Vec<_> = app_res
+            .diagnostics
+            .iter()
+            .filter(|d| d.code == crate::HOST_ERROR_CODE)
+            .collect();
+        assert_eq!(
+            host_diags.len(),
+            1,
+            "expected barrel-reexported external load error on app.ts: {host_diags:?}"
+        );
+        assert_eq!(
+            host_diags[0].message_text,
+            format!("Failed to load module '{ext_dts}': ext-lib dts unreadable")
+        );
+        let span = host_diags[0]
+            .span
+            .as_ref()
+            .expect("anchored on './barrel' import specifier");
+        assert_eq!(
+            &BARREL_APP_SRC[span.start as usize..span.end as usize],
+            "'./barrel'"
+        );
+
+        // Recovering the external `.d.ts` clears the diagnostic on `app.ts`.
+        host.fail_ext_load.store(false, Ordering::SeqCst);
+        engine.invalidate_file_id(engine.intern_path(ext_dts));
+        let app_wire2 = block_on_with_timeout({
+            let ctx = QueryContext::new(engine.clone());
+            async move { ctx.analyze_file_wire(app_id, true).await }
+        });
+        assert!(
+            app_wire2.0.as_ref().unwrap().diagnostics.is_empty(),
+            "barrel-reexported external load error should clear after recovery: {:?}",
+            app_wire2.0.as_ref().unwrap().diagnostics
         );
     }
 
