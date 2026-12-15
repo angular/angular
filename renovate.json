@@ -2,6 +2,9 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": ["github>angular/dev-infra//renovate-presets/default.json5"],
   "baseBranchPatterns": ["main", "22.3.x"],
+  "cargo": {
+    "enabled": false
+  },
   "ignoreDeps": [
     "@types/selenium-webdriver",
     "angular-1.5",
@@ -26,7 +29,7 @@
       "enabled": false
     },
     {
-      "matchManagers": ["bazel", "bazel-module", "bazelisk", "cargo", "npm"],
+      "matchManagers": ["bazel", "bazel-module", "bazelisk", "npm"],
       "postUpgradeTasks": {
         "commands": [
           "pnpm install --frozen-lockfile",
