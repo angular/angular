@@ -1912,11 +1912,125 @@ describe('Error boundaries and errorComponent integration', () => {
       ],
     });
 
+    const consoleError = spyOn(console, 'error');
     const harness = await RouterTestingHarness.create();
     await harness.navigateByUrl('/static-error');
     await harness.fixture.whenStable();
 
     expect(harness.routeNativeElement?.innerText).toContain('Static Fallback Message (No Inputs)');
+    // The `error` input is optional, so not declaring it must not report an unknown input.
+    expect(consoleError).not.toHaveBeenCalledWith(jasmine.stringContaining('NG0303'));
+  });
+
+  it('renders errorComponent without an error input when unknown properties are errors', async () => {
+    @Component({
+      template: '',
+    })
+    class ThrowingComponent {
+      ngOnInit() {
+        throw new Error('Static Error Test');
+      }
+    }
+
+    @Component({
+      template: 'Static Fallback Message (No Inputs)',
+    })
+    class StaticErrorComponent {}
+
+    TestBed.configureTestingModule({
+      errorOnUnknownProperties: true,
+      providers: [
+        provideRouterWithBoundaries([
+          {
+            path: 'static-error',
+            component: ThrowingComponent,
+            errorComponent: StaticErrorComponent,
+          },
+        ]),
+      ],
+    });
+
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/static-error');
+    await harness.fixture.whenStable();
+
+    expect(harness.routeNativeElement?.innerText).toContain('Static Fallback Message (No Inputs)');
+  });
+
+  it('sets the error input on errorComponent when it is declared through an alias', async () => {
+    @Component({
+      template: '',
+    })
+    class ThrowingComponent {
+      ngOnInit() {
+        throw new Error('Aliased Error Test');
+      }
+    }
+
+    @Component({
+      template: 'Error caught: {{ caughtError?.message }}',
+    })
+    class AliasedErrorComponent {
+      @Input('error') caughtError?: Error;
+    }
+
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouterWithBoundaries([
+          {
+            path: 'aliased-error',
+            component: ThrowingComponent,
+            errorComponent: AliasedErrorComponent,
+          },
+        ]),
+      ],
+    });
+
+    const consoleError = spyOn(console, 'error');
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/aliased-error');
+    await harness.fixture.whenStable();
+
+    expect(harness.routeNativeElement?.innerText).toContain('Error caught: Aliased Error Test');
+    expect(consoleError).not.toHaveBeenCalledWith(jasmine.stringContaining('NG0303'));
+  });
+
+  it('does not set an input aliased to another name on errorComponent', async () => {
+    @Component({
+      template: '',
+    })
+    class ThrowingComponent {
+      ngOnInit() {
+        throw new Error('Aliased Error Test');
+      }
+    }
+
+    @Component({
+      template: 'Error: {{ error ?? "none" }}',
+    })
+    class OtherAliasErrorComponent {
+      @Input('failure') error?: unknown;
+    }
+
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouterWithBoundaries([
+          {
+            path: 'aliased-error',
+            component: ThrowingComponent,
+            errorComponent: OtherAliasErrorComponent,
+          },
+        ]),
+      ],
+    });
+
+    const consoleError = spyOn(console, 'error');
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/aliased-error');
+    await harness.fixture.whenStable();
+
+    expect(harness.routeNativeElement?.innerText).toContain('Error: none');
+    expect(consoleError).not.toHaveBeenCalledWith(jasmine.stringContaining('NG0303'));
   });
 
   it('bubbles child route error up to parent route errorComponent when child has none', async () => {
