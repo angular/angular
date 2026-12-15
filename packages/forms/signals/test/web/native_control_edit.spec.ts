@@ -101,6 +101,18 @@ describe('editing a native control', () => {
         });
       }
 
+      it('should keep unfinished text when the control is blurred before the update pass', async () => {
+        const {fixture, input} = await setup<NumberInput | NumericTextInput>(component);
+
+        type('7.0');
+        input.blur();
+        await fixture.whenStable();
+
+        expect(fixture.componentInstance.f().touched()).toBe(true);
+        expect(input.value).toBe('7.0');
+        expect(fixture.componentInstance.data()).toBe(7);
+      });
+
       it('should keep the decimal point when the last decimal is replaced', async () => {
         const {fixture, input} = await setup<NumberInput | NumericTextInput>(component);
 
@@ -150,6 +162,32 @@ describe('editing a native control', () => {
     await fixture.whenStable();
 
     expect(input.value).toBe('60');
+  });
+
+  it('should uncheck a just selected radio whose value changes before the update pass', async () => {
+    @Component({
+      imports: [FormField],
+      template: `
+        <input type="radio" value="a" [formField]="f" />
+        <input type="radio" [value]="second()" [formField]="f" />
+      `,
+    })
+    class Radios {
+      readonly data = signal('a');
+      readonly f = form(this.data);
+      readonly second = signal('b');
+    }
+    const {fixture} = await setup(Radios);
+    const second = host!.querySelectorAll('input')[1];
+
+    second.click();
+    expect(second.checked).toBe(true);
+    fixture.componentInstance.second.set('c');
+    await fixture.whenStable();
+
+    expect(fixture.componentInstance.data()).toBe('b');
+    expect(second.value).toBe('c');
+    expect(second.checked).toBe(false);
   });
 
   it('should update a sibling control bound to the same field', async () => {

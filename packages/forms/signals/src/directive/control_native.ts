@@ -32,6 +32,9 @@ import {
 } from './native';
 import {observeSelectMutations} from './select';
 
+/** Marks that a control has no edit of its own pending. `undefined` can be a control value. */
+const NO_OWN_EDIT = {};
+
 export function nativeControlCreate(
   host: ControlDirectiveHost,
   parent: FormField<unknown>,
@@ -45,7 +48,7 @@ export function nativeControlCreate(
 
   // The value last read from this control, kept until the next update pass. The control already
   // shows it, possibly as unfinished text (`60.`) that writing the value back would destroy.
-  let ownEdit: {readonly value: unknown} | undefined;
+  let ownEdit: unknown = NO_OWN_EDIT;
 
   // TODO: (perf) ok to always create this?
   const parser = createParser(
@@ -53,7 +56,7 @@ export function nativeControlCreate(
     () => parent.state().value(),
     // Write to the buffered "control value"
     (rawValue: unknown) => {
-      ownEdit = {value: rawValue};
+      ownEdit = rawValue;
       parent.state().controlValue.set(rawValue);
     },
     // Our parse function doesn't care about the raw value that gets passed in,
@@ -64,7 +67,7 @@ export function nativeControlCreate(
   parseErrorsSource.set(parser.errors);
   parent.onReset = () => {
     parser.reset();
-    ownEdit = undefined;
+    ownEdit = NO_OWN_EDIT;
     const value = parent.state().value();
     bindings['controlValue'] = value;
     setNativeControlValue(input, value);
@@ -141,8 +144,8 @@ export function nativeControlCreate(
     const radioValueChanged =
       input.type === 'radio' && bindingUpdated(bindings, 'radioValue', input.value);
 
-    const isOwnEdit = ownEdit !== undefined && Object.is(ownEdit.value, controlValue);
-    ownEdit = undefined;
+    const isOwnEdit = ownEdit !== NO_OWN_EDIT && Object.is(ownEdit, controlValue);
+    ownEdit = NO_OWN_EDIT;
 
     if ((controlValueChanged && !isOwnEdit) || radioValueChanged) {
       setNativeControlValue(input, controlValue);
