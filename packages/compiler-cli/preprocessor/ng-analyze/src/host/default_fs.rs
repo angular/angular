@@ -18,9 +18,10 @@ use std::sync::Arc;
 pub struct DefaultFsHost<Fs: ResourceResolverFs> {
     fs: Fs,
     resolver: Arc<ResolverGeneric<Fs>>,
-    /// Sibling resolver with `tsconfig: None`, sharing `resolver`'s underlying cache, used when
-    /// probing `paths`/`baseUrl` candidates from inside `node_modules` without re-entering
-    /// `tsconfig` options (in particular `rootDirs`).
+    /// Sibling resolver with `tsconfig: None`, used when probing `paths`/`baseUrl` candidates
+    /// from inside `node_modules` without re-entering `tsconfig` options (in particular
+    /// `rootDirs`). Cleared alongside `resolver` in `clear_cache()` because `clone_with_options`
+    /// isolates caches when `tsconfig` differs.
     candidate_resolver: Option<Arc<ResolverGeneric<Fs>>>,
 }
 
@@ -247,6 +248,9 @@ impl<Fs: ResourceResolverFs + Send + Sync + 'static> AnalysisHost for DefaultFsH
 
     fn clear_cache(&self) {
         self.resolver.clear_cache();
+        if let Some(candidate_resolver) = &self.candidate_resolver {
+            candidate_resolver.clear_cache();
+        }
     }
 
     fn resolve_backing_path(&self, path: &Path) -> Option<PathBuf> {
@@ -991,7 +995,7 @@ mod tests {
             Some(ModuleId::from("/workspace/src/foo.ts"))
         );
 
-        // Shared cache check: `clear_cache()` invalidates negative results probed via
+        // Cache invalidation check: `clear_cache()` invalidates negative results probed via
         // `candidate_resolver`.
         assert_eq!(resolve("/later"), None);
         host.fs().upsert_file(
