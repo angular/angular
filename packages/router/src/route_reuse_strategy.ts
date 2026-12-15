@@ -67,7 +67,14 @@ export function destroyDetachedRouteHandle(handle: DetachedRouteHandle): void {
  */
 @Service({factory: () => inject(DefaultRouteReuseStrategy)})
 export abstract class RouteReuseStrategy {
-  /** Determines if this route (and its subtree) should be detached to be reused later */
+  /**
+   * Determines if this route (and its subtree) should be detached to be reused later.
+   *
+   * Note: A detached route keeps its original component injector. Detach any ancestor whose
+   * component `providers` the route depends on as well.
+   *
+   * @see [Creating a custom route reuse strategy](guide/routing/customizing-route-behavior#creating-a-custom-route-reuse-strategy)
+   */
   abstract shouldDetach(route: ActivatedRouteSnapshot): boolean;
 
   /**
