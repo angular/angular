@@ -88,9 +88,15 @@ import {assertTNodeType} from './node_assert';
 import {profiler} from './profiler';
 import {ProfilerEvent} from '../../primitives/devtools';
 import {getLViewParent, getNativeByTNode, unwrapRNode} from './util/view_utils';
-import {cancelLeavingNodes, reusedNodes, trackLeavingNodes} from '../animation/utils';
 import {Injector} from '../di';
-import {maybeQueueEnterAnimation, runLeaveAnimationsWithCallback} from './node_animations';
+import {
+  cancelLeavingNodes,
+  clearReusedNode,
+  isReusedNode,
+  maybeQueueEnterAnimation,
+  runLeaveAnimationsWithCallback,
+  trackLeavingNodes,
+} from './node_animations';
 
 export const enum WalkTNodeTreeAction {
   /** node create in the native environment. Run on initial creation. */
@@ -151,21 +157,21 @@ function applyToElementOrContainer(
     } else if (action === WalkTNodeTreeAction.Insert && parent !== null) {
       nativeInsertBefore(renderer, parent, rNode, beforeNode || null, true);
       cancelLeavingNodes(tNode, rNode as HTMLElement, parentLView);
-      if (!reusedNodes.has(rNode as HTMLElement)) {
+      if (!isReusedNode(rNode as HTMLElement)) {
         maybeQueueEnterAnimation(parentLView, parent, tNode, injector);
       }
     } else if (action === WalkTNodeTreeAction.Detach) {
       if (parentLView?.[ANIMATIONS]?.leave?.has(tNode.index)) {
         trackLeavingNodes(tNode, rNode as HTMLElement, parentLView);
       }
-      reusedNodes.delete(rNode as HTMLElement);
+      clearReusedNode(rNode as HTMLElement);
       runLeaveAnimationsWithCallback(
         parentLView,
         tNode,
         injector,
         (nodeHasLeaveAnimations: boolean) => {
-          if (reusedNodes.has(rNode as HTMLElement)) {
-            reusedNodes.delete(rNode as HTMLElement);
+          if (isReusedNode(rNode as HTMLElement)) {
+            clearReusedNode(rNode as HTMLElement);
             return;
           }
           // the nodeHasLeaveAnimations indicates to the renderer that the element needs to
@@ -175,7 +181,7 @@ function applyToElementOrContainer(
         },
       );
     } else if (action === WalkTNodeTreeAction.Destroy) {
-      reusedNodes.delete(rNode as HTMLElement);
+      clearReusedNode(rNode as HTMLElement);
       runLeaveAnimationsWithCallback(parentLView, tNode, injector, () => {
         renderer.destroyNode!(rNode);
       });
