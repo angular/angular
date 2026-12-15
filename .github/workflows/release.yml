@@ -18,7 +18,7 @@ permissions:
 
 jobs:
   release:
-    uses: angular/dev-infra/.github/workflows/reusable-release.yml@923659393f9a36c7ff5d37a2a1fdb805e4fa7bb0 # main
+    uses: angular/dev-infra/.github/workflows/reusable-release.yml@fff372112f27d1ebfc106d4f3c012034829e473e # main
     secrets:
       wombot-token: ${{ secrets.WOMBOT_TOKEN }}
       angular-robot-key: ${{ secrets.ANGULAR_ROBOT_PRIVATE_KEY }}

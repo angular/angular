@@ -50,9 +50,9 @@ jobs:
       - run: pnpm install --frozen-lockfile
 
       - name: Setup Bazel
-        uses: angular/dev-infra/github-actions/bazel/setup@923659393f9a36c7ff5d37a2a1fdb805e4fa7bb0 # main
+        uses: angular/dev-infra/github-actions/bazel/setup@fff372112f27d1ebfc106d4f3c012034829e473e # main
 
-      - uses: angular/dev-infra/github-actions/bazel/configure-remote@923659393f9a36c7ff5d37a2a1fdb805e4fa7bb0 # main
+      - uses: angular/dev-infra/github-actions/bazel/configure-remote@fff372112f27d1ebfc106d4f3c012034829e473e # main
         with:
           bazelrc: ./.bazelrc.user
 

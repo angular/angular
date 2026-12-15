@@ -36478,10 +36478,12 @@ var Completion = class {
       const options = this.yargs.getOptions();
       const positionalKeys = this.yargs.getGroups()[this.usage.getPositionalGroupName()] || [];
       Object.keys(options.key).forEach((key) => {
-        const negable = !!options.configuration["boolean-negation"] && options.boolean.includes(key);
+        const booleanNegation = options.configuration["boolean-negation"];
+        const canNegate = booleanNegation !== false && options.boolean.includes(key);
+        const completeNegated = canNegate && (booleanNegation === true || current.startsWith("--no-"));
         const isPositionalKey = positionalKeys.includes(key);
-        if (!isPositionalKey && !options.hiddenOptions.includes(key) && !this.argsContainKey(args, key, negable)) {
-          this.completeOptionKey(key, completions, current, negable && !!options.default[key]);
+        if (!isPositionalKey && !options.hiddenOptions.includes(key) && !this.argsContainKey(args, key, canNegate)) {
+          this.completeOptionKey(key, completions, current, completeNegated);
         }
       });
     }
@@ -36586,7 +36588,9 @@ var Completion = class {
     const startsByTwoDashes = (s) => /^--/.test(s);
     const isShortOption = (s) => /^[^0-9]$/.test(s);
     const dashes = !startsByTwoDashes(current) && isShortOption(key) ? "-" : "--";
-    completions.push(dashes + keyWithDesc);
+    if (!current.startsWith("--no-")) {
+      completions.push(dashes + keyWithDesc);
+    }
     if (negable) {
       completions.push(dashes + "no-" + keyWithDesc);
     }
@@ -36696,13 +36700,13 @@ function validation(yargs, usage2, shim3) {
     if (demandedCommands._ && (_s < demandedCommands._.min || _s > demandedCommands._.max)) {
       if (_s < demandedCommands._.min) {
         if (demandedCommands._.minMsg !== void 0) {
-          usage2.fail(demandedCommands._.minMsg ? demandedCommands._.minMsg.replace(/\$0/g, _s.toString()).replace(/\$1/, demandedCommands._.min.toString()) : null);
+          usage2.fail(demandedCommands._.minMsg ? demandedCommands._.minMsg.replace(/\$0/g, _s.toString()).replace(/\$1/g, demandedCommands._.min.toString()) : null);
         } else {
           usage2.fail(__n("Not enough non-option arguments: got %s, need at least %s", "Not enough non-option arguments: got %s, need at least %s", _s, _s.toString(), demandedCommands._.min.toString()));
         }
       } else if (_s > demandedCommands._.max) {
         if (demandedCommands._.maxMsg !== void 0) {
-          usage2.fail(demandedCommands._.maxMsg ? demandedCommands._.maxMsg.replace(/\$0/g, _s.toString()).replace(/\$1/, demandedCommands._.max.toString()) : null);
+          usage2.fail(demandedCommands._.maxMsg ? demandedCommands._.maxMsg.replace(/\$0/g, _s.toString()).replace(/\$1/g, demandedCommands._.max.toString()) : null);
         } else {
           usage2.fail(__n("Too many non-option arguments: got %s, maximum of %s", "Too many non-option arguments: got %s, maximum of %s", _s, _s.toString(), demandedCommands._.max.toString()));
         }
@@ -36959,7 +36963,7 @@ function applyExtends(config, cwd, mergeExtends, _shim) {
   if (Object.prototype.hasOwnProperty.call(config, "extends")) {
     if (typeof config.extends !== "string")
       return defaultConfig;
-    const isPath = /\.json|\..*rc$/.test(config.extends);
+    const isPath = /(\.json|\.[^./\\]*rc)$/.test(config.extends);
     let pathToDefault = null;
     if (!isPath) {
       try {
@@ -37179,8 +37183,10 @@ var YargsInstance = class {
   }
   addShowHiddenOpt(opt, msg) {
     argsert("[string|boolean] [string]", [opt, msg], arguments.length);
-    if (opt === false && msg === void 0)
+    if (opt === false && msg === void 0) {
+      __classPrivateFieldGet(this, _YargsInstance_options, "f").showHiddenOpt = "";
       return this;
+    }
     const showHiddenOpt = typeof opt === "string" ? opt : __classPrivateFieldGet(this, _YargsInstance_defaultShowHiddenOpt, "f");
     this.boolean(showHiddenOpt);
     this.describe(showHiddenOpt, msg || __classPrivateFieldGet(this, _YargsInstance_usage, "f").deferY18nLookup("Show hidden options"));
@@ -38121,7 +38127,8 @@ var YargsInstance = class {
   }
   [kPopulateParserHintArrayDictionary](builder, type, key, value) {
     this[kPopulateParserHintDictionary](builder, type, key, value, (type2, key2, value2) => {
-      __classPrivateFieldGet(this, _YargsInstance_options, "f")[type2][key2] = (__classPrivateFieldGet(this, _YargsInstance_options, "f")[type2][key2] || []).concat(value2);
+      const merged = (__classPrivateFieldGet(this, _YargsInstance_options, "f")[type2][key2] || []).concat(value2);
+      __classPrivateFieldGet(this, _YargsInstance_options, "f")[type2][key2] = type2 === "choices" ? [...new Set(merged)] : merged;
     });
   }
   [kPopulateParserHintDictionary](builder, type, key, value, singleKeyHandler) {
@@ -38983,7 +38990,6 @@ import { styleText as styleText5 } from "node:util";
 import { styleText as styleText6 } from "node:util";
 import { styleText as styleText7 } from "node:util";
 import { styleText as styleText8 } from "node:util";
-import { styleText as styleText9 } from "node:util";
 var require4 = __cjsCompatRequire_ngDev3(import.meta.url);
 var require_constants6 = __commonJS2({
   ""(exports, module) {
@@ -58941,19 +58947,22 @@ var stringifyIteratively2 = (rootValue, replacer, spaceParam) => {
   if (isRootPrimitive || isRootNativeRawJSON) {
     return originalStringify2(rootProcessed);
   }
-  const chunks = [];
-  let level = 0;
-  const stack = [
-    {
-      parent: { "": rootProcessed },
-      key: "",
-      val: rootProcessed,
-      isArray: Array.isArray(rootProcessed),
-      keys: Array.isArray(rootProcessed) ? null : Object.keys(rootProcessed),
+  const createStackNode = (parent, key, val) => {
+    const isArray = Array.isArray(val);
+    return {
+      parent,
+      key,
+      val,
+      isArray,
+      length: isArray ? val.length : 0,
+      keys: isArray ? null : Object.keys(val),
       index: 0,
       first: true
-    }
-  ];
+    };
+  };
+  const chunks = [];
+  let level = 0;
+  const stack = [createStackNode({ "": rootProcessed }, "", rootProcessed)];
   const visited = new WeakSet([rootProcessed]);
   while (stack.length > 0) {
     const node = stack[stack.length - 1];
@@ -58963,7 +58972,7 @@ var stringifyIteratively2 = (rootValue, replacer, spaceParam) => {
     }
     let isDone = false;
     if (node.isArray) {
-      if (node.index < node.val.length) {
+      if (node.index < node.length) {
         if (!node.first)
           chunks.push(",");
         if (space)
@@ -58982,15 +58991,7 @@ var stringifyIteratively2 = (rootValue, replacer, spaceParam) => {
               throw new TypeError("Converting circular structure to JSON");
             }
             visited.add(childVal);
-            stack.push({
-              parent: node.val,
-              key: String(node.index),
-              val: childVal,
-              isArray: Array.isArray(childVal),
-              keys: Array.isArray(childVal) ? null : Object.keys(childVal),
-              index: 0,
-              first: true
-            });
+            stack.push(createStackNode(node.val, String(node.index), childVal));
             node.first = false;
             node.index++;
           } else {
@@ -59026,15 +59027,7 @@ var stringifyIteratively2 = (rootValue, replacer, spaceParam) => {
             throw new TypeError("Converting circular structure to JSON");
           }
           visited.add(childVal);
-          stack.push({
-            parent: node.val,
-            key: k,
-            val: childVal,
-            isArray: Array.isArray(childVal),
-            keys: Array.isArray(childVal) ? null : Object.keys(childVal),
-            index: 0,
-            first: true
-          });
+          stack.push(createStackNode(node.val, k, childVal));
           node.first = false;
           break;
         } else {
@@ -59061,10 +59054,11 @@ var stringifyIteratively2 = (rootValue, replacer, spaceParam) => {
 var createStringifyReplacer2 = (replacer, mapBigInt, markNoise) => {
   const isFunctionReplacer = typeof replacer === "function";
   const propertyList = Array.isArray(replacer) ? new Set(replacer.map(String)) : null;
+  let isTopLevel = true;
   return function(key, val) {
-    const isTopLevel = key === "";
     const isPlainHolderObject = typeof this === "object" && this !== null && !Array.isArray(this);
     const isFilteredKey = !isTopLevel && propertyList !== null && isPlainHolderObject && !propertyList.has(String(key));
+    isTopLevel = false;
     if (isFilteredKey)
       return void 0;
     if (isFunctionReplacer) {
@@ -59101,6 +59095,8 @@ var JSONStringify2 = (value, replacer, space) => {
       createStringifyReplacer2(replacer, (val) => val.toString() + "n", true),
       space
     );
+    if (convertedToCustomJSON === void 0)
+      return void 0;
     const processedJSON = convertedToCustomJSON.replace(
       bigIntsStringify2,
       "$1$2$3"
@@ -59158,6 +59154,14 @@ var MAX_INT2 = Number.MAX_SAFE_INTEGER.toString();
 var MAX_DIGITS2 = MAX_INT2.length;
 var stringsOrLargeNumbers2 = /"(?:[^"\\]|\\.)*"|-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?/g;
 var noiseValueWithQuotes2 = /^"-?\d+n+"$/;
+var jsonWhitespace = /* @__PURE__ */ new Set([" ", "	", "\r", "\n"]);
+var isFollowedByColon = (text, startIndex) => {
+  let index = startIndex;
+  while (jsonWhitespace.has(text[index])) {
+    index++;
+  }
+  return text[index] === ":";
+};
 var applyReviverIteratively2 = (parsed, userReviver) => {
   const rootHolder = { "": parsed };
   const stack = [{ parent: rootHolder, key: "", visited: false }];
@@ -59179,9 +59183,14 @@ var applyReviverIteratively2 = (parsed, userReviver) => {
       value = applyUserReviver2(userReviver, parent, key, value);
       const isDeleted = value === void 0;
       if (isDeleted) {
-        delete parent[key];
+        Reflect.deleteProperty(parent, key);
       } else {
-        parent[key] = value;
+        Reflect.defineProperty(parent, key, {
+          value,
+          writable: true,
+          enumerable: true,
+          configurable: true
+        });
       }
       stack.pop();
     }
@@ -59191,11 +59200,16 @@ var applyReviverIteratively2 = (parsed, userReviver) => {
 var serializeBigInts2 = (text) => {
   return text.replace(
     stringsOrLargeNumbers2,
-    (match, digits, fractional, exponential) => {
+    (match, digits, fractional, exponential, offset) => {
       const isString = match[0] === '"';
       const isNoise = isString && noiseValueWithQuotes2.test(match);
-      if (isNoise)
-        return match.substring(0, match.length - 1) + 'n"';
+      if (isNoise) {
+        const afterMatch = offset + match.length;
+        const isPropertyName = isFollowedByColon(text, afterMatch);
+        if (isPropertyName)
+          return match;
+        return match.slice(0, -1) + 'n"';
+      }
       const hasFractionalOrExponential = fractional || exponential;
       const isLessThanMaxSafeInt = digits && (digits.length < MAX_DIGITS2 || digits.length === MAX_DIGITS2 && digits <= MAX_INT2);
       const isStandardValue = isString || hasFractionalOrExponential || isLessThanMaxSafeInt;
@@ -59205,12 +59219,28 @@ var serializeBigInts2 = (text) => {
     }
   );
 };
+var createGuardedReviver = (reviver, onError) => {
+  if (typeof reviver !== "function")
+    return reviver;
+  return function(...args) {
+    try {
+      return Reflect.apply(reviver, this, args);
+    } catch (error2) {
+      onError();
+      throw error2;
+    }
+  };
+};
 var JSONParse2 = (text, reviver) => {
   if (typeof text !== "string" || !text)
     return originalParse2(text, reviver);
+  let reviverFailed = false;
+  const guardedReviver = createGuardedReviver(reviver, () => {
+    reviverFailed = true;
+  });
   try {
     if (isContextSourceSupported2())
-      return JSONParseV22(text, reviver);
+      return JSONParseV22(text, guardedReviver);
     const serializedData = serializeBigInts2(text);
     return originalParse2(serializedData, function(key, value, context3) {
       return convertMarkedBigIntsReviver2.call(
@@ -59218,11 +59248,11 @@ var JSONParse2 = (text, reviver) => {
         key,
         value,
         context3,
-        reviver
+        guardedReviver
       );
     });
   } catch (error2) {
-    if (error2 instanceof RangeError) {
+    if (error2 instanceof RangeError && !reviverFailed) {
       const serializedData = serializeBigInts2(text);
       const parsed = originalParse2(serializedData);
       return applyReviverIteratively2(parsed, reviver);
@@ -63919,7 +63949,8 @@ var defaultTheme = {
     defaultAnswer: (text) => styleText2("dim", `(${text})`),
     help: (text) => styleText2("dim", text),
     highlight: (text) => styleText2("cyan", text),
-    key: (text) => styleText2("cyan", styleText2("bold", `<${text}>`))
+    key: (text) => styleText2("cyan", styleText2("bold", `<${text}>`)),
+    keysHelpTip: (keys) => keys.map(([key, action]) => `${styleText2("bold", key)} ${styleText2("dim", action)}`).join(styleText2("dim", " \u2022 "))
   }
 };
 function getDefaultTheme() {
@@ -64002,12 +64033,23 @@ function useRef(val) {
 function useKeypress(userHandler) {
   const signal = useRef(userHandler);
   signal.current = userHandler;
+  const [failure, setFailure] = useState(void 0);
+  if (failure)
+    throw failure.error;
   useEffect((rl) => {
     let ignore = false;
+    const fail = (error2) => {
+      if (!ignore)
+        setFailure({ error: error2 });
+    };
     const handler22 = withUpdates((_input, event) => {
       if (ignore)
         return;
-      void signal.current(event, rl);
+      try {
+        Promise.resolve(signal.current(event, rl)).catch(fail);
+      } catch (error2) {
+        fail(error2);
+      }
     });
     rl.input.on("keypress", handler22);
     return () => {
@@ -64148,7 +64190,9 @@ var ANSI_CSI2 = "[";
 var ANSI_OSC2 = "]";
 var ANSI_SGR_TERMINATOR2 = "m";
 var ANSI_ESCAPE_LINK2 = `${ANSI_OSC2}8;;`;
-var GROUP_REGEX = new RegExp(`(?:\\${ANSI_CSI2}(?<code>\\d+)m|\\${ANSI_ESCAPE_LINK2}(?<uri>.*)${ANSI_ESCAPE_BELL2})`, "y");
+var GROUP_REGEX = new RegExp(`(?:\\${ANSI_CSI2}(?<code>\\d+)m|\\${ANSI_ESCAPE_LINK2}(?<uri>[^${ANSI_ESCAPE_BELL2}]*)${ANSI_ESCAPE_BELL2})`, "y");
+var ESC_REGEX = new RegExp(`[${ESC}${CSI}
+]`, "g");
 var getClosingCode = (openingCode) => {
   if (openingCode >= 30 && openingCode <= 37)
     return 39;
@@ -64176,8 +64220,11 @@ var getClosingCode = (openingCode) => {
 };
 var wrapAnsiCode2 = (code) => `${ESC}${ANSI_CSI2}${code}${ANSI_SGR_TERMINATOR2}`;
 var wrapAnsiHyperlink2 = (url) => `${ESC}${ANSI_ESCAPE_LINK2}${url}${ANSI_ESCAPE_BELL2}`;
+var hasSegmenter = typeof Intl !== "undefined" && typeof Intl.Segmenter === "function";
+var segmenter3 = hasSegmenter ? new Intl.Segmenter() : void 0;
+var NON_ASCII_REGEX = new RegExp("\\P{ASCII}", "u");
 var wrapWord2 = (rows, word, columns) => {
-  const characters = word[Symbol.iterator]();
+  const characters = (segmenter3 && NON_ASCII_REGEX.test(word) ? Array.from(segmenter3.segment(word), (segment) => segment.segment) : word)[Symbol.iterator]();
   let isInsideEscape = false;
   let isInsideLinkEscape = false;
   let lastRow = rows.at(-1);
@@ -64204,7 +64251,7 @@ var wrapWord2 = (rows, word, columns) => {
           isInsideEscape = false;
           isInsideLinkEscape = false;
         }
-      } else if (character === ANSI_SGR_TERMINATOR2) {
+      } else if (character[0] === ANSI_SGR_TERMINATOR2) {
         isInsideEscape = false;
       }
     } else {
@@ -64223,7 +64270,15 @@ var wrapWord2 = (rows, word, columns) => {
     rows[rows.length - 2] += rows.pop();
   }
 };
+var NON_PRINTABLE_ASCII_REGEX = /[^\x20-\x7E]/;
 var stringVisibleTrimSpacesRight2 = (string) => {
+  if (!NON_PRINTABLE_ASCII_REGEX.test(string)) {
+    let end = string.length;
+    while (end && string.charCodeAt(end - 1) === 32) {
+      end--;
+    }
+    return end === string.length ? string : string.slice(0, end);
+  }
   const words = string.split(" ");
   let last = words.length;
   while (last) {
@@ -64300,45 +64355,68 @@ var exec2 = (string, columns, options = {}) => {
     rows = rows.map((row) => stringVisibleTrimSpacesRight2(row));
   }
   const preString = rows.join("\n");
-  let inSurrogate = false;
-  for (let i = 0; i < preString.length; i++) {
-    const character = preString[i];
-    returnValue += character;
-    if (!inSurrogate) {
-      inSurrogate = character >= "\uD800" && character <= "\uDBFF";
-      if (inSurrogate) {
-        continue;
-      }
-    } else {
-      inSurrogate = false;
+  const length = preString.length;
+  const close = () => {
+    if (escapeUrl) {
+      returnValue += wrapAnsiHyperlink2("");
     }
-    if (character === ESC || character === CSI) {
-      GROUP_REGEX.lastIndex = i + 1;
-      const groupsResult = GROUP_REGEX.exec(preString);
-      const groups = groupsResult?.groups;
+    const closingCode = escapeCode ? getClosingCode(escapeCode) : void 0;
+    if (escapeCode && closingCode) {
+      returnValue += wrapAnsiCode2(closingCode);
+    }
+  };
+  const reopen = () => {
+    if (escapeCode && getClosingCode(escapeCode)) {
+      returnValue += wrapAnsiCode2(escapeCode);
+    }
+    if (escapeUrl) {
+      returnValue += wrapAnsiHyperlink2(escapeUrl);
+    }
+  };
+  let i = 0;
+  while (i < length) {
+    ESC_REGEX.lastIndex = i;
+    const special = ESC_REGEX.exec(preString);
+    if (special === null) {
+      returnValue += preString.slice(i);
+      break;
+    }
+    const index = special.index;
+    if (index > i) {
+      returnValue += preString.slice(i, index);
+      if (preString[index] === "\n") {
+        close();
+      }
+    }
+    const character = preString[index];
+    returnValue += character;
+    if (character === "\n") {
+      if (preString[index + 1] === "\n") {
+        close();
+      } else {
+        reopen();
+      }
+      i = index + 1;
+      continue;
+    }
+    let end = index;
+    GROUP_REGEX.lastIndex = index + 1;
+    const groupsResult = GROUP_REGEX.exec(preString);
+    if (groupsResult) {
+      const groups = groupsResult.groups;
       if (groups?.code !== void 0) {
         const code = Number.parseFloat(groups.code);
         escapeCode = code === END_CODE2 ? void 0 : code;
       } else if (groups?.uri !== void 0) {
         escapeUrl = groups.uri.length === 0 ? void 0 : groups.uri;
       }
+      returnValue += groupsResult[0];
+      end += groupsResult[0].length;
     }
-    if (preString[i + 1] === "\n") {
-      if (escapeUrl) {
-        returnValue += wrapAnsiHyperlink2("");
-      }
-      const closingCode = escapeCode ? getClosingCode(escapeCode) : void 0;
-      if (escapeCode && closingCode) {
-        returnValue += wrapAnsiCode2(closingCode);
-      }
-    } else if (character === "\n") {
-      if (escapeCode && getClosingCode(escapeCode)) {
-        returnValue += wrapAnsiCode2(escapeCode);
-      }
-      if (escapeUrl) {
-        returnValue += wrapAnsiHyperlink2(escapeUrl);
-      }
+    if (preString[end + 1] === "\n") {
+      close();
     }
+    i = end + 1;
   }
   return returnValue;
 };
@@ -64923,8 +65001,7 @@ var checkboxTheme = {
   style: {
     disabled: (text) => styleText3("dim", text),
     renderSelectedChoices: (selectedChoices) => selectedChoices.map((choice) => choice.short).join(", "),
-    description: (text) => styleText3("cyan", text),
-    keysHelpTip: (keys) => keys.map(([key, action]) => `${styleText3("bold", key)} ${styleText3("dim", action)}`).join(styleText3("dim", " \u2022 "))
+    description: (text) => styleText3("cyan", text)
   },
   i18n: { disabledError: "This option is disabled and cannot be toggled." }
 };
@@ -65153,8 +65230,8 @@ function parseEditorCommand(editor) {
       bin = editor.slice(1);
       rest = "";
     } else {
-      bin = editor.substring(1, closeQuote);
-      rest = editor.substring(closeQuote + 1).trim();
+      bin = editor.slice(1, closeQuote);
+      rest = editor.slice(closeQuote + 1).trim();
     }
   } else {
     const firstSpace = editor.indexOf(" ");
@@ -65162,8 +65239,8 @@ function parseEditorCommand(editor) {
       bin = editor;
       rest = "";
     } else {
-      bin = editor.substring(0, firstSpace);
-      rest = editor.substring(firstSpace + 1).trim();
+      bin = editor.slice(0, firstSpace);
+      rest = editor.slice(firstSpace + 1).trim();
     }
   }
   return { bin, args: rest ? rest.split(/\s+/) : [] };
@@ -65176,7 +65253,7 @@ var editAsync = (text, callbackOrOptions, fileOptions) => {
 function sanitizeAffix(affix) {
   if (!affix)
     return "";
-  return affix.replace(/[^a-zA-Z0-9_.-]/g, "_");
+  return affix.replaceAll(/[^a-zA-Z0-9_.-]/g, "_");
 }
 var ExternalEditor = class {
   editor;
@@ -65236,7 +65313,7 @@ var ExternalEditor = class {
       this.cleanup();
     });
     if (callback) {
-      promise.then((text) => callback(void 0, text), (err) => callback(err instanceof Error ? err : new Error(String(err)), void 0));
+      promise.then((text) => callback(void 0, text), (error2) => callback(error2 instanceof Error ? error2 : new Error(String(error2)), void 0));
     }
     return promise;
   }
@@ -65261,7 +65338,7 @@ var ExternalEditor = class {
       const filename = `${prefix}${id}${postfix}`;
       this.tempFile = path22.join(this.tempDir, filename);
       const opt = { encoding: "utf8", flag: "wx" };
-      if (Object.prototype.hasOwnProperty.call(this.fileOptions, "mode")) {
+      if (Object.hasOwn(this.fileOptions, "mode")) {
         opt.mode = this.fileOptions.mode;
       }
       writeFileSync2(this.tempFile, this.text, opt);
@@ -65361,9 +65438,9 @@ var dist_default5 = createPrompt((config, done) => {
   }
   return [[prefix, message, helpTip].filter(Boolean).join(" "), error2];
 });
-var segmenter3 = new Intl.Segmenter();
+var segmenter22 = new Intl.Segmenter();
 function keywordInitial(keyword) {
-  return segmenter3.segment(keyword).containing(0)?.segment.toLowerCase() ?? "";
+  return segmenter22.segment(keyword).containing(0)?.segment.toLowerCase() ?? "";
 }
 var confirmTheme = {
   keywords: {
@@ -65516,6 +65593,7 @@ var dist_default7 = createPrompt((config, done) => {
   });
   useEffect((rl) => {
     if (prefill === "editable" && defaultValue) {
+      setDefaultValue("");
       rl.write(defaultValue);
       setValue(defaultValue);
     }
@@ -65800,7 +65878,7 @@ var dist_default9 = createPrompt((config, done) => {
     const first = choices.findIndex(isSelectableChoice);
     const last = choices.findLastIndex(isSelectableChoice);
     if (first === -1) {
-      throw new ValidationError("[select prompt] No selectable choices. All choices are disabled.");
+      throw new ValidationError("[rawlist prompt] No selectable choices. All choices are disabled.");
     }
     return { first, last };
   }, [choices]);
@@ -65873,8 +65951,7 @@ var dist_default9 = createPrompt((config, done) => {
 });
 var passwordTheme = {
   style: {
-    maskedText: "[input is masked]",
-    keysHelpTip: (keys) => keys.map(([key, action]) => `${styleText7("bold", key)} ${styleText7("dim", action)}`).join(styleText7("dim", " \u2022 "))
+    maskedText: "[input is masked]"
   }
 };
 var dist_default10 = createPrompt((config, done) => {
@@ -65936,10 +66013,9 @@ var dist_default10 = createPrompt((config, done) => {
 var searchTheme = {
   icon: { cursor: dist_default.pointer },
   style: {
-    disabled: (text) => styleText8("dim", `- ${text}`),
-    searchTerm: (text) => styleText8("cyan", text),
-    description: (text) => styleText8("cyan", text),
-    keysHelpTip: (keys) => keys.map(([key, action]) => `${styleText8("bold", key)} ${styleText8("dim", action)}`).join(styleText8("dim", " \u2022 "))
+    disabled: (text) => styleText7("dim", `- ${text}`),
+    searchTerm: (text) => styleText7("cyan", text),
+    description: (text) => styleText7("cyan", text)
   }
 };
 function isSelectable2(item) {
@@ -66125,9 +66201,8 @@ var numberLineRegex = /^\d+$/;
 var selectTheme = {
   icon: { cursor: dist_default.pointer },
   style: {
-    disabled: (text) => styleText9("dim", text),
-    description: (text) => styleText9("cyan", text),
-    keysHelpTip: (keys) => keys.map(([key, action]) => `${styleText9("bold", key)} ${styleText9("dim", action)}`).join(styleText9("dim", " \u2022 "))
+    disabled: (text) => styleText8("dim", text),
+    description: (text) => styleText8("cyan", text)
   },
   i18n: { disabledError: "This option is disabled and cannot be selected." },
   indexMode: "hidden"
@@ -66232,7 +66307,7 @@ var dist_default12 = createPrompt((config, done) => {
       }, 700);
     } else if (isBackspaceKey(key)) {
       rl.clearLine(0);
-    } else if (searchEnabled) {
+    } else if (searchEnabled && rl.line !== "") {
       const searchTerm = rl.line.toLowerCase();
       const matchIndex = items.findIndex((item) => {
         if (Separator.isSeparator(item) || !isSelectable3(item))
@@ -66245,6 +66320,8 @@ var dist_default12 = createPrompt((config, done) => {
       searchTimeoutRef.current = setTimeout(() => {
         rl.clearLine(0);
       }, 700);
+    } else {
+      rl.clearLine(0);
     }
   });
   useEffect(() => () => {
@@ -66486,7 +66563,7 @@ content-type/dist/index.js:
 @octokit/graphql/dist-bundle/index.js:
   (* v8 ignore if -- @preserve *)
 
-@angular/ng-dev/bundles/chunk-ZFIREXTK.mjs:
+@angular/ng-dev/bundles/chunk-S6DI6XPP.mjs:
   (*! Bundled license information:
   
   yargs-parser/build/lib/string-utils.js:
@@ -66527,7 +66604,7 @@ content-type/dist/index.js:
      *)
   *)
 
-@angular/ng-dev/bundles/chunk-OXAY4EXK.mjs:
+@angular/ng-dev/bundles/chunk-WSEZQDSI.mjs:
   (*! Bundled license information:
   
   content-type/dist/index.js:
