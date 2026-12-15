@@ -422,8 +422,8 @@ importers:
         specifier: ^9.0.0
         version: 9.1.1
       '@angular/ng-dev':
-        specifier: https://github.com/angular/dev-infra-private-ng-dev-builds.git#fcd4127795e9318ec10c9ae62a85c764f1c764e2
-        version: https://codeload.github.com/angular/dev-infra-private-ng-dev-builds/tar.gz/fcd4127795e9318ec10c9ae62a85c764f1c764e2(@angular/core@packages+core)(@angular/router@packages+router)(@modelcontextprotocol/sdk@1.32.2(supports-color@11.0.0))
+        specifier: https://github.com/angular/dev-infra-private-ng-dev-builds.git#0b9647873324e7dc144c6bedc37280d8a2652cec
+        version: https://codeload.github.com/angular/dev-infra-private-ng-dev-builds/tar.gz/0b9647873324e7dc144c6bedc37280d8a2652cec(@angular/core@packages+core)(@angular/router@packages+router)(@modelcontextprotocol/sdk@1.32.2(supports-color@11.0.0))
       '@bazel/bazelisk':
         specifier: ^1.7.5
         version: 1.28.1
@@ -1878,9 +1878,9 @@ packages:
       '@angular/platform-browser': ^22.0.0-0 || ^22.1.0-0 || ^22.2.0-0 || ^22.3.0-0 || ^23.0.0-0
       rxjs: ^6.5.3 || ^7.4.0
 
-  '@angular/ng-dev@https://codeload.github.com/angular/dev-infra-private-ng-dev-builds/tar.gz/fcd4127795e9318ec10c9ae62a85c764f1c764e2':
-    resolution: {gitHosted: true, integrity: sha512-QLk5DDnAFil/BJrHBlvRFqEde1dYdAitDFmWxVCuNDIYn+fosRLkHWhNSiiUibADVeE4dNVDqoEo4YPyIvWFKA==, tarball: https://codeload.github.com/angular/dev-infra-private-ng-dev-builds/tar.gz/fcd4127795e9318ec10c9ae62a85c764f1c764e2}
-    version: 0.0.0-fff372112f27d1ebfc106d4f3c012034829e473e
+  '@angular/ng-dev@https://codeload.github.com/angular/dev-infra-private-ng-dev-builds/tar.gz/0b9647873324e7dc144c6bedc37280d8a2652cec':
+    resolution: {gitHosted: true, integrity: sha512-L2D5e298mTe15Z1rrZtTafjrLV/YxprL/LM7eEz1f/XONsAFEZNOleWz4GZJcJq91ms/jEreSDUUFtL2J/rDZQ==, tarball: https://codeload.github.com/angular/dev-infra-private-ng-dev-builds/tar.gz/0b9647873324e7dc144c6bedc37280d8a2652cec}
+    version: 0.0.0-e06a4b5d27accc1c6a1c73501d8585b17ddf9b52
     hasBin: true
 
   '@angular/ssr@22.4.0-next.1':
@@ -11745,7 +11745,7 @@ snapshots:
       rxjs: 7.8.2
       tslib: 2.9.1
 
-  '@angular/ng-dev@https://codeload.github.com/angular/dev-infra-private-ng-dev-builds/tar.gz/fcd4127795e9318ec10c9ae62a85c764f1c764e2(@angular/core@packages+core)(@angular/router@packages+router)(@modelcontextprotocol/sdk@1.32.2(supports-color@11.0.0))':
+  '@angular/ng-dev@https://codeload.github.com/angular/dev-infra-private-ng-dev-builds/tar.gz/0b9647873324e7dc144c6bedc37280d8a2652cec(@angular/core@packages+core)(@angular/router@packages+router)(@modelcontextprotocol/sdk@1.32.2(supports-color@11.0.0))':
     dependencies:
       '@actions/core': 3.0.1
       '@conventional-changelog/git-client': 3.2.0(conventional-commits-filter@6.0.1)(conventional-commits-parser@7.1.5)
