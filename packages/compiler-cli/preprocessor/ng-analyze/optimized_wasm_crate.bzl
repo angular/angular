@@ -7,7 +7,7 @@ _COMPILATION_MODE = "//command_line_option:compilation_mode"
 def _optimized_wasm_transition_impl(settings, _attr):
     # An explicit debug build (`-c dbg`) keeps its unoptimized WASM. Everything else, including
     # the default `fastbuild`, is compiled as `opt`.
-    if settings[_COMPILATION_MODE] == "dbg":
+    if str(settings[_COMPILATION_MODE]) == "dbg":
         return {_COMPILATION_MODE: "dbg"}
 
     # `opt` makes `rules_rust` pass `opt-level=3`, `debuginfo=0` and `strip=debuginfo`. Only debug
