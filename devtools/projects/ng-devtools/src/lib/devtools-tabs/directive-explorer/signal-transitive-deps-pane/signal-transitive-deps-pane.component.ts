@@ -17,7 +17,6 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
-import {MatIcon} from '@angular/material/icon';
 
 import {SignalTransitiveDepsEvent} from './types';
 import {Events, MessageBus} from '../../../../../../protocol';
@@ -28,13 +27,13 @@ import {
 } from '../../../shared/signal-graph';
 import {SignalsVisualizerComponent} from '../../../shared/signals-visualizer/signals-visualizer.component';
 import {SignalDetailsComponent} from '../../../shared/signal-details/signal-details.component';
-import {ButtonComponent} from '../../../shared/button/button.component';
+import {SignalVizPaneWrapperComponent} from '../signal-viz-pane-wrapper/signal-viz-pane-wrapper.component';
 
 @Component({
   selector: 'ng-signal-transitive-deps-pane',
   templateUrl: './signal-transitive-deps-pane.component.html',
   styleUrl: './signal-transitive-deps-pane.component.scss',
-  imports: [SignalsVisualizerComponent, SignalDetailsComponent, MatIcon, ButtonComponent],
+  imports: [SignalsVisualizerComponent, SignalDetailsComponent, SignalVizPaneWrapperComponent],
 })
 export class SignalTransitiveDepsPaneComponent {
   protected readonly visualizer = viewChild.required<SignalsVisualizerComponent>('visualizer');
@@ -42,7 +41,9 @@ export class SignalTransitiveDepsPaneComponent {
   private readonly messageBus = inject<MessageBus<Events>>(MessageBus);
 
   protected readonly data = input.required<SignalTransitiveDepsEvent | null>();
+  protected readonly expanded = input<boolean>(false);
   protected readonly close = output<void>();
+  protected readonly expand = output<boolean>();
 
   protected readonly graph = signal<DevtoolsSignalGraph | null>(null);
   protected readonly detailsVisible = signal<boolean>(false);
@@ -61,6 +62,11 @@ export class SignalTransitiveDepsPaneComponent {
     }
 
     return graph.nodes.find((node) => node.id === selectedNodeId);
+  });
+
+  protected readonly paneTitle = computed(() => {
+    const data = this.data();
+    return data ? `${data.signalNode.label} transitive dependencies` : '';
   });
 
   constructor() {

@@ -18,7 +18,6 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
-import {MatIcon} from '@angular/material/icon';
 import {MatSnackBar} from '@angular/material/snack-bar';
 
 import {ApplicationOperations} from '../../../application-operations/index';
@@ -27,14 +26,13 @@ import {
   AvailableActions,
   SignalDetailsComponent,
 } from '../../../shared/signal-details/signal-details.component';
-import {ButtonComponent} from '../../../shared/button/button.component';
 import {SignalGraphManager} from '../signal-graph-manager/signal-graph-manager';
 import {DevtoolsSignalGraphNode} from '../../../shared/signal-graph';
 import {SignalsVisualizerComponent} from '../../../shared/signals-visualizer/signals-visualizer.component';
 import {ElementPosition} from '../../../../../../protocol';
-import {AngieComponent} from '../../../shared/angie/angie.component';
 import {SignalTransitiveDepsEvent} from '../signal-transitive-deps-pane/types';
 import {SUPPORTED_APIS} from '../../../application-providers/supported_apis';
+import {SignalVizPaneWrapperComponent} from '../signal-viz-pane-wrapper/signal-viz-pane-wrapper.component';
 
 type SelectedNodeSource = {
   element: ElementPosition | undefined;
@@ -45,13 +43,7 @@ type SelectedNodeSource = {
   templateUrl: './signal-graph-pane.component.html',
   selector: 'ng-signal-graph-pane',
   styleUrl: './signal-graph-pane.component.scss',
-  imports: [
-    SignalsVisualizerComponent,
-    SignalDetailsComponent,
-    MatIcon,
-    ButtonComponent,
-    AngieComponent,
-  ],
+  imports: [SignalsVisualizerComponent, SignalDetailsComponent, SignalVizPaneWrapperComponent],
 })
 export class SignalGraphPaneComponent {
   protected readonly visualizer = viewChild.required<SignalsVisualizerComponent>('visualizer');
@@ -63,8 +55,12 @@ export class SignalGraphPaneComponent {
   private readonly supportedApis = inject(SUPPORTED_APIS);
   private readonly destroyRef = inject(DestroyRef);
 
-  protected readonly showTransitiveDeps = output<SignalTransitiveDepsEvent>();
+  protected readonly elementName = input<string>();
+  protected readonly expanded = input<boolean>(false);
   protected readonly close = output<void>();
+  protected readonly expand = output<boolean>();
+
+  protected readonly showTransitiveDeps = output<SignalTransitiveDepsEvent>();
 
   constructor() {
     const unsubscribe = this.appOperations.onSignalBreakpointsCleared?.(() => {
@@ -115,6 +111,16 @@ export class SignalGraphPaneComponent {
   protected readonly sigDetailsAvailableActions = computed<Partial<AvailableActions>>(() => ({
     showTransitiveDeps: this.supportedApis().transitiveSignalDepsInspection,
   }));
+
+  protected readonly paneTitle = computed(() => {
+    const elementName = this.elementName();
+
+    if (elementName && this.expanded()) {
+      return `${elementName} signal graph`;
+    }
+
+    return '';
+  });
 
   protected readonly detailsVisible = signal(false);
 

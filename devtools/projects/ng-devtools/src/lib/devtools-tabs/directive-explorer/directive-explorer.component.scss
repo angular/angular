@@ -40,6 +40,10 @@
   height: 100%;
   overflow: hidden;
 
+  &.expanded {
+    position: initial;
+  }
+
   ng-signal-graph-pane,
   ng-signal-transitive-deps-pane {
     position: absolute;
@@ -48,5 +52,6 @@
     right: 0;
     bottom: 0;
     background: var(--color-background);
+    z-index: 1;
   }
 }
