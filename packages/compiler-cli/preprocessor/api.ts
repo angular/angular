@@ -20,6 +20,7 @@ import type {AnalyzerBackend, LoadAnalyzerOptions, LoadedAnalyzer} from './src/a
 import type {HybridCompiler, IAnalyzer} from './src/hybrid_compiler.js';
 import {run as runInternal, type RunOptions as InternalRunOptions} from './ngp.js';
 
+export {HOST_ERROR_CODE} from './src/diagnostic.js';
 export {ErrorCode} from './src/error_code.js';
 export {createHybridCompiler, HybridCompiler} from './src/hybrid_compiler.js';
 export type {

@@ -23,7 +23,9 @@ pub struct NgDiagnostic {
     pub category: u8,
     pub code: u32,
     pub message_text: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub file_path: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub span: Option<SpanMetadata>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub next: Vec<String>,
@@ -75,6 +77,22 @@ impl NgDiagnostic {
             message_text,
             file_path: Some(file_path),
             span: Some(span),
+            next: Vec::new(),
+            related_information: Vec::new(),
+        }
+    }
+
+    pub fn host_error(
+        file_path: String,
+        span: Option<SpanMetadata>,
+        message_text: String,
+    ) -> Self {
+        Self {
+            category: 1,
+            code: super::HOST_ERROR_CODE,
+            message_text,
+            file_path: Some(file_path),
+            span,
             next: Vec::new(),
             related_information: Vec::new(),
         }
@@ -456,4 +474,7 @@ pub struct ResolvedResource {
     /// The file's text; absent when the resolved path could not be read (`NG2008`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub content: Option<String>,
+    /// Failure message reported by `AnalysisHost` when resolving or loading the resource failed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
 }

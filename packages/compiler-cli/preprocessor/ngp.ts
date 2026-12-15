@@ -11,6 +11,7 @@
 import * as fs from 'fs/promises';
 import * as path from 'path';
 import {isDeclarationFilePath} from './src/compiler-utils.js';
+import {isHostLoadFailure} from './src/diagnostic.js';
 import {getDiagnosticPath, HybridCompiler, serializeDiagnostics} from './src/hybrid_compiler.js';
 import type {ProcessedFile} from './src/processor.js';
 import {
@@ -179,6 +180,10 @@ async function processFile(
 
   // Declaration files are program inputs, not compilation outputs, so avoid emitting them.
   if (isDeclarationFilePath(filePath)) {
+    return;
+  }
+
+  if (isHostLoadFailure(file)) {
     return;
   }
 

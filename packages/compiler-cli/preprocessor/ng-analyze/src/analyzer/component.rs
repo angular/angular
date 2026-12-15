@@ -577,41 +577,49 @@ fn strip_bom(content: &str) -> String {
     content.strip_prefix('\u{feff}').unwrap_or(content).to_owned()
 }
 
-/// Resource ID, kind, and loaded content returned by [`resolve_and_load_resource`].
+/// Resource ID, kind, loaded content, and optional host load error returned by
+/// [`resolve_and_load_resource`].
 pub(crate) struct LoadedResource {
     pub id: String,
     pub id_kind: crate::host::IdKind,
     pub content: Option<String>,
+    pub error: Option<String>,
 }
 
-/// Resolve and read `url` for `containing` through `host`, returning `None` when the host
-/// cannot resolve the URL.
+/// Resolve and read `url` for `containing` through `host`.
+///
+/// Returns `Ok(None)` when the host reports the resource does not exist, `Err(HostError)` when
+/// `resolve_resource` itself fails, or `Ok(Some(LoadedResource))` with the resolved ID (and either
+/// `content`, `error` from `host.load`, or both `None` when `host.load` returned `Ok(None)`).
 pub(crate) async fn resolve_and_load_resource(
     host: &dyn crate::host::AnalysisHost,
     containing: &crate::host::ModuleId,
     url: &str,
     kind: crate::host::ResourceKind,
-) -> Option<LoadedResource> {
-    let resolved = host.resolve_resource(containing, url, kind).await.ok()??;
-    let content = match resolved.code {
-        Some(code) => Some(strip_bom(&code)),
+) -> Result<Option<LoadedResource>, crate::host::HostError> {
+    let Some(resolved) = host.resolve_resource(containing, url, kind).await? else {
+        return Ok(None);
+    };
+    let (content, error) = match resolved.code {
+        Some(code) => (Some(strip_bom(&code)), None),
         None => {
             let load_kind = match kind {
                 crate::host::ResourceKind::Template => crate::host::LoadKind::Template,
                 crate::host::ResourceKind::Style => crate::host::LoadKind::Style,
             };
-            host.load(&resolved.id, load_kind, false)
-                .await
-                .ok()
-                .flatten()
-                .map(|loaded| strip_bom(&loaded.code))
+            match host.load(&resolved.id, load_kind, false).await {
+                Ok(Some(loaded)) => (Some(strip_bom(&loaded.code)), None),
+                Ok(None) => (None, None),
+                Err(err) => (None, Some(err.message)),
+            }
         }
     };
-    Some(LoadedResource {
+    Ok(Some(LoadedResource {
         id: resolved.id.to_string(),
         id_kind: resolved.id_kind,
         content,
-    })
+        error,
+    }))
 }
 
 /// Resolve and read `url` into its [`UrlData`] and the file's text when it could be read. A URL
@@ -623,24 +631,49 @@ pub(crate) async fn load_url(
     kind: crate::host::ResourceKind,
     string_literal_span: Option<oxc_span::Span>,
 ) -> (UrlData, Option<String>) {
-    let Some(loaded) = resolve_and_load_resource(host, containing, &url, kind).await else {
-        let unresolved = UrlData {
-            url,
-            resolved_path: String::new(),
-            id_kind: None,
-            string_literal_span,
-            is_missing: true,
-        };
-        return (unresolved, None);
+    let kind_label = match kind {
+        crate::host::ResourceKind::Template => "template",
+        crate::host::ResourceKind::Style => "stylesheet",
     };
-    let url_data = UrlData {
-        url,
-        resolved_path: loaded.id,
-        id_kind: Some(loaded.id_kind),
-        string_literal_span,
-        is_missing: loaded.content.is_none(),
-    };
-    (url_data, loaded.content)
+    match resolve_and_load_resource(host, containing, &url, kind).await {
+        Err(err) => {
+            let message = format!("Failed to resolve {kind_label} '{url}': {}", err.message);
+            let unresolved = UrlData {
+                url,
+                resolved_path: String::new(),
+                id_kind: None,
+                string_literal_span,
+                is_missing: true,
+                host_error: Some(message),
+            };
+            (unresolved, None)
+        }
+        Ok(None) => {
+            let unresolved = UrlData {
+                url,
+                resolved_path: String::new(),
+                id_kind: None,
+                string_literal_span,
+                is_missing: true,
+                host_error: None,
+            };
+            (unresolved, None)
+        }
+        Ok(Some(loaded)) => {
+            let host_error = loaded
+                .error
+                .map(|msg| format!("Failed to load {kind_label} '{url}': {msg}"));
+            let url_data = UrlData {
+                url,
+                resolved_path: loaded.id,
+                id_kind: Some(loaded.id_kind),
+                string_literal_span,
+                is_missing: loaded.content.is_none(),
+                host_error,
+            };
+            (url_data, loaded.content)
+        }
+    }
 }
 
 /// Read the template `source` names, relative to the component's own `containing` module, into
