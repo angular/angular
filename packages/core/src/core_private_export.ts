@@ -127,8 +127,6 @@ export {
 } from './i18n/locale_data_api';
 export {DEFAULT_LOCALE_ID as ɵDEFAULT_LOCALE_ID} from './i18n/localization';
 export {Writable as ɵWritable} from './interface/type';
-export {getClosestComponentName as ɵgetClosestComponentName} from './internal/get_closest_component_name';
-export {getCurrentClosestComponentInstance as ɵgetCurrentClosestComponentInstance} from './internal/get_current_closest_component_instance';
 export {
   clearResolutionOfComponentResourcesQueue as ɵclearResolutionOfComponentResourcesQueue,
   isComponentDefPendingResolution as ɵisComponentDefPendingResolution,
@@ -193,3 +191,8 @@ export {performanceMarkFeature as ɵperformanceMarkFeature} from './util/perform
 export {promiseWithResolvers as ɵpromiseWithResolvers} from './util/promise_with_resolvers';
 export {stringify as ɵstringify, truncateMiddle as ɵtruncateMiddle} from './util/stringify';
 export {NOT_FOUND_CHECK_ONLY_ELEMENT_INJECTOR as ɵNOT_FOUND_CHECK_ONLY_ELEMENT_INJECTOR} from './view/provider_flags';
+
+// Exported for internal intergrations
+export {getClosestComponentName as ɵgetClosestComponentName} from './internal/get_closest_component_name';
+export {stringifyCSSSelectorList as ɵstringifyCSSSelectorList} from './render3/node_selector_matcher';
+export {getCurrentClosestComponentInstance as ɵgetCurrentClosestComponentInstance} from './internal/get_current_closest_component_instance';
