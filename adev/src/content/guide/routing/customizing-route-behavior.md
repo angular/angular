@@ -248,6 +248,8 @@ export class CustomRouteReuseStrategy implements RouteReuseStrategy {
 
 IMPORTANT: Inherited route [resources](guide/routing/data-fetching-with-resources#resource-inheritance) do not work with a custom `RouteReuseStrategy` that detaches a route without also detaching the ancestors whose resources it depends on.
 
+IMPORTANT: A detached route keeps its original component injector. If a strategy detaches a route without also detaching an ancestor whose component `providers` it depends on, the reattached component keeps using the services of the destroyed ancestor instead of the recreated one. To avoid this, detach the common ancestor or provide the shared services at the route or environment level.
+
 ### Manually destroying detached route handles
 
 When implementing a custom `RouteReuseStrategy`, you may need to manually destroy a `DetachedRouteHandle` if you decide to discard it without reattaching it. For example, if your strategy has a cache size limit or expires handles after a certain time, you must ensure the component and its state are properly destroyed to avoid memory leaks.
