@@ -809,6 +809,50 @@ describe('Image directive', () => {
       const img = nativeElement.querySelector('img')!;
       expect(img.getAttribute('loading')).toBe('lazy');
     });
+
+    describe('on destroy', () => {
+      async function getLoadingAfterDestroy(
+        attributes: string,
+        {loaded}: {loaded: boolean},
+      ): Promise<string | null> {
+        setupTestingModule();
+
+        const fixture = createTestComponent(
+          `<img ngSrc="path/img.png" width="150" height="50" ${attributes}>`,
+        );
+        await fixture.whenStable();
+
+        const img = (fixture.nativeElement as HTMLElement).querySelector('img')!;
+        Object.defineProperty(img, 'complete', {value: loaded});
+        Object.defineProperty(img, 'naturalWidth', {value: loaded ? 150 : 0});
+
+        fixture.destroy();
+
+        return img.getAttribute('loading');
+      }
+
+      for (const attributes of ['sizes="50vw"', 'ngSrcset="100w, 200w"']) {
+        it(`should keep \`loading\` when an image with ${attributes} has not loaded`, async () => {
+          expect(await getLoadingAfterDestroy(attributes, {loaded: false})).toBe('lazy');
+        });
+
+        it(`should remove \`loading\` when an image with ${attributes} has loaded`, async () => {
+          expect(await getLoadingAfterDestroy(attributes, {loaded: true})).toBeNull();
+        });
+      }
+
+      it('should keep `loading` when an image does not use automatic sizes', async () => {
+        expect(await getLoadingAfterDestroy('', {loaded: true})).toBe('lazy');
+      });
+
+      for (const attributes of ['priority', 'loading="eager"']) {
+        it(`should keep \`loading\` when an image uses ${attributes}`, async () => {
+          expect(await getLoadingAfterDestroy(`sizes="50vw" ${attributes}`, {loaded: true})).toBe(
+            'eager',
+          );
+        });
+      }
+    });
   });
 
   describe('decoding attribute', () => {
