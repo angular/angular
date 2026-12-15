@@ -147,10 +147,7 @@ In the `package.json` file, add a `builders` key that tells the Architect tool w
   "name": "@example/copy-file",
   "version": "1.0.0",
   "description": "Builder for copying files",
-  "builders": "builders.json",
-  "dependencies": {
-    "@angular/build": "^21.2.0"
-  }
+  "builders": "builders.json"
 }
 ```
 
@@ -230,10 +227,11 @@ Parse this string into an object by using the `targetFromTargetString()` utility
 ## Building the builder
 
 The `implementation` in `builders.json` points to `./dist/my-builder.js`, so the TypeScript source has to be compiled to JavaScript before the builder can run.
-Install `typescript` and `@types/node` as development dependencies of the builder.
+Install `@angular-devkit/architect` and `@angular-devkit/core`, which the builder imports, as dependencies of the builder, and `typescript` and `@types/node` as development dependencies.
 
 ```shell
 
+npm install @angular-devkit/architect @angular-devkit/core
 npm install --save-dev typescript @types/node
 
 ```
