@@ -6,7 +6,14 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {Component, inject, InjectionToken, resource, Type} from '@angular/core';
+import {
+  Component,
+  EnvironmentInjector,
+  inject,
+  InjectionToken,
+  resource,
+  Type,
+} from '@angular/core';
 import {TestBed} from '@angular/core/testing';
 import {
   ActivatedRoute,
@@ -26,6 +33,7 @@ import {
 import {RouterTestingHarness} from '../testing';
 import {timeout, useAutoTick} from '../../private/testing/src/utils';
 import {LazyRouteConfig} from '../src/models';
+import {RouterConfigLoader} from '../src/router_config_loader';
 
 declare module '../index' {
   interface Route {
@@ -658,5 +666,66 @@ describe('componentLoadStrategy', () => {
         expect(injectedRoute).toBeNull();
       });
     }
+  });
+
+  describe('loadComponent that throws synchronously', () => {
+    let attempts: number;
+    const error = new Error('sync error');
+    const flakyLoadComponent = () => {
+      if (++attempts === 1) {
+        throw error;
+      }
+      return Promise.resolve(ChildCmp);
+    };
+
+    beforeEach(() => {
+      attempts = 0;
+    });
+
+    it('fails the navigation and retries on the next one (deferred)', async () => {
+      const harness = await createHarness([{path: 'flaky', loadComponent: flakyLoadComponent}]);
+
+      await expectAsync(harness.navigateByUrl('/flaky')).toBeRejectedWith(error);
+      expect(attempts).toBe(1);
+
+      await harness.navigateByUrl('/flaky');
+      expect(attempts).toBe(2);
+      expect(harness.routeNativeElement?.textContent).toBe('child');
+    });
+
+    for (const strategy of ['onRecognize', 'onMatch'] as const) {
+      it(`retries in loadComponents after the early load throws (${strategy})`, async () => {
+        const guard = deferred<boolean>('guard');
+
+        const harnessPromise = createHarness(
+          [{path: 'flaky', canActivate: [guard.fn], loadComponent: flakyLoadComponent}],
+          {strategy, url: '/flaky'},
+        );
+
+        await timeout();
+        expect(attempts).toBe(1);
+
+        guard.resolve(true);
+        const harness = await harnessPromise;
+        expect(attempts).toBe(2);
+        expect(harness.routeNativeElement?.textContent).toBe('child');
+      });
+    }
+
+    it('shares the failure with concurrent callers and retries afterwards', async () => {
+      TestBed.configureTestingModule({providers: [provideRouter([])]});
+      const loader = TestBed.inject(RouterConfigLoader);
+      const injector = TestBed.inject(EnvironmentInjector);
+      const route: Route = {path: 'flaky', loadComponent: flakyLoadComponent};
+
+      const first = loader.loadComponent(injector, route);
+      const second = loader.loadComponent(injector, route);
+      await expectAsync(first).toBeRejectedWith(error);
+      await expectAsync(second).toBeRejectedWith(error);
+      expect(attempts).toBe(1);
+
+      await expectAsync(loader.loadComponent(injector, route)).toBeResolvedTo(ChildCmp);
+      expect(attempts).toBe(2);
+    });
   });
 });

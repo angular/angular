@@ -872,6 +872,31 @@ describe('Route loadConfig', () => {
       expect(loadCount).toBe(2);
       expect(route.title).toBe('loaded');
     });
+
+    it('shares a synchronous loadConfig throw with concurrent callers and retries afterwards', async () => {
+      let loadCount = 0;
+      const error = new Error('load failed');
+      const route: Route = {
+        path: 'lazy',
+        component: SimpleCmp,
+        loadConfig: () => {
+          if (loadCount++ === 0) {
+            throw error;
+          }
+          return {title: 'loaded'};
+        },
+      };
+
+      const first = loader.loadConfig(route);
+      const second = loader.loadConfig(route);
+      await expectAsync(first).toBeRejectedWith(error);
+      await expectAsync(second).toBeRejectedWith(error);
+      expect(loadCount).toBe(1);
+
+      await loader.loadConfig(route);
+      expect(loadCount).toBe(2);
+      expect(route.title).toBe('loaded');
+    });
   });
 
   describe('validation', () => {

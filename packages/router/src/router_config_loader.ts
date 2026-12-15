@@ -82,6 +82,10 @@ export class RouterConfigLoader {
 
         Object.assign(route, config);
         route._configLoaded = true;
+      } catch (e) {
+        // Yield so `finally` runs after the loader is cached below, even on a synchronous throw.
+        await Promise.resolve();
+        throw e;
       } finally {
         this.configLoaders.delete(route);
       }
@@ -135,6 +139,10 @@ export class RouterConfigLoader {
           assertStandalone(route.path ?? '', component);
         route._loadedComponent = component;
         return component;
+      } catch (e) {
+        // Yield so `finally` runs after the loader is cached below, even on a synchronous throw.
+        await Promise.resolve();
+        throw e;
       } finally {
         this.componentLoaders.delete(route);
       }
