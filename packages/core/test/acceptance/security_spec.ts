@@ -6,7 +6,7 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {NgIf} from '@angular/common';
+import {NgIf, NgTemplateOutlet} from '@angular/common';
 import {DomSanitizer} from '@angular/platform-browser';
 import {
   ApplicationRef,
@@ -778,6 +778,62 @@ describe('SVG animation processing', () => {
     }).toThrowError(
       /NG0910: Angular has detected that the `attributeName` was applied as a binding to the <animate>/,
     );
+  });
+
+  it('should error when a MathML-declared <set> binds `to` with a static `attributeName` of href', () => {
+    @Component({
+      template: '<math><set attributeName="href" [attr.to]="value"></set></math>',
+    })
+    class TestCmp {
+      value = 'javascript:alert(1)';
+    }
+
+    expect(() => {
+      const fixture = TestBed.createComponent(TestCmp);
+      fixture.detectChanges();
+    }).toThrowError(
+      /NG0910: Angular has detected that the `to` was applied as a binding to the <set>/,
+    );
+  });
+
+  it('should error when a MathML-declared template is instantiated inside SVG', () => {
+    @Component({
+      imports: [NgTemplateOutlet],
+      template: `
+        <math>
+          <ng-template #tpl>
+            <set attributeName="href" [attr.to]="value"></set>
+          </ng-template>
+        </math>
+        <svg>
+          <a><ng-container [ngTemplateOutlet]="tpl"></ng-container></a>
+        </svg>
+      `,
+    })
+    class TestCmp {
+      value = 'javascript:alert(1)';
+    }
+
+    expect(() => {
+      const fixture = TestBed.createComponent(TestCmp);
+      fixture.detectChanges();
+    }).toThrowError(
+      /NG0910: Angular has detected that the `to` was applied as a binding to the <set>/,
+    );
+  });
+
+  it('should allow a MathML-declared <set> binding that does not target href', () => {
+    @Component({
+      template: '<math><set attributeName="display" [attr.to]="value"></set></math>',
+    })
+    class TestCmp {
+      value = 'none';
+    }
+
+    const fixture = TestBed.createComponent(TestCmp);
+    fixture.detectChanges();
+    const set = fixture.nativeElement.querySelector('set') as Element;
+    expect(set.getAttribute('to')).toBe('none');
   });
 });
 

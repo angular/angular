@@ -253,8 +253,25 @@ If 'svg:onclick' is a directive input, make sure the directive is imported by th
       SecurityContext.ATTRIBUTE_NO_BINDING,
     );
 
-    // The defensive SVG lookup must not apply to elements in an explicit foreign namespace.
-    expect(registry.securityContext(':math:set', 'to', true)).toBe(SecurityContext.NONE);
+    // The defensive SVG lookup also applies to elements declared in a foreign namespace:
+    // a `<set>` declared under MathML can be projected or serialized into an SVG subtree,
+    // where the browser re-parses it as an SVG animation element.
+    expect(registry.securityContext(':math:set', 'to', true)).toBe(
+      SecurityContext.ATTRIBUTE_NO_BINDING,
+    );
+    expect(registry.securityContext(':math:animate', 'values', true)).toBe(
+      SecurityContext.ATTRIBUTE_NO_BINDING,
+    );
+    expect(registry.securityContext(':math:animateMotion', 'attributeName', true)).toBe(
+      SecurityContext.ATTRIBUTE_NO_BINDING,
+    );
+    expect(registry.securityContext(':math:animateTransform', 'attributeName', true)).toBe(
+      SecurityContext.ATTRIBUTE_NO_BINDING,
+    );
+
+    // Unrelated MathML elements and attributes are not affected by the SVG lookup.
+    expect(registry.securityContext(':math:mi', 'to', true)).toBe(SecurityContext.NONE);
+    expect(registry.securityContext(':math:set', 'type', true)).toBe(SecurityContext.NONE);
 
     // SVG link attributes
     expect(registry.securityContext(':svg:a', 'href', false)).toBe(SecurityContext.URL);

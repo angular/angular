@@ -29,7 +29,12 @@ import {allowSanitizationBypassAndThrow, BypassType, unwrapSafeValue} from './by
 import {_sanitizeHtml} from './html_sanitizer';
 import {enforceIframeSecurity} from './iframe_attrs_validation';
 import {Sanitizer} from './sanitizer';
-import {checkSecurityContext, SecurityContext, SVG_NAMESPACE} from './dom_security_schema';
+import {
+  checkSecurityContext,
+  MATH_ML_NAMESPACE,
+  SecurityContext,
+  SVG_NAMESPACE,
+} from './dom_security_schema';
 import {_sanitizeUrl} from './url_sanitizer';
 import {splitNsName} from '../render3/util/tags';
 
@@ -371,7 +376,12 @@ export function ɵɵvalidateAttribute<T = any>(value: T, tagName: string, attrib
     if (resolvedTagName === 'iframe') {
       const element = getNativeByTNode(tNode, lView) as RElement;
       enforceIframeSecurity(element as HTMLIFrameElement);
-    } else if (namespace === SVG_NAMESPACE || !namespace) {
+    } else if (namespace === SVG_NAMESPACE || namespace === MATH_ML_NAMESPACE || !namespace) {
+      // Elements declared under MathML go through the same fine-grained check: MathML
+      // defines no animation elements, so a sensitive binding on a `<set>` or `<animate>`
+      // declared there can only take effect if the node is later parsed as SVG (after
+      // projection or SSR serialization), which is exactly the case that must be rejected
+      // when the static `attributeName` targets `href` or `xlink:href`.
       const config =
         SVG_ANIMATION_SENSITIVE_STATIC_VALUES[resolvedTagName]?.[attributeName.toLowerCase()];
       if (config) {
