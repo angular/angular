@@ -12,7 +12,12 @@ import {
   AnimationLViewData,
 } from '../animation/interfaces';
 import {allLeavingAnimations} from '../animation/longest_animation';
-import {clearLeavingNodes} from '../animation/utils';
+import {
+  cancelLeavingNodes as cancelLeavingNodesImpl,
+  clearLeavingNodes,
+  reusedNodes,
+  trackLeavingNodes as trackLeavingNodesImpl,
+} from '../animation/utils';
 import {
   queueEnterAnimations,
   addToAnimationQueue,
@@ -46,6 +51,9 @@ import {unwrapRNode} from './util/view_utils';
 interface NodeAnimationRuntime {
   maybeQueueEnterAnimation: typeof maybeQueueEnterAnimationImpl;
   runLeaveAnimationsWithCallback: typeof runLeaveAnimationsWithCallbackImpl;
+  cancelLeavingNodes: typeof cancelLeavingNodesImpl;
+  trackLeavingNodes: typeof trackLeavingNodesImpl;
+  reusedNodes: WeakSet<HTMLElement>;
 }
 
 /** The part that carries leave animations across a detach and a re-attach in `@for`. */
@@ -79,6 +87,23 @@ export function runLeaveAnimationsWithCallback(
   }
 }
 
+export function cancelLeavingNodes(tNode: TNode, el: HTMLElement, lView?: LView): void {
+  nodeAnimationRuntime?.cancelLeavingNodes(tNode, el, lView);
+}
+
+export function trackLeavingNodes(tNode: TNode, el: HTMLElement, lView?: LView): void {
+  nodeAnimationRuntime?.trackLeavingNodes(tNode, el, lView);
+}
+
+/** Whether `el` was inserted again while it was leaving, so its pending removal is skipped. */
+export function isReusedNode(el: HTMLElement): boolean {
+  return nodeAnimationRuntime !== null && nodeAnimationRuntime.reusedNodes.has(el);
+}
+
+export function clearReusedNode(el: HTMLElement): void {
+  nodeAnimationRuntime?.reusedNodes.delete(el);
+}
+
 export function initViewDetachAnimations(view: LView): void {
   viewDetachAnimationRuntime?.initViewDetachAnimations(view);
 }
@@ -95,6 +120,9 @@ export function enableAnimationRuntimeSupport(): void {
   nodeAnimationRuntime ??= {
     maybeQueueEnterAnimation: maybeQueueEnterAnimationImpl,
     runLeaveAnimationsWithCallback: runLeaveAnimationsWithCallbackImpl,
+    cancelLeavingNodes: cancelLeavingNodesImpl,
+    trackLeavingNodes: trackLeavingNodesImpl,
+    reusedNodes,
   };
 }
 
