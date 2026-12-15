@@ -18,7 +18,7 @@ import {
   type ValidationErrors,
   type ValidatorFn,
 } from '@angular/forms';
-import type {ReadonlyFieldState} from '../api/types';
+import type {ReadonlyFieldState} from '../../core/src/api/types';
 
 // TODO: Also consider supporting (if possible):
 // - hasError

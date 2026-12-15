@@ -15,7 +15,7 @@ import {
   SchemaPath,
   SchemaPathRules,
   TreeValidationResult,
-} from '../../types';
+} from '../../../../core/src/api/types';
 import {MapToErrorsFn, validateAsync} from './validate_async';
 
 /**

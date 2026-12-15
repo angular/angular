@@ -8,7 +8,7 @@
 
 import {signal} from '@angular/core';
 import {schema} from '../../public_api';
-import {normalizeFormArgs} from '../../src/util/normalize_form_args';
+import {normalizeFormArgs} from '../../core/src/util/normalize_form_args';
 
 describe('normalizeFormArgs', () => {
   const model = signal('hello');

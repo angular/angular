@@ -10,7 +10,7 @@ import {computed, Injector, signal, type Signal} from '@angular/core';
 import {TestBed} from '@angular/core/testing';
 import {disabled, validate} from '../../src/api/rules';
 import {applyEach, applyWhen, applyWhenValue, form, schema} from '../../src/api/structure';
-import type {FieldTree, Schema} from '../../src/api/types';
+import type {FieldTree, Schema} from '../../core/src/api/types';
 
 interface TreeData {
   level: number;

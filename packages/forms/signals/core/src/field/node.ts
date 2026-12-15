@@ -12,9 +12,8 @@ import {
   type Signal,
   untracked,
   type WritableSignal,
-  type Resource,
-  type WritableResource,
-} from '@angular/core';
+} from '../primitives/signals';
+import type {AsyncValidationResource} from '../adapter';
 import {
   MAX,
   MAX_LENGTH,
@@ -31,9 +30,9 @@ import type {
   FieldContext,
   FieldState,
   FieldTree,
+  FormFieldBinding,
   MarkAsTouchedOptions,
 } from '../api/types';
-import type {FormField} from '../directive/form_field';
 import {DYNAMIC} from '../schema/logic';
 import {LogicNode} from '../schema/logic_node';
 import {FieldPathNode} from '../schema/path_node';
@@ -116,18 +115,9 @@ export class FieldNode implements FieldState<unknown> {
    * the first one in the DOM. If no focusable bindings exist on this node, it will return the
    * first focusable binding in the DOM for any descendant node of this one.
    */
-  private getBindingForFocus():
-    (FormField<unknown> & {focus: (options?: FocusOptions) => void}) | undefined {
+  private getBindingForFocus(): FormFieldBinding | undefined {
     // First try to focus one of our own bindings.
-    const own = this.formFieldBindings()
-      .filter(
-        (b): b is FormField<unknown> & {focus: (options?: FocusOptions) => void} =>
-          b.focus !== undefined,
-      )
-      .reduce(
-        firstInDom<FormField<unknown> & {focus: (options?: FocusOptions) => void}>,
-        undefined,
-      );
+    const own = this.formFieldBindings().reduce(firstInDom<FormFieldBinding>, undefined);
     if (own) return own;
     // Fallback to focusing the bound control for one of our children.
     return this.structure
@@ -215,7 +205,7 @@ export class FieldNode implements FieldState<unknown> {
     return this.nodeState.readonly;
   }
 
-  get formFieldBindings(): Signal<readonly FormField<unknown>[]> {
+  get formFieldBindings(): Signal<readonly FormFieldBinding[]> {
     return this.nodeState.formFieldBindings;
   }
 
@@ -349,8 +339,8 @@ export class FieldNode implements FieldState<unknown> {
     this.nodeState.markAsUntouched();
     this.nodeState.markAsPristine();
 
-    for (const binding of this.formFieldBindings()) {
-      binding.reset();
+    for (const binding of this.nodeState.formFieldBindings()) {
+      binding.reset?.();
     }
 
     for (const child of this.structure.materializedChildren()) {
@@ -369,9 +359,8 @@ export class FieldNode implements FieldState<unknown> {
     const keys = this.logicNode.logic.getMetadataKeys();
     for (const key of keys) {
       if (key[IS_ASYNC_VALIDATION_RESOURCE]) {
-        const resource = this.metadata(key)! as Resource<unknown> &
-          Partial<Pick<WritableResource<unknown>, 'reload'>>;
-        resource.reload?.();
+        const resource = this.metadata(key) as AsyncValidationResource | undefined;
+        resource?.reload?.();
       }
     }
 
@@ -528,12 +517,10 @@ export interface ParentFieldNode extends FieldNode {
 }
 
 /** Given two elements, returns the one that appears earlier in the DOM. */
-function firstInDom<T extends FormField<unknown>>(
-  a: T | undefined,
-  b: T | undefined,
-): T | undefined {
+function firstInDom<T extends FormFieldBinding>(a: T | undefined, b: T | undefined): T | undefined {
   if (!a) return b;
   if (!b) return a;
+  if (!a.element || !b.element) return a.element ? a : b;
   const position = a.element.compareDocumentPosition(b.element);
   return position & Node.DOCUMENT_POSITION_PRECEDING ? b : a;
 }

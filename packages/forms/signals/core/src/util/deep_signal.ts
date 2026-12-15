@@ -6,8 +6,7 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {computed, Signal, untracked, WritableSignal} from '@angular/core';
-import {SIGNAL} from '@angular/core/primitives/signals';
+import {computed, SIGNAL, type Signal, untracked, type WritableSignal} from '../primitives/signals';
 import {isArray} from './type_guards';
 
 /**

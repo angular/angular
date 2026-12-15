@@ -6,13 +6,13 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {computed, linkedSignal, runInInjectionContext, Signal, untracked} from '@angular/core';
+import {computed, linkedSignal, Signal, untracked} from '@angular/core';
 import {toSignal} from '@angular/core/rxjs-interop';
 import {AbstractControl, Validators} from '@angular/forms';
 import {Observable, ReplaySubject} from 'rxjs';
 import {map, takeUntil} from 'rxjs/operators';
-import {FieldNode} from '../../src/field/node';
-import {getInjectorFromOptions} from '../../src/field/util';
+import {FieldNode} from '../../core/src/field/node';
+import {runInFieldScope} from '../../core/src/field/util';
 import type {CompatFieldNodeOptions} from './compat_structure';
 
 /**
@@ -68,8 +68,6 @@ export function extractControlPropToSignal<T, R = T>(
   options: CompatFieldNodeOptions,
   makeSignal: (c: AbstractControl<unknown, T>, destroy$: Observable<void>) => Signal<R>,
 ): Signal<R> {
-  const injector = getInjectorFromOptions(options);
-
   // Creates a subject that could be used in takeUntil.
   const createDestroySubject = makeCreateDestroySubject();
 
@@ -77,7 +75,7 @@ export function extractControlPropToSignal<T, R = T>(
     source: options.control,
     computation: (control) => {
       return untracked(() => {
-        return runInInjectionContext(injector, () => makeSignal(control, createDestroySubject()));
+        return runInFieldScope(options, () => makeSignal(control, createDestroySubject()));
       });
     },
   });

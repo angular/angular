@@ -6,18 +6,18 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-export * from './email';
-export * from './max';
-export * from './max_date';
-export * from './max_length';
-export * from './min';
-export * from './min_date';
-export * from './min_length';
-export * from './pattern';
-export * from './required';
+export * from '../../../../core/src/api/rules/validation/email';
+export * from '../../../../core/src/api/rules/validation/max';
+export * from '../../../../core/src/api/rules/validation/max_date';
+export * from '../../../../core/src/api/rules/validation/max_length';
+export * from '../../../../core/src/api/rules/validation/min';
+export * from '../../../../core/src/api/rules/validation/min_date';
+export * from '../../../../core/src/api/rules/validation/min_length';
+export * from '../../../../core/src/api/rules/validation/pattern';
+export * from '../../../../core/src/api/rules/validation/required';
 export * from './standard_schema';
-export * from './validate';
+export * from '../../../../core/src/api/rules/validation/validate';
 export * from './validate_async';
 export * from './validate_http';
-export * from './validate_tree';
-export * from './validation_errors';
+export * from '../../../../core/src/api/rules/validation/validate_tree';
+export * from '../../../../core/src/api/rules/validation/validation_errors';

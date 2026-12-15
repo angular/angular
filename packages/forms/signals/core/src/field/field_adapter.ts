@@ -8,7 +8,7 @@
 
 import {FieldPathNode} from '../schema/path_node';
 
-import {WritableSignal} from '@angular/core';
+import type {WritableSignal} from '../primitives/signals';
 import {FormFieldManager} from './manager';
 import {FieldNode} from './node';
 import {FieldNodeState} from './state';

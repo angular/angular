@@ -6,9 +6,10 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import type {FormField} from '../../../directive/form_field';
-import type {ReadonlyFieldTree} from '../../types';
-import type {StandardSchemaValidationError} from './standard_schema';
+import type {FormField} from '../../../../../src/directive/form_field'; // 3p-only
+import type {StandardSchemaValidationError} from '../../../../../src/api/rules/validation/standard_schema'; // 3p-only
+import type {ReadonlyFieldTree} from '../../types'; // 3p-only
+// g3-only import type {FormFieldBinding, ReadonlyFieldTree} from '../../types';
 
 /**
  * Options used to create a `ValidationError`.
@@ -382,7 +383,8 @@ export declare namespace ValidationError {
   export interface WithFieldTree extends ValidationError {
     /** The field associated with this error. */
     readonly fieldTree: ReadonlyFieldTree<unknown>;
-    readonly formField?: FormField<unknown>;
+    readonly formField?: FormField<unknown>; // 3p-only
+    // g3-only readonly formField?: FormFieldBinding;
   }
   /** @deprecated Use `ValidationError.WithFieldTree` instead  */
   export type WithField = WithFieldTree;
@@ -391,7 +393,8 @@ export declare namespace ValidationError {
    * Validation error with an associated field tree and specific form field binding.
    */
   export interface WithFormField extends WithFieldTree {
-    readonly formField: FormField<unknown>;
+    readonly formField: FormField<unknown>; // 3p-only
+    // g3-only readonly formField: FormFieldBinding;
   }
 
   /**
@@ -656,5 +659,5 @@ export type NgValidationError =
   | MaxLengthValidationError
   | PatternValidationError
   | EmailValidationError
-  | StandardSchemaValidationError
+  | StandardSchemaValidationError // 3p-only
   | NativeInputParseError;

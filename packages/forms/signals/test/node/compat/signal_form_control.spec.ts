@@ -17,7 +17,7 @@ import {
 import {TestBed} from '@angular/core/testing';
 import {ControlEvent, FormControlStatus, FormGroup, FormResetEvent} from '@angular/forms';
 import {disabled, required, schema, validateAsync, ValidationError} from '@angular/forms/signals';
-import {SchemaFn} from '../../../src/api/types';
+import {SchemaFn} from '../../../core/src/api/types';
 import {SignalFormControl} from '../../../compat';
 
 function createSignalFormControl<T>(initialValue: T, schema?: SchemaFn<T>) {

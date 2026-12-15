@@ -6,7 +6,13 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {computed, linkedSignal, Signal, signal, WritableSignal} from '@angular/core';
+import {
+  computed,
+  linkedSignal,
+  type Signal,
+  signal,
+  type WritableSignal,
+} from '../primitives/signals';
 import {ValidationError} from '../api/rules/validation/validation_errors';
 import type {FieldNode} from './node';
 

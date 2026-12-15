@@ -6,7 +6,7 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {type Signal} from '@angular/core';
+import {type Signal} from '../../primitives/signals';
 import {FieldPathNode} from '../../schema/path_node';
 import {assertPathIsCurrent} from '../../schema/schema';
 import type {FieldState, LogicFn, PathKind, SchemaPath, SchemaPathRules} from '../types';
@@ -252,9 +252,11 @@ export function createMetadataKey<TWrite, TAcc>(
 export function createMetadataKey<TWrite, TAcc>(
   reducer?: MetadataReducer<TAcc, TWrite>,
 ): MetadataKey<Signal<TAcc>, TWrite, TAcc> {
-  return new (MetadataKey as new (
-    reducer: MetadataReducer<TAcc, TWrite>,
-  ) => MetadataKey<Signal<TAcc>, TWrite, TAcc>)(reducer ?? MetadataReducer.override<any>());
+  return new (
+    MetadataKey as new (
+      reducer: MetadataReducer<TAcc, TWrite>,
+    ) => MetadataKey<Signal<TAcc>, TWrite, TAcc>
+  )(reducer ?? MetadataReducer.override<any>());
 }
 
 /**
@@ -300,10 +302,12 @@ export function createManagedMetadataKey<TRead, TWrite, TAcc>(
   create: (state: FieldState<unknown>, data: Signal<TAcc>) => TRead,
   reducer?: MetadataReducer<TAcc, TWrite>,
 ): MetadataKey<TRead, TWrite, TAcc> {
-  return new (MetadataKey as new (
-    reducer: MetadataReducer<TAcc, TWrite>,
-    create: (state: FieldState<unknown>, data: Signal<TAcc>) => TRead,
-  ) => MetadataKey<TRead, TWrite, TAcc>)(reducer ?? MetadataReducer.override<any>(), create);
+  return new (
+    MetadataKey as new (
+      reducer: MetadataReducer<TAcc, TWrite>,
+      create: (state: FieldState<unknown>, data: Signal<TAcc>) => TRead,
+    ) => MetadataKey<TRead, TWrite, TAcc>
+  )(reducer ?? MetadataReducer.override<any>(), create);
 }
 
 /**

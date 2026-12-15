@@ -6,7 +6,8 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {APP_ID, effect, Injector, untracked} from '@angular/core';
+import {untracked} from '../primitives/signals';
+import type {FormsAdapter} from '../adapter';
 import type {FormSubmitOptions} from '../api/types';
 import type {FieldNodeStructure} from './structure';
 
@@ -18,17 +19,24 @@ import type {FieldNodeStructure} from './structure';
  * destroyed, which is the job of the `FormFieldManager`.
  */
 export class FormFieldManager {
-  readonly injector: Injector;
+  readonly adapter: FormsAdapter;
+  readonly scope: unknown;
   readonly rootName: string;
   readonly submitOptions: FormSubmitOptions<unknown, unknown> | undefined;
 
   constructor(
-    injector: Injector,
+    adapter: FormsAdapter,
+    scope: unknown,
     rootName: string | undefined,
     submitOptions: FormSubmitOptions<unknown, unknown> | undefined,
   ) {
-    this.injector = injector;
-    this.rootName = rootName ?? `${this.injector.get(APP_ID)}.form${nextFormId++}`;
+    this.adapter = adapter;
+    this.scope = scope;
+    this.rootName =
+      rootName ??
+      (adapter.createRootName
+        ? adapter.createRootName(scope, nextFormId++)
+        : `form${nextFormId++}`);
     this.submitOptions = submitOptions;
   }
 
@@ -53,21 +61,18 @@ export class FormFieldManager {
    * @param root The root field structure.
    */
   createFieldManagementEffect(root: FieldNodeStructure): void {
-    effect(
-      () => {
-        const liveStructures = new Set<FieldNodeStructure>();
-        this.markStructuresLive(root, liveStructures);
+    this.adapter.createEffect(this.scope, () => {
+      const liveStructures = new Set<FieldNodeStructure>();
+      this.markStructuresLive(root, liveStructures);
 
-        // Destroy all nodes that are no longer live.
-        for (const structure of this.structures) {
-          if (!liveStructures.has(structure)) {
-            this.structures.delete(structure);
-            untracked(() => structure.destroy());
-          }
+      // Destroy all nodes that are no longer live.
+      for (const structure of this.structures) {
+        if (!liveStructures.has(structure)) {
+          this.structures.delete(structure);
+          untracked(() => structure.destroy());
         }
-      },
-      {injector: this.injector},
-    );
+      }
+    });
   }
 
   /**

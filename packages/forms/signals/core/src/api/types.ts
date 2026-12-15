@@ -6,9 +6,8 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {Injector, Signal, WritableSignal} from '@angular/core';
-import {AbstractControl} from '@angular/forms';
-import type {FormField} from '../directive/form_field';
+import type {Injector, Signal, WritableSignal} from '@angular/core';
+import type {AbstractControl} from '@angular/forms';
 import type {MetadataKey, NgValidationError, ValidationError} from './rules';
 import type {ɵɵTYPE} from './symbols';
 

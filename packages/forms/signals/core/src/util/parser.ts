@@ -6,11 +6,27 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {type Signal, linkedSignal} from '@angular/core';
+import {linkedSignal, type Signal} from '../primitives/signals';
 import type {ValidationError} from '../api/rules';
 import {normalizeErrors} from '../api/rules/validation/util';
-import type {ParseResult} from '../api/transformed_value';
+import type {OneOrMany} from '../api/types';
 import {shallowArrayEquals} from './array';
+
+/**
+ * Result of parsing a raw value into a model value.
+ *
+ * @publicApi
+ */
+export interface ParseResult<TValue> {
+  /**
+   * The parsed value. If omitted, the model is not updated.
+   */
+  readonly value?: TValue;
+  /**
+   * Errors encountered during parsing, if any.
+   */
+  readonly error?: OneOrMany<ValidationError.WithoutFieldTree>;
+}
 
 /**
  * An object that handles parsing raw UI values into model values.

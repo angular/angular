@@ -11,7 +11,7 @@ import {TestBed} from '@angular/core/testing';
 import {AbstractControl, FormArray, FormControlStatus, FormGroup} from '@angular/forms';
 import {SignalFormControl} from '../../../compat/src/signal_form_control/signal_form_control';
 import {required} from '../../../public_api';
-import {SchemaFn} from '../../../src/api/types';
+import {SchemaFn} from '../../../core/src/api/types';
 
 function createSignalFormControl<T>(value: T, schema?: SchemaFn<T>) {
   const injector = TestBed.inject(Injector);

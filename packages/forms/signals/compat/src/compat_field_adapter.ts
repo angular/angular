@@ -8,17 +8,17 @@
 
 import {computed, Signal, WritableSignal} from '@angular/core';
 import {AbstractControl} from '@angular/forms';
-import {BasicFieldAdapter, FieldAdapter} from '../../src/field/field_adapter';
-import {FormFieldManager} from '../../src/field/manager';
-import {FieldNode} from '../../src/field/node';
-import {FieldNodeState} from '../../src/field/state';
+import {BasicFieldAdapter, FieldAdapter} from '../../core/src/field/field_adapter';
+import {FormFieldManager} from '../../core/src/field/manager';
+import {FieldNode} from '../../core/src/field/node';
+import {FieldNodeState} from '../../core/src/field/state';
 import {
   ChildFieldNodeOptions,
   FieldNodeOptions,
   FieldNodeStructure,
-} from '../../src/field/structure';
-import {ValidationState} from '../../src/field/validation';
-import {FieldPathNode} from '../../src/schema/path_node';
+} from '../../core/src/field/structure';
+import {ValidationState} from '../../core/src/field/validation';
+import {FieldPathNode} from '../../core/src/schema/path_node';
 import {CompatFieldNode} from './compat_field_node';
 import {CompatNodeState} from './compat_node_state';
 import {CompatChildFieldNodeOptions, CompatStructure} from './compat_structure';

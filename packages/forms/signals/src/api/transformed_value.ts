@@ -13,9 +13,9 @@ import {
   type Signal,
   type WritableSignal,
 } from '@angular/core';
-import {createParser} from '../util/parser';
+import {createParser} from '../../core/src/util/parser';
 import type {ValidationError} from './rules';
-import type {OneOrMany} from './types';
+import type {OneOrMany} from '../../core/src/api/types';
 import {ɵFORM_CONTROL_INTEGRATION as FORM_CONTROL_INTEGRATION} from '@angular/forms';
 
 /**

@@ -6,7 +6,7 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {untracked} from '@angular/core';
+import {untracked} from '../primitives/signals';
 import {isArray, isObject} from '../util/type_guards';
 import type {FieldNode} from './node';
 import {FIELD_TREE} from '../api/symbols';

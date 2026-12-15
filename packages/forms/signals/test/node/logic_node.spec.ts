@@ -7,9 +7,9 @@
  */
 
 import {computed, signal} from '@angular/core';
-import {FieldContext} from '../../public_api';
-import {DYNAMIC} from '../../src/schema/logic';
-import {LogicNodeBuilder} from '../../src/schema/logic_node';
+import type {FieldContext} from '../../core/src/api/types';
+import {DYNAMIC} from '../../core/src/schema/logic';
+import {LogicNodeBuilder} from '../../core/src/schema/logic_node';
 
 const fakeFieldContext: FieldContext<unknown> = {
   fieldTreeOf: () => undefined!,

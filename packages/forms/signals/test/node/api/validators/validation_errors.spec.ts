@@ -12,7 +12,7 @@ import {form} from '../../../../src/api/structure';
 import {TestBed} from '@angular/core/testing';
 import {validate} from '../../../../src/api/rules';
 import {minError, ValidationError} from '../../../../public_api';
-import {FieldValidator, PathKind} from '../../../../src/api/types';
+import {FieldValidator, PathKind} from '../../../../core/src/api/types';
 import Root = PathKind.Root;
 
 describe('validation errors', () => {

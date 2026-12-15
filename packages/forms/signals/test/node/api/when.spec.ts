@@ -16,7 +16,7 @@ import {
   form,
   validate,
 } from '../../../public_api';
-import {requiredError} from '../../../src/api/rules/validation/validation_errors';
+import {requiredError} from '../../../core/src/api/rules/validation/validation_errors';
 
 export interface User {
   first: string;

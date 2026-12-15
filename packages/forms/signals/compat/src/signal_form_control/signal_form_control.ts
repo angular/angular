@@ -31,11 +31,11 @@ import {
 } from '@angular/forms';
 
 import {FormOptions} from '../../../src/api/structure';
-import {FieldState, FieldTree, SchemaFn, SchemaOrSchemaFn} from '../../../src/api/types';
+import {FieldState, FieldTree, SchemaFn, SchemaOrSchemaFn} from '../../../core/src/api/types';
 import {signalErrorsToValidationErrors} from '../../../src/compat/validation_errors';
 import {RuntimeErrorCode} from '../../../src/errors';
-import {FieldNode} from '../../../src/field/node';
-import {normalizeFormArgs} from '../../../src/util/normalize_form_args';
+import {FieldNode} from '../../../core/src/field/node';
+import {normalizeFormArgs} from '../../../core/src/util/normalize_form_args';
 import {compatForm} from '../api/compat_form';
 
 /** Options used to update the control value. */
@@ -106,7 +106,11 @@ export class SignalFormControl<T> extends AbstractControl {
   ) {
     super(null, null);
 
-    const [model, schema, opts] = normalizeFormArgs<T>([signal(value), schemaOrOptions, options]);
+    const [model, schema, opts] = normalizeFormArgs<T, FormOptions<T>>([
+      signal(value),
+      schemaOrOptions,
+      options,
+    ]);
     if (
       (typeof ngDevMode === 'undefined' || ngDevMode) &&
       (opts as any)?.updateOn &&
@@ -114,13 +118,13 @@ export class SignalFormControl<T> extends AbstractControl {
     ) {
       throw unsupportedUpdateOnError((opts as any).updateOn);
     }
-    this.sourceValue = model;
+    this.sourceValue = model as WritableSignal<T>;
     this.initialValue = value;
     const injector = opts?.injector ?? inject(Injector);
 
     const formOptions = {...opts, injector};
     const rawTree = schema
-      ? compatForm(this.sourceValue, schema, formOptions)
+      ? compatForm(this.sourceValue, schema as unknown as SchemaOrSchemaFn<T>, formOptions)
       : compatForm(this.sourceValue, formOptions);
 
     this.fieldTree = wrapFieldTreeForSyncUpdates(rawTree, () =>
@@ -410,12 +414,12 @@ export class SignalFormControl<T> extends AbstractControl {
   }
 
   override markAsPristine(opts?: {onlySelf?: boolean}): void {
-    (this.fieldState as FieldNode).markAsPristine();
+    (this.fieldState as unknown as FieldNode).markAsPristine();
     this.propagateToParent(opts, (parent) => parent.markAsPristine(opts));
   }
 
   override markAsUntouched(opts?: {onlySelf?: boolean}): void {
-    (this.fieldState as FieldNode).markAsUntouched();
+    (this.fieldState as unknown as FieldNode).markAsUntouched();
     this.propagateToParent(opts, (parent) => parent.markAsUntouched(opts));
   }
 

@@ -13,15 +13,15 @@ import {
   WritableSignal,
   ɵRuntimeError as RuntimeError,
 } from '@angular/core';
-import {RuntimeErrorCode} from '../../src/errors';
-import {FormFieldManager} from '../../src/field/manager';
-import {FieldNode, ParentFieldNode} from '../../src/field/node';
+import {RuntimeErrorCode} from '../../core/src/errors';
+import {FormFieldManager} from '../../core/src/field/manager';
+import {FieldNode, ParentFieldNode} from '../../core/src/field/node';
 import {
   ChildFieldNodeOptions,
   FieldNodeOptions,
   FieldNodeStructure,
   RootFieldNodeOptions,
-} from '../../src/field/structure';
+} from '../../core/src/field/structure';
 
 import {toSignal} from '@angular/core/rxjs-interop';
 import {AbstractControl} from '@angular/forms';

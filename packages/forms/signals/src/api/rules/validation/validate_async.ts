@@ -7,10 +7,10 @@
  */
 
 import {DebounceTimer, Resource, Signal, computed, debounced, ɵchain} from '@angular/core';
-import {FieldNode} from '../../../field/node';
-import {addDefaultField} from '../../../field/validation';
-import {FieldPathNode} from '../../../schema/path_node';
-import {assertPathIsCurrent} from '../../../schema/schema';
+import {FieldNode} from '../../../../core/src/field/node';
+import {addDefaultField} from '../../../../core/src/field/validation';
+import {FieldPathNode} from '../../../../core/src/schema/path_node';
+import {assertPathIsCurrent} from '../../../../core/src/schema/schema';
 import {
   FieldContext,
   LogicFn,
@@ -18,8 +18,12 @@ import {
   SchemaPath,
   SchemaPathRules,
   TreeValidationResult,
-} from '../../types';
-import {IS_ASYNC_VALIDATION_RESOURCE, createManagedMetadataKey, metadata} from '../metadata';
+} from '../../../../core/src/api/types';
+import {
+  IS_ASYNC_VALIDATION_RESOURCE,
+  createManagedMetadataKey,
+  metadata,
+} from '../../../../core/src/api/rules/metadata';
 
 /**
  * A function that takes the result of an async operation and the current field context, and maps it
@@ -142,10 +146,10 @@ export function validateAsync<TValue, TParams, TResult, TPathKind extends PathKi
       return opts.factory(params);
     },
   );
-  RESOURCE[IS_ASYNC_VALIDATION_RESOURCE] = true;
+  (RESOURCE as {[IS_ASYNC_VALIDATION_RESOURCE]?: true})[IS_ASYNC_VALIDATION_RESOURCE] = true;
 
   metadata(path, RESOURCE, (ctx) => {
-    const node = ctx.stateOf(path) as FieldNode;
+    const node = ctx.stateOf(path) as unknown as FieldNode;
     const validationState = node.validationState;
     if (validationState.shouldSkipValidation() || !validationState.syncValid()) {
       return undefined;
@@ -170,10 +174,10 @@ export function validateAsync<TValue, TParams, TResult, TPathKind extends PathKi
         if (!res.hasValue()) {
           return undefined;
         }
-        errors = opts.onSuccess(res.value()!, ctx as FieldContext<TValue, TPathKind>);
+        errors = opts.onSuccess(res.value()!, ctx as unknown as FieldContext<TValue, TPathKind>);
         return addDefaultField(errors, ctx.fieldTree);
       case 'error':
-        errors = opts.onError(res.error(), ctx as FieldContext<TValue, TPathKind>);
+        errors = opts.onError(res.error(), ctx as unknown as FieldContext<TValue, TPathKind>);
         return addDefaultField(errors, ctx.fieldTree);
     }
   });

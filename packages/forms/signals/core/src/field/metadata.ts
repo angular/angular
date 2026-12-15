@@ -6,16 +6,9 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {
-  computed,
-  runInInjectionContext,
-  ɵRuntimeError as RuntimeError,
-  untracked,
-  ɵisInParamsFunction,
-  ɵsetInParamsFunction,
-} from '@angular/core';
+import {computed, untracked} from '../primitives/signals';
 import {MetadataKey} from '../api/rules/metadata';
-import {RuntimeErrorCode} from '../errors';
+import {createRuntimeError, isDevMode, RuntimeErrorCode} from '../errors';
 import type {FieldNode} from './node';
 
 /**
@@ -36,27 +29,26 @@ export class FieldMetadataState {
       return;
     }
 
-    const wasInParams = ɵisInParamsFunction();
-    if (wasInParams) ɵsetInParamsFunction(false);
-    try {
-      untracked(() => {
-        for (const key of this.node.logicNode.logic.getMetadataKeys()) {
-          if (key.create) {
-            // Accessing structure.injector creates the field injector, so only do it for managed keys.
-            runInInjectionContext(this.node.structure.injector, () => {
-              const logic = this.node.logicNode.logic.getMetadata(key);
-              const result = key.create!(
-                this.node,
-                computed(() => logic.compute(this.node.context)),
-              );
-              this.metadata.set(key, result);
-            });
-          }
+    const adapter = this.node.structure.fieldManager.adapter;
+    const runCreate = adapter.runMetadataCreate
+      ? (scope: unknown, fn: () => void) => adapter.runMetadataCreate!(scope, fn)
+      : (scope: unknown, fn: () => void) => adapter.runInScope(scope, fn);
+
+    untracked(() => {
+      for (const key of this.node.logicNode.logic.getMetadataKeys()) {
+        if (key.create) {
+          // Accessing structure.scope creates the field child scope, so only do it for managed keys.
+          runCreate(this.node.structure.scope, () => {
+            const logic = this.node.logicNode.logic.getMetadata(key);
+            const result = key.create!(
+              this.node,
+              computed(() => logic.compute(this.node.context)),
+            );
+            this.metadata.set(key, result);
+          });
         }
-      });
-    } finally {
-      if (wasInParams) ɵsetInParamsFunction(true);
-    }
+      }
+    });
   }
 
   /** Gets the value of an `MetadataKey` for the field. */
@@ -65,9 +57,10 @@ export class FieldMetadataState {
     if (this.has(key)) {
       if (!this.metadata.has(key)) {
         if (key.create) {
-          throw new RuntimeError(
+          throw createRuntimeError(
+            this.node.structure.fieldManager.adapter,
             RuntimeErrorCode.MANAGED_METADATA_LAZY_CREATION,
-            ngDevMode && 'Managed metadata cannot be created lazily',
+            isDevMode() && 'Managed metadata cannot be created lazily',
           );
         }
         const logic = this.node.logicNode.logic.getMetadata(key);

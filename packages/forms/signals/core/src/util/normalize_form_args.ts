@@ -6,25 +6,19 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import type {WritableSignal} from '@angular/core';
-import type {FormOptions} from '../api/structure';
+import type {WritableSignal} from '../primitives/signals';
 import type {SchemaOrSchemaFn} from '../api/types';
-import {FieldAdapter} from '../field/field_adapter';
 import {isSchemaOrSchemaFn} from '../schema/schema';
 
 /**
- * Extracts the model, schema, and options from the arguments passed to `form()`.
+ * Extracts the model, schema, and options from the arguments passed to `createForm()` / `form()`.
  */
-export function normalizeFormArgs<TModel>(
+export function normalizeFormArgs<TModel, TOptions = Record<string, unknown>>(
   args: any[],
-): [
-  WritableSignal<TModel>,
-  SchemaOrSchemaFn<TModel> | undefined,
-  (FormOptions<TModel> & {adapter?: FieldAdapter}) | undefined,
-] {
+): [WritableSignal<TModel>, SchemaOrSchemaFn<TModel> | undefined, TOptions | undefined] {
   const model = args[0];
   let schema: SchemaOrSchemaFn<TModel> | undefined;
-  let options: (FormOptions<TModel> & {adapter?: FieldAdapter}) | undefined;
+  let options: TOptions | undefined;
 
   if (isSchemaOrSchemaFn(args[1])) {
     schema = args[1];

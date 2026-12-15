@@ -8,8 +8,8 @@
 
 import {WritableSignal} from '@angular/core';
 import {form, FormOptions} from '../../../public_api';
-import {FieldTree, PathKind, SchemaOrSchemaFn} from '../../../src/api/types';
-import {normalizeFormArgs} from '../../../src/util/normalize_form_args';
+import {FieldTree, PathKind, SchemaOrSchemaFn} from '../../../core/src/api/types';
+import {normalizeFormArgs} from '../../../core/src/util/normalize_form_args';
 import {CompatFieldAdapter} from '../compat_field_adapter';
 
 /**
@@ -136,9 +136,11 @@ export function compatForm<TModel>(
 ): FieldTree<TModel>;
 
 export function compatForm<TModel>(...args: any[]): FieldTree<TModel> {
-  const [model, maybeSchema, maybeOptions] = normalizeFormArgs<TModel>(args);
+  const [model, maybeSchema, maybeOptions] = normalizeFormArgs<TModel, CompatFormOptions<TModel>>(
+    args,
+  );
 
   const options = {...maybeOptions, adapter: new CompatFieldAdapter()};
-  const schema = maybeSchema || ((() => {}) as SchemaOrSchemaFn<TModel, PathKind>);
-  return form(model, schema, options);
+  const schema = (maybeSchema || (() => {})) as unknown as SchemaOrSchemaFn<TModel, PathKind>;
+  return form(model as WritableSignal<TModel>, schema, options);
 }

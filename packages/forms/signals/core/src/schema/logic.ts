@@ -6,7 +6,7 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {untracked} from '@angular/core';
+import {untracked} from '../primitives/signals';
 import type {MetadataKey} from '../api/rules/metadata';
 import type {ValidationError} from '../api/rules/validation/validation_errors';
 import {DisabledReason, type FieldContext, type LogicFn, type SchemaPath} from '../api/types';

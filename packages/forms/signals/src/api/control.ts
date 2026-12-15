@@ -8,8 +8,11 @@
 
 import {InputSignal, InputSignalWithTransform, ModelSignal, OutputRef} from '@angular/core';
 import type {FormFieldBindingOptions} from '../directive/form_field';
-import type {ValidationError, WithOptionalFieldTree} from './rules/validation/validation_errors';
-import type {DisabledReason} from './types';
+import type {
+  ValidationError,
+  WithOptionalFieldTree,
+} from '../../core/src/api/rules/validation/validation_errors';
+import type {DisabledReason} from '../../core/src/api/types';
 
 /**
  * The base set of properties shared by all form control contracts.
@@ -91,8 +94,7 @@ export interface FormUiControl<TValue> {
    * automatically bind the min length from the bound field to this input.
    */
   readonly minLength?:
-    | InputSignal<number | undefined>
-    | InputSignalWithTransform<number | undefined, unknown>;
+    InputSignal<number | undefined> | InputSignalWithTransform<number | undefined, unknown>;
   /**
    * An input to receive the max value for the field. If implemented, the `Field` directive will
    * automatically bind the max value from the bound field to this input.
@@ -105,15 +107,13 @@ export interface FormUiControl<TValue> {
    * automatically bind the max length from the bound field to this input.
    */
   readonly maxLength?:
-    | InputSignal<number | undefined>
-    | InputSignalWithTransform<number | undefined, unknown>;
+    InputSignal<number | undefined> | InputSignalWithTransform<number | undefined, unknown>;
   /**
    * An input to receive the value patterns for the field. If implemented, the `Field` directive
    * will automatically bind the value patterns from the bound field to this input.
    */
   readonly pattern?:
-    | InputSignal<readonly RegExp[]>
-    | InputSignalWithTransform<readonly RegExp[], unknown>;
+    InputSignal<readonly RegExp[]> | InputSignalWithTransform<readonly RegExp[], unknown>;
   /**
    * An output to emit when the user finishes interacting with the control, marking the field as
    * touched. Emit this in response to the native `blur` event (when focus leaves the control), not

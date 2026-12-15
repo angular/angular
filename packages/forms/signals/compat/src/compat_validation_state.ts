@@ -9,7 +9,7 @@
 import {computed, Signal} from '@angular/core';
 import {AbstractControl} from '@angular/forms';
 import {ValidationError} from '../../src/api/rules';
-import {calculateValidationSelfStatus, ValidationState} from '../../src/field/validation';
+import {calculateValidationSelfStatus, ValidationState} from '../../core/src/field/validation';
 import {
   extractNestedReactiveErrors,
   type CompatValidationError,

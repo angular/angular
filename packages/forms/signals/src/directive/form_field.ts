@@ -33,13 +33,13 @@ import {
   ɵselectValueAccessor as selectValueAccessor,
 } from '@angular/forms';
 import {type ValidationError} from '../api/rules';
-import type {Field, FieldState} from '../api/types';
+import type {Field, FieldState} from '../../core/src/api/types';
 import {InteropNgControl} from '../controls/interop_ng_control';
 import {RuntimeErrorCode} from '../errors';
 import {SIGNAL_FORMS_CONFIG} from '../field/di';
-import type {FieldNode} from '../field/node';
+import type {FieldNode} from '../../core/src/field/node';
 import type {FormUiControl} from '../api/control';
-import {shallowArrayEquals} from '../util/array';
+import {shallowArrayEquals} from '../../core/src/util/array';
 import {bindingUpdated, type ControlBindingKey, createBindings} from './bindings';
 import {customControlCreate} from './control_custom';
 import {cvaControlCreate} from './control_cva';

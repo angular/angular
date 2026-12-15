@@ -16,8 +16,8 @@ import {
   untracked,
 } from '@angular/core';
 import {submit} from '../api/structure';
-import {FieldTree} from '../api/types';
-import {FieldNode} from '../field/node';
+import {FieldTree} from '../../core/src/api/types';
+import {FieldNode} from '../../core/src/field/node';
 import {REGISTER_WEBMCP_FORM, RegisterWebMcpForm} from './tokens';
 
 type JsonSchema = Record<string, unknown>;
@@ -55,7 +55,7 @@ async function initWebMcpForm(
   options: {name: string; description: string; annotations?: {consequentialHint?: boolean}},
   injector: Injector,
 ) {
-  const node = formTree() as FieldNode;
+  const node = formTree() as unknown as FieldNode;
   const inputSchema = inferSchemaFromFieldNode(node);
 
   if (!inputSchema) {

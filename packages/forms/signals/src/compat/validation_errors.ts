@@ -8,7 +8,7 @@
 
 import {AbstractControl, FormArray, FormGroup, ValidationErrors} from '@angular/forms';
 import {ValidationError} from '../api/rules';
-import {ReadonlyFieldTree} from '../api/types';
+import {ReadonlyFieldTree} from '../../core/src/api/types';
 
 /**
  * An error used for compat errors.
