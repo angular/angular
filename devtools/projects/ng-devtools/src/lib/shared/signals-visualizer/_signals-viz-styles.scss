@@ -1,0 +1,24 @@
+/* Contains common visual elements for signals visualization and related UI. */
+
+%blurred-bg {
+  background-color: color-mix(in srgb, var(--color-background) 30%, transparent 70%);
+  backdrop-filter: blur(5px);
+}
+
+.sig-viz-button {
+  @extend %blurred-bg;
+  $size: 20px;
+  width: $size;
+  height: $size;
+  border-radius: calc($size / 2);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+
+  mat-icon {
+    $icon-size: $size - 2px;
+    width: $icon-size;
+    height: $icon-size;
+    font-size: $icon-size;
+  }
+}

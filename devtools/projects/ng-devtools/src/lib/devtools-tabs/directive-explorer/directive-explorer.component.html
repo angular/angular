@@ -36,21 +36,26 @@
       </as-split-area>
       @if (signalPaneOpen()) {
         <as-split-area [size]="signalGraphSplitSize()">
-          <div class="signal-pane-cont">
+          <div class="signal-pane-cont" [class.expanded]="signalPaneContExpanded()">
             <!-- Note: Order matters. Signal panes are stacked on top of each other (position: absolute) -->
             @if (signalGraphPaneOpen() && signalGraph.element()) {
               <ng-signal-graph-pane
                 [externallySelectedNodeId]="externallySelectedSignalNodeId()"
+                [expanded]="signalPaneContExpanded()"
+                [elementName]="currentSelectedElement()?.tagName"
                 (showTransitiveDeps)="showSignalTransitiveDeps($event)"
                 (close)="signalGraphPaneOpen.set(false)"
+                (expand)="signalPaneContExpanded.set($event)"
               />
             }
             @if (signalTransitiveDepsPaneOpen()) {
               <ng-signal-transitive-deps-pane
+                [expanded]="signalPaneContExpanded()"
                 [data]="signalTransitiveDepsData()"
                 (close)="
                   signalTransitiveDepsPaneOpen.set(false); signalTransitiveDepsData.set(null)
                 "
+                (expand)="signalPaneContExpanded.set($event)"
               />
             }
           </div>

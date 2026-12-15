@@ -1,4 +1,4 @@
-load("//devtools/tools:defaults.bzl", "ng_project", "sass_binary", "ts_project", "ts_test_library", "zoneless_web_test_suite")
+load("//devtools/tools:defaults.bzl", "ng_project", "sass_binary", "sass_library", "ts_project", "ts_test_library", "zoneless_web_test_suite")
 
 package(default_visibility = ["//devtools:__subpackages__"])
 
@@ -6,6 +6,7 @@ sass_binary(
     name = "signals-visualizer_styles",
     src = "signals-visualizer.component.scss",
     deps = [
+        ":signals-viz-styles",
         "//devtools/projects/ng-devtools/src/styles:typography",
     ],
 )
@@ -43,6 +44,11 @@ ts_project(
         "//devtools/projects/ng-devtools/src/lib/shared/signal-graph",
         "//devtools/projects/protocol",
     ],
+)
+
+sass_library(
+    name = "signals-viz-styles",
+    srcs = ["_signals-viz-styles.scss"],
 )
 
 ts_test_library(

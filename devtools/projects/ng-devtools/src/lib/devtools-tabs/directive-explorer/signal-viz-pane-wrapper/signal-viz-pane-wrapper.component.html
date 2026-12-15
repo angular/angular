@@ -1,0 +1,29 @@
+<ng-content />
+
+@if (title(); as title) {
+  <h3>
+    <span>{{ title }}</span>
+  </h3>
+}
+
+@if (empty()) {
+  <div class="no-signals">
+    <ng-angie type="orthos-back" size="md" />
+    <span>No signals in this component</span>
+  </div>
+}
+
+<div class="controls">
+  <button
+    ng-button
+    btnType="icon"
+    class="sig-viz-button"
+    (click)="expand.emit(!expanded())"
+    [title]="!expanded() ? 'Expand' : 'Collapse'"
+  >
+    <mat-icon>{{ !expanded() ? 'expand_content' : 'collapse_content' }}</mat-icon>
+  </button>
+  <button ng-button btnType="icon" class="sig-viz-button" (click)="close.emit()" title="Close">
+    <mat-icon>close</mat-icon>
+  </button>
+</div>

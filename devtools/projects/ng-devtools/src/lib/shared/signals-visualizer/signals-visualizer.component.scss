@@ -1,4 +1,5 @@
 @use '../../../styles/typography' as tg;
+@use './signals-viz-styles';
 
 /* Keep in sync with signals-visualizer.ts */
 $node-width: 100px;
@@ -251,7 +252,7 @@ $cluster-expand-anim-duration: 1s;
     top: 0.2rem;
     left: 0.2rem;
 
-    .search-btn.open-search {
+    .sig-viz-button.expanded-search {
       margin: 0.3rem 0 0 0.3rem;
     }
 

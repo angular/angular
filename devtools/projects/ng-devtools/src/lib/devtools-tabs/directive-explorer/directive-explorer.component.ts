@@ -127,6 +127,13 @@ export class DirectiveExplorerComponent {
     () => this.signalGraphPaneOpen() || this.signalTransitiveDepsPaneOpen(),
   );
 
+  // The expanded state is shared between the stacked signal panes,
+  // so we reset it only when all of them are closed.
+  readonly signalPaneContExpanded = linkedSignal<boolean, boolean>({
+    source: this.signalPaneOpen,
+    computation: () => false,
+  });
+
   private clickedElement: IndexedNode | null = null;
   private refreshRetryTimeout: null | ReturnType<typeof setTimeout> = null;
 
