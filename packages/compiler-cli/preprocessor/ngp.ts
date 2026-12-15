@@ -49,10 +49,10 @@ interface ResolvedOverlayConfig {
 export interface RunOptions {
   outDir?: string | null;
   /**
-   * Internal sparse VFS overlay directory (g3-only; omitted from `api.ts`). Mirrors `.ts` sources
-   * relative to `rootDir`, writing `<_overlayDir>/<relPath>.ng.ts`, `.ng.ts.map`, and (only when a
-   * TCB is generated) `.ngtypecheck.ts`, while skipping unchanged files without a TCB. Mutually
-   * exclusive with `outDir` and `inPlace`.
+   * Internal sparse VFS overlay directory (google3-only; omitted from `api.ts`). Mirrors `.ts`
+   * sources relative to `rootDir`, writing `<_overlayDir>/<relPath>.ng.ts`, `.ng.ts.map`, and
+   * (only when a TCB is generated) `.ngtypecheck.ts`, while skipping unchanged files without a TCB.
+   * Mutually exclusive with `outDir` and `inPlace`.
    */
   _overlayDir?: string | null;
   rootDir?: string;
