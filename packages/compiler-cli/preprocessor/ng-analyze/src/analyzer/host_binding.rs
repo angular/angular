@@ -2,7 +2,7 @@ use oxc_ast::ast::{Argument, CallExpression, ClassElement, Decorator, Expression
 
 use crate::analyzer::class_data::{
     ExpressionValueData, ExpressionValueKind, HostBindingData, HostListenerArgsError,
-    HostListenerData,
+    HostListenerData, ValueIssue,
 };
 use crate::analyzer::imports::AngularImports;
 
@@ -355,18 +355,82 @@ fn extract_property_host_bindings_listeners<'a>(
     (host_bindings, host_listeners)
 }
 
+/// Whether `expr` matches ngtsc's `_reflectDecorator` + `isDecoratorIdentifier`:
+/// an identifier, a single-level `a.b`, or a call expression with one as its callee.
+/// https://github.com/angular/angular/blob/5b525f9/packages/compiler-cli/src/ngtsc/reflection/src/typescript.ts#L436-L449
+fn is_reflected_decorator_expr(expr: &Expression<'_>) -> bool {
+    let callee = match expr {
+        Expression::CallExpression(call) => &call.callee,
+        other => other,
+    };
+    match callee {
+        Expression::Identifier(_) => true,
+        Expression::StaticMemberExpression(member) => {
+            matches!(member.object, Expression::Identifier(_))
+        }
+        _ => false,
+    }
+}
+
+/// Whether `method` is reflected as a `ClassMember` by ngtsc's `reflectClassMember`.
+/// Computed keys and numeric literals are not reflected by ngtsc.
+/// https://github.com/angular/angular/blob/5b525f9/packages/compiler-cli/src/ngtsc/reflection/src/typescript.ts#L715-L728
+fn is_reflected_method_key(method: &oxc_ast::ast::MethodDefinition<'_>) -> bool {
+    !method.computed
+        && matches!(
+            method.key,
+            oxc_ast::ast::PropertyKey::StaticIdentifier(_)
+                | oxc_ast::ast::PropertyKey::StringLiteral(_)
+                | oxc_ast::ast::PropertyKey::PrivateIdentifier(_)
+        )
+}
+
+/// Report `DECORATOR_UNEXPECTED` when `@HostBinding` is placed on a regular method.
+/// Constructors are excluded because TypeScript's `ts.canHaveDecorators` returns `false` for
+/// `ConstructorDeclaration`, so `ngtsc` never attaches decorators to constructor members.
+fn unexpected_method_host_binding<'a>(
+    method: &oxc_ast::ast::MethodDefinition<'a>,
+    eval: &EvalInput<'a, '_>,
+    angular_imports: &AngularImports,
+) -> Option<ValueIssue> {
+    if method.kind != oxc_ast::ast::MethodDefinitionKind::Method || !is_reflected_method_key(method)
+    {
+        return None;
+    }
+    let decorator = method.decorators.iter().find(|d| {
+        is_angular_decorator_named(d, "HostBinding", eval.semantic, angular_imports)
+            && is_reflected_decorator_expr(&d.expression)
+    })?;
+    Some(ValueIssue::decorator_unexpected(
+        decorator.span,
+        "@HostBinding must be placed on a property or accessor.",
+    ))
+}
+
 fn extract_method_host_bindings_listeners<'a>(
     method: &oxc_ast::ast::MethodDefinition<'a>,
     eval: &EvalInput<'a, '_>,
     angular_imports: &AngularImports,
+    issues: &mut Vec<ValueIssue>,
 ) -> (Vec<HostBindingData>, Vec<HostListenerData>) {
     let mut host_bindings = Vec::new();
     let mut host_listeners = Vec::new();
+
+    issues.extend(unexpected_method_host_binding(
+        method,
+        eval,
+        angular_imports,
+    ));
+
     let Some(method_name) = extract_property_key(&method.key).map(|n| n.into_owned()) else {
         return (host_bindings, host_listeners);
     };
     let member_span = get_member_span_excluding_decorators(method.span, &method.decorators);
     let name_node = classify_property_key_node(&method.key, method_name);
+    let is_accessor = matches!(
+        method.kind,
+        oxc_ast::ast::MethodDefinitionKind::Get | oxc_ast::ast::MethodDefinitionKind::Set
+    );
 
     for decorator in &method.decorators {
         if let Some(listener) = parse_host_listener_decorator(
@@ -379,10 +443,7 @@ fn extract_method_host_bindings_listeners<'a>(
             host_listeners.push(listener);
         }
 
-        if matches!(
-            method.kind,
-            oxc_ast::ast::MethodDefinitionKind::Get | oxc_ast::ast::MethodDefinitionKind::Set
-        ) {
+        if is_accessor {
             if let Some(binding) = parse_host_binding_decorator(
                 decorator,
                 name_node.clone(),
@@ -407,6 +468,7 @@ pub fn extract_host_bindings_listeners<'a>(
     class: &oxc_ast::ast::Class<'a>,
     eval: &EvalInput<'a, '_>,
     angular_imports: &AngularImports,
+    issues: &mut Vec<ValueIssue>,
 ) -> (Vec<HostBindingData>, Vec<HostListenerData>) {
     let mut host_bindings = Vec::new();
     let mut host_listeners = Vec::new();
@@ -448,7 +510,7 @@ pub fn extract_host_bindings_listeners<'a>(
                     continue;
                 }
                 let (bindings, listeners) =
-                    extract_method_host_bindings_listeners(method, eval, angular_imports);
+                    extract_method_host_bindings_listeners(method, eval, angular_imports, issues);
                 host_bindings.extend(bindings);
                 host_listeners.extend(listeners);
             }
@@ -467,7 +529,9 @@ mod tests {
     use oxc_parser::Parser;
     use oxc_span::SourceType;
 
-    fn parse_class(source_text: &str) -> (Vec<HostBindingData>, Vec<HostListenerData>) {
+    fn parse_class_with_issues(
+        source_text: &str,
+    ) -> (Vec<HostBindingData>, Vec<HostListenerData>, Vec<ValueIssue>) {
         let allocator = Allocator::default();
         let source_type = SourceType::default().with_typescript(true);
         let ret = Parser::new(&allocator, source_text, source_type).parse();
@@ -492,15 +556,26 @@ mod tests {
 
         let mut bindings = Vec::new();
         let mut listeners = Vec::new();
+        let mut issues = Vec::new();
 
         for stmt in &ret.program.body {
             if let oxc_ast::ast::Statement::ClassDeclaration(class_decl) = stmt {
-                let (b, l) = extract_host_bindings_listeners(class_decl, &eval, &angular_imports);
+                let (b, l) = extract_host_bindings_listeners(
+                    class_decl,
+                    &eval,
+                    &angular_imports,
+                    &mut issues,
+                );
                 bindings.extend(b);
                 listeners.extend(l);
             }
         }
 
+        (bindings, listeners, issues)
+    }
+
+    fn parse_class(source_text: &str) -> (Vec<HostBindingData>, Vec<HostListenerData>) {
+        let (bindings, listeners, _) = parse_class_with_issues(source_text);
         (bindings, listeners)
     }
 
@@ -1136,5 +1211,83 @@ mod tests {
         let not_a_string = bindings[5].host_property_name.as_ref().unwrap();
         assert!(!not_a_string.contains_incomplete());
         assert_eq!(not_a_string.get_optional(), None);
+    }
+
+    #[test]
+    fn test_host_binding_on_regular_method_reports_unexpected_decorator() {
+        let source_text = r#"import {HostBinding, HostListener} from '@angular/core';
+        abstract class TestComponent {
+            @HostBinding('class.active')
+            @HostBinding('class.other')
+            @HostListener('click')
+            onClick(): boolean {
+                return true;
+            }
+
+            @HostBinding()
+            'string-method'(): boolean {
+                return true;
+            }
+
+            @HostBinding('class.priv')
+            #privateMethod(): boolean {
+                return true;
+            }
+
+            @HostBinding
+            abstract abstractMethod(): boolean;
+
+            @HostBinding('class.ctor')
+            constructor() {}
+
+            @HostBinding('class.static')
+            static staticMethod(): boolean {
+                return true;
+            }
+
+            @HostBinding('class.computed')
+            ['computed'](): boolean {
+                return true;
+            }
+
+            @HostBinding('class.numeric')
+            123(): boolean {
+                return true;
+            }
+
+            @(HostBinding('class.wrapped'))
+            wrapped(): boolean {
+                return true;
+            }
+        }
+        "#;
+
+        let (bindings, listeners, issues) = parse_class_with_issues(source_text);
+
+        assert!(bindings.is_empty());
+        assert_eq!(listeners.len(), 1);
+        assert_eq!(listeners[0].method_name.text, Some("onClick".to_string()));
+
+        assert_eq!(issues.len(), 4);
+        assert!(issues
+            .iter()
+            .all(|i| i.code == crate::ErrorCode::DECORATOR_UNEXPECTED));
+        assert!(issues
+            .iter()
+            .all(|i| i.message == "@HostBinding must be placed on a property or accessor."));
+
+        let spans: Vec<&str> = issues
+            .iter()
+            .map(|i| &source_text[i.span.start as usize..i.span.end as usize])
+            .collect();
+        assert_eq!(
+            spans,
+            vec![
+                "@HostBinding('class.active')",
+                "@HostBinding()",
+                "@HostBinding('class.priv')",
+                "@HostBinding",
+            ]
+        );
     }
 }

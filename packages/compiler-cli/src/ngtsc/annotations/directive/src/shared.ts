@@ -625,6 +625,14 @@ function extractHostBindings(
 
   filterToMembersWithDecorator(members, 'HostBinding', coreModule).forEach(
     ({member, decorators}) => {
+      if (!isPropertyTypeMember(member)) {
+        throw new FatalDiagnosticError(
+          ErrorCode.DECORATOR_UNEXPECTED,
+          decorators[0].node,
+          `@HostBinding must be placed on a property or accessor.`,
+        );
+      }
+
       decorators.forEach((decorator) => {
         let hostPropertyName: string = member.name;
         if (decorator.args !== null && decorator.args.length > 0) {

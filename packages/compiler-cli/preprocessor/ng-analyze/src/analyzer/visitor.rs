@@ -723,8 +723,12 @@ fn process_class_common<'a>(
         top_level_reads.as_mut(),
         &mut member_io.issues,
     ));
-    let (host_bindings, host_listeners) =
-        host_binding::extract_host_bindings_listeners(class, eval, angular_imports);
+    let (host_bindings, host_listeners) = host_binding::extract_host_bindings_listeners(
+        class,
+        eval,
+        angular_imports,
+        &mut member_io.issues,
+    );
 
     let extracted_type_parameters = extract_type_parameters(
         &class.type_parameters,

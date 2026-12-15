@@ -3341,6 +3341,160 @@ runInEachFileSystem((os: string) => {
         verifyThrownError(ErrorCode.HOST_BINDING_PARSE_ERROR, 'Property binding must be string');
       });
 
+      it('should report a diagnostic when `@HostBinding` is placed on a regular method', () => {
+        env.tsconfig({});
+        const source = `
+              import {Component, Directive, HostBinding} from '@angular/core';
+
+              @Directive({selector: 'test-dir'})
+              export class TestDir {
+                @HostBinding('class.active')
+                isActive() {
+                  return true;
+                }
+              }
+
+              @Component({selector: 'test-cmp', template: ''})
+              export class TestCmp {
+                @HostBinding()
+                title() {
+                  return 'hello';
+                }
+              }
+            `;
+        env.write('test.ts', source);
+
+        const diags = env.driveDiagnostics();
+        expect(diags.map((d) => [d.code, d.messageText])).toEqual([
+          [
+            ngErrorCode(ErrorCode.DECORATOR_UNEXPECTED),
+            '@HostBinding must be placed on a property or accessor.',
+          ],
+          [
+            ngErrorCode(ErrorCode.DECORATOR_UNEXPECTED),
+            '@HostBinding must be placed on a property or accessor.',
+          ],
+        ]);
+        expect(diags.map((d) => source.slice(d.start!, d.start! + d.length!))).toEqual([
+          "@HostBinding('class.active')",
+          '@HostBinding()',
+        ]);
+      });
+
+      it('should report only NG1005 once when a method has stacked `@HostBinding` decorators or invalid arguments', () => {
+        env.tsconfig({});
+        env.write(
+          'test.ts',
+          `
+              import {Directive, HostBinding} from '@angular/core';
+
+              @Directive({selector: 'test-dir'})
+              export class TestDir {
+                @HostBinding(123 as any)
+                @HostBinding('class.b')
+                isActive() {
+                  return true;
+                }
+              }
+            `,
+        );
+
+        const diags = env.driveDiagnostics();
+        expect(diags.map((d) => [d.code, d.messageText])).toEqual([
+          [
+            ngErrorCode(ErrorCode.DECORATOR_UNEXPECTED),
+            '@HostBinding must be placed on a property or accessor.',
+          ],
+        ]);
+      });
+
+      it('should report a diagnostic when `@HostBinding` is placed on a private method with ES decorators', () => {
+        env.tsconfig({experimentalDecorators: false});
+        env.write(
+          'test.ts',
+          `
+              import {Directive, HostBinding} from '@angular/core';
+
+              @Directive({selector: 'priv-dir'})
+              export class PrivDir {
+                @HostBinding('class.active')
+                #isActive() {
+                  return true;
+                }
+              }
+            `,
+        );
+
+        verifyThrownError(
+          ErrorCode.DECORATOR_UNEXPECTED,
+          '@HostBinding must be placed on a property or accessor.',
+        );
+      });
+
+      it('should report `@HostBinding` on a regular method in local compilation mode', () => {
+        env.tsconfig({compilationMode: 'experimental-local'});
+        env.write(
+          'test.ts',
+          `
+              import {Directive, HostBinding} from '@angular/core';
+
+              @Directive({selector: 'test-dir'})
+              export class TestDir {
+                @HostBinding('class.active')
+                isActive() {
+                  return true;
+                }
+              }
+            `,
+        );
+
+        verifyThrownError(
+          ErrorCode.DECORATOR_UNEXPECTED,
+          '@HostBinding must be placed on a property or accessor.',
+        );
+      });
+
+      it('should allow `@HostBinding` on properties, accessors, and auto-accessors, and ignore static methods', () => {
+        env.tsconfig({});
+        env.write(
+          'test.ts',
+          `
+              import {Directive, HostBinding, HostListener} from '@angular/core';
+
+              @Directive({selector: 'test-dir'})
+              export class TestDir {
+                private _ready = false;
+
+                @HostBinding('class.active') isActive = true;
+                @HostBinding('class.auto') accessor isAuto = true;
+
+                @HostBinding('attr.title')
+                get title() {
+                  return 'hi';
+                }
+
+                @HostBinding('class.ready')
+                set ready(v: boolean) {
+                  this._ready = v;
+                }
+                get ready() {
+                  return this._ready;
+                }
+
+                @HostBinding('class.ignored')
+                static staticMethod() {
+                  return true;
+                }
+
+                @HostListener('click')
+                onClick() {}
+              }
+            `,
+        );
+
+        expect(env.driveDiagnostics()).toEqual([]);
+      });
+
       it('should throw error if @Directive.queries field has wrong type', () => {
         env.tsconfig({});
         env.write(
