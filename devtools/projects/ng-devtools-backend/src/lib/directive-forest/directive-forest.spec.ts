@@ -7,7 +7,7 @@
  */
 
 import {ɵExternalCoreGlobalUtils} from '@angular/core';
-import {getRootElements} from '.';
+import {buildDirectiveForest, getRootElements} from '.';
 
 type Ng = ɵExternalCoreGlobalUtils;
 const NG_VERSION = 'ng-version';
@@ -97,6 +97,41 @@ describe('directive-forest', () => {
 
       expect(roots.length).toEqual(2);
       expect(roots).toEqual([rootElement, nonAppRootCmp]);
+    });
+  });
+
+  describe('buildDirectiveForest', () => {
+    afterEach(() => {
+      delete (window as any).ng;
+    });
+
+    it('should accept nodes without a component from getComponentForest', () => {
+      const directive = {};
+      const component = {};
+      (window as any).ng = {
+        getComponentForest: () => [
+          {
+            component: null,
+            directives: [{instance: directive, name: 'TooltipDirective'}],
+            children: [
+              {
+                component: {instance: component, name: 'ChildComponent'},
+                directives: [],
+                children: [],
+                tagName: 'child',
+              },
+            ],
+            tagName: 'host',
+          },
+        ],
+      };
+
+      const forest = buildDirectiveForest();
+
+      expect(forest.length).toBe(1);
+      expect(forest[0].component).toBeNull();
+      expect(forest[0].directives).toEqual([{instance: directive, name: 'TooltipDirective'}]);
+      expect(forest[0].children[0].component!.isElement).toBeFalse();
     });
   });
 });
