@@ -265,6 +265,60 @@ You can use the `catchError` operator to transform an error response into a valu
 
 Sometimes transient errors such as network interruptions can cause a request to fail unexpectedly, and simply retrying the request will allow it to succeed. RxJS provides several _retry_ operators which automatically re-subscribe to a failed `Observable` under certain conditions. For example, the `retry()` operator will automatically attempt to re-subscribe a specified number of times.
 
+### Sanitizing error URLs
+
+`HttpErrorResponse` includes the request URL in its `url` property and in its `message`. A URL can contain sensitive data, such as a username and password, or tokens in query parameters. Angular does not sanitize these values. Sanitize the error before you log it or send it to a telemetry service.
+
+The following example adds an application-wide `ErrorHandler` that redacts credentials and common token query parameters:
+
+```ts
+import {ErrorHandler, Injectable} from '@angular/core';
+import {HttpErrorResponse} from '@angular/common/http';
+
+const SENSITIVE_QUERY_PARAMS =
+  /([?&](?:token|access_token|api_key|apikey|password|secret)=)[^&]*/gi;
+
+function redactSensitiveUrlData(url: string): string {
+  return url
+    .replace(
+      /\/\/([^/@?#]+)@/,
+      (_match, credentials: string) => `//${credentials.includes(':') ? '****:****' : '****'}@`,
+    )
+    .replace(SENSITIVE_QUERY_PARAMS, '$1****');
+}
+
+@Injectable()
+export class SanitizingErrorHandler implements ErrorHandler {
+  handleError(error: unknown): void {
+    if (!(error instanceof HttpErrorResponse)) {
+      // Replace this with your existing error reporting pipeline.
+      console.error('An unexpected error occurred.');
+      return;
+    }
+
+    const rawUrl = error.url ?? '';
+    const safeUrl = rawUrl ? redactSensitiveUrlData(rawUrl) : '';
+    const message = rawUrl ? error.message.replace(rawUrl, () => safeUrl) : error.message;
+
+    console.error(message, {status: error.status, url: safeUrl});
+  }
+}
+```
+
+Register the handler during application bootstrap:
+
+```ts
+bootstrapApplication(AppComponent, {
+  providers: [{provide: ErrorHandler, useClass: SanitizingErrorHandler}],
+});
+```
+
+See [Unhandled errors in Angular](best-practices/error-handling) for more information about custom `ErrorHandler` providers.
+
+Errors that your code handles with `catchError` or an error callback do not reach the `ErrorHandler`. Sanitize those errors where you handle them too.
+
+The example is not a complete sanitizer. It covers usernames, passwords, and common token query parameters. Add the parameter names that your API uses, and redact the host if your telemetry policy requires it. Do not log the raw `HttpErrorResponse` or request headers. Prefer sending credentials in the `Authorization` header instead of the URL.
+
 ### Timeouts
 
 To set a timeout for a request, you can set the `timeout` option to a number of milliseconds along with other request options. If the backend request does not complete within the specified time, the request will be aborted and an error will be emitted.
