@@ -295,17 +295,20 @@ export class ComponentFactory<T> {
       const tracingService = environment.tracingService;
 
       if (tracingService && tracingService.componentCreate) {
-        return tracingService.componentCreate(getComponentName(cmpDef), () =>
-          this.createComponentRef(
-            environment,
-            rootViewInjector,
-            projectableNodes,
-            rootSelectorOrNode,
-            directives,
-            componentBindings,
-            hostElementNamespace,
-            allowNonStandaloneDirectives,
-          ),
+        return tracingService.componentCreate(
+          getComponentName(cmpDef),
+          () =>
+            this.createComponentRef(
+              environment,
+              rootViewInjector,
+              projectableNodes,
+              rootSelectorOrNode,
+              directives,
+              componentBindings,
+              hostElementNamespace,
+              allowNonStandaloneDirectives,
+            ),
+          cmpDef.type,
         );
       } else {
         return this.createComponentRef(
