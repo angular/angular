@@ -38,7 +38,9 @@ export function buildDirectiveForest(): ComponentTreeNode[] {
       const node = frontier.pop()!;
       const rawNode = node as any;
       node.tagName ??= rawNode.element ?? rawNode.nativeElement?.nodeName.toLowerCase() ?? '';
-      node.component!.isElement ??= false;
+      if (node.component) {
+        node.component.isElement ??= false;
+      }
       for (const child of node.children) {
         frontier.push(child);
       }
