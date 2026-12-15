@@ -7,6 +7,7 @@
  */
 
 import {InjectionToken} from '../di/injection_token';
+import type {AbstractType, Type} from '../interface/type';
 
 /** Actions that are supported by the tracing framework. */
 export enum TracingAction {
@@ -69,6 +70,11 @@ export interface TracingService<T extends TracingSnapshot> {
    * Trace the creation of a component instance.
    * @param className Name of the component. May be null if the class is anonymous.
    * @param fn Function that creates the component instance.
+   * @param componentType Reference to the component class that's being created.
    */
-  componentCreate?<T>(className: string | null, fn: () => T): T;
+  componentCreate?<T>(
+    className: string | null,
+    fn: () => T,
+    componentType: Type<unknown> | AbstractType<unknown>,
+  ): T;
 }

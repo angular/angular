@@ -122,10 +122,14 @@ export function ɵɵelementStart(
     if (tracingService && tracingService.componentCreate) {
       const def = tView.data[tNode.directiveStart + tNode.componentOffset] as ComponentDef<{}>;
 
-      return tracingService.componentCreate(getComponentName(def), () => {
-        initializeElement(index, name, lView, tNode, localRefsIndex);
-        return ɵɵelementStart;
-      });
+      return tracingService.componentCreate(
+        getComponentName(def),
+        () => {
+          initializeElement(index, name, lView, tNode, localRefsIndex);
+          return ɵɵelementStart;
+        },
+        def.type,
+      );
     }
   }
 

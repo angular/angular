@@ -7,6 +7,7 @@
  */
 
 import {
+  AbstractType,
   afterEveryRender,
   ApplicationRef,
   Component,
@@ -17,6 +18,7 @@ import {
   ɵTracingAction as TracingAction,
   ɵTracingService as TracingService,
   ɵTracingSnapshot as TracingSnapshot,
+  Type,
 } from '../../src/core';
 import {ApplicationRefDirtyFlags} from '../../src/application/application_ref';
 import {
@@ -36,7 +38,7 @@ describe('TracingService', () => {
   let fakeSnapshot: TracingSnapshot;
   let mockTracingService: TracingService<TracingSnapshot>;
   let clickCount: number;
-  let createdComponents: (string | null)[];
+  let createdComponents: [string | null, Type<unknown> | AbstractType<unknown>][];
 
   beforeEach(() => {
     actions = [];
@@ -65,8 +67,8 @@ describe('TracingService', () => {
           listeners.push({event, handler});
           return handler;
         }),
-      componentCreate: (name, fn) => {
-        createdComponents.push(name);
+      componentCreate: (name, fn, componentType) => {
+        createdComponents.push([name, componentType]);
         return fn();
       },
     };
@@ -175,17 +177,23 @@ describe('TracingService', () => {
 
     const fixture = TestBed.createComponent(App);
     fixture.detectChanges();
-    expect(createdComponents).toEqual(['App', 'Child', 'Child', 'GrandChild', 'GrandChild']);
+    expect(createdComponents).toEqual([
+      ['App', App],
+      ['Child', Child],
+      ['Child', Child],
+      ['GrandChild', GrandChild],
+      ['GrandChild', GrandChild],
+    ]);
 
     fixture.componentInstance.showExtra.set(true);
     fixture.detectChanges();
     expect(createdComponents).toEqual([
-      'App',
-      'Child',
-      'Child',
-      'GrandChild',
-      'GrandChild',
-      'Extra',
+      ['App', App],
+      ['Child', Child],
+      ['Child', Child],
+      ['GrandChild', GrandChild],
+      ['GrandChild', GrandChild],
+      ['Extra', Extra],
     ]);
   });
 });
