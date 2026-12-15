@@ -8,7 +8,7 @@
 
 import * as html from './ast';
 import {NGSP_UNICODE} from './entities';
-import {ParseTreeResult} from './parser';
+import {decodeInterpolation, ParseTreeResult} from './parser';
 import {InterpolatedTextToken, TextToken, TokenType} from './tokens';
 
 export const PRESERVE_WS_ATTR_NAME = 'ngPreserveWhitespaces';
@@ -59,6 +59,7 @@ export class WhitespaceVisitor implements html.Visitor {
   // tracks the current depth of nesting. If this depth is greater than 0, then this visitor is
   // currently processing content inside an ICU expansion.
   private icuExpansionDepth = 0;
+  private inNonBindableElement = false;
 
   constructor(
     private readonly preserveSignificantWhitespace: boolean,
@@ -86,10 +87,19 @@ export class WhitespaceVisitor implements html.Visitor {
       return newElement;
     }
 
+    const wasInNonBindableElement = this.inNonBindableElement;
+    this.inNonBindableElement ||= element.attrs.some((attr) => attr.name === 'ngNonBindable');
+    let children: html.Node[];
+    try {
+      children = visitAllWithSiblings(this, element.children);
+    } finally {
+      this.inNonBindableElement = wasInNonBindableElement;
+    }
+
     const newElement = new html.Element(
       element.name,
       element.attrs,
-      visitAllWithSiblings(this, element.children),
+      children,
       element.isSelfClosing,
       element.sourceSpan,
       element.startSourceSpan,
@@ -139,7 +149,9 @@ export class WhitespaceVisitor implements html.Visitor {
 
       // Process the whitespace of the value of this Text node. Also trim the leading/trailing
       // whitespace when we don't need to preserve significant whitespace.
-      const processed = processWhitespace(text.value);
+      const processed = this.inNonBindableElement
+        ? processWhitespace(text.value)
+        : processTextWhitespace(text);
       const value = this.preserveSignificantWhitespace
         ? processed
         : trimLeadingAndTrailingWhitespace(processed, context);
@@ -273,6 +285,30 @@ function transformTextToken(
 
 function processWhitespace(text: string): string {
   return replaceNgsp(text).replace(WS_REPLACE_REGEXP, ' ');
+}
+
+function processTextWhitespace(text: html.Text): string {
+  if (!text.tokens.some((token) => token.type === TokenType.INTERPOLATION)) {
+    return processWhitespace(text.value);
+  }
+
+  let processed = '';
+  let literal = '';
+  for (const token of text.tokens) {
+    if (token.type !== TokenType.INTERPOLATION) {
+      literal += token.parts[0];
+      continue;
+    }
+
+    const interpolation = decodeInterpolation(token.parts.join(''));
+    if (token.parts.length === 3) {
+      processed += processWhitespace(literal) + interpolation;
+      literal = '';
+    } else {
+      literal += interpolation;
+    }
+  }
+  return processed + processWhitespace(literal);
 }
 
 export function removeWhitespaces(

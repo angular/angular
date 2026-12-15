@@ -352,7 +352,7 @@ class _TreeBuilder {
         // expressions. This is arguably a bug, but it could be a considerable breaking change to
         // fix it. It should be addressed in a larger project to refactor the entire parser/lexer
         // chain after View Engine has been removed.
-        text += token.parts.join('').replace(/&([^;]+);/g, decodeEntity);
+        text += decodeInterpolation(token.parts.join(''));
       } else if (token.type === TokenType.ENCODED_ENTITY) {
         text += token.parts[0];
       } else {
@@ -587,7 +587,7 @@ class _TreeBuilder {
           // expressions. This is arguably a bug, but it could be a considerable breaking change to
           // fix it. It should be addressed in a larger project to refactor the entire parser/lexer
           // chain after View Engine has been removed.
-          value += valueToken.parts.join('').replace(/&([^;]+);/g, decodeEntity);
+          value += decodeInterpolation(valueToken.parts.join(''));
         } else if (valueToken.type === TokenType.ENCODED_ENTITY) {
           value += valueToken.parts[0];
         } else {
@@ -837,6 +837,10 @@ class _TreeBuilder {
 
 function lastOnStack(stack: any[], element: any): boolean {
   return stack.length > 0 && stack[stack.length - 1] === element;
+}
+
+export function decodeInterpolation(text: string): string {
+  return text.replace(/&([^;]+);/g, decodeEntity);
 }
 
 /**

@@ -47,6 +47,8 @@ See [How whitespace is handled by HTML, CSS, and in the DOM](https://developer.m
 
 Angular avoids sending these unnecessary whitespace characters to the browser in the first place by collapsing them to a single character when it compiles the template.
 
+Whitespace inside interpolation expressions is preserved. For example, `{{ '    '.length }}` evaluates to `4`.
+
 ## Preserving whitespace
 
 You can tell Angular to preserve whitespace in a template by specifying `preserveWhitespaces: true` in the `@Component` decorator for a template.

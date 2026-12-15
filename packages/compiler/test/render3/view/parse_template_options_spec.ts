@@ -6,9 +6,24 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
+import {ASTWithSource, Interpolation, LiteralPrimitive} from '../../../src/expression_parser/ast';
 import {ParseSourceSpan} from '../../../src/parse_util';
-import {Comment} from '../../../src/render3/r3_ast';
+import {BoundText, Comment} from '../../../src/render3/r3_ast';
 import {parseTemplate} from '../../../src/render3/view/template';
+
+describe('preserveWhitespaces', () => {
+  it('should collapse surrounding text while preserving whitespace in interpolation expressions', () => {
+    const {nodes, errors} = parseTemplate("before   &amp;   {{'    '}}   after", '', {
+      preserveWhitespaces: false,
+    });
+
+    expect(errors).toBeNull();
+    const {ast} = (nodes[0] as BoundText).value as ASTWithSource;
+    const interpolation = ast as Interpolation;
+    expect(interpolation.strings).toEqual(['before & ', ' after']);
+    expect((interpolation.expressions[0] as LiteralPrimitive).value).toBe('    ');
+  });
+});
 
 describe('collectCommentNodes', () => {
   it('should include an array of HTML comment nodes on the returned R3 AST', () => {
