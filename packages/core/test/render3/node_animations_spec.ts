@@ -15,13 +15,17 @@ import {TNode, TNodeType} from '../../src/render3/interfaces/node';
 import {RElement} from '../../src/render3/interfaces/renderer_dom';
 import {ANIMATIONS, ID, LView, TVIEW} from '../../src/render3/interfaces/view';
 import {
+  cancelLeavingNodes,
+  clearReusedNode,
   clearViewDetachAnimations,
   enableAnimationRuntimeSupport,
   enableViewDetachAnimationsSupport,
   initViewDetachAnimations,
+  isReusedNode,
   maybeQueueEnterAnimation,
   resetAnimationRuntimeSupportForTests,
   runLeaveAnimationsWithCallback,
+  trackLeavingNodes as trackLeavingNodesIfEnabled,
 } from '../../src/render3/node_animations';
 
 describe('node animations runtime switch', () => {
@@ -44,6 +48,14 @@ describe('node animations runtime switch', () => {
     lView[ID] = 4242;
     lView[ANIMATIONS] = animations;
     return lView as unknown as LView;
+  }
+
+  function fakeElement(): HTMLElement {
+    return {
+      parentNode: null,
+      previousSibling: null,
+      dispatchEvent: jasmine.createSpy('dispatchEvent'),
+    } as unknown as HTMLElement;
   }
 
   beforeEach(() => {
@@ -88,6 +100,18 @@ describe('node animations runtime switch', () => {
       clearViewDetachAnimations(lView);
       expect(lView[ANIMATIONS]!.detachedLeaveAnimationFns).toBeUndefined();
     });
+
+    it('should not track leaving nodes or mark inserted nodes as reused', () => {
+      const el = fakeElement();
+      const lView = viewWith({});
+
+      trackLeavingNodesIfEnabled(tNode, el, lView);
+      expect(leavingNodes.has(tNode)).toBe(false);
+
+      cancelLeavingNodes(tNode, el, lView);
+      expect(isReusedNode(el)).toBe(false);
+      expect(el.dispatchEvent).not.toHaveBeenCalled();
+    });
   });
 
   describe('once an animate instruction enabled the runtime', () => {
@@ -126,6 +150,22 @@ describe('node animations runtime switch', () => {
 
       clearViewDetachAnimations(lView);
       expect(lView[ANIMATIONS]!.detachedLeaveAnimationFns).toBeUndefined();
+    });
+
+    it('should mark a leaving node that is inserted again as reused', () => {
+      enableAnimationRuntimeSupport();
+      const el = fakeElement();
+      const lView = viewWith({});
+
+      trackLeavingNodesIfEnabled(tNode, el, lView);
+      expect(leavingNodes.get(tNode)?.length).toBe(1);
+
+      cancelLeavingNodes(tNode, el, lView);
+      expect(leavingNodes.has(tNode)).toBe(false);
+      expect(isReusedNode(el)).toBe(true);
+
+      clearReusedNode(el);
+      expect(isReusedNode(el)).toBe(false);
     });
 
     it('should clear tracked leavingNodes when resolving the animation queue fails', () => {
