@@ -7,11 +7,11 @@ import * as i0 from '@angular/core';
 // @ts-ignore
 import * as i1 from './decl';
 // @ts-ignore
-import * as i2 from './dir_b';
+import * as i2 from './dir_a';
 // @ts-ignore
-import * as i3 from './dir_a';
+import * as i3 from './extra.module';
 // @ts-ignore
-import * as i4 from './extra.module';
+import * as i4 from './dir_b';
 
 export class AppModule {
   // @ts-ignore
@@ -25,14 +25,14 @@ export class AppModule {
     AppModule,
     [typeof i1.DeclDir],
     never,
-    [typeof i2.DirB, typeof i3.DirA, typeof i4.ExtraModule, typeof i1.DeclDir]
+    [typeof i4.DirB, typeof i2.DirA, typeof i3.ExtraModule, typeof i1.DeclDir]
   > =
     // @ts-ignore
     /*@__PURE__*/ i0.ɵɵdefineNgModule({ type: AppModule });
   // @ts-ignore
   static ɵinj: i0.ɵɵInjectorDeclaration<AppModule> =
     // @ts-ignore
-    /*@__PURE__*/ i0.ɵɵdefineInjector({ imports: [i4.ExtraModule, i4.ExtraModule] });
+    /*@__PURE__*/ i0.ɵɵdefineInjector({ imports: [i3.ExtraModule, i3.ExtraModule] });
   static {
     (typeof ngDevMode === 'undefined' || ngDevMode) &&
       i0.ɵsetClassMetadata(
@@ -58,8 +58,8 @@ export class AppModule {
   (typeof ngJitMode === 'undefined' || ngJitMode) &&
     i0.ɵɵsetNgModuleScope(AppModule, {
       declarations: [i1.DeclDir],
-      imports: [i3.DirA, i4.ExtraModule, i2.DirB],
-      exports: [i2.DirB, i3.DirA, i4.ExtraModule, i1.DeclDir],
+      imports: [i2.DirA, i3.ExtraModule, i4.DirB],
+      exports: [i4.DirB, i2.DirA, i3.ExtraModule, i1.DeclDir],
     });
 })();
 
@@ -196,11 +196,11 @@ import { A_GROUP, B_GROUP } from './providers';
 // @ts-ignore
 import * as i0 from '@angular/core';
 // @ts-ignore
-import * as i1 from './dir_b';
+import * as i1 from './dir_a';
 // @ts-ignore
-import * as i2 from './dir_a';
+import * as i2 from './extra.module';
 // @ts-ignore
-import * as i3 from './extra.module';
+import * as i3 from './dir_b';
 
 export class FirstModule {
   // @ts-ignore
@@ -210,7 +210,7 @@ export class FirstModule {
     return new (__ngFactoryType__ || FirstModule)();
   };
   // @ts-ignore
-  static ɵmod: i0.ɵɵNgModuleDeclaration<FirstModule, never, never, [typeof i1.DirB]> =
+  static ɵmod: i0.ɵɵNgModuleDeclaration<FirstModule, never, never, [typeof i3.DirB]> =
     // @ts-ignore
     /*@__PURE__*/ i0.ɵɵdefineNgModule({ type: FirstModule });
   // @ts-ignore
@@ -256,7 +256,7 @@ export class SecondModule {
   // @ts-ignore
   static ɵinj: i0.ɵɵInjectorDeclaration<SecondModule> =
     // @ts-ignore
-    /*@__PURE__*/ i0.ɵɵdefineInjector({ imports: [i3.ExtraModule] });
+    /*@__PURE__*/ i0.ɵɵdefineInjector({ imports: [i2.ExtraModule] });
   static {
     (typeof ngDevMode === 'undefined' || ngDevMode) &&
       i0.ɵsetClassMetadata(
@@ -278,7 +278,7 @@ export class SecondModule {
 }
 (function (): any {
   (typeof ngJitMode === 'undefined' || ngJitMode) &&
-    i0.ɵɵsetNgModuleScope(SecondModule, { imports: [i2.DirA, i3.ExtraModule, i1.DirB] });
+    i0.ɵɵsetNgModuleScope(SecondModule, { imports: [i1.DirA, i2.ExtraModule, i3.DirB] });
 })();
 
 ```

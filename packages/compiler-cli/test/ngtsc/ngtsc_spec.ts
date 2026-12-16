@@ -911,6 +911,77 @@ runInEachFileSystem((os: string) => {
       );
     });
 
+    it('should preserve runtime synthetic import order when onlyPublishPublicTypingsForNgModules is enabled', () => {
+      env.tsconfig({
+        onlyPublishPublicTypingsForNgModules: true,
+      });
+      env.write(
+        'decl.ts',
+        `
+          import {Directive} from '@angular/core';
+          @Directive({selector: '[declDir]', standalone: false})
+          export class DeclDir {}
+        `,
+      );
+      env.write(
+        'dir_a.ts',
+        `
+          import {Directive} from '@angular/core';
+          @Directive({selector: '[dirA]'})
+          export class DirA {}
+        `,
+      );
+      env.write(
+        'dir_b.ts',
+        `
+          import {Directive} from '@angular/core';
+          @Directive({selector: '[dirB]'})
+          export class DirB {}
+        `,
+      );
+      env.write(
+        'providers.ts',
+        `
+          import {DeclDir} from './decl';
+          import {DirA} from './dir_a';
+          import {DirB} from './dir_b';
+          export const DECL_GROUP = [DeclDir];
+          export const A_GROUP = [DirA];
+          export const B_GROUP = [DirB];
+        `,
+      );
+      env.write(
+        'test.ts',
+        `
+          import {NgModule} from '@angular/core';
+          import {A_GROUP, B_GROUP, DECL_GROUP} from './providers';
+
+          @NgModule({
+            declarations: [...DECL_GROUP],
+            imports: [...A_GROUP, ...B_GROUP],
+            exports: [...B_GROUP, ...A_GROUP, ...DECL_GROUP],
+          })
+          export class AppModule {}
+        `,
+      );
+
+      env.driveMain();
+      const jsContents = env.getContents('test.js');
+      const syntheticImports = Array.from(
+        jsContents.matchAll(/import \* as (i\d+) from ['"]([^'"]+)['"];/g),
+        (match) => `${match[1]}:${match[2]}`,
+      );
+      expect(syntheticImports).toEqual([
+        'i0:@angular/core',
+        'i1:./decl',
+        'i2:./dir_a',
+        'i3:./dir_b',
+      ]);
+      expect(env.getContents('test.d.ts')).toMatch(
+        /static ɵmod: i0\.ɵɵNgModuleDeclaration<AppModule, \[typeof i\d+\.DeclDir\], never, /,
+      );
+    });
+
     it('should error when supportJitMode is false and forbidOrphanComponents is true', () => {
       env.tsconfig({
         supportJitMode: false,

@@ -105,7 +105,7 @@ import {
 import {analyzeForeignComponentFeatures} from './foreign_component.js';
 import {extractHmrMetadata, getHmrUpdateDeclaration} from './hmr.js';
 import type {IAnalyzer} from './hybrid_compiler.js';
-import {ExpressionPrinter, RawSource} from './output_ast_printer.js';
+import {ExpressionPrinter, RawSource, type PrintedSnippet} from './output_ast_printer.js';
 import {
   generateUnprocessedSourceMap,
   OutputSourceMapBuilder,
@@ -2088,8 +2088,27 @@ function serializeOutput(file: FileCompilation): void {
     eagerDependencyNames,
   } = file;
   const {classes, importsEnd, imports: importDeclarations} = result;
+  // Print all runtime expressions and statements (across every class, then `sharedPool`) BEFORE
+  // any `.d.ts` type annotations (`printer.printType`). In ngtsc, JS emit translates runtime code
+  // with `enableTypeReification: false` (and `.d.ts` uses a separate `ImportManager`), so type-only
+  // references — such as `ɵmod`'s type under `onlyPublishPublicTypingsForNgModules` — never affect
+  // runtime namespace import allocation order (`i1`, `i2`, ...), which determines ESM evaluation
+  // order.
+  // https://github.com/angular/angular/blob/91abca7dd0/packages/compiler-cli/src/ngtsc/transform/src/transform.ts#L170-L222
+  printer.takePendingSnippets();
+  const flushers: Array<() => void> = [];
   for (const compiledClass of compiledClasses) {
-    appendCompiledClass(compiledClass, out, printer, ctx);
+    appendCompiledClass(compiledClass, out, printer, ctx, flushers);
+  }
+  const poolStatements =
+    sharedPool.statements.length > 0
+      ? '\n' +
+        sharedPool.statements.map((stmt) => printer.printStatement(stmt, 0)).join('\n') +
+        '\n'
+      : '';
+  const poolSnippets = printer.takePendingSnippets();
+  for (const flush of flushers) {
+    flush();
   }
 
   for (const local of eagerDependencyNames) {
@@ -2136,19 +2155,12 @@ function serializeOutput(file: FileCompilation): void {
     }
   }
 
-  const poolStatements =
-    sharedPool.statements.length > 0
-      ? '\n' +
-        sharedPool.statements.map((stmt) => printer.printStatement(stmt, 0)).join('\n') +
-        '\n'
-      : '';
-
   const topOfFileStatements = [...hoistedImports, printer.getImportStatements(), poolStatements]
     .filter(Boolean)
     .join('\n');
   if (topOfFileStatements) {
     const prefix = importsEnd === 0 || content[importsEnd - 1] === '\n' ? '' : '\n';
-    out.appendRight(importsEnd, prefix + topOfFileStatements + '\n');
+    out.appendRight(importsEnd, prefix + topOfFileStatements + '\n', poolSnippets);
   }
 }
 
@@ -2261,11 +2273,34 @@ interface CompiledClass {
   hmrInitializerStmt: o.Statement | null;
 }
 
+function printStaticField(
+  name: string,
+  compiled: R3CompiledExpression,
+  printer: ExpressionPrinter,
+  ctx: HybridCompilerContext,
+): {snippets: PrintedSnippet[]; format: () => string} {
+  const value = printer.print(compiled.expression);
+  const snippets = printer.takePendingSnippets();
+  const isPure = compiled.expression instanceof o.InvokeFunctionExpr && compiled.expression.pure;
+  return {
+    snippets,
+    format: () =>
+      createStaticField(
+        name,
+        value,
+        printer.emitTypes ? printer.printType(compiled.type) : null,
+        isPure,
+        ctx.isClosureCompilerEnabled,
+      ),
+  };
+}
+
 function appendCompiledClass(
   compiled: CompiledClass,
   out: OutputSourceMapBuilder,
   printer: ExpressionPrinter,
   ctx: HybridCompilerContext,
+  flushers: Array<() => void>,
 ): void {
   const {
     classMeta: {span},
@@ -2277,46 +2312,34 @@ function appendCompiledClass(
   } = compiled;
 
   for (const field of fields) {
-    const compiledFactory = field.factory ? compileFactoryField(field.factory, printer, ctx) : '';
-    const defIsPure =
-      field.def.def.expression instanceof o.InvokeFunctionExpr && field.def.def.expression.pure;
-    const compiledDef = createStaticField(
-      field.def.name,
-      printer.print(field.def.def.expression),
-      printer.emitTypes ? printer.printType(field.def.def.type) : null,
-      defIsPure,
-      ctx.isClosureCompilerEnabled,
-    );
-    out.appendLeft(span.end - 1, compiledFactory + compiledDef + (field.coercionMembers ?? ''));
+    const factory = field.factory ? printStaticField('ɵfac', field.factory, printer, ctx) : null;
+    const def = printStaticField(field.def.name, field.def.def, printer, ctx);
+    const snippets = [...(factory?.snippets ?? []), ...def.snippets];
+    flushers.push(() => {
+      out.appendLeft(
+        span.end - 1,
+        (factory?.format() ?? '') + def.format() + (field.coercionMembers ?? ''),
+        snippets,
+      );
+    });
   }
 
   let ngModuleStatements = '';
+  let ngModuleStatementSnippets: PrintedSnippet[] = [];
   if (ngModule !== null) {
-    const compiledFac = compileFactoryField(ngModule.factory, printer, ctx);
-    const modIsPure =
-      ngModule.mod.expression instanceof o.InvokeFunctionExpr && ngModule.mod.expression.pure;
-    const compiledMod = createStaticField(
-      'ɵmod',
-      printer.print(ngModule.mod.expression),
-      printer.emitTypes ? printer.printType(ngModule.mod.type) : null,
-      modIsPure,
-      ctx.isClosureCompilerEnabled,
-    );
+    const factory = printStaticField('ɵfac', ngModule.factory, printer, ctx);
+    const mod = printStaticField('ɵmod', ngModule.mod, printer, ctx);
     if (ngModule.statements.length > 0) {
       ngModuleStatements = ngModule.statements
         .map((stmt) => printer.printStatement(stmt, 0))
         .join('\n');
+      ngModuleStatementSnippets = printer.takePendingSnippets();
     }
-    const injIsPure =
-      ngModule.inj.expression instanceof o.InvokeFunctionExpr && ngModule.inj.expression.pure;
-    const compiledInj = createStaticField(
-      'ɵinj',
-      printer.print(ngModule.inj.expression),
-      printer.emitTypes ? printer.printType(ngModule.inj.type) : null,
-      injIsPure,
-      ctx.isClosureCompilerEnabled,
-    );
-    out.appendLeft(span.end - 1, compiledFac + compiledMod + compiledInj);
+    const inj = printStaticField('ɵinj', ngModule.inj, printer, ctx);
+    const snippets = [...factory.snippets, ...mod.snippets, ...inj.snippets];
+    flushers.push(() => {
+      out.appendLeft(span.end - 1, factory.format() + mod.format() + inj.format(), snippets);
+    });
   }
 
   if (classMetadataStmt !== null) {
@@ -2328,7 +2351,9 @@ function appendCompiledClass(
     if (emitOutsideClass) {
       out.appendRight(span.end, '\n' + metadata);
     } else {
-      out.appendLeft(span.end - 1, metadata);
+      // Defer alongside static fields so the static block stays after them inside the class body.
+      const snippets = printer.takePendingSnippets();
+      flushers.push(() => out.appendLeft(span.end - 1, metadata, snippets));
     }
   }
 
@@ -2348,7 +2373,7 @@ function appendCompiledClass(
   // metadata statement to the front of these statements before emission.
   // https://github.com/angular/angular/blob/83622ee/packages/compiler-cli/src/ngtsc/annotations/ng_module/src/handler.ts#L1007-L1014
   if (ngModuleStatements) {
-    out.appendRight(span.end, '\n' + ngModuleStatements + '\n');
+    out.appendRight(span.end, '\n' + ngModuleStatements + '\n', ngModuleStatementSnippets);
   }
 }
 
@@ -3782,22 +3807,6 @@ function compileFactory(
   return compilationMode === 'partial'
     ? compileDeclareFactoryFunction(meta)
     : compileFactoryFunction(meta);
-}
-
-function compileFactoryField(
-  factoryRes: any,
-  printer: ExpressionPrinter,
-  ctx: HybridCompilerContext,
-): string {
-  const factoryIsPure =
-    factoryRes.expression instanceof o.InvokeFunctionExpr && factoryRes.expression.pure;
-  return createStaticField(
-    'ɵfac',
-    printer.print(factoryRes.expression),
-    printer.emitTypes ? printer.printType(factoryRes.type) : null,
-    factoryIsPure,
-    ctx.isClosureCompilerEnabled,
-  );
 }
 
 type DeclarationListEmitModeType =

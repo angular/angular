@@ -131,9 +131,10 @@ interface Insertion {
  * carried over and the compiled definitions spliced into it.
  *
  * MagicString can't map inside inserted text, so all compiled text must be inserted through
- * this builder. It claims the mapped snippets the printer produced since the previous insertion
- * (see `ExpressionPrinter.takePendingSnippets`), locates them in the inserted text, and when the
- * map is generated finds where the inserted text landed in the output.
+ * this builder. By default it claims the mapped snippets the printer produced since the previous
+ * insertion (see `ExpressionPrinter.takePendingSnippets`), or accepts pre-captured snippets when
+ * printing happens in an earlier pass, locates them in the inserted text, and when the map is
+ * generated finds where the inserted text landed in the output.
  */
 export class OutputSourceMapBuilder {
   private readonly insertions: Insertion[] = [];
@@ -147,14 +148,14 @@ export class OutputSourceMapBuilder {
     private readonly virtualSources: ReadonlySet<string>,
   ) {}
 
-  appendLeft(position: number, text: string): void {
+  appendLeft(position: number, text: string, snippets = this.printer.takePendingSnippets()): void {
     this.s.appendLeft(position, text);
-    this.record(position, 'left', text);
+    this.record(position, 'left', text, snippets);
   }
 
-  appendRight(position: number, text: string): void {
+  appendRight(position: number, text: string, snippets = this.printer.takePendingSnippets()): void {
     this.s.appendRight(position, text);
-    this.record(position, 'right', text);
+    this.record(position, 'right', text, snippets);
   }
 
   /** Generates the source map of `s.toString()`. */
@@ -234,10 +235,15 @@ export class OutputSourceMapBuilder {
     });
   }
 
-  private record(position: number, side: 'left' | 'right', text: string): void {
+  private record(
+    position: number,
+    side: 'left' | 'right',
+    text: string,
+    pendingSnippets: readonly PrintedSnippet[],
+  ): void {
     const snippets: Insertion['snippets'] = [];
     let cursor = 0;
-    for (const snippet of this.printer.takePendingSnippets()) {
+    for (const snippet of pendingSnippets) {
       // Snippets are normally concatenated in the order they were printed.
       let offset = text.indexOf(snippet.text, cursor);
       if (offset === -1) {

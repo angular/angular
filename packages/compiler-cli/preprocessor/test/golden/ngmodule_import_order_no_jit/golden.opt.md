@@ -5,11 +5,11 @@ import { GROUP_A, GROUP_B } from './providers';
 // @ts-ignore
 import * as i0 from '@angular/core';
 // @ts-ignore
-import * as i1 from './standalone';
+import * as i1 from './mod_a';
 // @ts-ignore
 import * as i2 from './mod_b';
 // @ts-ignore
-import * as i3 from './mod_a';
+import * as i3 from './standalone';
 
 export class AppModule {
   // @ts-ignore
@@ -23,14 +23,14 @@ export class AppModule {
     AppModule,
     never,
     never,
-    [typeof i1.StandaloneDir, typeof i2.ModB, typeof i1.StandaloneDir, typeof i3.ModA]
+    [typeof i3.StandaloneDir, typeof i2.ModB, typeof i3.StandaloneDir, typeof i1.ModA]
   > =
     // @ts-ignore
     /*@__PURE__*/ i0.ɵɵdefineNgModule({ type: AppModule });
   // @ts-ignore
   static ɵinj: i0.ɵɵInjectorDeclaration<AppModule> =
     // @ts-ignore
-    /*@__PURE__*/ i0.ɵɵdefineInjector({ imports: [i3.ModA, i2.ModB, i2.ModB, i3.ModA] });
+    /*@__PURE__*/ i0.ɵɵdefineInjector({ imports: [i1.ModA, i2.ModB, i2.ModB, i1.ModA] });
   static {
     (typeof ngDevMode === 'undefined' || ngDevMode) &&
       i0.ɵsetClassMetadata(
