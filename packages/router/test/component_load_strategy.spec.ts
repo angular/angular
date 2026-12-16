@@ -382,32 +382,37 @@ describe('componentLoadStrategy', () => {
       expect(harness.routeNativeElement?.textContent).toBe('child');
     });
 
-    it('retries in loadComponents if early loadComponent rejects before guards complete', async () => {
-      const guard = deferred<boolean>('guard');
-      let attempts = 0;
+    const transientFailures: Record<string, () => Promise<Type<unknown>>> = {
+      'rejects': () => Promise.reject(new Error('transient error')),
+      'throws synchronously': () => {
+        throw new Error('transient error');
+      },
+    };
+    for (const [failure, fail] of Object.entries(transientFailures)) {
+      it(`retries in loadComponents if early loadComponent ${failure} before guards complete`, async () => {
+        const guard = deferred<boolean>('guard');
+        let attempts = 0;
 
-      const harnessPromise = createHarness(
-        [
-          {
-            path: 'flaky-early',
-            canActivate: [guard.fn],
-            loadComponent: () =>
-              ++attempts === 1
-                ? Promise.reject(new Error('transient error'))
-                : Promise.resolve(ChildCmp),
-          },
-        ],
-        {strategy: 'onRecognize', url: '/flaky-early'},
-      );
+        const harnessPromise = createHarness(
+          [
+            {
+              path: 'flaky-early',
+              canActivate: [guard.fn],
+              loadComponent: () => (++attempts === 1 ? fail() : Promise.resolve(ChildCmp)),
+            },
+          ],
+          {strategy: 'onRecognize', url: '/flaky-early'},
+        );
 
-      await timeout();
-      expect(attempts).toBe(1);
+        await timeout();
+        expect(attempts).toBe(1);
 
-      guard.resolve(true);
-      const harness = await harnessPromise;
-      expect(attempts).toBe(2);
-      expect(harness.routeNativeElement?.textContent).toBe('child');
-    });
+        guard.resolve(true);
+        const harness = await harnessPromise;
+        expect(attempts).toBe(2);
+        expect(harness.routeNativeElement?.textContent).toBe('child');
+      });
+    }
 
     it('reuses already-loaded component when loadComponent finishes before guards', async () => {
       const guard = deferred<boolean>('guard');

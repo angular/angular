@@ -10,7 +10,8 @@ import {Component, inject, Injectable, InjectionToken, NgModule} from '@angular/
 import {ComponentFixture, TestBed} from '@angular/core/testing';
 import {By} from '@angular/platform-browser';
 import {timeout} from '@angular/private/testing';
-import {Router, RouterModule} from '../index';
+import {provideRouter, Router, RouterModule} from '../index';
+import {RouterTestingHarness} from '../testing';
 
 @Component({template: '<div>simple standalone</div>'})
 export class SimpleStandaloneComponent {}
@@ -338,6 +339,31 @@ describe('standalone in Router API', () => {
       TestBed.inject(Router).navigateByUrl('/home');
       await advanceAsync(root);
       expect(root.nativeElement.innerHTML).toContain('simple standalone');
+    });
+
+    it('retries loadComponent after a synchronous throw', async () => {
+      let attempts = 0;
+      TestBed.configureTestingModule({
+        providers: [
+          provideRouter([
+            {
+              path: 'home',
+              loadComponent: () => {
+                if (++attempts === 1) {
+                  throw new Error('sync load error');
+                }
+                return SimpleStandaloneComponent;
+              },
+            },
+          ]),
+        ],
+      });
+
+      const harness = await RouterTestingHarness.create();
+      await expectAsync(harness.navigateByUrl('/home')).toBeRejectedWithError('sync load error');
+
+      await harness.navigateByUrl('/home');
+      expect(harness.routeNativeElement?.textContent).toContain('simple standalone');
     });
 
     it('throws error when loadComponent is not standalone', async () => {
