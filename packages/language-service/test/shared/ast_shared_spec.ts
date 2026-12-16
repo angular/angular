@@ -451,5 +451,20 @@ describe('shared :ast modules', () => {
         '@error',
       ]);
     });
+
+    it('includes the `$reset` alias of the @defer @error block', () => {
+      const {nodes} = parse(
+        '@defer {<span></span>} @error (let retry = $reset) {<button></button>}',
+      );
+      const errorSymbol = (options?: {showImplicitForVariables: boolean}) =>
+        getDocumentSymbolsForTemplate(nodes, options)[0].childItems![1];
+
+      expect(errorSymbol().childItems!.map((c) => c.text)).toEqual(['let retry', '<button>']);
+      expect(errorSymbol({showImplicitForVariables: true}).childItems!.map((c) => c.text)).toEqual([
+        'let $reset',
+        'let retry',
+        '<button>',
+      ]);
+    });
   });
 });

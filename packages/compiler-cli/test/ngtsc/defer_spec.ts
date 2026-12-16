@@ -201,6 +201,31 @@ runInEachFileSystem(() => {
         expect(messages).toContain(`Property '$error' does not exist on type 'TestCmp'.`);
         expect(messages).toContain('Expected 0 arguments, but got 1.');
       });
+
+      it('should report an unknown context variable without failing to type check', () => {
+        env.write(
+          '/test.ts',
+          `
+            import {Component} from '@angular/core';
+
+            @Component({
+              template: \`
+                @defer {
+                  Main
+                } @error (let retry = $rese) {
+                  <button (click)="retry()">Try again</button>
+                }
+              \`,
+            })
+            export class TestCmp {}
+          `,
+        );
+
+        const messages = env
+          .driveDiagnostics()
+          .map((d) => ts.flattenDiagnosticMessageText(d.messageText, ''));
+        expect(messages).toEqual(['Unknown context variable "$rese". Only "$reset" is allowed']);
+      });
     });
 
     it('should include timer scheduler function when `after` or `minimum` parameters are used', () => {

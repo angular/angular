@@ -249,13 +249,13 @@ export class Scope {
       }
     } else if (scopedNode instanceof DeferredBlockError) {
       for (const variable of scopedNode.contextVariables) {
-        if (variable.value !== '$reset') {
-          throw new Error(`Unrecognized context variable ${variable.value}`);
-        }
+        // The parser reports variables other than `$reset`. Type them as `any` instead of
+        // throwing, so a template that is still being edited can be checked.
+        const type = variable.value === '$reset' ? `(() => {})` : `(0 as any)`;
         Scope.registerVariable(
           scope,
           variable,
-          new TcbBlockVariableOp(tcb, scope, new TcbExpr(`(() => {})`), variable),
+          new TcbBlockVariableOp(tcb, scope, new TcbExpr(type), variable),
         );
       }
     } else if (scopedNode instanceof ForLoopBlock) {

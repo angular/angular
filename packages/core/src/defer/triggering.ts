@@ -453,12 +453,15 @@ export async function triggerHydrationForBlockQueue(
         // trigger the block resources and await next render for hydration. This should result
         // in the next block ɵɵdefer instruction being called and that block being added to the dehydrated registry.
         await triggerResourceLoadingForHydration(dehydratedDeferBlock);
+        // Check for errors before the next render, since `$reset` in the `@error` block
+        // can load the block again during that render.
+        const hasErrored = deferBlockHasErrored(dehydratedDeferBlock);
         await nextRender(injector);
 
         // if the content has changed since server rendering, we need to check for the expected block
         // being in the registry or if errors occurred. In that case, we need to clean up the remaining expected
         // content that won't be rendered or fetched.
-        if (deferBlockHasErrored(dehydratedDeferBlock)) {
+        if (hasErrored) {
           // Either the expected block has not yet had its ɵɵdefer instruction called or the block errored out when fetching
           // resources. In the former case, either we're hydrating too soon or the client and server differ. In both cases,
           // we need to clean up child content and promises.

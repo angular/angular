@@ -84,9 +84,9 @@ function dynamicImportOf<T>(type: T, timeout = 0): Promise<T> {
 /**
  * Emulates a failed dynamic import promise.
  */
-function failedDynamicImport(): Promise<void> {
+function failedDynamicImport(timeout = 0): Promise<void> {
   return new Promise((_, reject) => {
-    setTimeout(() => reject());
+    setTimeout(() => reject(), timeout);
   });
 }
 
@@ -1539,6 +1539,66 @@ describe('@defer', () => {
         expect(loadCount).toBe(2);
       });
 
+      it('should apply `after` and `minimum` of the `@loading` block when loading fails again', async () => {
+        @Component({selector: 'nested-cmp', template: 'Loaded'})
+        class NestedCmp {}
+
+        @Component({
+          imports: [NestedCmp],
+          template: `
+            @defer (on immediate) {
+              <nested-cmp />
+            } @loading (after 100ms; minimum 200ms) {
+              Loading
+            } @error {
+              <button (click)="$reset()">Failed</button>
+            }
+          `,
+        })
+        class MyCmp {}
+
+        let loadCount = 0;
+        const deferDepsInterceptor = {
+          intercept() {
+            return () => {
+              const attempt = loadCount++;
+              if (attempt === 0) {
+                return [failedDynamicImport()];
+              }
+              return [attempt === 1 ? failedDynamicImport(150) : dynamicImportOf(NestedCmp, 150)];
+            };
+          },
+        };
+
+        TestBed.configureTestingModule({
+          providers: [
+            {provide: ɵDEFER_BLOCK_DEPENDENCY_INTERCEPTOR, useValue: deferDepsInterceptor},
+          ],
+        });
+
+        clearDirectiveDefs(MyCmp);
+
+        const fixture = TestBed.createComponent(MyCmp);
+        fixture.autoDetectChanges();
+        await fixture.whenStable();
+        expect(fixture.nativeElement.textContent.trim()).toBe('Failed');
+
+        const reset = () => fixture.nativeElement.querySelector('button').click();
+        await verifyTimeline(
+          fixture,
+          [0, reset],
+          [50, 'Failed'],
+          [200, 'Loading'],
+          // Loading fails again at 150ms, but `minimum 200ms` keeps `@loading` until 300ms.
+          [350, 'Failed'],
+          [350, reset],
+          [400, 'Failed'],
+          [550, 'Loading'],
+          [700, 'Loaded'],
+        );
+        expect(loadCount).toBe(3);
+      });
+
       it('should keep the `@error` block while loading again without a `@loading` block', async () => {
         @Component({selector: 'nested-cmp', template: 'Loaded!'})
         class NestedCmp {}
@@ -1587,6 +1647,55 @@ describe('@defer', () => {
         await fixture.whenStable();
         expect(fixture.nativeElement.textContent).toContain('Loaded!');
         expect(fixture.nativeElement.textContent).not.toContain('Failed!');
+      });
+
+      it('should load the dependencies again after they fail to load again', async () => {
+        @Component({selector: 'nested-cmp', template: 'Loaded!'})
+        class NestedCmp {}
+
+        @Component({
+          imports: [NestedCmp],
+          template: `
+            @defer (on immediate) {
+              <nested-cmp />
+            } @error {
+              Failed!
+              <button (click)="$reset()">Try again</button>
+            }
+          `,
+        })
+        class MyCmp {}
+
+        let loadCount = 0;
+        const deferDepsInterceptor = {
+          intercept() {
+            return () => [loadCount++ < 2 ? failedDynamicImport() : dynamicImportOf(NestedCmp)];
+          },
+        };
+
+        TestBed.configureTestingModule({
+          providers: [
+            {provide: ɵDEFER_BLOCK_DEPENDENCY_INTERCEPTOR, useValue: deferDepsInterceptor},
+          ],
+        });
+
+        clearDirectiveDefs(MyCmp);
+
+        const fixture = TestBed.createComponent(MyCmp);
+        fixture.autoDetectChanges();
+        const reset = () => fixture.nativeElement.querySelector('button').click();
+        await fixture.whenStable();
+
+        reset();
+        await fixture.whenStable();
+        expect(fixture.nativeElement.textContent).toContain('Failed!');
+        expect(loadCount).toBe(2);
+
+        reset();
+        await fixture.whenStable();
+        expect(fixture.nativeElement.textContent).toContain('Loaded!');
+        expect(fixture.nativeElement.textContent).not.toContain('Failed!');
+        expect(loadCount).toBe(3);
       });
 
       it('should ignore the `when` trigger while loading again', async () => {

@@ -120,10 +120,10 @@ The `@error` block is an optional block that displays if deferred loading fails.
 
 IMPORTANT: `$reset` is in [developer preview](/reference/releases#developer-preview).
 
-You can load the dependencies again by calling the implicit `$reset` function in the `@error` block. When called, it loads the dependencies as if the block was triggered for the first time, and renders the `@loading` block while they load.
+You can load the dependencies again by calling the implicit `$reset` function in the `@error` block. When called, it loads the dependencies as if the block was triggered for the first time, and renders the `@loading` block while they load. Without a `@loading` block, the `@error` block stays until loading finishes.
 
 ```angular-html
-@defer (on viewport) {
+@defer {
   <large-component />
 } @error {
   <p>Failed to load large component.</p>

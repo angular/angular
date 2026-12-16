@@ -2676,6 +2676,93 @@ describe('platform-server partial hydration integration', () => {
       expect(doc.getElementById('reset')).toBeNull();
       expect(doc.getElementById('loading')).toBeNull();
     });
+
+    it('should remove the server-rendered content when `$reset` is called as soon as incremental hydration fails', async () => {
+      @Component({
+        selector: 'nested-cmp',
+        template: 'Rendering primary block.',
+      })
+      class NestedCmp {}
+
+      @Component({
+        selector: 'auto-reset',
+        template: '',
+      })
+      class AutoReset {
+        @Input() reset!: () => void;
+
+        ngOnInit() {
+          this.reset();
+        }
+      }
+
+      @Component({
+        selector: 'app',
+        imports: [NestedCmp, AutoReset],
+        template: `
+          <main>
+            @defer (on interaction; hydrate on interaction) {
+              <article id="item">
+                <nested-cmp />
+              </article>
+            } @placeholder {
+              <span>Outer block placeholder</span>
+            } @loading {
+              <span id="loading">Loading block</span>
+            } @error {
+              <auto-reset [reset]="$reset" />
+            }
+          </main>
+        `,
+      })
+      class SimpleComponent {}
+
+      let attempts = 0;
+      let resolveRetry!: (type: typeof NestedCmp) => void;
+      const retry = new Promise<typeof NestedCmp>((resolve) => (resolveRetry = resolve));
+      const deferDepsInterceptor = {
+        intercept() {
+          return () => [attempts++ === 0 ? failedDynamicImport().then(() => NestedCmp) : retry];
+        },
+      };
+
+      const appId = 'custom-app-id';
+      const providers = [{provide: APP_ID, useValue: appId}];
+      const hydrationFeatures = () => [withIncrementalHydration()];
+
+      const html = await ssr(SimpleComponent, {envProviders: providers, hydrationFeatures});
+      expect(getAppContents(html)).toContain('Rendering primary block');
+
+      resetTViewsFor(SimpleComponent);
+
+      const doc = getDocument();
+      const appRef = await prepareEnvironmentAndHydrate(doc, html, SimpleComponent, {
+        envProviders: [
+          ...providers,
+          {provide: PLATFORM_ID, useValue: 'browser'},
+          {provide: ɵDEFER_BLOCK_DEPENDENCY_INTERCEPTOR, useValue: deferDepsInterceptor},
+        ],
+        hydrationFeatures,
+      });
+      const compRef = getComponentRef<SimpleComponent>(appRef);
+      appRef.tick();
+      await appRef.whenStable();
+
+      const appHostNode = compRef.location.nativeElement;
+      doc.getElementById('item')!.dispatchEvent(new CustomEvent('click', {bubbles: true}));
+      await allPendingDynamicImports();
+
+      // The `@error` block called `$reset` in the render that ends the failed hydration.
+      expect(attempts).toBe(2);
+      expect(doc.getElementById('loading')).not.toBeNull();
+      expect(appHostNode.outerHTML).not.toContain('Rendering primary block');
+
+      resolveRetry(NestedCmp);
+      await appRef.whenStable();
+
+      expect(appHostNode.outerHTML.match(/Rendering primary block/g)?.length).toBe(1);
+      expect(doc.getElementById('loading')).toBeNull();
+    });
   });
 
   describe('cleanup', () => {
