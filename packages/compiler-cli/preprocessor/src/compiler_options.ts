@@ -132,6 +132,7 @@ export interface NgpCompilerOptions {
   supportJitMode?: boolean;
   supportTestBed?: boolean;
   preserveWhitespaces?: boolean;
+  externalRuntimeStyles?: boolean;
   _enableHmr?: boolean;
   _compilePoisonedComponents?: boolean;
   _enableTemplateTypeChecker?: boolean;

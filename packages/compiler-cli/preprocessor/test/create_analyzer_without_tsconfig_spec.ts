@@ -176,6 +176,57 @@ export class MyComp {}
     }
   });
 
+  it('applies localCompilation and emitDeclarationOnly without a tsconfig', async () => {
+    const customDecoratorContent = `import {Component} from '@angular/core';
+import {customDecorator} from './some_where';
+
+@customDecorator
+@Component({
+  selector: 'my-comp',
+  template: '<div>Hello</div>',
+})
+export class MyComp {}
+`;
+    for (const [modeOptions, modeName] of [
+      [{localCompilation: true}, 'local compilation'],
+      [{emitDeclarationOnly: true}, 'experimental declaration-only emission'],
+    ] as const) {
+      const analyzer = await createAnalyzer({
+        backend: 'wasm',
+        wasmBinding: resolveWasmBinding(),
+        virtualFiles: {[COMP_PATH]: customDecoratorContent},
+        optimize: false,
+        entryPoints: [COMP_PATH],
+        defaultHost: {
+          rootDirs: ['/app'],
+          nodeModulesPathOverride: resolveFixtureNodeModules(),
+        },
+        ...modeOptions,
+      });
+
+      try {
+        // Both modes only apply to non-optimized (local) analysis.
+        const results: AnalysisResult[] = [];
+        for await (const chunk of analyzer.analyze()) {
+          results.push(...chunk.files);
+        }
+        const metadata = results.find((result) => result.filePath === COMP_PATH);
+        expect(metadata).withContext(modeName).toBeDefined();
+        expect(metadata?.classes).withContext(modeName).toEqual([]);
+        expect(metadata?.diagnostics)
+          .withContext(modeName)
+          .toContain(
+            jasmine.objectContaining({
+              code: 1005,
+              messageText: `In ${modeName} mode, Angular does not support custom decorators. Ensure all class decorators are from Angular.`,
+            }),
+          );
+      } finally {
+        analyzer.close();
+      }
+    }
+  });
+
   it('resolves NgModule compilation scopes across the import closure of a single entry point', async () => {
     const mainPath = '/app/src/main.ts';
     const virtualFiles: Record<string, string> = {

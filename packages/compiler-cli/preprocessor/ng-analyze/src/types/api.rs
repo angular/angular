@@ -241,6 +241,24 @@ pub struct AnalyzerOptions {
     /// `angularCompilerOptions._angularCoreVersion` (`false` below v19) when unset (default
     /// `true`).
     pub implicit_standalone: Option<bool>,
+    /// ngtsc's local compilation mode (`angularCompilerOptions.compilationMode` of `'local'` or
+    /// `'experimental-local'`). Only affects non-optimized analysis, where it:
+    /// - reports each custom (non-Angular) class decorator (`NG1005`) and leaves the class out of
+    ///   the results;
+    /// - keeps `@NgModule` classes whose analysis failed in the results instead of omitting them.
+    ///
+    /// Falls back to the tsconfig's `compilationMode` when unset (default `false`).
+    pub local_compilation: Option<bool>,
+    /// ngtsc's experimental declaration-only emission (`emitDeclarationOnly` together with
+    /// `angularCompilerOptions._experimentalAllowEmitDeclarationOnly`). Only affects
+    /// non-optimized analysis, where it does everything [`Self::local_compilation`] does and also:
+    /// - resolves `@NgModule` `imports`/`exports` into isolated type tuples, reading the `.d.ts`
+    ///   files they reference;
+    /// - resolves host directives against ambient globals only;
+    /// - reports inline input transforms whose first parameter is untyped or a rest parameter.
+    ///
+    /// Falls back to the tsconfig when unset (default `false`).
+    pub emit_declaration_only: Option<bool>,
     /// Configuration of the built-in file-system module resolution. These settings only
     /// configure how the analyzer itself finds files on disk, not what it analyzes.
     pub default_host: Option<DefaultHostConfig>,
