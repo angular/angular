@@ -78,27 +78,35 @@ export const MetadataReducer = {
     };
   },
 
-  /** Creates a reducer that accumulates the min of its individual item values. */
+  /**
+   * Creates a reducer that accumulates the min of its individual item values. `NaN` and invalid
+   * dates are ignored.
+   */
   min<T extends Date | number>(): MetadataReducer<T | undefined, T | undefined> {
     return {
       reduce: (acc, item) => {
-        if (acc === undefined || item === undefined) {
-          return acc ?? item;
+        // Skip `NaN` and invalid dates, since every comparison with them is `false`.
+        if (item === undefined || Number.isNaN(Number(item))) {
+          return acc;
         }
-        return item < acc ? item : acc;
+        return acc === undefined || item < acc ? item : acc;
       },
       getInitial: () => undefined,
     };
   },
 
-  /** Creates a reducer that accumulates a the max of its individual item values. */
+  /**
+   * Creates a reducer that accumulates the max of its individual item values. `NaN` and invalid
+   * dates are ignored.
+   */
   max<T extends Date | number>(): MetadataReducer<T | undefined, T | undefined> {
     return {
       reduce: (acc, item) => {
-        if (acc === undefined || item === undefined) {
-          return acc ?? item;
+        // Skip `NaN` and invalid dates, since every comparison with them is `false`.
+        if (item === undefined || Number.isNaN(Number(item))) {
+          return acc;
         }
-        return item > acc ? item : acc;
+        return acc === undefined || item > acc ? item : acc;
       },
       getInitial: () => undefined,
     };
@@ -252,9 +260,11 @@ export function createMetadataKey<TWrite, TAcc>(
 export function createMetadataKey<TWrite, TAcc>(
   reducer?: MetadataReducer<TAcc, TWrite>,
 ): MetadataKey<Signal<TAcc>, TWrite, TAcc> {
-  return new (MetadataKey as new (
-    reducer: MetadataReducer<TAcc, TWrite>,
-  ) => MetadataKey<Signal<TAcc>, TWrite, TAcc>)(reducer ?? MetadataReducer.override<any>());
+  return new (
+    MetadataKey as new (
+      reducer: MetadataReducer<TAcc, TWrite>,
+    ) => MetadataKey<Signal<TAcc>, TWrite, TAcc>
+  )(reducer ?? MetadataReducer.override<any>());
 }
 
 /**
@@ -300,10 +310,12 @@ export function createManagedMetadataKey<TRead, TWrite, TAcc>(
   create: (state: FieldState<unknown>, data: Signal<TAcc>) => TRead,
   reducer?: MetadataReducer<TAcc, TWrite>,
 ): MetadataKey<TRead, TWrite, TAcc> {
-  return new (MetadataKey as new (
-    reducer: MetadataReducer<TAcc, TWrite>,
-    create: (state: FieldState<unknown>, data: Signal<TAcc>) => TRead,
-  ) => MetadataKey<TRead, TWrite, TAcc>)(reducer ?? MetadataReducer.override<any>(), create);
+  return new (
+    MetadataKey as new (
+      reducer: MetadataReducer<TAcc, TWrite>,
+      create: (state: FieldState<unknown>, data: Signal<TAcc>) => TRead,
+    ) => MetadataKey<TRead, TWrite, TAcc>
+  )(reducer ?? MetadataReducer.override<any>(), create);
 }
 
 /**
