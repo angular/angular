@@ -1574,6 +1574,38 @@ export class InputComponent {
           expect(response?.changes?.[APP_COMPONENT_URI]).toContain(expectedRenameInTemplate);
         });
       });
+
+      describe('selector rename', () => {
+        // The `my-app` in `selector: 'my-app'`.
+        const selectorRange = {
+          start: {line: 3, character: 13},
+          end: {line: 3, character: 19},
+        };
+
+        it('should handle prepare rename request for a selector', async () => {
+          const response = (await client.sendRequest(lsp.PrepareRenameRequest.type, {
+            textDocument: {
+              uri: APP_COMPONENT_URI,
+            },
+            position: {line: 3, character: 15},
+          })) as {range: lsp.Range; placeholder: string};
+          expect(response.range).toEqual(selectorRange);
+          expect(response.placeholder).toEqual('my-app');
+        });
+
+        it('should handle rename request for a selector', async () => {
+          const response = await client.sendRequest(lsp.RenameRequest.type, {
+            textDocument: {
+              uri: APP_COMPONENT_URI,
+            },
+            position: {line: 3, character: 15},
+            newName: 'new-app',
+          });
+          expect(response?.changes?.[APP_COMPONENT_URI]).toEqual([
+            {range: selectorRange, newText: 'new-app'},
+          ]);
+        });
+      });
     });
   });
 

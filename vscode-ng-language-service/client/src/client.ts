@@ -126,7 +126,7 @@ export class AngularLanguageClient implements vscode.Disposable {
           next: lsp.PrepareRenameSignature,
         ) => {
           // We are able to provide renames for many types of string literals: template strings,
-          // pipe names, and hopefully in the future selectors and input/output aliases. Because
+          // pipe names, selectors, and hopefully in the future input/output aliases. Because
           // TypeScript isn't able to provide renames for these, we can more or less
           // guarantee that the Angular Language service will be called for the rename as the
           // fallback. We specifically do not provide renames outside of string literals

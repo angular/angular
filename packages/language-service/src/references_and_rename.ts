@@ -5,7 +5,7 @@
  * Use of this source code is governed by an MIT-style license that can be
  * found in the LICENSE file at https://angular.dev/license
  */
-import {AST, TmplAstNode} from '@angular/compiler';
+import {AST, TmplAstElement, TmplAstNode} from '@angular/compiler';
 import {
   absoluteFrom,
   MetaKind,
@@ -26,6 +26,11 @@ import {
   getTargetDetailsAtTemplatePosition,
   TemplateLocationDetails,
 } from './references_and_rename_utils';
+import {
+  getTagNameSpanAtPosition,
+  SelectorRenameBuilder,
+  SelectorRenameTarget,
+} from './selector_rename';
 import {collectMemberMethods, findTightestNode} from './utils/ts_utils';
 import {getTypeCheckInfoAtPosition, TypeCheckInfo} from './utils';
 
@@ -117,19 +122,15 @@ interface PipeRenameContext {
   renamePosition: FilePosition;
 }
 
-/** The context needed to perform a rename of a directive/component selector. */
+/** The context needed to perform a rename of a name in a directive/component selector. */
 interface SelectorRenameContext {
   type: RequestKind.Selector;
 
-  /** The string literal that appears in the directive/component metadata. */
-  selectorExpr: ts.StringLiteral;
+  /** The element or attribute name in the selector of a directive/component to rename. */
+  target: SelectorRenameTarget;
 
-  /**
-   * The location to use for querying the native TS LS for rename positions. This will be the
-   * component/directive class itself. Doing so will allow us to find the location of the
-   * directive/component instantiations, which map to template elements.
-   */
-  renamePosition: FilePosition;
+  /** The span of the name in the string literal that appears in the directive/component metadata. */
+  triggerSpan: ts.TextSpan;
 }
 
 interface DirectFromTypescriptRenameContext {
@@ -152,9 +153,12 @@ interface DirectFromTemplateRenameContext {
   requestNode: AST | TmplAstNode;
 }
 
-type IndirectRenameContext = PipeRenameContext | SelectorRenameContext;
-type RenameRequest =
-  IndirectRenameContext | DirectFromTemplateRenameContext | DirectFromTypescriptRenameContext;
+/** The renames whose locations are found by querying the native TS LS. */
+type NativeRenameRequest =
+  | PipeRenameContext
+  | DirectFromTemplateRenameContext
+  | DirectFromTypescriptRenameContext;
+type RenameRequest = NativeRenameRequest | SelectorRenameContext;
 
 function isDirectRenameContext(
   context: RenameRequest,
@@ -167,12 +171,19 @@ function isDirectRenameContext(
 
 export class RenameBuilder {
   private readonly ttc: TemplateTypeChecker;
+  private readonly selectorRenameBuilder: SelectorRenameBuilder;
 
   constructor(
     private readonly tsLS: ts.LanguageService,
     private readonly compiler: NgCompiler,
   ) {
     this.ttc = this.compiler.getTemplateTypeChecker();
+    this.selectorRenameBuilder = new SelectorRenameBuilder(compiler, (requestNode) =>
+      this.findRenameLocationsAtTypescriptPosition({
+        type: RequestKind.DirectFromTypeScript,
+        requestNode,
+      }),
+    );
   }
 
   getRenameInfo(
@@ -203,6 +214,14 @@ export class RenameBuilder {
               start: renameRequest.pipeNameExpr.getStart() + 1,
             },
           };
+        } else if (renameRequest.type === RequestKind.Selector) {
+          const {target, triggerSpan} = renameRequest;
+          return {
+            canRename: true,
+            displayName: target.name,
+            fullDisplayName: target.name,
+            triggerSpan,
+          };
         } else {
           // TODO(atscott): Add support for other special indirect renames from typescript files.
           return this.tsLS.getRenameInfo(filePath, position);
@@ -225,7 +244,16 @@ export class RenameBuilder {
       if (templateTextAndSpan === null) {
         return {canRename: false, localizedErrorMessage: 'Could not determine template node text.'};
       }
-      const {text, span} = templateTextAndSpan;
+      const {text} = templateTextAndSpan;
+      let {span} = templateTextAndSpan;
+      if (templateTarget instanceof TmplAstElement) {
+        // An element is renamed through the tag name at the position, not its whole start tag.
+        const tagNameSpan = getTagNameSpanAtPosition(templateTarget, position);
+        if (tagNameSpan === null) {
+          return {canRename: false, localizedErrorMessage: 'Could not determine tag name.'};
+        }
+        span = tagNameSpan;
+      }
       return {
         canRename: true,
         displayName: text,
@@ -257,15 +285,28 @@ export class RenameBuilder {
     position: number,
   ): readonly ts.RenameLocation[] | null {
     const allTargetDetails = getTargetDetailsAtTemplatePosition(typeCheckInfo, position, this.ttc);
-    if (allTargetDetails === null) {
-      return null;
-    }
-    const renameRequests = this.buildRenameRequestsFromTemplateDetails(allTargetDetails, position);
+    const renameRequests =
+      allTargetDetails === null
+        ? []
+        : this.buildRenameRequestsFromTemplateDetails(allTargetDetails, position);
     if (renameRequests === null) {
       return null;
     }
 
     const allRenameLocations: ts.RenameLocation[] = [];
+    // An element or an attribute can be what makes directives match, in which case renaming it
+    // requires the selectors of those directives to be renamed as well.
+    const selectorTargets = this.selectorRenameBuilder.getTargetsAtTemplatePosition(
+      typeCheckInfo,
+      position,
+    );
+    if (selectorTargets.length > 0) {
+      const locations = this.selectorRenameBuilder.findRenameLocations(selectorTargets);
+      if (locations === null) {
+        return null;
+      }
+      allRenameLocations.push(...locations);
+    }
     for (const renameRequest of renameRequests) {
       const locations = this.findRenameLocationsAtTypescriptPosition(renameRequest);
       // If we couldn't find rename locations for _any_ result, we should not allow renaming to
@@ -282,6 +323,9 @@ export class RenameBuilder {
     renameRequest: RenameRequest,
   ): readonly ts.RenameLocation[] | null {
     return this.compiler.perfRecorder.inPhase(PerfPhase.LsReferencesAndRenames, () => {
+      if (renameRequest.type === RequestKind.Selector) {
+        return this.selectorRenameBuilder.findRenameLocations([renameRequest.target]);
+      }
       const renameInfo = getExpectedRenameTextAndInitialRenameEntries(renameRequest);
       if (renameInfo === null) {
         return null;
@@ -317,9 +361,8 @@ export class RenameBuilder {
         } else {
           if (!isDirectRenameContext(renameRequest)) {
             // Discard any non-template results for non-direct renames. We should only rename
-            // template results + the name/selector/alias `ts.Expression`. The other results
-            // will be the `ts.Identifier` of the transform method (pipe rename) or the
-            // directive class (selector rename).
+            // template results + the name/alias `ts.Expression`. The other results will be the
+            // `ts.Identifier` of the transform method (pipe rename).
             continue;
           }
           // Ensure we only allow renaming a TS result with matching text
@@ -348,6 +391,17 @@ export class RenameBuilder {
   ): RenameRequest[] | null {
     const renameRequests: RenameRequest[] = [];
     for (const targetDetails of allTargetDetails) {
+      const symbolKind = targetDetails.symbol.kind;
+      if (
+        symbolKind === SymbolKind.Element ||
+        symbolKind === SymbolKind.DomBinding ||
+        symbolKind === SymbolKind.Directive
+      ) {
+        // The TypeScript locations of these symbols are the classes of the directives that match
+        // the template node. Those are never renamed from a template, because the template refers
+        // to the selectors of the directives instead. Selectors are renamed separately.
+        continue;
+      }
       for (const location of targetDetails.typescriptLocations) {
         if (targetDetails.symbol.kind === SymbolKind.Pipe) {
           const classSymbol = this.ttc.getTsSymbolOfSymbol(targetDetails.symbol.classSymbol);
@@ -393,6 +447,16 @@ export class RenameBuilder {
     if (meta?.kind === MetaKind.Pipe && meta.nameExpr === requestNode) {
       return this.buildPipeRenameRequest(meta);
     }
+    if (meta?.kind === MetaKind.Directive) {
+      const selectorName = this.selectorRenameBuilder.getTargetAtSelectorPosition(
+        meta,
+        requestNode,
+        position,
+      );
+      if (selectorName !== null) {
+        return {type: RequestKind.Selector, ...selectorName};
+      }
+    }
 
     return {type: RequestKind.DirectFromTypeScript, requestNode};
   }
@@ -430,7 +494,7 @@ export class RenameBuilder {
  * required for the rename operation, but cannot be found by the native TS LS).
  */
 function getExpectedRenameTextAndInitialRenameEntries(
-  renameRequest: RenameRequest,
+  renameRequest: NativeRenameRequest,
 ): {expectedRenameText: string; entries: ts.RenameLocation[]} | null {
   let expectedRenameText: string;
   const entries: ts.RenameLocation[] = [];
@@ -445,7 +509,7 @@ function getExpectedRenameTextAndInitialRenameEntries(
       return null;
     }
     expectedRenameText = templateNodeText.text;
-  } else if (renameRequest.type === RequestKind.PipeName) {
+  } else {
     const {pipeNameExpr} = renameRequest;
     expectedRenameText = pipeNameExpr.text;
     const entry: ts.RenameLocation = {
@@ -453,9 +517,6 @@ function getExpectedRenameTextAndInitialRenameEntries(
       textSpan: {start: pipeNameExpr.getStart() + 1, length: pipeNameExpr.getText().length - 2},
     };
     entries.push(entry);
-  } else {
-    // TODO(atscott): Implement other types of special renames
-    return null;
   }
 
   return {entries, expectedRenameText};
@@ -465,7 +526,7 @@ function getExpectedRenameTextAndInitialRenameEntries(
  * Given a `RenameRequest`, determines the `FilePosition` to use asking the native TS LS for rename
  * locations.
  */
-function getRenameRequestPosition(renameRequest: RenameRequest): FilePosition {
+function getRenameRequestPosition(renameRequest: NativeRenameRequest): FilePosition {
   const fileName =
     renameRequest.type === RequestKind.DirectFromTypeScript
       ? renameRequest.requestNode.getSourceFile().fileName

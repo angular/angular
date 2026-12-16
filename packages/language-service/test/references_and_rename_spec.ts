@@ -1866,11 +1866,10 @@ describe('find references and rename locations', () => {
 
       it('finds rename locations for all matching directives', () => {
         const renameLocations = getRenameLocationsAtPosition(file)!;
-        expect(renameLocations).toBeUndefined();
-        // TODO(atscott): We could consider supporting rename for directive selectors in the future
-        // expect(renameLocations.length).toBe(3);
-        // assertTextSpans(renameLocations, ['dir']);
-        // assertFileNames(renameLocations, ['app.ts', 'dir.ts', 'dir2.ts']);
+        // 3 rename locations are: the attribute and the selectors of both directives.
+        expect(renameLocations.length).toBe(3);
+        assertTextSpans(renameLocations, ['dir']);
+        assertFileNames(renameLocations, ['app.ts', 'dir.ts', 'dir2.ts']);
       });
     });
 
@@ -2007,18 +2006,14 @@ describe('find references and rename locations', () => {
       it('finds rename locations', () => {
         env.expectNoSourceDiagnostics();
         const result = file.getRenameInfo() as ts.RenameInfoSuccess;
-        // Note that although we do not provide rename locations, we must _not_ respond with
-        // a result that indicates the item cannot be renamed when info is requested or we will prevent
-        // other rename providers from performing the rename.
         expect(result.canRename).toBeTrue();
         expect(result.displayName).toEqual('my-comp');
         expect(result.kind).toEqual('component');
         const renameLocations = getRenameLocationsAtPosition(file)!;
-        expect(renameLocations).toBeUndefined();
-        // TODO(atscott): We may consider supporting rename of component selector in the future
-        // expect(renameLocations.length).toBe(2);
-        // assertTextSpans(renameLocations, ['my-comp']);
-        // assertFileNames(renameLocations, ['app.ts', 'comp.ts']);
+        // 3 rename locations are: the start tag, the end tag and the selector of the component.
+        expect(renameLocations.length).toBe(3);
+        assertTextSpans(renameLocations, ['my-comp']);
+        assertFileNames(renameLocations, ['app.ts', 'comp.ts']);
       });
     });
   });
