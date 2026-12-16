@@ -38,6 +38,7 @@ export function cvaControlCreate(
   const bindings = createBindings<ControlBindingKey | 'controlValue'>();
   // Tracks CVA-initiated `onChange` writes so `OnPush`/zoneless hosts still re-run `ɵngControlUpdate`
   // when the model reverts back to its previous value (or clamps the write) in the same turn.
+  let cvaChangeCount = 0;
   const cvaChangeVersion = signal(0);
 
   parent.controlValueAccessor!.registerOnChange((value: unknown) => {
@@ -45,7 +46,7 @@ export function cvaControlCreate(
     // `bindingUpdated` sees that the model value matches the last seen view value.
     // This prevents the framework from writing the same value back to the CVA (CVA loopback).
     bindings['controlValue'] = value;
-    cvaChangeVersion.update((v) => v + 1);
+    cvaChangeVersion.set(++cvaChangeCount);
     parent.state().controlValue.set(value);
   });
   parent.controlValueAccessor!.registerOnTouched(() => parent.state().markAsTouched());
