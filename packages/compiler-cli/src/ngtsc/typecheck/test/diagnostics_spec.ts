@@ -1597,7 +1597,6 @@ class TestComponent {
             <ng-content
               select="header"
               ngProjectAs="[header]"
-              ngNonBindable
               ngPreserveWhitespaces>
             </ng-content>
           `,
@@ -1608,14 +1607,15 @@ class TestComponent {
       });
 
       // TODO(v23): Enable this breaking change
-      xit('should report an error for ngSkipHydration on ng-content', () => {
+      xit('should report an error for ngSkipHydration and ngNonBindable on ng-content', () => {
         const messages = diagnose(
-          `<ng-content ngSkipHydration></ng-content>`,
+          `<ng-content ngSkipHydration></ng-content><ng-content ngNonBindable></ng-content>`,
           `export class TestComponent {}`,
         );
 
         expect(messages).toEqual([
           `TestComponent.html(1, 13): 'ngSkipHydration' is not supported on ng-content.`,
+          `TestComponent.html(1, 54): 'ngNonBindable' is not supported on ng-content.`,
         ]);
       });
 

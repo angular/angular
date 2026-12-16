@@ -27,12 +27,12 @@ describe('ng-content projection attribute validation', () => {
       expect(isAllowedNgContentAttribute('select')).toBeTrue();
       expect(isAllowedNgContentAttribute('SELECT')).toBeTrue();
       expect(isAllowedNgContentAttribute('ngProjectAs')).toBeTrue();
-      expect(isAllowedNgContentAttribute('ngNonBindable')).toBeTrue();
       expect(isAllowedNgContentAttribute('ngPreserveWhitespaces')).toBeTrue();
     });
 
-    it('should disallow unsupported attributes including ngSkipHydration', () => {
+    it('should disallow unsupported attributes including ngSkipHydration and ngNonBindable', () => {
       expect(isAllowedNgContentAttribute('ngSkipHydration')).toBeFalse();
+      expect(isAllowedNgContentAttribute('ngNonBindable')).toBeFalse();
       expect(isAllowedNgContentAttribute('class')).toBeFalse();
       expect(isAllowedNgContentAttribute('id')).toBeFalse();
       expect(isAllowedNgContentAttribute('slot')).toBeFalse();
@@ -97,6 +97,14 @@ describe('ng-content projection attribute validation', () => {
     it('should support comma-separated parent projection selectors', () => {
       const children = parseChildren(`<proj><ng-content a b unused /></proj>`);
       const result = getContentAttributesInProjectionSlots(children, ['[a], [b]'])!;
+      const [content] = children as [Content];
+
+      expect([...result.get(content)!].map((a) => a.name)).toEqual(['a', 'b']);
+    });
+
+    it('should allow attributes matching any parent projection slot regardless of order', () => {
+      const children = parseChildren(`<proj><ng-content a b unused /></proj>`);
+      const result = getContentAttributesInProjectionSlots(children, ['[a]', '[b]'])!;
       const [content] = children as [Content];
 
       expect([...result.get(content)!].map((a) => a.name)).toEqual(['a', 'b']);

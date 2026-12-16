@@ -6,6 +6,7 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
+import {CUSTOM_ELEMENTS_SCHEMA, NO_ERRORS_SCHEMA} from '../../core';
 import {CssSelector} from '../../directive_matching';
 import {isNgTemplate, splitNsName} from '../../ml_parser/tags';
 import {
@@ -895,6 +896,9 @@ export class Scope {
   ): Map<Content, Set<TextAttribute>> | 'unknown' | null {
     const meta = this.tcb.boundTarget.getDirectivesOfNode(root)?.find((dir) => dir.isComponent);
     if (meta === undefined) {
+      if (this.allowsUnknownElement(root.name)) {
+        return 'unknown';
+      }
       return null;
     }
     // Legacy `.d.ts` components without `ngContentSelectors` have unknown projection slots;
@@ -909,6 +913,19 @@ export class Scope {
       return null;
     }
     return getContentAttributesInProjectionSlots(root.children, meta.ngContentSelectors);
+  }
+
+  private allowsUnknownElement(tagName: string): boolean {
+    if (this.tcb.schemas.some((schema) => schema.name === NO_ERRORS_SCHEMA.name)) {
+      return true;
+    }
+    if (
+      splitNsName(tagName, false)[1].includes('-') &&
+      this.tcb.schemas.some((schema) => schema.name === CUSTOM_ELEMENTS_SCHEMA.name)
+    ) {
+      return true;
+    }
+    return false;
   }
 
   private checkContentAttributes(

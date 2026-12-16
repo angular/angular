@@ -175,19 +175,18 @@ export class TcbControlFlowContentProjectionOp extends TcbOp {
 
 export function isAllowedNgContentAttribute(name: string): boolean {
   const lower = name.toLowerCase();
-  return (
-    lower === 'select' ||
-    name === NG_PROJECT_AS ||
-    name === 'ngNonBindable' ||
-    name === 'ngPreserveWhitespaces'
-  );
+  return lower === 'select' || name === NG_PROJECT_AS || name === 'ngPreserveWhitespaces';
 }
 
 /**
  * Finds the static attributes on child `<ng-content>` nodes that select a specific content
- * projection slot of their parent component. An attribute participates in projection if the
- * `<ng-content>` node would land in a different slot without it, or if it participates in a
- * matching branch of a comma-separated slot selector.
+ * projection slot of their parent component. An attribute participates in projection if removing
+ * it changes the set of matched projection selector branches.
+ *
+ * Comparing all matched branches (rather than only the lowest-index slot in `ngContentSelectors`)
+ * avoids false positives when a component declares `<ng-content>` slots inside control-flow blocks,
+ * `<ng-template>`, or fallback content, where runtime slot priority differs from source order in
+ * `ngContentSelectors`.
  *
  * Returns `null` if no child `<ng-content>` nodes have non-allowlisted attributes to check.
  */
@@ -212,36 +211,29 @@ export function getContentAttributesInProjectionSlots(
     return null;
   }
 
+  // Register each parsed selector branch individually so a single SelectorMatcher pass
+  // reports every matching branch across all slots.
   const matcher = new SelectorMatcher<number>();
-  const parsedSelectors: Array<CssSelector[] | null> = new Array(ngContentSelectors.length).fill(
-    null,
-  );
-  for (let i = 0; i < ngContentSelectors.length; i++) {
-    const selector = ngContentSelectors[i];
+  let nextBranchId = 0;
+  for (const selector of ngContentSelectors) {
     if (selector !== '*') {
-      const parsed = CssSelector.parse(selector);
-      parsedSelectors[i] = parsed;
-      matcher.addSelectables(parsed, i);
+      for (const branch of CssSelector.parse(selector)) {
+        matcher.addSelectables([branch], nextBranchId++);
+      }
     }
   }
 
   const result = new Map<Content, Set<TextAttribute>>();
   for (const child of candidates) {
     const selector = createContentCssSelector(child);
-    const slot = findProjectionSlot(matcher, selector);
-    const slotBranches = slot !== null ? parsedSelectors[slot] : null;
+    const matchedBranches = findMatchedBranches(matcher, selector);
     const attributes = new Set<TextAttribute>();
     for (const attr of child.attributes) {
       if (isAllowedNgContentAttribute(attr.name)) {
         continue;
       }
       const withoutAttr = removeAttributeFromSelector(selector, attr.name);
-      if (
-        findProjectionSlot(matcher, withoutAttr) !== slot ||
-        (slotBranches !== null &&
-          slotBranches.length > 1 &&
-          matchesAnyBranchUniquely(slotBranches, selector, withoutAttr))
-      ) {
+      if (!setsEqual(findMatchedBranches(matcher, withoutAttr), matchedBranches)) {
         attributes.add(attr);
       }
     }
@@ -250,32 +242,24 @@ export function getContentAttributesInProjectionSlots(
   return result;
 }
 
-function matchesAnyBranchUniquely(
-  branches: CssSelector[],
-  withAttr: CssSelector,
-  withoutAttr: CssSelector,
-): boolean {
-  for (const branch of branches) {
-    const branchMatcher = new SelectorMatcher<boolean>();
-    branchMatcher.addSelectables([branch], true);
-    if (branchMatcher.match(withAttr, null) && !branchMatcher.match(withoutAttr, null)) {
-      return true;
-    }
-  }
-  return false;
+function findMatchedBranches(matcher: SelectorMatcher<number>, selector: CssSelector): Set<number> {
+  const matched = new Set<number>();
+  matcher.match(selector, (_, branchId) => {
+    matched.add(branchId);
+  });
+  return matched;
 }
 
-function findProjectionSlot(
-  matcher: SelectorMatcher<number>,
-  selector: CssSelector,
-): number | null {
-  let slot: number | null = null;
-  matcher.match(selector, (_, index) => {
-    if (slot === null || index < slot) {
-      slot = index;
+function setsEqual(a: Set<number>, b: Set<number>): boolean {
+  if (a.size !== b.size) {
+    return false;
+  }
+  for (const value of a) {
+    if (!b.has(value)) {
+      return false;
     }
-  });
-  return slot;
+  }
+  return true;
 }
 
 function removeAttributeFromSelector(selector: CssSelector, name: string): CssSelector {

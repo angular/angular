@@ -102,7 +102,11 @@ import {makeBindingParser, parseTemplate} from './render3/view/template';
 import {ResourceLoader} from './resource_loader';
 import {DomElementSchemaRegistry} from './schema/dom_element_schema_registry';
 import {compileService} from './service_compiler';
-import {getJitChangeDetectionDefaultForVersion, getJitStandaloneDefaultForVersion} from './util';
+import {
+  getJitChangeDetectionDefaultForVersion,
+  getJitStandaloneDefaultForVersion,
+  getJitValidateNgContentBindingsForVersion,
+} from './util';
 
 export class CompilerFacadeImpl implements CompilerFacade {
   FactoryTarget = FactoryTarget;
@@ -660,6 +664,7 @@ function convertDeclareComponentFacadeToMetadata(
     sourceMapUrl,
     decl.preserveWhitespaces ?? false,
     decl.deferBlockDependencies,
+    getJitValidateNgContentBindingsForVersion(decl.version),
   );
 
   const declarations: R3TemplateDependencyMetadata[] = [];
@@ -788,9 +793,13 @@ function parseJitTemplate(
   sourceMapUrl: string,
   preserveWhitespaces: boolean,
   deferBlockDependencies: ((() => Promise<unknown> | null) | null)[] | undefined,
+  validateNgContentBindings = true,
 ) {
   // Parse the template and check for errors.
-  const parsed = parseTemplate(template, sourceMapUrl, {preserveWhitespaces});
+  const parsed = parseTemplate(template, sourceMapUrl, {
+    preserveWhitespaces,
+    validateNgContentBindings,
+  });
   if (parsed.errors !== null) {
     const errors = parsed.errors.map((err) => err.toString()).join(', ');
     throw new Error(`Errors during JIT compilation of template for ${typeName}: ${errors}`);
