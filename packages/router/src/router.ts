@@ -58,11 +58,11 @@ import {Params} from './shared';
 import {StateManager} from './statemanager/state_manager';
 import {UrlHandlingStrategy} from './url_handling_strategy';
 import {
-  containsTree,
-  exactMatchOptions,
-  IsActiveMatchOptions,
+  containsTree, // 3p-only
+  exactMatchOptions, // 3p-only
+  IsActiveMatchOptions, // 3p-only
   isUrlTree,
-  subsetMatchOptions,
+  subsetMatchOptions, // 3p-only
   UrlSegmentGroup,
   UrlSerializer,
   UrlTree,
@@ -611,6 +611,7 @@ export class Router {
     }
   }
 
+  // 3p-only-start
   /**
    * Returns whether the url is activated.
    *
@@ -650,6 +651,7 @@ export class Router {
     const urlTree = this.parseUrl(url);
     return containsTree(this.currentUrlTree, urlTree, options);
   }
+  // 3p-only-end
 
   private scheduleNavigation(
     rawUrl: UrlTree,
