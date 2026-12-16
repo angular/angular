@@ -57,37 +57,44 @@ export class RouterConfigLoader {
   // TODO(v23): Run loadComponent and loadChildren in root environment injector in 3p as well.
   private readonly environmentInjector = inject(EnvironmentInjector);
 
-  loadConfig(route: Route): Promise<void> {
-    let loader = this.configLoaders.get(route);
-    if (loader) {
-      return loader;
-    } else if (route._configLoaded) {
-      return Promise.resolve();
+  private load<T>(
+    loaders: WeakMap<Route, Promise<T>>,
+    route: Route,
+    loadFn: () => Promise<T>,
+  ): Promise<T> {
+    const existing = loaders.get(route);
+    if (existing) {
+      return existing;
     }
 
     if (this.onLoadStartListener) {
       this.onLoadStartListener(route);
     }
-    loader = (async () => {
-      try {
-        const loaded = await runInInjectionContext(this.environmentInjector, () =>
-          route.loadConfig!(),
-        );
-        const config = await maybeResolveResources(maybeUnwrapDefaultExport(loaded));
-
-        if (this.onLoadEndListener) {
-          this.onLoadEndListener(route);
-        }
-        (typeof ngDevMode === 'undefined' || ngDevMode) && validateLoadedConfig(route, config);
-
-        Object.assign(route, config);
-        route._configLoaded = true;
-      } finally {
-        this.configLoaders.delete(route);
-      }
-    })();
-    this.configLoaders.set(route, loader);
+    const loader = loadFn().finally(() => {
+      loaders.delete(route);
+    });
+    loaders.set(route, loader);
     return loader;
+  }
+
+  loadConfig(route: Route): Promise<void> {
+    if (route._configLoaded) {
+      return Promise.resolve();
+    }
+    return this.load(this.configLoaders, route, async () => {
+      const loaded = await runInInjectionContext(this.environmentInjector, () =>
+        route.loadConfig!(),
+      );
+      const config = await maybeResolveResources(maybeUnwrapDefaultExport(loaded));
+
+      if (this.onLoadEndListener) {
+        this.onLoadEndListener(route);
+      }
+      (typeof ngDevMode === 'undefined' || ngDevMode) && validateLoadedConfig(route, config);
+
+      Object.assign(route, config);
+      route._configLoaded = true;
+    });
   }
 
   async hydrateRoutes({baseInjector, routes}: DeferredInjector): Promise<EnvironmentInjector> {
@@ -110,37 +117,25 @@ export class RouterConfigLoader {
   }
 
   // TODO(v23): Remove unused `injector` parameter once `loadComponent` uses `this.environmentInjector` in 3p.
-  async loadComponent(injector: EnvironmentInjector, route: Route): Promise<Type<unknown>> {
-    if (this.componentLoaders.get(route)) {
-      return this.componentLoaders.get(route)!;
-    } else if (route._loadedComponent) {
+  loadComponent(injector: EnvironmentInjector, route: Route): Promise<Type<unknown>> {
+    if (route._loadedComponent) {
       return Promise.resolve(route._loadedComponent);
     }
+    return this.load(this.componentLoaders, route, async () => {
+      const loaded = await wrapIntoPromise(
+        // g3-only runInInjectionContext(this.environmentInjector, () => route.loadComponent!()),
+        runInInjectionContext(injector, () => route.loadComponent!()), // 3p-only
+      );
+      const component = await maybeResolveResources(maybeUnwrapDefaultExport(loaded));
 
-    if (this.onLoadStartListener) {
-      this.onLoadStartListener(route);
-    }
-    const loader = (async () => {
-      try {
-        const loaded = await wrapIntoPromise(
-          // g3-only runInInjectionContext(this.environmentInjector, () => route.loadComponent!()),
-          runInInjectionContext(injector, () => route.loadComponent!()), // 3p-only
-        );
-        const component = await maybeResolveResources(maybeUnwrapDefaultExport(loaded));
-
-        if (this.onLoadEndListener) {
-          this.onLoadEndListener(route);
-        }
-        (typeof ngDevMode === 'undefined' || ngDevMode) &&
-          assertStandalone(route.path ?? '', component);
-        route._loadedComponent = component;
-        return component;
-      } finally {
-        this.componentLoaders.delete(route);
+      if (this.onLoadEndListener) {
+        this.onLoadEndListener(route);
       }
-    })();
-    this.componentLoaders.set(route, loader);
-    return loader;
+      (typeof ngDevMode === 'undefined' || ngDevMode) &&
+        assertStandalone(route.path ?? '', component);
+      route._loadedComponent = component;
+      return component;
+    });
   }
 
   // TODO(v23): Remove `parentInjector` parameter once `loadChildren` uses
@@ -150,39 +145,27 @@ export class RouterConfigLoader {
     route: Route,
     resolveParentInjector?: () => Promise<Injector>,
   ): Promise<LoadedRouterConfig> {
-    if (this.childrenLoaders.get(route)) {
-      return this.childrenLoaders.get(route)!;
-    } else if (route._loadedRoutes) {
+    if (route._loadedRoutes) {
       return Promise.resolve({
         routes: route._loadedRoutes,
         injector: route._loadedInjector,
         factory: route._loadedNgModuleFactory,
       });
     }
-
-    if (this.onLoadStartListener) {
-      this.onLoadStartListener(route);
-    }
-    const loader = (async () => {
-      try {
-        const result = await loadChildren(
-          route,
-          this.compiler,
-          parentInjector,
-          this.onLoadEndListener,
-          this.environmentInjector,
-          resolveParentInjector,
-        );
-        route._loadedRoutes = result.routes;
-        route._loadedInjector = result.injector;
-        route._loadedNgModuleFactory = result.factory;
-        return result;
-      } finally {
-        this.childrenLoaders.delete(route);
-      }
-    })();
-    this.childrenLoaders.set(route, loader);
-    return loader;
+    return this.load(this.childrenLoaders, route, async () => {
+      const result = await loadChildren(
+        route,
+        this.compiler,
+        parentInjector,
+        this.onLoadEndListener,
+        this.environmentInjector,
+        resolveParentInjector,
+      );
+      route._loadedRoutes = result.routes;
+      route._loadedInjector = result.injector;
+      route._loadedNgModuleFactory = result.factory;
+      return result;
+    });
   }
 }
 
