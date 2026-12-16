@@ -413,39 +413,32 @@ export class FieldNode implements FieldState<unknown> {
   }
 
   /**
-   * Creates a writable signal derived from any in-flight {@link _pendingSync} or {@link value},
+   * Creates a linked signal derived from any in-flight {@link _pendingSync} or {@link value},
    * initiating a {@link debounceSync} when set.
-   *
-   * Uses `computed` rather than `linkedSignal` so recomputations on value changes don't allocate a
-   * `{source, value}` previous-value wrapper.
    */
   private controlValueSignal(): WritableSignal<unknown> {
-    const read = computed(() => {
-      if (this.hasPendingSync()) {
-        const pending = this._pendingSync!();
-        if (pending !== undefined) {
-          return pending.value;
+    return linkedSignal(
+      () => {
+        if (this.hasPendingSync()) {
+          const pending = this._pendingSync!();
+          if (pending !== undefined) {
+            return pending.value;
+          }
         }
-      }
-      return this.value();
-    }) as WritableSignal<unknown>;
-
-    read.set = (newValue) => {
-      if (untracked(this.structure.isOrphaned)) {
-        return;
-      }
-      // We intentionally allow same-value updates here to ensure that setting the control value
-      // (even to the same value) still marks the control as dirty.
-      this.markAsDirty();
-      this.debounceSync(newValue);
-    };
-    read.update = (updateFn) => {
-      read.set(updateFn(untracked(read)));
-    };
-    let readonlySignal: Signal<unknown> | undefined;
-    read.asReadonly = () => (readonlySignal ??= computed(() => read()));
-
-    return read;
+        return this.value();
+      },
+      {
+        set: (newValue) => {
+          if (untracked(this.structure.isOrphaned)) {
+            return;
+          }
+          // We intentionally allow same-value updates here to ensure that setting the control value
+          // (even to the same value) still marks the control as dirty.
+          this.markAsDirty();
+          this.debounceSync(newValue);
+        },
+      },
+    );
   }
 
   /**
