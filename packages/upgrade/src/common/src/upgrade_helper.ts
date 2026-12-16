@@ -162,8 +162,9 @@ export class UpgradeHelper {
     // `ng-non-bindable` makes `$compile` skip each of these elements and everything inside them.
     // They are only marked when they are transcluded.
     const attachNodes = (nodes: Node[], scope: IScope, cloneAttachFn: ICloneAttachFunction) => {
+      const getNodeType = getter(Node.prototype, 'nodeType');
       nodes.forEach((node) => {
-        if (getter(Node.prototype, 'nodeType').call(node) === Node.ELEMENT_NODE) {
+        if (getNodeType.call(node) === Node.ELEMENT_NODE) {
           Element.prototype.setAttribute.call(node, 'ng-non-bindable', '');
         }
       });
