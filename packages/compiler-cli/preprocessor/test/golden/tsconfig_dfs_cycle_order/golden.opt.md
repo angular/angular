@@ -138,7 +138,7 @@ export class AppModule {
   (typeof ngJitMode === 'undefined' || ngJitMode) &&
     i0.ɵɵsetNgModuleScope(AppModule, { declarations: [AttributeTypes, RowExpansion, Table] });
 })();
-i0.ɵɵsetComponentScope(Table, [RowExpansion], []);
+i0.ɵɵsetComponentScope(RowExpansion, [AttributeTypes], []);
 
 ```
 
@@ -165,8 +165,6 @@ function _tcb1(this: i0.RowExpansion) {
 import { Component } from '@angular/core';
 // @ts-ignore
 import * as i0 from '@angular/core';
-// @ts-ignore
-import * as i1 from './attribute_types';
 
 export class RowExpansion {
   // @ts-ignore
@@ -199,7 +197,6 @@ export class RowExpansion {
           i0.ɵɵelement(0, 'app-attribute-types');
         }
       },
-      dependencies: [i1.AttributeTypes],
       encapsulation: 2,
     });
   static {
@@ -257,6 +254,8 @@ function _tcb1(this: i0.Table) {
 import { Component } from '@angular/core';
 // @ts-ignore
 import * as i0 from '@angular/core';
+// @ts-ignore
+import * as i1 from './row_expansion';
 
 export class Table {
   // @ts-ignore
@@ -289,6 +288,7 @@ export class Table {
           i0.ɵɵelement(0, 'app-row-expansion');
         }
       },
+      dependencies: [i1.RowExpansion],
       encapsulation: 2,
     });
   static {

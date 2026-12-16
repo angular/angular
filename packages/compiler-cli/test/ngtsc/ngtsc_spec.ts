@@ -8142,6 +8142,103 @@ runInEachFileSystem((os: string) => {
             `${_abs('/cyclic.ts')} -> ${_abs('/test.ts')} -> ${_abs('/cyclic.ts')}`,
         ]);
       });
+
+      function writeDfsOrderCycleFixture(angularCompilerOptions?: Record<string, unknown>): void {
+        env.write(
+          'tsconfig.json',
+          JSON.stringify({
+            extends: './tsconfig-base.json',
+            ...(angularCompilerOptions ? {angularCompilerOptions} : {}),
+            files: ['attribute_types.ts', 'row_expansion.ts', 'table.ts', 'module.ts'],
+          }),
+        );
+        env.write(
+          'attribute_types.ts',
+          `
+          import {Component} from '@angular/core';
+          import {Table} from './table';
+
+          export const tableRef = Table;
+
+          @Component({
+            selector: 'app-attribute-types',
+            template: '',
+            standalone: false,
+          })
+          export class AttributeTypes {}
+        `,
+        );
+        env.write(
+          'row_expansion.ts',
+          `
+          import {Component} from '@angular/core';
+
+          @Component({
+            selector: 'app-row-expansion',
+            template: '<app-attribute-types></app-attribute-types>',
+            standalone: false,
+          })
+          export class RowExpansion {}
+        `,
+        );
+        env.write(
+          'table.ts',
+          `
+          import {Component} from '@angular/core';
+
+          @Component({
+            selector: 'app-table',
+            template: '<app-row-expansion></app-row-expansion>',
+            standalone: false,
+          })
+          export class Table {}
+        `,
+        );
+        env.write(
+          'module.ts',
+          `
+          import {NgModule} from '@angular/core';
+          import {AttributeTypes} from './attribute_types';
+          import {RowExpansion} from './row_expansion';
+          import {Table} from './table';
+
+          @NgModule({
+            declarations: [AttributeTypes, RowExpansion, Table],
+          })
+          export class AppModule {}
+        `,
+        );
+      }
+
+      it('should break cycles in TypeScript source-file DFS order when tsconfig files order differs', () => {
+        writeDfsOrderCycleFixture();
+
+        env.driveMain();
+        const moduleJs = env.getContents('module.js');
+        const tableJs = env.getContents('table.js');
+        const rowExpansionJs = env.getContents('row_expansion.js');
+        // In tsconfig `files` order, `row_expansion.ts` precedes `table.ts`. In TypeScript's
+        // `Program.getSourceFiles()` DFS post-order, `attribute_types.ts` (root #1) imports
+        // `table.ts`, so `table.ts` is visited before `row_expansion.ts`. Thus `Table` emits a
+        // direct import to `RowExpansion`, and `RowExpansion` closes the cycle and is remotely
+        // scoped.
+        expect(tableJs).toMatch(/import \* as i\d+ from ["']\.\/row_expansion["']/);
+        expect(rowExpansionJs).not.toMatch(/import \* as i\d+ from ["']\.\/attribute_types["']/);
+        expect(moduleJs).toMatch(
+          /i\d+\.ɵɵsetComponentScope\(RowExpansion,\s*\[AttributeTypes\],\s*\[\]\)/,
+        );
+        expect(moduleJs).not.toMatch(/ɵɵsetComponentScope\(Table,/);
+      });
+
+      it('should report partial-compilation cycle errors in TypeScript source-file DFS order', () => {
+        writeDfsOrderCycleFixture({compilationMode: 'partial'});
+
+        const diagnostics = env.driveDiagnostics();
+        expect(diagnostics.length).toEqual(1);
+        const error = diagnostics[0];
+        expect(error.code).toBe(ngErrorCode(ErrorCode.IMPORT_CYCLE_DETECTED));
+        expect(error.file?.fileName).toBe(absoluteFrom('/row_expansion.ts'));
+      });
     });
 
     describe('local refs', () => {

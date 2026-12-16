@@ -3,8 +3,6 @@
 import { Component } from '@angular/core';
 // @ts-ignore
 import * as i0 from '@angular/core';
-// @ts-ignore
-import './comp_b';
 
 export class CompA {
   // @ts-ignore
@@ -73,6 +71,8 @@ export class CompA {
 import { Component } from '@angular/core';
 // @ts-ignore
 import * as i0 from '@angular/core';
+// @ts-ignore
+import './comp_a';
 
 export class CompB {
   // @ts-ignore

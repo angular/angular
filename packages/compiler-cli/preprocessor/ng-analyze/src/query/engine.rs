@@ -112,6 +112,10 @@ pub struct QueryEngine {
     /// Synchronizes updates to [`Self::has_parse_load_error`].
     parse_load_error_files: Mutex<HashSet<FileId>>,
     pub(crate) static_import_graph: RwLock<Option<Arc<StaticImportGraph>>>,
+    /// Cached zero-based position of each program file in TypeScript's `Program.getSourceFiles()`
+    /// order, populated lazily when emitting NgModule chunks with components across multiple files
+    /// and cleared alongside [`Self::static_import_graph`].
+    pub(crate) typescript_file_order: RwLock<Option<Arc<HashMap<FileId, usize>>>>,
     /// Canonical [`FileId`]s and existence flags of a prefix of `tsconfig_dts_files`, extended on
     /// demand and dropped when the roots change.
     pub(crate) tsconfig_dts_file_ids: RwLock<Vec<(FileId, bool)>>,
@@ -256,6 +260,7 @@ impl QueryEngine {
             has_parse_load_error: AtomicBool::new(false),
             parse_load_error_files: Mutex::new(HashSet::new()),
             static_import_graph: RwLock::new(None),
+            typescript_file_order: RwLock::new(None),
             tsconfig_dts_file_ids: RwLock::new(Vec::new()),
             ambient_global_names: RwLock::new(HashMap::new()),
             ambient_global_scan: futures::lock::Mutex::new(()),
@@ -846,6 +851,9 @@ impl QueryEngine {
             if let Ok(mut graph_guard) = self.static_import_graph.write() {
                 *graph_guard = None;
             }
+            if let Ok(mut order_guard) = self.typescript_file_order.write() {
+                *order_guard = None;
+            }
             // TODO(parity): avoid evicting ComponentMapping on changes that do not affect @Component/@NgModule declarations.
             evicted_keys.insert(QueryKey::ComponentMapping);
             evicted_keys.insert(QueryKey::NgModuleScopeRegistry);
@@ -1357,6 +1365,9 @@ impl QueryEngine {
 
         if let Ok(mut graph_guard) = self.static_import_graph.write() {
             *graph_guard = None;
+        }
+        if let Ok(mut order_guard) = self.typescript_file_order.write() {
+            *order_guard = None;
         }
 
         let mut evicted_keys = HashSet::new();
@@ -2819,27 +2830,26 @@ impl QueryEngine {
     }
 
     /// The program's files in the order TypeScript's `Program.getSourceFiles()` lists them, which
-    /// is the order ngtsc analyzes classes in (and so, for example, the order xi18n extracts
-    /// messages in): each root in tsconfig order, depth first, a file listed after the files it
-    /// imports (`findSourceFile` pushes a file once `processImportedModules` returns). A file
-    /// already being processed is not entered again, so import cycles end where they close.
-    pub fn program_files_in_typescript_order_blocking(self: &Arc<Self>) -> Vec<PathBuf> {
+    /// is the order ngtsc analyzes and resolves classes in (and so the order cycle-breaking
+    /// remote scoping and xi18n extraction run in): each root in tsconfig order, depth first, a
+    /// file listed after the files it imports (`findSourceFile` pushes a file once
+    /// `processImportedModules` returns). A file already being processed is not entered again, so
+    /// import cycles end where they close.
+    pub async fn program_files_in_typescript_order(self: &Arc<Self>) -> Vec<FileId> {
         let roots: Vec<PathBuf> = self.entrypoints.read().unwrap().clone();
         let ctx = QueryContext::new(self.clone());
-        let dependencies_of = |file_id: FileId| -> Vec<FileId> {
-            self.block_on_query(self.typescript_dependencies_of(file_id, &ctx))
-        };
 
         let mut seen: HashSet<FileId> = HashSet::new();
         let mut order: Vec<FileId> = Vec::new();
         for root in roots {
-            let root = self.intern_path(root);
-            if !seen.insert(root) {
+            let root = self.intern_entry_or_dep(&root);
+            if self.lookup_external(root) || !seen.insert(root) {
                 continue;
             }
             // An explicit stack of (file, its dependencies, next dependency to enter), as the
             // import chains of a large program are deeper than the native stack allows.
-            let mut stack = vec![(root, dependencies_of(root), 0usize)];
+            let root_deps = self.typescript_dependencies_of(root, &ctx).await;
+            let mut stack = vec![(root, root_deps, 0usize)];
             while let Some((file_id, deps, next)) = stack.last_mut() {
                 let Some(&dep) = deps.get(*next) else {
                     order.push(*file_id);
@@ -2847,13 +2857,46 @@ impl QueryEngine {
                     continue;
                 };
                 *next += 1;
-                if seen.insert(dep) {
-                    let dep_deps = dependencies_of(dep);
+                if !self.lookup_external(dep) && seen.insert(dep) {
+                    let dep_deps = self.typescript_dependencies_of(dep, &ctx).await;
                     stack.push((dep, dep_deps, 0));
                 }
             }
         }
-        order.into_iter().map(|id| self.lookup_path(id)).collect()
+        order
+    }
+
+    /// Blocking form of [`Self::program_files_in_typescript_order`] returning file paths.
+    pub fn program_files_in_typescript_order_blocking(self: &Arc<Self>) -> Vec<PathBuf> {
+        self.block_on_query(self.program_files_in_typescript_order())
+            .into_iter()
+            .map(|id| self.lookup_path(id))
+            .collect()
+    }
+
+    /// Map each program file's [`FileId`] to its zero-based position in TypeScript's
+    /// `Program.getSourceFiles()` order, cached until invalidated.
+    pub(crate) async fn get_or_build_typescript_file_order(
+        self: &Arc<Self>,
+    ) -> Arc<HashMap<FileId, usize>> {
+        if let Ok(guard) = self.typescript_file_order.read() {
+            if let Some(order) = &*guard {
+                return order.clone();
+            }
+        }
+
+        let files = self.program_files_in_typescript_order().await;
+        let order: Arc<HashMap<FileId, usize>> = Arc::new(
+            files
+                .into_iter()
+                .enumerate()
+                .map(|(idx, file_id)| (file_id, idx))
+                .collect(),
+        );
+        if let Ok(mut guard) = self.typescript_file_order.write() {
+            *guard = Some(order.clone());
+        }
+        order
     }
 
     /// Global extra imports are entrypoint `@NgModule.imports` entries that resolve outside the
