@@ -9,6 +9,7 @@
 import {CommonModule, ɵPLATFORM_BROWSER_ID as PLATFORM_BROWSER_ID} from '@angular/common';
 import {isBrowser, timeout} from '@angular/private/testing';
 import {ActivatedRoute, provideRouter, Router, RouterOutlet} from '@angular/router';
+import {of} from 'rxjs';
 import {Console} from '../../src/console';
 import {
   ChangeDetectionStrategy,
@@ -18,6 +19,7 @@ import {
   Component,
   createComponent,
   Directive,
+  effect,
   ElementRef,
   EnvironmentInjector,
   ErrorHandler,
@@ -1285,6 +1287,96 @@ describe('@defer', () => {
     });
 
     describe('`$reset`', () => {
+      describe('reset during rendering', () => {
+        @Component({selector: 'auto-retry', template: 'Error', outputs: ['retry']})
+        class AutoRetry {
+          // Emit as soon as Angular subscribes, before the error view is inserted.
+          retry = of(undefined);
+        }
+
+        beforeEach(() => {
+          let attempts = 0;
+          TestBed.configureTestingModule({
+            providers: [
+              {
+                provide: ɵDEFER_BLOCK_DEPENDENCY_INTERCEPTOR,
+                useValue: {
+                  intercept: () => () => (attempts++ === 0 ? [failedDynamicImport()] : []),
+                },
+              },
+            ],
+          });
+        });
+
+        it('should not leave a loading view behind on a synchronous retry', async () => {
+          @Component({
+            imports: [AutoRetry],
+            template: `
+              @defer (on immediate) {
+                Loaded
+              } @loading {
+                Loading
+              } @error {
+                <auto-retry (retry)="$reset()" />
+              }
+            `,
+          })
+          class MyCmp {}
+
+          const fixture = TestBed.createComponent(MyCmp);
+          fixture.autoDetectChanges();
+          await fixture.whenStable();
+          expect(fixture.nativeElement.textContent.trim()).toBe('Loaded');
+        });
+
+        it('should not replace the `@error` block while it is checked', async () => {
+          const hooks: string[] = [];
+
+          @Component({selector: 'retry-when-online', template: ''})
+          class RetryWhenOnline {
+            @Input() retry!: () => void;
+            readonly online = signal(true);
+
+            constructor() {
+              // Effects run while the `@error` view is checked.
+              effect(() => {
+                if (this.online()) {
+                  this.retry();
+                }
+              });
+            }
+
+            ngAfterViewInit() {
+              hooks.push('afterViewInit');
+            }
+
+            ngOnDestroy() {
+              hooks.push('destroy');
+            }
+          }
+
+          @Component({
+            imports: [RetryWhenOnline],
+            template: `
+              @defer (on immediate) {
+                Loaded
+              } @loading {
+                Loading
+              } @error {
+                <retry-when-online [retry]="$reset" />
+              }
+            `,
+          })
+          class MyCmp {}
+
+          const fixture = TestBed.createComponent(MyCmp);
+          fixture.autoDetectChanges();
+          await fixture.whenStable();
+          expect(fixture.nativeElement.textContent.trim()).toBe('Loaded');
+          expect(hooks).toEqual(['afterViewInit', 'destroy']);
+        });
+      });
+
       it('should load the dependencies again when `$reset` is called', async () => {
         @Component({selector: 'nested-cmp', template: 'Loaded!'})
         class NestedCmp {}
