@@ -8,7 +8,9 @@
 
 import {Component, signal, Type} from '@angular/core';
 import {ComponentFixture, TestBed} from '@angular/core/testing';
-import {FormField, form} from '../../public_api';
+import {debounce, FormField, form} from '../../public_api';
+import {InputValidityMonitor} from '../../src/directive/input_validity_monitor';
+import {TestInputValidityMonitor} from './test_input_validity_monitor';
 
 @Component({
   imports: [FormField],
@@ -113,6 +115,53 @@ describe('editing a native control', () => {
         expect(fixture.componentInstance.data()).toBe(7);
       });
 
+      it('should keep a negative zero typed over a zero', async () => {
+        const {fixture, input} = await setup<NumberInput | NumericTextInput>(component);
+        fixture.componentInstance.data.set(0);
+        await fixture.whenStable();
+        expect(input.value).toBe('0');
+
+        input.select();
+        for (const key of '-0') {
+          type(key);
+          await fixture.whenStable();
+        }
+        expect(input.value).toBe('-0');
+
+        type('.5');
+        await fixture.whenStable();
+        expect(input.value).toBe('-0.5');
+        expect(fixture.componentInstance.data()).toBe(-0.5);
+      });
+
+      it('should keep unfinished text when a debounced update is applied', async () => {
+        const {promise, resolve} = Promise.withResolvers<void>();
+        @Component({
+          imports: [FormField],
+          template: `<input [type]="type" step="any" [formField]="f" />`,
+        })
+        class Debounced {
+          readonly type = name;
+          readonly data = signal<number | null>(null);
+          readonly f = form(this.data, (p) => debounce(p, () => promise));
+        }
+        const {fixture, input} = await setup(Debounced);
+
+        type('60.');
+        await fixture.whenStable();
+        expect(fixture.componentInstance.data()).toBeNull();
+
+        resolve();
+        await promise;
+        await fixture.whenStable();
+        expect(fixture.componentInstance.data()).toBe(60);
+
+        type('50');
+        await fixture.whenStable();
+        expect(input.value).toBe('60.50');
+        expect(fixture.componentInstance.data()).toBe(60.5);
+      });
+
       it('should keep the decimal point when the last decimal is replaced', async () => {
         const {fixture, input} = await setup<NumberInput | NumericTextInput>(component);
 
@@ -188,6 +237,47 @@ describe('editing a native control', () => {
     expect(fixture.componentInstance.data()).toBe('b');
     expect(second.value).toBe('c');
     expect(second.checked).toBe(false);
+  });
+
+  it('should not write a date back after a validity change', async () => {
+    @Component({
+      imports: [FormField],
+      template: `<input type="date" [formField]="f" />`,
+    })
+    class DateInput {
+      readonly data = signal<Date | null>(null);
+      readonly f = form(this.data);
+    }
+    TestBed.configureTestingModule({
+      providers: [
+        TestInputValidityMonitor,
+        {provide: InputValidityMonitor, useExisting: TestInputValidityMonitor},
+      ],
+    });
+    const monitor = TestBed.inject(TestInputValidityMonitor);
+    const {fixture, input} = await setup(DateInput);
+    const write = spyOnProperty(HTMLInputElement.prototype, 'valueAsDate', 'set').and.callThrough();
+
+    // The `input` event and the validity change each parse a `Date` before the update pass.
+    monitor.setInputState(input, '', true);
+    monitor.setInputState(input, '2026-01-15', false);
+    await fixture.whenStable();
+    const first = fixture.componentInstance.data();
+    expect(first).toEqual(new Date('2026-01-15'));
+    expect(write).not.toHaveBeenCalled();
+
+    // The validity change alone parses the same date again, after the update pass.
+    monitor.setInputState(input, '2026-01-15', true);
+    monitor.setInputState(input, '2026-01-15', false);
+    await fixture.whenStable();
+    expect(fixture.componentInstance.data()).toEqual(first);
+    expect(fixture.componentInstance.data()).not.toBe(first);
+    expect(write).not.toHaveBeenCalled();
+
+    fixture.componentInstance.data.set(new Date('2026-02-20'));
+    await fixture.whenStable();
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(input.value).toBe('2026-02-20');
   });
 
   it('should update a sibling control bound to the same field', async () => {
