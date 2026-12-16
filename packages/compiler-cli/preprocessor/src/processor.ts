@@ -123,6 +123,59 @@ import {
 import {lineNumberAtOffset, offsetToPosition} from './tcb_util.js';
 import type * as nga from './types.js';
 
+/** Context describing a stylesheet passed to {@link TransformStylesheet}. */
+export type StylesheetTransformContext =
+  | {
+      /** Entry from `@Component({ styles: [...] })`. */
+      readonly origin: 'component';
+      /** Component file path or module ID. */
+      readonly containingFile: string;
+      /** Owning `@Component` class name. */
+      readonly className: string;
+      /** 0-based index within the component's `styles` array. */
+      readonly index: number;
+    }
+  | {
+      /** `<style>` element inside the component's template. */
+      readonly origin: 'template';
+      /** External template path or ID, or the component file when the template is inline. */
+      readonly containingFile: string;
+      /** Owning `@Component` class name. */
+      readonly className: string;
+      /** 0-based index within the template's `<style>` blocks. */
+      readonly index: number;
+    }
+  | {
+      /** Stylesheet from `styleUrl`, `styleUrls`, or a template `<link rel="stylesheet">`. */
+      readonly origin: 'external';
+      /** Resolved stylesheet path or opaque resource ID. */
+      readonly id: string;
+      /** Whether `id` is a file system path (`'path'`) or a host-defined virtual ID (`'virtual'`). */
+      readonly idKind: nga.IdKind;
+      /** File that declared the reference (component file for `styleUrl`, template for `<link>`). */
+      readonly containingFile: string;
+      /** Owning `@Component` class name. */
+      readonly className: string;
+    };
+
+/** Transformed stylesheet output returned by {@link TransformStylesheet}. */
+export interface StylesheetTransformResult {
+  readonly code: string;
+  /** Optional transitive dependency paths (e.g. Sass `@use` partials) for cache invalidation. */
+  readonly dependencies?: readonly string[];
+}
+
+/**
+ * Transforms a component stylesheet before Angular encapsulates and emits it.
+ *
+ * Returning `null` leaves `code` unchanged. To suppress a stylesheet (for example after reporting
+ * a preprocessor error out of band), return `{code: ''}`.
+ */
+export type TransformStylesheet = (
+  code: string,
+  context: StylesheetTransformContext,
+) => StylesheetTransformResult | null | Promise<StylesheetTransformResult | null>;
+
 interface HybridParseTemplateOptions extends ParseTemplateOptions {
   linkerJitMode?: boolean;
 }
@@ -156,6 +209,7 @@ interface HybridCompilerContext {
   rootDirs?: string[];
   enableHmr?: boolean;
   hmrUpdateTarget?: string;
+  transformStylesheet?: TransformStylesheet;
   tracer: Tracer;
 }
 
@@ -192,6 +246,15 @@ export interface ProcessedFile {
   hmrUpdateModule?: string | null;
   referencedStyleFiles?: string[];
   referencedVirtualStyleFiles?: string[];
+  /** Additional stylesheet dependency paths reported by `transformStylesheet`. */
+  stylesheetDependencies?: string[];
+  /**
+   * Decorator `styleUrls` and external templates whose stylesheets were passed to
+   * `transformStylesheet`, as resolved by the analyzer.
+   */
+  transformedStyleResources?: string[];
+  /** Whether at least one stylesheet in this file was passed to `transformStylesheet`. */
+  hasTransformedStyles?: boolean;
   /** Whether any template `<link rel="stylesheet">` failed to resolve or load. */
   hasUnresolvedStyleLinks?: boolean;
 }
@@ -359,6 +422,7 @@ export async function processFile(
     return unprocessedFile(new MagicString(content), filePath);
   }
   const {parsedTemplates: templatesByClass} = getOrCreateFileAnalysis(rawCtx.fileCache, filePath);
+  const parsedByClass = new Map<nga.ClassMetadata, ParsedComponentTemplate>();
   const resourceMap = new Map<string, nga.ResolvedResource | null>();
   const pendingStyleUrls = new Set<string>();
   for (const classMeta of result.classes) {
@@ -372,6 +436,7 @@ export async function processFile(
       rawCtx.templateParseOptions,
       rawCtx.tracer,
     );
+    parsedByClass.set(classMeta, parsed);
     for (const styleUrl of parsed.styleUrls) {
       pendingStyleUrls.add(styleUrl);
     }
@@ -393,6 +458,20 @@ export async function processFile(
     metadataMap: chunkContext?.metadataMap || rawCtx.metadataMap || new Map(),
     eagerlyUsedDeclarations: chunkContext?.eagerlyUsedDeclarations || new Map(),
   };
+  const {
+    byClass: transformedStylesByClass,
+    dependencies: stylesheetDependencies,
+    resources: transformedStyleResources,
+  } = ctx.transformStylesheet
+    ? await transformFileStyles(
+        ctx.transformStylesheet,
+        ctx,
+        filePath,
+        result.classes,
+        parsedByClass,
+        resourceMap,
+      )
+    : {byClass: undefined, dependencies: [], resources: []};
   const s = new MagicString(content);
   const fileDiagnostics: nga.NgDiagnostic[] = [
     ...(chunkContext?.cycleDiagnostics?.get(filePath) ?? []),
@@ -475,6 +554,7 @@ export async function processFile(
     filePath,
     content,
     readResource: resourceMap,
+    transformedStylesByClass,
     s,
     result,
     printer,
@@ -521,8 +601,232 @@ export async function processFile(
     referencedStyleFiles: referencedStyleFiles.length > 0 ? referencedStyleFiles : undefined,
     referencedVirtualStyleFiles:
       referencedVirtualStyleFiles.length > 0 ? referencedVirtualStyleFiles : undefined,
+    stylesheetDependencies: stylesheetDependencies.length > 0 ? stylesheetDependencies : undefined,
+    transformedStyleResources:
+      transformedStyleResources.length > 0 ? transformedStyleResources : undefined,
+    hasTransformedStyles:
+      transformedStylesByClass && transformedStylesByClass.size > 0 ? true : undefined,
     hasUnresolvedStyleLinks: file.hasUnresolvedStyleLinks || undefined,
   };
+}
+
+interface TransformedComponentStyles {
+  fromUrls?: string[];
+  fromTemplateLinks?: Map<number, string>;
+  fromComponent?: string[];
+  fromTemplate?: string[];
+}
+
+/** Names the stylesheet `context` describes, for error messages. */
+function describeStylesheet(context: StylesheetTransformContext): string {
+  switch (context.origin) {
+    case 'external':
+      return `stylesheet '${context.id}'`;
+    case 'component':
+      return `@Component.styles[${context.index}]`;
+    case 'template':
+      return `template <style> block ${context.index} in '${context.containingFile}'`;
+  }
+}
+
+async function transformFileStyles(
+  transformStylesheet: TransformStylesheet,
+  ctx: ProcessFileContext,
+  filePath: string,
+  classes: readonly nga.ClassMetadata[],
+  parsedByClass: ReadonlyMap<nga.ClassMetadata, ParsedComponentTemplate>,
+  resourceMap: ReadonlyMap<string, nga.ResolvedResource | null>,
+): Promise<{
+  byClass: Map<nga.ClassMetadata, TransformedComponentStyles>;
+  dependencies: string[];
+  resources: string[];
+}> {
+  const byClass = new Map<nga.ClassMetadata, TransformedComponentStyles>();
+  const dependencies = new Set<string>();
+  // Decorator `styleUrls` and external templates whose stylesheets were passed to the transform.
+  // Template `<link>` stylesheets are already reported through `referencedStyleFiles`.
+  const resources = new Set<string>();
+  const externalRuntimeStyles = !!ctx.externalRuntimeStyles;
+  const tasks: Array<Promise<void>> = [];
+
+  const run = async (
+    code: string,
+    context: StylesheetTransformContext,
+    assign: (transformed: string) => void,
+  ): Promise<void> => {
+    let transformed: StylesheetTransformResult | null;
+    try {
+      transformed = await transformStylesheet(code, context);
+    } catch (e) {
+      const reason = e instanceof Error ? e.message : String(e);
+      throw new Error(
+        `Failed to transform ${describeStylesheet(context)} for '${context.className}': ${reason}`,
+        {cause: e},
+      );
+    }
+    if (transformed === null) {
+      return;
+    }
+    if (transformed.dependencies) {
+      for (const dep of transformed.dependencies) {
+        dependencies.add(dep);
+      }
+    }
+    assign(transformed.code);
+  };
+
+  for (const classMeta of classes) {
+    const {className, component, directive, ngModule} = classMeta;
+    if (!component || !className) {
+      continue;
+    }
+    if (ctx.hmrUpdateTarget !== undefined && className !== ctx.hmrUpdateTarget) {
+      continue;
+    }
+    if (component.isJit || directive?.isJit || ngModule?.isJit) {
+      continue;
+    }
+    if (ctx.cyclicClasses.has(`${filePath}#${className}`)) {
+      continue;
+    }
+    const parsed = parsedByClass.get(classMeta);
+    if (!parsed || (parsed.errors && parsed.errors.length > 0)) {
+      continue;
+    }
+
+    const templateContainingFile = component.templateUrl?.resolvedPath || filePath;
+    const entry: TransformedComponentStyles = {};
+    let hasEntry = false;
+
+    if (!externalRuntimeStyles && component.stylesFromUrls?.length) {
+      // `stylesFromUrls` holds the content of each loaded `styleUrls` entry, in order. Should the
+      // two ever disagree, fail rather than emit stylesheets that skipped the transform.
+      const loadedStyleUrls = (component.styleUrls ?? []).filter((u) => !u.isMissing);
+      if (loadedStyleUrls.length !== component.stylesFromUrls.length) {
+        tasks.push(
+          Promise.reject(
+            new Error(
+              `Cannot transform the styleUrls of '${className}': ${loadedStyleUrls.length} ` +
+                `loaded styleUrls do not match ${component.stylesFromUrls.length} loaded stylesheets.`,
+            ),
+          ),
+        );
+        break;
+      }
+      const fromUrls = [...component.stylesFromUrls];
+      for (let i = 0; i < component.stylesFromUrls.length; i++) {
+        const urlMeta = loadedStyleUrls[i];
+        hasEntry = true;
+        resources.add(urlMeta.resolvedPath);
+        tasks.push(
+          run(
+            component.stylesFromUrls[i],
+            {
+              origin: 'external',
+              id: urlMeta.resolvedPath,
+              idKind: urlMeta.idKind ?? 'path',
+              containingFile: filePath,
+              className,
+            },
+            (code) => {
+              fromUrls[i] = code;
+            },
+          ),
+        );
+      }
+      entry.fromUrls = fromUrls;
+    }
+
+    if (!externalRuntimeStyles && parsed.styleUrls.length > 0) {
+      const fromTemplateLinks = new Map<number, string>();
+      let hasLinkTasks = false;
+      for (let i = 0; i < parsed.styleUrls.length; i++) {
+        const resource = resourceMap.get(parsed.styleUrls[i]) ?? null;
+        if (resource?.error !== undefined || resource?.content == null) {
+          continue;
+        }
+        hasLinkTasks = true;
+        hasEntry = true;
+        tasks.push(
+          run(
+            resource.content,
+            {
+              origin: 'external',
+              id: resource.resolvedPath,
+              idKind: resource.idKind ?? 'path',
+              containingFile: templateContainingFile,
+              className,
+            },
+            (code) => {
+              fromTemplateLinks.set(i, code);
+            },
+          ),
+        );
+      }
+      if (hasLinkTasks) {
+        if (component.templateUrl?.resolvedPath) {
+          resources.add(component.templateUrl.resolvedPath);
+        }
+        entry.fromTemplateLinks = fromTemplateLinks;
+      }
+    }
+
+    if (component.styles?.length) {
+      const fromComponent = [...component.styles];
+      for (let i = 0; i < component.styles.length; i++) {
+        hasEntry = true;
+        tasks.push(
+          run(
+            component.styles[i],
+            {
+              origin: 'component',
+              containingFile: filePath,
+              className,
+              index: i,
+            },
+            (code) => {
+              fromComponent[i] = code;
+            },
+          ),
+        );
+      }
+      entry.fromComponent = fromComponent;
+    }
+
+    if (parsed.styles.length > 0) {
+      if (component.templateUrl?.resolvedPath) {
+        resources.add(component.templateUrl.resolvedPath);
+      }
+      const fromTemplate = [...parsed.styles];
+      for (let i = 0; i < parsed.styles.length; i++) {
+        hasEntry = true;
+        tasks.push(
+          run(
+            parsed.styles[i],
+            {
+              origin: 'template',
+              containingFile: templateContainingFile,
+              className,
+              index: i,
+            },
+            (code) => {
+              fromTemplate[i] = code;
+            },
+          ),
+        );
+      }
+      entry.fromTemplate = fromTemplate;
+    }
+
+    if (hasEntry) {
+      byClass.set(classMeta, entry);
+    }
+  }
+
+  if (tasks.length > 0) {
+    await Promise.all(tasks);
+  }
+  return {byClass, dependencies: Array.from(dependencies), resources: Array.from(resources)};
 }
 
 type ProcessFileContext = HybridCompilerContext & {
@@ -538,6 +842,7 @@ interface FileCompilation {
   filePath: string;
   content: string;
   readResource: ReadonlyMap<string, nga.ResolvedResource | null>;
+  transformedStylesByClass?: ReadonlyMap<nga.ClassMetadata, TransformedComponentStyles>;
   s: MagicString;
   result: nga.AnalysisResult;
   printer: ExpressionPrinter;
@@ -581,6 +886,7 @@ function compileClasses(file: FileCompilation): string | null | undefined {
     filePath,
     content,
     readResource,
+    transformedStylesByClass,
     s,
     result,
     printer,
@@ -821,6 +1127,7 @@ function compileClasses(file: FileCompilation): string | null | undefined {
       // the reference component handler.
       // https://github.com/angular/angular/blob/5b525f9/packages/compiler-cli/src/ngtsc/annotations/component/src/handler.ts#L868-L978
       const externalRuntimeStyles = !!ctx.externalRuntimeStyles;
+      const transformedStyles = transformedStylesByClass?.get(classMeta);
 
       // Collect styles in precedence order (least to greatest priority => array start to end):
       // 1. styleUrls from @Component (component.stylesFromUrls)
@@ -837,7 +1144,7 @@ function compileClasses(file: FileCompilation): string | null | undefined {
           }
         }
       } else if (component.stylesFromUrls) {
-        allStyles.push(...component.stylesFromUrls);
+        allStyles.push(...(transformedStyles?.fromUrls ?? component.stylesFromUrls));
       }
 
       // 1. Parse template (or reuse if already parsed)
@@ -910,7 +1217,8 @@ function compileClasses(file: FileCompilation): string | null | undefined {
       // and through the analyzer so they see the same `rootDirs`, virtual overlay and
       // preprocessor-extension fallback as the decorator's `styleUrls`.
       // https://github.com/angular/angular/blob/e3ac727/packages/compiler-cli/src/ngtsc/annotations/component/src/handler.ts#L876-L923
-      for (const styleUrl of parsed.styleUrls) {
+      for (let i = 0; i < parsed.styleUrls.length; i++) {
+        const styleUrl = parsed.styleUrls[i];
         const resource = readResource.get(styleUrl) ?? null;
 
         if (resource !== null && resource.resolvedPath) {
@@ -940,7 +1248,7 @@ function compileClasses(file: FileCompilation): string | null | undefined {
         }
 
         if (resource?.content != null) {
-          allStyles.push(resource.content);
+          allStyles.push(transformedStyles?.fromTemplateLinks?.get(i) ?? resource.content);
         } else {
           file.hasUnresolvedStyleLinks = true;
           // NG2008 (COMPONENT_RESOURCE_NOT_FOUND), anchored where ngtsc anchors
@@ -961,9 +1269,9 @@ function compileClasses(file: FileCompilation): string | null | undefined {
       // Inline styles (`styles` and `<style>`) are always bundled into `allStyles`, even under
       // `externalRuntimeStyles`, matching `ngtsc` synchronous compilation behavior.
       if (component.styles) {
-        allStyles.push(...component.styles);
+        allStyles.push(...(transformedStyles?.fromComponent ?? component.styles));
       }
-      allStyles.push(...parsed.styles);
+      allStyles.push(...(transformedStyles?.fromTemplate ?? parsed.styles));
 
       // Loose `!= null` treats both `null` (JSON sidecar wire) and `undefined` (Napi) as absent.
       const hasStyleField = component.styleUrls != null || component.styles != null;
