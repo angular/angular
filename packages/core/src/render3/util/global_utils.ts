@@ -136,9 +136,10 @@ export interface ExternalCoreGlobalUtils {
   enableProfiling(): void;
 }
 
-const internalCoreGlobalUtils: InternalCoreGlobalUtils = {
+// Internal global utils don't have full cross-framework support.
+// Some of the APIs are not available in Angular.
+const internalCoreGlobalUtils: Partial<InternalCoreGlobalUtils> = {
   toggleWatchSignal,
-  ɵgetSignalTransitiveDependencies: () => ({}) as any, // Temporary
 };
 
 const externalCoreGlobalUtils: ExternalCoreGlobalUtils = {
