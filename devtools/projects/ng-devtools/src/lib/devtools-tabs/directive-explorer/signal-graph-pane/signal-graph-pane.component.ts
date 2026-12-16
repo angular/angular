@@ -23,7 +23,10 @@ import {MatSnackBar} from '@angular/material/snack-bar';
 
 import {ApplicationOperations} from '../../../application-operations/index';
 import {FrameManager} from '../../../application-services/frame_manager';
-import {SignalDetailsComponent} from '../../../shared/signal-details/signal-details.component';
+import {
+  AvailableActions,
+  SignalDetailsComponent,
+} from '../../../shared/signal-details/signal-details.component';
 import {ButtonComponent} from '../../../shared/button/button.component';
 import {SignalGraphManager} from '../signal-graph-manager/signal-graph-manager';
 import {DevtoolsSignalGraphNode} from '../../../shared/signal-graph';
@@ -31,6 +34,7 @@ import {SignalsVisualizerComponent} from '../../../shared/signals-visualizer/sig
 import {ElementPosition} from '../../../../../../protocol';
 import {AngieComponent} from '../../../shared/angie/angie.component';
 import {SignalTransitiveDepsEvent} from '../signal-transitive-deps-pane/types';
+import {SUPPORTED_APIS} from '../../../application-providers/supported_apis';
 
 type SelectedNodeSource = {
   element: ElementPosition | undefined;
@@ -56,6 +60,7 @@ export class SignalGraphPaneComponent {
   private readonly appOperations = inject(ApplicationOperations);
   private readonly frameManager = inject(FrameManager);
   private readonly snackBar = inject(MatSnackBar);
+  private readonly supportedApis = inject(SUPPORTED_APIS);
   private readonly destroyRef = inject(DestroyRef);
 
   protected readonly showTransitiveDeps = output<SignalTransitiveDepsEvent>();
@@ -106,6 +111,10 @@ export class SignalGraphPaneComponent {
     }
     return signalGraph.nodes.find((node) => node.id === selectedNodeId);
   });
+
+  protected readonly sigDetailsAvailableActions = computed<Partial<AvailableActions>>(() => ({
+    showTransitiveDeps: this.supportedApis().transitiveSignalDepsInspection,
+  }));
 
   protected readonly detailsVisible = signal(false);
 

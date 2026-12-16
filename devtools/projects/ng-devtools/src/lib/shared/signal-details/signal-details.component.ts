@@ -77,7 +77,7 @@ const DEFAULT_ACTIONS: AvailableActions = {
   expandCluster: true,
   highlightDownstreamDeps: true,
   highlightUpstreamDeps: true,
-  showTransitiveDeps: true,
+  showTransitiveDeps: false,
   setBreakpoint: true,
   watch: true,
 };
@@ -109,7 +109,15 @@ export class SignalDetailsComponent {
   /** Target node of transitive deps signal graph. Required for nested signal values inspection. */
   protected readonly transitiveDepsNode = input<DebugSignalGraphNode>();
 
-  protected readonly availableActions = input<AvailableActions>(DEFAULT_ACTIONS);
+  protected readonly availableActions = input<AvailableActions, Partial<AvailableActions>>(
+    DEFAULT_ACTIONS,
+    {
+      transform: (value: Partial<AvailableActions>): AvailableActions => ({
+        ...DEFAULT_ACTIONS,
+        ...value,
+      }),
+    },
+  );
 
   protected readonly gotoSource = output<DevtoolsSignalGraphNode>();
   protected readonly setBreakpoint = output<DevtoolsSignalGraphNode>();
