@@ -111,6 +111,48 @@ describe('Image directive', () => {
         preloadLink!.remove();
       });
 
+      it('should set `imagesrcset` on the preload `<link>` element when `disableOptimizedSrcset` and `[srcset]` are set', async () => {
+        const src = 'preload-custom-srcset/img.png';
+        const customSrcset =
+          'https://images.example.com/sig/img-128.png 128w, https://images.example.com/sig/img-256.png 256w';
+
+        setupTestingModule({
+          extraProviders: [
+            {provide: PLATFORM_ID, useValue: PLATFORM_SERVER_ID},
+            {
+              provide: IMAGE_LOADER,
+              useValue: (config: ImageLoaderConfig) => `https://angular.dev/${config.src}`,
+            },
+          ],
+        });
+
+        const template = `
+          <img
+            ngSrc="${src}"
+            [srcset]="'${customSrcset}'"
+            disableOptimizedSrcset
+            sizes="100vw"
+            width="150"
+            height="50"
+            priority
+          >
+        `;
+        TestBed.overrideComponent(TestComponent, {set: {template}});
+
+        const _document = TestBed.inject(DOCUMENT);
+        const fixture = TestBed.createComponent(TestComponent);
+        await fixture.whenStable();
+
+        const rewrittenSrc = `https://angular.dev/${src}`;
+        const preloadLink = _document.head.querySelector(`link[href="${rewrittenSrc}"]`);
+
+        expect(preloadLink).toBeTruthy();
+        expect(preloadLink!.getAttribute('imagesrcset')).toEqual(customSrcset);
+        expect(preloadLink!.getAttribute('imagesizes')).toEqual('100vw');
+
+        preloadLink!.remove();
+      });
+
       it('should not create a preload `<link>` element when src is already preloaded.', async () => {
         // Only run this test in a browser since the Node-based DOM mocks don't
         // allow to override `HTMLImageElement.prototype.setAttribute` easily.
@@ -2639,6 +2681,23 @@ describe('Image directive', () => {
         expect(img.getAttribute('srcset')).toBe(
           'https://example.com/a.png 1x, https://example.com/b.png 2x',
         );
+      });
+
+      it('should allow pixel values in `sizes` when `disableOptimizedSrcset` is set', async () => {
+        setupTestingModule({imageLoader});
+
+        const template = `
+      <img ngSrc="img" width="400" height="300" disableOptimizedSrcset
+           [srcset]="'https://example.com/a.png 400w, https://example.com/b.png 800w'"
+           sizes="(max-width: 600px) 400px, 800px">
+    `;
+        const fixture = createTestComponent(template);
+        await fixture.whenStable();
+        const img = (fixture.nativeElement as HTMLElement).querySelector('img')!;
+        expect(img.getAttribute('srcset')).toBe(
+          'https://example.com/a.png 400w, https://example.com/b.png 800w',
+        );
+        expect(img.getAttribute('sizes')).toBe('auto, (max-width: 600px) 400px, 800px');
       });
     });
   });
