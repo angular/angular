@@ -668,8 +668,8 @@ describe('platform-server partial hydration integration', () => {
 
         appRef.tick();
 
-        const innerParagraph = doc.body.querySelector('p')!;
-        expect(innerParagraph).toBeUndefined();
+        const innerParagraph = doc.body.querySelector('p');
+        expect(innerParagraph).toBeNull();
 
         // An event was replayed after hydration, which resulted in
         // an `@if` block becoming active and its inner content got
