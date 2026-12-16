@@ -11,7 +11,7 @@ import {
   type WritableSignal,
 } from '@angular/core';
 import type {ValidationError} from '../api/rules';
-import {createParser} from '../util/parser';
+import {createParser} from '../../core/src/util/parser';
 import {
   bindingUpdated,
   CONTROL_BINDING_NAMES,

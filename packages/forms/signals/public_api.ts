@@ -11,16 +11,16 @@
  * @description
  * Entry point for all public APIs of this package.
  */
-export * from './src/api/assertions';
+export * from './core/src/api/assertions';
 export * from './src/api/control';
 export * from './src/api/di';
 export * from './src/api/rules';
-export * from './src/api/rules/debounce';
-export * from './src/api/rules/metadata';
-export * from './src/api/rules/validation/validation_errors';
+export * from './core/src/api/rules/debounce';
+export * from './core/src/api/rules/metadata';
+export * from './core/src/api/rules/validation/validation_errors';
 export * from './src/api/structure';
 export * from './src/api/transformed_value';
-export * from './src/api/types';
+export * from './core/src/api/types';
 export * from './src/directive/form_field';
 export * from './src/directive/form_root';
 export * from './src/webmcp';

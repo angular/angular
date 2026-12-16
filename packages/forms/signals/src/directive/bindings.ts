@@ -6,7 +6,7 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import type {ReadonlyFieldState} from '../api/types';
+import type {ReadonlyFieldState} from '../../core/src/api/types';
 
 /**
  * Branded type for the public name of an input we bind on control components or DOM elements.

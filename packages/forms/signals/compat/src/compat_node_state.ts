@@ -8,7 +8,7 @@
 
 import {computed, Signal} from '@angular/core';
 import {AbstractControl} from '@angular/forms';
-import {FieldNodeState} from '../../src/field/state';
+import {FieldNodeState} from '../../core/src/field/state';
 import {CompatFieldNode, getControlEventsSignal, getControlStatusSignal} from './compat_field_node';
 import {CompatFieldNodeOptions} from './compat_structure';
 

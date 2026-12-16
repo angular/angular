@@ -8,7 +8,7 @@
 
 import {Component, computed, effect, Injector, signal, WritableSignal} from '@angular/core';
 import {TestBed} from '@angular/core/testing';
-import {FieldNode} from '../../src/field/node';
+import {FieldNode} from '../../core/src/field/node';
 import {
   apply,
   applyEach,
@@ -40,7 +40,7 @@ import {
   validateTree,
   ValidationError,
 } from '../../public_api';
-import {SchemaImpl} from '../../src/schema/schema';
+import {SchemaImpl} from '../../core/src/schema/schema';
 
 describe('FieldNode', () => {
   it('can get a child of a key that exists', () => {

@@ -6,8 +6,8 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {computed, signal, Signal} from '@angular/core';
-import type {FormField} from '../directive/form_field';
+import {computed, signal, type Signal} from '../primitives/signals';
+import type {CoreFormFieldBinding} from '../api/structure';
 import type {Debouncer, DisabledReason} from '../api/types';
 import {DEBOUNCER} from './debounce';
 import type {FieldNode} from './node';
@@ -63,8 +63,8 @@ export class FieldNodeState {
     this.selfTouched.set(false);
   }
 
-  /** The {@link FormField} directives that bind this field to a UI control. */
-  readonly formFieldBindings = signal<readonly FormField<unknown>[]>([]);
+  /** The UI bindings attached to this field. */
+  readonly formFieldBindings = signal<readonly CoreFormFieldBinding[]>([]);
 
   constructor(private readonly node: FieldNode) {}
 

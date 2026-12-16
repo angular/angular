@@ -8,16 +8,13 @@
 
 import {
   computed,
-  DestroyableInjector,
-  Injector,
   linkedSignal,
-  ɵRuntimeError as RuntimeError,
-  Signal,
+  type Signal,
   untracked,
-  WritableSignal,
-} from '@angular/core';
+  type WritableSignal,
+} from '../primitives/signals';
 
-import {RuntimeErrorCode} from '../errors';
+import {createRuntimeError, FormRuntimeError, isDevMode, RuntimeErrorCode} from '../errors';
 
 import {LogicNode} from '../schema/logic_node';
 import type {FieldPathNode} from '../schema/path_node';
@@ -27,7 +24,8 @@ import type {FieldAdapter} from './field_adapter';
 import type {FormFieldManager} from './manager';
 import type {FieldNode, ParentFieldNode} from './node';
 
-const ORPHAN_TOKEN = Symbol(typeof ngDevMode !== 'undefined' && ngDevMode ? 'ORPHAN_TOKEN' : '');
+const ORPHAN_TOKEN = Symbol(isDevMode() ? 'ORPHAN_TOKEN' : '');
+const UNINITIALIZED_SCOPE = Symbol();
 const FALSE_SIGNAL = computed(() => false);
 
 /**
@@ -86,19 +84,18 @@ export abstract class FieldNodeStructure {
   // this to a shared symbol for all fields, rather than having a separate one per parent?
   readonly identitySymbol = Symbol();
 
-  /** Lazily initialized injector. Use the getter when an injection context is needed. */
-  private _injector: DestroyableInjector | undefined = undefined;
+  /** Lazily initialized child scope. Use the getter when a child scope is needed. */
+  private _scope: unknown = UNINITIALIZED_SCOPE;
 
   /** Cache whether any logic rules exist on children of this node. */
   private _anyChildHasLogic?: boolean;
 
-  /** Lazily initialized injector. */
-  get injector(): DestroyableInjector {
-    this._injector ??= Injector.create({
-      providers: [],
-      parent: this.fieldManager.injector,
-    }) as DestroyableInjector;
-    return this._injector;
+  /** Lazily initialized child scope created via the runtime adapter. */
+  get scope(): unknown {
+    if (this._scope === UNINITIALIZED_SCOPE) {
+      this._scope = this.fieldManager.adapter.createChildScope(this.fieldManager.scope);
+    }
+    return this._scope;
   }
 
   constructor(logic: LogicNode, node: FieldNode, createChildNode: ChildNodeCtor) {
@@ -211,7 +208,10 @@ export abstract class FieldNodeStructure {
 
   /** Destroys the field when it is no longer needed. */
   destroy(): void {
-    this._injector?.destroy();
+    if (this._scope !== UNINITIALIZED_SCOPE) {
+      this.fieldManager.adapter.destroyScope(this._scope);
+      this._scope = UNINITIALIZED_SCOPE;
+    }
   }
 
   /**
@@ -265,17 +265,19 @@ export abstract class FieldNodeStructure {
       const key = keyOrOrphan();
       if (key === ORPHAN_TOKEN) {
         if (identityInParent === undefined) {
-          throw new RuntimeError(
+          throw createRuntimeError(
+            this.fieldManager.adapter,
             RuntimeErrorCode.ORPHAN_FIELD_PROPERTY,
-            ngDevMode &&
+            isDevMode() &&
               `Orphan field, looking for property '${initialKeyInParent}' of ${getDebugName(
                 parent,
               )}`,
           );
         } else {
-          throw new RuntimeError(
+          throw createRuntimeError(
+            this.fieldManager.adapter,
             RuntimeErrorCode.ORPHAN_FIELD_NOT_FOUND,
-            ngDevMode && `Orphan field, can't find element in array ${getDebugName(parent)}`,
+            isDevMode() && `Orphan field, can't find element in array ${getDebugName(parent)}`,
           );
         }
       }
@@ -360,7 +362,7 @@ export abstract class FieldNodeStructure {
         // For object values in arrays, assign a synthetic identity. This will be used to
         // preserve the field instance even as this object moves around in the parent array.
         trackingKey = (childValue[this.identitySymbol] as TrackingKey) ??= Symbol(
-          ngDevMode ? `id:${globalId++}` : '',
+          isDevMode() ? `id:${globalId++}` : '',
         ) as TrackingKey;
       }
 
@@ -571,9 +573,9 @@ const ROOT_PATH_KEYS = computed<readonly string[]>(() => []);
  * do not have a parent. This signal will throw if it is read.
  */
 const ROOT_KEY_IN_PARENT = computed(() => {
-  throw new RuntimeError(
+  throw new FormRuntimeError(
     RuntimeErrorCode.ROOT_FIELD_NO_PARENT,
-    ngDevMode && 'The top-level field in the form has no parent.',
+    isDevMode() && 'The top-level field in the form has no parent.',
   );
 });
 

@@ -7,7 +7,7 @@
  */
 
 import {InjectionToken} from '@angular/core';
-import {FieldTree} from '../api/types';
+import {FieldTree} from '../../core/src/api/types';
 
 /** A function to register a signal form as a WebMCP tool. */
 export const REGISTER_WEBMCP_FORM = new InjectionToken<RegisterWebMcpForm>(

@@ -7,7 +7,7 @@
  */
 
 import {computed, signal} from '@angular/core';
-import {deepSignal} from '../../src/util/deep_signal';
+import {deepSignal} from '../../core/src/util/deep_signal';
 
 describe('deepSignal', () => {
   it('should allow reading and writing', () => {

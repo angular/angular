@@ -8,11 +8,14 @@ ng_project(
         [
             "*.ts",
             "src/**/*.ts",
+            "core/*.ts",
+            "core/src/**/*.ts",
         ],
     ),
     deps = [
         "//packages/common/http",
         "//packages/core",
+        "//packages/core/primitives/signals",
         "//packages/forms",
         "//packages/forms:node_modules/@standard-schema/spec",
     ],
@@ -23,5 +26,7 @@ filegroup(
     srcs = glob([
         "*.ts",
         "src/**/*.ts",
+        "core/*.ts",
+        "core/src/**/*.ts",
     ]) + ["PACKAGE.md"],
 )

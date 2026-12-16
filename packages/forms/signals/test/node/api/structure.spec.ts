@@ -9,7 +9,7 @@
 import {ApplicationRef, Injector, signal} from '@angular/core';
 import {TestBed} from '@angular/core/testing';
 import {apply, applyEach, form, required, schema} from '@angular/forms/signals';
-import {FieldNode} from '../../../src/field/node';
+import {FieldNode} from '../../../core/src/field/node';
 
 describe('structure APIs', () => {
   describe('apply', () => {
@@ -113,17 +113,17 @@ describe('structure APIs', () => {
     it('should keep children of materialized siblings lazy during cleanup', async () => {
       const data = signal({a: {b: 'test'}, unused: {nested: {value: 'test'}}});
       const f = form(data, {injector: TestBed.inject(Injector)});
-      const childA = f.a() as FieldNode;
+      const childA = f.a() as unknown as FieldNode;
 
       await TestBed.inject(ApplicationRef).whenStable();
 
-      const children = (f() as FieldNode).structure.materializedChildren();
+      const children = (f() as unknown as FieldNode).structure.materializedChildren();
       expect(children.map((child) => child.structure.keyInParent())).toEqual(['a', 'unused']);
       expect(children[0]).toBe(childA);
       expect(childA.structure.materializedChildren()).toEqual([]);
       expect(children[1].structure.materializedChildren()).toEqual([]);
 
-      const childB = f.a.b() as FieldNode;
+      const childB = f.a.b() as unknown as FieldNode;
       expect(childB.value()).toBe('test');
       expect(childA.structure.materializedChildren()).toEqual([childB]);
 
@@ -143,10 +143,13 @@ describe('structure APIs', () => {
       const firstField = f[0]();
       const secondField = f[1]();
       const firstNameField = f[0].name();
-      const secondStructure = (secondField as FieldNode).structure;
-      const destroyFirst = spyOn((firstField as FieldNode).structure, 'destroy').and.callThrough();
+      const secondStructure = (secondField as unknown as FieldNode).structure;
+      const destroyFirst = spyOn(
+        (firstField as unknown as FieldNode).structure,
+        'destroy',
+      ).and.callThrough();
       const destroyFirstName = spyOn(
-        (firstNameField as FieldNode).structure,
+        (firstNameField as unknown as FieldNode).structure,
         'destroy',
       ).and.callThrough();
       const destroySecond = spyOn(secondStructure, 'destroy').and.callThrough();

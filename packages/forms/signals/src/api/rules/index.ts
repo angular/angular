@@ -6,8 +6,8 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-export * from './disabled';
-export * from './hidden';
-export * from './metadata';
-export * from './readonly';
+export * from '../../../core/src/api/rules/disabled';
+export * from '../../../core/src/api/rules/hidden';
+export * from '../../../core/src/api/rules/metadata';
+export * from '../../../core/src/api/rules/readonly';
 export * from './validation';

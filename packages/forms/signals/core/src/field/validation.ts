@@ -6,7 +6,8 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {computed, Signal, untracked, ɵWritable} from '@angular/core';
+import {computed, type Signal, untracked, type Writable} from '../primitives/signals';
+import {isDevMode} from '../errors';
 import type {ValidationError} from '../api/rules/validation/validation_errors';
 import type {ReadonlyFieldTree, TreeValidationResult, ValidationResult} from '../api/types';
 import {isArray} from '../util/type_guards';
@@ -256,7 +257,7 @@ export class FieldValidationState implements ValidationState {
   );
 
   readonly parseErrors: Signal<ValidationError.WithFormField[]> = computed(
-    () => this.node.formFieldBindings().flatMap((field) => field.parseErrors()),
+    () => this.node.nodeState.formFieldBindings().flatMap((field) => field.parseErrors?.() ?? []),
     {equal: shallowArrayEquals},
   );
 
@@ -279,7 +280,7 @@ export class FieldValidationState implements ValidationState {
         ...child.errorSummary(),
       ]);
       // Sort by DOM order on client-side only.
-      if (typeof ngServerMode === 'undefined' || !ngServerMode) {
+      if (!this.node.structure.fieldManager.adapter.isServerMode?.()) {
         untracked(() => errors.sort(compareErrorPosition));
       }
       return errors;
@@ -365,10 +366,10 @@ export class FieldValidationState implements ValidationState {
    */
   readonly shouldSkipValidation = computed(
     () =>
+      this.node.structure.isOrphaned() ||
       this.node.hidden() ||
       this.node.disabled() ||
-      this.node.readonly() ||
-      this.node.structure.isOrphaned(),
+      this.node.readonly(),
   );
 }
 
@@ -385,25 +386,18 @@ function normalizeErrors<T extends ValidationResult>(error: T | readonly T[]): r
   return [error as T];
 }
 
-const AUTO_ASSIGNED_FIELD_TREE = Symbol(
-  typeof ngDevMode !== 'undefined' && ngDevMode ? 'AUTO_ASSIGNED_FIELD_TREE' : '',
-);
+const AUTO_ASSIGNED_FIELD_TREE = Symbol(isDevMode() ? 'AUTO_ASSIGNED_FIELD_TREE' : '');
 
 function attachFieldTree(
-  error: ɵWritable<ValidationError.WithOptionalFieldTree> & {[AUTO_ASSIGNED_FIELD_TREE]?: boolean},
+  error: Writable<ValidationError.WithOptionalFieldTree> & {[AUTO_ASSIGNED_FIELD_TREE]?: boolean},
   fieldTree: ReadonlyFieldTree<unknown>,
 ): void {
   if (!error.fieldTree) {
     error.fieldTree = fieldTree;
-    if (typeof ngDevMode !== 'undefined' && ngDevMode) {
+    if (isDevMode()) {
       Object.defineProperty(error, AUTO_ASSIGNED_FIELD_TREE, {value: true});
     }
-  } else if (
-    typeof ngDevMode !== 'undefined' &&
-    ngDevMode &&
-    error[AUTO_ASSIGNED_FIELD_TREE] &&
-    error.fieldTree !== fieldTree
-  ) {
+  } else if (isDevMode() && error[AUTO_ASSIGNED_FIELD_TREE] && error.fieldTree !== fieldTree) {
     throw new Error(
       'Attempting to assign different field trees to the same error object. ' +
         'This can happen if the same object is returned by different validation functions.',

@@ -8,8 +8,8 @@
 
 import {untracked} from '@angular/core';
 import {AbstractControl} from '@angular/forms';
-import {FieldState, FieldTree} from '../../../src/api/types';
-import {isArray, isObject} from '../../../src/util/type_guards';
+import {FieldState, FieldTree} from '../../../core/src/api/types';
+import {isArray, isObject} from '../../../core/src/util/type_guards';
 
 /**
  * Type utility that recursively unwraps the value type of a `FieldTree`.

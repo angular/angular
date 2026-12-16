@@ -7,7 +7,7 @@
  */
 
 import {type Provider} from '@angular/core';
-import type {FormFieldBinding} from '../api/types';
+import type {FormFieldBinding} from '../../core/src/api/types';
 import {SIGNAL_FORMS_CONFIG} from '../field/di';
 
 /**

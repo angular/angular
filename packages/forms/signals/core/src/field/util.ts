@@ -22,13 +22,13 @@ export function shortCircuitTrue(value: boolean): boolean {
 export function cast<T>(value: unknown): asserts value is T {}
 
 /**
- * A helper method allowing to get injector regardless of the options type.
- * @param options
+ * Executes `fn` synchronously within the runtime scope for the given field node options.
  */
-export function getInjectorFromOptions(options: FieldNodeOptions) {
+export function runInFieldScope<T>(options: FieldNodeOptions, fn: () => T): T {
   if (options.kind === 'root') {
-    return options.fieldManager.injector;
+    return options.fieldManager.adapter.runInScope(options.fieldManager.scope, fn);
   }
 
-  return options.parent.structure.root.structure.injector;
+  const rootStructure = options.parent.structure.root.structure;
+  return rootStructure.fieldManager.adapter.runInScope(rootStructure.scope, fn);
 }

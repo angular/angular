@@ -6,18 +6,11 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {
-  computed,
-  Signal,
-  untracked,
-  WritableSignal,
-  ɵRuntimeError as RuntimeError,
-} from '@angular/core';
-import {RuntimeErrorCode} from '../errors';
-import {type AbstractControl, ɵisAbstractControl as isAbstractControl} from '@angular/forms';
+import type {AbstractControl} from '@angular/forms';
+import {computed, type Signal, untracked, type WritableSignal} from '../primitives/signals';
+import {createRuntimeError, isDevMode, RuntimeErrorCode} from '../errors';
 import {
   CompatSchemaPath,
-  CompatFieldState,
   FieldContext,
   ReadonlyCompatFieldState,
   ReadonlyFieldState,
@@ -81,9 +74,10 @@ export class FieldNodeContext implements FieldContext<unknown> {
           stepsRemaining--;
           field = field.structure.parent;
           if (field === undefined) {
-            throw new RuntimeError(
+            throw createRuntimeError(
+              this.node.structure.fieldManager.adapter,
               RuntimeErrorCode.PATH_NOT_IN_FIELD_TREE,
-              ngDevMode && 'Path is not part of this field tree.',
+              isDevMode() && 'Path is not part of this field tree.',
             );
           }
         }
@@ -93,9 +87,10 @@ export class FieldNodeContext implements FieldContext<unknown> {
         for (let key of targetPathNode.keys) {
           field = field.structure.getChild(key);
           if (field === undefined) {
-            throw new RuntimeError(
+            throw createRuntimeError(
+              this.node.structure.fieldManager.adapter,
               RuntimeErrorCode.PATH_RESOLUTION_FAILED,
-              ngDevMode &&
+              isDevMode() &&
                 `Cannot resolve path .${targetPathNode.keys.join('.')} relative to field ${[
                   '<root>',
                   ...this.node.structure.pathKeys(),
@@ -137,9 +132,10 @@ export class FieldNodeContext implements FieldContext<unknown> {
     const key = this.key();
     // Assert that the parent is actually an array.
     if (!isArray(untracked(this.node.structure.parent!.value))) {
-      throw new RuntimeError(
+      throw createRuntimeError(
+        this.node.structure.fieldManager.adapter,
         RuntimeErrorCode.PARENT_NOT_ARRAY,
-        ngDevMode && 'Cannot access index, parent field is not an array.',
+        isDevMode() && 'Cannot access index, parent field is not an array.',
       );
     }
     // Return the key as a number if we are indeed inside an array field.
@@ -162,19 +158,15 @@ export class FieldNodeContext implements FieldContext<unknown> {
   stateOf<PValue>(
     p: SchemaPath<PValue, SchemaPathRules>,
   ): [PValue] extends [any] ? ReadonlyFieldState<PValue> : never;
-  stateOf<TModel>(p: SchemaPath<TModel, SchemaPathRules> | CompatSchemaPath<any>): any {
-    return this.resolve<TModel>(p as any)();
+  stateOf<PValue>(
+    p: SchemaPath<PValue, SchemaPathRules>,
+  ): [PValue] extends [any] ? ReadonlyFieldState<PValue> : never {
+    return this.resolve<PValue>(p)() as any;
   }
+
   readonly valueOf = <TValue>(p: SchemaPath<TValue, SchemaPathRules>) => {
     const result = this.resolve(p)().value();
-
-    if (isAbstractControl(result)) {
-      throw new RuntimeError(
-        RuntimeErrorCode.ABSTRACT_CONTROL_IN_FORM,
-        ngDevMode &&
-          `Tried to read an 'AbstractControl' value from a 'form()'. Did you mean to use 'compatForm()' instead?`,
-      );
-    }
+    this.node.structure.fieldManager.adapter.validateValueOf?.(result);
     return result;
   };
 }

@@ -8,17 +8,22 @@
 
 import {resource, ɵisPromise} from '@angular/core';
 import type {StandardSchemaV1} from '@standard-schema/spec';
-import type {LogicFn, ReadonlyFieldTree, SchemaPath, SchemaPathTree} from '../../types';
-import {createMetadataKey, metadata} from '../metadata';
+import type {
+  LogicFn,
+  ReadonlyFieldTree,
+  SchemaPath,
+  SchemaPathTree,
+} from '../../../../core/src/api/types';
+import {createMetadataKey, metadata} from '../../../../core/src/api/rules/metadata';
 import {validateAsync} from './validate_async';
-import {validateTree} from './validate_tree';
+import {validateTree} from '../../../../core/src/api/rules/validation/validate_tree';
 import {
   BaseNgValidationError,
   type ValidationErrorOptions,
   type WithFieldTree,
   type WithOptionalFieldTree,
   type WithoutFieldTree,
-} from './validation_errors';
+} from '../../../../core/src/api/rules/validation/validation_errors';
 
 /**
  * Utility type that removes a string index key when its value is `unknown`,

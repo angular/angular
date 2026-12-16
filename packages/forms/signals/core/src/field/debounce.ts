@@ -6,7 +6,7 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import type {Signal} from '@angular/core';
+import type {Signal} from '../primitives/signals';
 import {createMetadataKey, MetadataKey} from '../api/rules/metadata';
 import {Debouncer} from '../api/types';
 

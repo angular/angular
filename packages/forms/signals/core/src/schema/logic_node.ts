@@ -6,8 +6,7 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {ɵRuntimeError as RuntimeError} from '@angular/core';
-import {RuntimeErrorCode} from '../errors';
+import {FormRuntimeError, isDevMode, RuntimeErrorCode} from '../errors';
 
 import type {MetadataKey, ValidationError} from '../api/rules';
 import type {AsyncValidationResult, DisabledReason, LogicFn, ValidationResult} from '../api/types';
@@ -493,9 +492,9 @@ function getAllChildBuilders(
       ...(builder.children.has(key) ? [{builder: builder.getChild(key), predicates: []}] : []),
     ];
   } else {
-    throw new RuntimeError(
+    throw new FormRuntimeError(
       RuntimeErrorCode.UNKNOWN_BUILDER_TYPE,
-      ngDevMode && 'Unknown LogicNodeBuilder type',
+      isDevMode() && 'Unknown LogicNodeBuilder type',
     );
   }
 }
@@ -530,9 +529,9 @@ function createLogic(
   } else if (builder instanceof NonMergeableLogicNodeBuilder) {
     logic.mergeIn(builder.logic);
   } else {
-    throw new RuntimeError(
+    throw new FormRuntimeError(
       RuntimeErrorCode.UNKNOWN_BUILDER_TYPE,
-      ngDevMode && 'Unknown LogicNodeBuilder type',
+      isDevMode() && 'Unknown LogicNodeBuilder type',
     );
   }
   return logic;

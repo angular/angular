@@ -9,7 +9,7 @@
 import {Injector, signal} from '@angular/core';
 import {TestBed} from '@angular/core/testing';
 import {form, required} from '../../../../public_api';
-import {requiredError} from '../../../../src/api/rules/validation/validation_errors';
+import {requiredError} from '../../../../core/src/api/rules/validation/validation_errors';
 
 describe('required validator', () => {
   // Documented on `required()` and in guide/forms/signals/validation#required. `false` follows the
