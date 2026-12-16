@@ -249,10 +249,23 @@ If the `ngSrcset` attribute is present, `NgOptimizedImage` generates and sets th
 
 ### Disabling automatic srcset generation
 
-To disable srcset generation for a single image, you can add the `disableOptimizedSrcset` attribute on the image:
+To disable srcset generation for a single image, add the `disableOptimizedSrcset` attribute on the image:
 
 ```html
 <img ngSrc="about.jpg" disableOptimizedSrcset />
+```
+
+You can also combine `disableOptimizedSrcset` with a predefined `[srcset]` binding, such as when your backend returns pre-signed image URLs. `NgOptimizedImage` passes the `[srcset]` value through to the `<img>` element and uses it for `imagesrcset` on server-side preload `<link>` tags for `priority` images:
+
+```html
+<img
+  [ngSrc]="image.src"
+  [srcset]="image.srcset"
+  disableOptimizedSrcset
+  sizes="100vw"
+  priority
+  fill
+/>
 ```
 
 ### Disabling image lazy loading

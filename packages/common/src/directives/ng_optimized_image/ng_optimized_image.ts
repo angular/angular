@@ -448,7 +448,7 @@ export class NgOptimizedImage implements OnInit, OnChanges {
       }
       assertValidLoadingInput(this);
       assertValidDecodingInput(this);
-      if (!this.ngSrcset) {
+      if (!this.ngSrcset && !this.disableOptimizedSrcset) {
         assertNoComplexSizes(this);
       }
       assertValidPlaceholder(this, this.imageLoader);
@@ -709,7 +709,8 @@ export class NgOptimizedImage implements OnInit, OnChanges {
     } else if (this.disableOptimizedSrcset && this.srcset) {
       // A `[srcset]` binding is captured by the `srcset` input rather than reaching the DOM. When
       // the user opted out of optimized srcset generation, pass their value through unchanged.
-      this.setHostAttribute('srcset', this.srcset);
+      rewrittenSrcset = this.srcset;
+      this.setHostAttribute('srcset', rewrittenSrcset);
     }
     return rewrittenSrcset;
   }
