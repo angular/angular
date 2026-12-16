@@ -48,16 +48,7 @@ import {netlifyLoaderInfo} from './image_loaders/netlify_loader';
 import {LCPImageObserver} from './lcp_image_observer';
 import {PreconnectLinkChecker} from './preconnect_link_checker';
 import {PreloadLinkCreator} from './preload-link-creator';
-import {escapeCssUrl} from './url';
-
-/**
- * When a Base64-encoded image is passed as an input to the `NgOptimizedImage` directive,
- * an error is thrown. The image content (as a string) might be very long, thus making
- * it hard to read an error message if the entire string is included. This const defines
- * the number of characters that should be included into the error message. The rest
- * of the content is truncated.
- */
-const BASE64_IMG_MAX_LENGTH_IN_ERROR = 50;
+import {escapeCssUrl, isDataOrBlobUrl} from './url';
 
 /**
  * RegExpr to determine whether a src in a srcset is using width descriptors.
@@ -293,6 +284,9 @@ export class NgOptimizedImage implements OnInit, OnChanges {
    * Name of the source image.
    * Image name will be processed by the image loader and the final URL will be applied as the `src`
    * property of the image.
+   *
+   * `data:` and `blob:` URLs are applied as the `src` as is. They are not processed by the image
+   * loader and no `srcset` is generated for them.
    */
   @Input({required: true, transform: unwrapSafeUrl}) ngSrc!: string;
 
@@ -423,8 +417,6 @@ export class NgOptimizedImage implements OnInit, OnChanges {
       if (this.ngSrcset) {
         assertNoConflictingSrcset(this);
       }
-      assertNotBase64Image(this);
-      assertNotBlobUrl(this);
       if (this.fill) {
         assertEmptyWidthAndHeight(this);
         // This leaves the Angular zone to avoid triggering unnecessary change detection cycles when
@@ -461,8 +453,11 @@ export class NgOptimizedImage implements OnInit, OnChanges {
       });
 
       if (this.priority) {
-        const checker = this.injector.get(PreconnectLinkChecker);
-        checker.assertPreconnect(this.getRewrittenSrc(), this.ngSrc);
+        // There is no origin to connect to for `data:` and `blob:` URLs.
+        if (!isDataOrBlobUrl(this.ngSrc)) {
+          const checker = this.injector.get(PreconnectLinkChecker);
+          checker.assertPreconnect(this.getRewrittenSrc(), this.ngSrc);
+        }
 
         if (typeof ngServerMode !== 'undefined' && !ngServerMode) {
           const applicationRef = this.injector.get(ApplicationRef);
@@ -514,7 +509,13 @@ export class NgOptimizedImage implements OnInit, OnChanges {
       }
     }
 
-    if (typeof ngServerMode !== 'undefined' && ngServerMode && this.priority) {
+    // `data:` and `blob:` URLs are not preloaded, since there is no request to make for them.
+    if (
+      typeof ngServerMode !== 'undefined' &&
+      ngServerMode &&
+      this.priority &&
+      !isDataOrBlobUrl(this.ngSrc)
+    ) {
       const preloadLinkCreator = this.injector.get(PreloadLinkCreator);
       preloadLinkCreator.createPreloadLinkTag(
         this.renderer,
@@ -601,6 +602,11 @@ export class NgOptimizedImage implements OnInit, OnChanges {
   private callImageLoader(
     configWithoutCustomParams: Omit<ImageLoaderConfig, 'loaderParams'>,
   ): string {
+    // The content of a `data:` or `blob:` URL is already available on the client and can't be
+    // requested from the service that an image loader points to, so the URL is used as is.
+    if (isDataOrBlobUrl(configWithoutCustomParams.src)) {
+      return configWithoutCustomParams.src;
+    }
     let augmentedConfig: ImageLoaderConfig = configWithoutCustomParams;
     if (this.loaderParams) {
       augmentedConfig.loaderParams = this.loaderParams;
@@ -697,10 +703,12 @@ export class NgOptimizedImage implements OnInit, OnChanges {
     const rewrittenSrc = this.getRewrittenSrc();
     this.setHostAttribute('src', rewrittenSrc);
 
+    // There are no other sizes of a `data:` or `blob:` image to pick from.
+    const supportsSrcset = !isDataOrBlobUrl(this.ngSrc);
     let rewrittenSrcset: string | undefined = undefined;
-    if (this.ngSrcset) {
+    if (supportsSrcset && this.ngSrcset) {
       rewrittenSrcset = this.getRewrittenSrcset();
-    } else if (this.shouldGenerateAutomaticSrcset()) {
+    } else if (supportsSrcset && this.shouldGenerateAutomaticSrcset()) {
       rewrittenSrcset = this.getAutomaticSrcset();
     }
 
@@ -710,6 +718,10 @@ export class NgOptimizedImage implements OnInit, OnChanges {
       // A `[srcset]` binding is captured by the `srcset` input rather than reaching the DOM. When
       // the user opted out of optimized srcset generation, pass their value through unchanged.
       this.setHostAttribute('srcset', this.srcset);
+    } else if (!supportsSrcset && !this.srcset) {
+      // Remove the `srcset` that was generated for the previous value of `ngSrc`. The browser
+      // would otherwise keep rendering that image, because `srcset` takes precedence over `src`.
+      this.renderer.removeAttribute(this.imgElement, 'srcset');
     }
     return rewrittenSrcset;
   }
@@ -747,6 +759,10 @@ export class NgOptimizedImage implements OnInit, OnChanges {
   protected generatePlaceholder(placeholderInput: string | boolean): string | boolean | null {
     const {placeholderResolution} = this.config;
     if (placeholderInput === true) {
+      // An image loader can't provide a smaller version of a `data:` or `blob:` image.
+      if (isDataOrBlobUrl(this.ngSrc)) {
+        return null;
+      }
       return `url("${escapeCssUrl(
         this.callImageLoader({
           src: this.ngSrc,
@@ -845,25 +861,6 @@ function assertNoConflictingSrcset(dir: NgOptimizedImage) {
 }
 
 /**
- * Verifies that the `ngSrc` is not a Base64-encoded image.
- */
-function assertNotBase64Image(dir: NgOptimizedImage) {
-  let ngSrc = dir.ngSrc.trim();
-  if (ngSrc.startsWith('data:')) {
-    if (ngSrc.length > BASE64_IMG_MAX_LENGTH_IN_ERROR) {
-      ngSrc = ngSrc.substring(0, BASE64_IMG_MAX_LENGTH_IN_ERROR) + '...';
-    }
-    throw new RuntimeError(
-      RuntimeErrorCode.INVALID_INPUT,
-      `${imgDirectiveDetails(dir.ngSrc, false)} \`ngSrc\` is a Base64-encoded string ` +
-        `(${ngSrc}). NgOptimizedImage does not support Base64-encoded strings. ` +
-        `To fix this, disable the NgOptimizedImage directive for this element ` +
-        `by removing \`ngSrc\` and using a standard \`src\` attribute instead.`,
-    );
-  }
-}
-
-/**
  * Verifies that the 'sizes' only includes responsive values.
  */
 function assertNoComplexSizes(dir: NgOptimizedImage) {
@@ -950,22 +947,6 @@ function assertNoOversizedDataUrl(dir: NgOptimizedImage) {
         ),
       );
     }
-  }
-}
-
-/**
- * Verifies that the `ngSrc` is not a Blob URL.
- */
-function assertNotBlobUrl(dir: NgOptimizedImage) {
-  const ngSrc = dir.ngSrc.trim();
-  if (ngSrc.startsWith('blob:')) {
-    throw new RuntimeError(
-      RuntimeErrorCode.INVALID_INPUT,
-      `${imgDirectiveDetails(dir.ngSrc)} \`ngSrc\` was set to a blob URL (${ngSrc}). ` +
-        `Blob URLs are not supported by the NgOptimizedImage directive. ` +
-        `To fix this, disable the NgOptimizedImage directive for this element ` +
-        `by removing \`ngSrc\` and using a regular \`src\` attribute instead.`,
-    );
   }
 }
 

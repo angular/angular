@@ -17,6 +17,12 @@ export function isAbsoluteUrl(src: string): boolean {
   return /^https?:\/\//.test(src);
 }
 
+// Checks whether a URL is a `data:` or a `blob:` URL. The content of such an image is already
+// available on the client, so there is nothing to request from an image loader or a CDN.
+export function isDataOrBlobUrl(src: string): boolean {
+  return /^\s*(data|blob):/i.test(src);
+}
+
 // Given a URL, extract the hostname part.
 // If a URL is a relative one - the URL is returned as is.
 export function extractHostname(url: string): string {

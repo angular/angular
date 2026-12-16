@@ -364,45 +364,6 @@ describe('Image directive', () => {
       );
     });
 
-    it('should throw if `ngSrc` contains a Base64-encoded image (that starts with `data:`)', async () => {
-      setupTestingModule();
-
-      const template = '<img ngSrc="' + ANGULAR_LOGO_BASE64 + '" width="50" height="50">';
-      const fixture = createTestComponent(template);
-      await expectAsync(fixture.whenStable()).toBeRejectedWithError(
-        'NG02952: The NgOptimizedImage directive has detected that `ngSrc` ' +
-          'is a Base64-encoded string (data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDov...). ' +
-          'NgOptimizedImage does not support Base64-encoded strings. ' +
-          'To fix this, disable the NgOptimizedImage directive for this element ' +
-          'by removing `ngSrc` and using a standard `src` attribute instead.',
-      );
-    });
-
-    it('should throw if `ngSrc` contains a `blob:` URL', (done) => {
-      // Domino does not support canvas elements properly,
-      // so run this test only in a browser.
-      if (!isBrowser) {
-        done();
-        return;
-      }
-
-      const canvas = document.createElement('canvas');
-      canvas.toBlob(async function (blob) {
-        const blobURL = URL.createObjectURL(blob!);
-
-        setupTestingModule();
-
-        // Note: use RegExp to partially match the error message, since the blob URL
-        // is created dynamically, so it might be different for each invocation.
-        const errorMessageRegExp =
-          /NG02952: The NgOptimizedImage directive (.*?) has detected that `ngSrc` was set to a blob URL \(blob:/;
-        const template = '<img ngSrc="' + blobURL + '" width="50" height="50">';
-        const fixture = createTestComponent(template);
-        await expectAsync(fixture.whenStable()).toBeRejectedWithError(errorMessageRegExp);
-        done();
-      });
-    });
-
     it('should throw if `width` and `height` are not set', async () => {
       setupTestingModule();
 
@@ -782,6 +743,167 @@ describe('Image directive', () => {
       let nativeElement = fixture.nativeElement as HTMLElement;
       let img = nativeElement.querySelector('img')!;
       expect(img.src).toContain(`${IMG_BASE_URL}/javascript:alert`);
+    });
+  });
+
+  describe('`data:` and `blob:` URLs', () => {
+    const imageLoader = (config: ImageLoaderConfig) => {
+      const width = config.width ? `?w=${config.width}` : ``;
+      return `${IMG_BASE_URL}/${config.src}${width}`;
+    };
+
+    function createBlobUrl(): string {
+      const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"></svg>';
+      return URL.createObjectURL(new Blob([svg], {type: 'image/svg+xml'}));
+    }
+
+    it('should use a `data:` URL as the `src` without calling the image loader', async () => {
+      const imageLoaderSpy = jasmine.createSpy('imageLoader', imageLoader).and.callThrough();
+      setupTestingModule({imageLoader: imageLoaderSpy});
+
+      const template = `<img ngSrc="${ANGULAR_LOGO_BASE64}" width="50" height="50">`;
+      const fixture = createTestComponent(template);
+      await fixture.whenStable();
+
+      const img = fixture.nativeElement.querySelector('img')!;
+      expect(img.getAttribute('src')).toBe(ANGULAR_LOGO_BASE64);
+      expect(imageLoaderSpy).not.toHaveBeenCalled();
+    });
+
+    it('should use a `blob:` URL as the `src` without calling the image loader', async () => {
+      const blobUrl = createBlobUrl();
+      const imageLoaderSpy = jasmine.createSpy('imageLoader', imageLoader).and.callThrough();
+      setupTestingModule({imageLoader: imageLoaderSpy});
+
+      const template = `<img ngSrc="${blobUrl}" width="50" height="50">`;
+      const fixture = createTestComponent(template);
+      await fixture.whenStable();
+
+      const img = fixture.nativeElement.querySelector('img')!;
+      expect(img.getAttribute('src')).toBe(blobUrl);
+      expect(imageLoaderSpy).not.toHaveBeenCalled();
+      URL.revokeObjectURL(blobUrl);
+    });
+
+    it('should support `data:` URLs when no image loader is configured', async () => {
+      setupTestingModule({noLoader: true});
+
+      const template = `<img ngSrc="${ANGULAR_LOGO_BASE64}" width="50" height="50">`;
+      const fixture = createTestComponent(template);
+      await fixture.whenStable();
+
+      const img = fixture.nativeElement.querySelector('img')!;
+      expect(img.getAttribute('src')).toBe(ANGULAR_LOGO_BASE64);
+      expect(img.getAttribute('srcset')).toBeNull();
+    });
+
+    it('should not generate a `srcset`', async () => {
+      setupTestingModule({imageLoader});
+
+      const template = `
+        <img ngSrc="${ANGULAR_LOGO_BASE64}" width="50" height="50">
+        <img ngSrc="${ANGULAR_LOGO_BASE64}" width="50" height="50" sizes="100vw">
+        <img ngSrc="${ANGULAR_LOGO_BASE64}" width="50" height="50" ngSrcset="1x, 2x">
+      `;
+      const fixture = createTestComponent(template);
+      await fixture.whenStable();
+
+      const imgs: HTMLImageElement[] = Array.from(fixture.nativeElement.querySelectorAll('img'));
+      expect(imgs.length).toBe(3);
+      expect(imgs.map((img) => img.getAttribute('srcset'))).toEqual([null, null, null]);
+    });
+
+    it('should remove the generated `srcset` when `ngSrc` changes to a `data:` URL', async () => {
+      @Component({
+        template: `<img [ngSrc]="ngSrc()" width="300" height="300" />`,
+        imports: [NgOptimizedImage],
+      })
+      class TestComponent {
+        ngSrc = signal('img.png');
+      }
+      setupTestingModule({imageLoader, component: TestComponent});
+      const fixture = TestBed.createComponent(TestComponent);
+      await fixture.whenStable();
+
+      const img = fixture.nativeElement.querySelector('img')!;
+      expect(img.getAttribute('src')).toBe(`${IMG_BASE_URL}/img.png`);
+      expect(img.getAttribute('srcset')).toBe(
+        `${IMG_BASE_URL}/img.png?w=300 1x, ${IMG_BASE_URL}/img.png?w=600 2x`,
+      );
+
+      fixture.componentInstance.ngSrc.set(ANGULAR_LOGO_BASE64);
+      await fixture.whenStable();
+      expect(img.getAttribute('src')).toBe(ANGULAR_LOGO_BASE64);
+      expect(img.getAttribute('srcset')).toBeNull();
+
+      fixture.componentInstance.ngSrc.set('updatedImg.png');
+      await fixture.whenStable();
+      expect(img.getAttribute('src')).toBe(`${IMG_BASE_URL}/updatedImg.png`);
+      expect(img.getAttribute('srcset')).toBe(
+        `${IMG_BASE_URL}/updatedImg.png?w=300 1x, ${IMG_BASE_URL}/updatedImg.png?w=600 2x`,
+      );
+    });
+
+    it('should not request a placeholder from the image loader', async () => {
+      const imageLoaderSpy = jasmine.createSpy('imageLoader', imageLoader).and.callThrough();
+      setupTestingModule({imageLoader: imageLoaderSpy});
+
+      const template = `<img ngSrc="${ANGULAR_LOGO_BASE64}" width="50" height="50" placeholder>`;
+      const fixture = createTestComponent(template);
+      await fixture.whenStable();
+
+      const img = fixture.nativeElement.querySelector('img')!;
+      expect(parseInlineStyles(img).get('background-image')).toBeUndefined();
+      expect(imageLoaderSpy).not.toHaveBeenCalled();
+    });
+
+    it(
+      'should not log a warning about a missing preconnect link for a priority image',
+      withHead('', async () => {
+        // The warning is only logged on the client
+        if (!isBrowser) return;
+
+        setupTestingModule({imageLoader});
+
+        const consoleWarnSpy = spyOn(console, 'warn');
+        const template = `<img ngSrc="${ANGULAR_LOGO_BASE64}" width="50" height="50" priority>`;
+        const fixture = createTestComponent(template);
+        await fixture.whenStable();
+
+        expect(consoleWarnSpy).not.toHaveBeenCalled();
+      }),
+    );
+
+    describe('on a server', () => {
+      beforeEach(() => {
+        globalThis['ngServerMode'] = true;
+      });
+
+      afterEach(() => {
+        globalThis['ngServerMode'] = undefined;
+      });
+
+      it('should not create a preload `<link>` element for a priority image', async () => {
+        setupTestingModule({
+          imageLoader,
+          extraProviders: [{provide: PLATFORM_ID, useValue: PLATFORM_SERVER_ID}],
+        });
+
+        const template = `<img ngSrc="${ANGULAR_LOGO_BASE64}" width="50" height="50" priority>`;
+        const fixture = createTestComponent(template);
+        await fixture.whenStable();
+
+        const img = fixture.nativeElement.querySelector('img')!;
+        expect(img.getAttribute('src')).toBe(ANGULAR_LOGO_BASE64);
+
+        const head = TestBed.inject(DOCUMENT).head;
+        const preloadLinks: HTMLLinkElement[] = Array.from(
+          head.querySelectorAll('link[rel="preload"]'),
+        );
+        expect(
+          preloadLinks.filter((link) => link.getAttribute('href') === ANGULAR_LOGO_BASE64),
+        ).toEqual([]);
+      });
     });
   });
 

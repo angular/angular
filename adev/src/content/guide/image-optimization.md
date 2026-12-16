@@ -442,6 +442,14 @@ For a step-by-step process for migration from `background-image` to `NgOptimized
 
 The `ngSrc` attribute was chosen as the trigger for NgOptimizedImage due to technical considerations around how images are loaded by the browser. NgOptimizedImage makes programmatic changes to the `loading` attribute -- if the browser sees the `src` attribute before those changes are made, it will begin eagerly downloading the image file, and the loading changes will be ignored.
 
+### Can I use `data:` and `blob:` URLs with `ngSrc`?
+
+Yes. This is useful when the source of an image is only known at runtime, for example when showing a preview of a file selected by the user, or when the same `<img>` displays either a remote image or a locally generated one.
+
+The content of a `data:` or `blob:` URL is already available in the browser, so `NgOptimizedImage` sets the URL as the `src` of the image as is. The URL is not passed to the [image loader](#configuring-an-image-loader-for-ngoptimizedimage), no `srcset` is generated, and no [resource hints](#add-resource-hints) are checked or created for it. The other features of the directive, such as lazy loading and the enforced `width` and `height`, continue to apply.
+
+NOTE: Large `data:` URLs in templates increase the size of your JavaScript bundles and can't be cached separately by the browser. Prefer hosting static images instead.
+
 ### Why is a preconnect element not being generated for my image domain?
 
 Preconnect generation is performed based on static analysis of your application. That means that the image domain must be directly included in the loader parameter, as in the following example:
