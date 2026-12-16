@@ -11,6 +11,7 @@ import {
   type WritableSignal,
 } from '@angular/core';
 import type {ValidationError} from '../api/rules';
+import type {FieldState} from '../api/types';
 import {createParser} from '../util/parser';
 import {
   bindingUpdated,
@@ -32,9 +33,6 @@ import {
 } from './native';
 import {observeSelectMutations} from './select';
 
-/** Marks that a control has no edit of its own pending. `undefined` can be a control value. */
-const NO_OWN_EDIT = {};
-
 export function nativeControlCreate(
   host: ControlDirectiveHost,
   parent: FormField<unknown>,
@@ -46,9 +44,11 @@ export function nativeControlCreate(
   let updateMode = false;
   const input = parent.nativeFormElement;
 
-  // The value last read from this control, kept until the next update pass. The control already
-  // shows it, possibly as unfinished text (`60.`) that writing the value back would destroy.
-  let ownEdit: unknown = NO_OWN_EDIT;
+  // The field whose edit the control shows, possibly as unfinished text (`60.`) that writing the
+  // value back would destroy. Kept until another value is written to the control.
+  let ownEditState: FieldState<unknown> | undefined;
+  // The value read from that edit, kept until the next update pass. An edit is never `undefined`.
+  let ownEditValue: unknown;
 
   // TODO: (perf) ok to always create this?
   const parser = createParser(
@@ -56,8 +56,10 @@ export function nativeControlCreate(
     () => parent.state().value(),
     // Write to the buffered "control value"
     (rawValue: unknown) => {
-      ownEdit = rawValue;
-      parent.state().controlValue.set(rawValue);
+      const state = parent.state();
+      ownEditState = state;
+      ownEditValue = rawValue;
+      state.controlValue.set(rawValue);
     },
     // Our parse function doesn't care about the raw value that gets passed in,
     // It just reads the newly parsed value directly off the input element.
@@ -67,7 +69,8 @@ export function nativeControlCreate(
   parseErrorsSource.set(parser.errors);
   parent.onReset = () => {
     parser.reset();
-    ownEdit = NO_OWN_EDIT;
+    ownEditState = undefined;
+    ownEditValue = undefined;
     const value = parent.state().value();
     bindings['controlValue'] = value;
     setNativeControlValue(input, value);
@@ -144,10 +147,12 @@ export function nativeControlCreate(
     const radioValueChanged =
       input.type === 'radio' && bindingUpdated(bindings, 'radioValue', input.value);
 
-    const isOwnEdit = ownEdit !== NO_OWN_EDIT && Object.is(ownEdit, controlValue);
-    ownEdit = NO_OWN_EDIT;
+    const isOwnEdit = ownEditValue !== undefined && Object.is(ownEditValue, controlValue);
+    const showsOtherField = ownEditState !== undefined && ownEditState !== state;
+    ownEditValue = undefined;
 
-    if ((controlValueChanged && !isOwnEdit) || radioValueChanged) {
+    if ((controlValueChanged && !isOwnEdit) || radioValueChanged || showsOtherField) {
+      ownEditState = undefined;
       setNativeControlValue(input, controlValue);
     }
 

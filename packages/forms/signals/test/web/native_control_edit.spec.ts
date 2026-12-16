@@ -280,6 +280,32 @@ describe('editing a native control', () => {
     expect(input.value).toBe('2026-02-20');
   });
 
+  for (const when of ['before', 'after']) {
+    it(`should write the value of another field bound ${when} the update pass`, async () => {
+      @Component({
+        imports: [FormField],
+        template: `<input type="text" [formField]="field()" />`,
+      })
+      class SwitchedField {
+        readonly first = form(signal<number | null>(null));
+        readonly second = form(signal<number | null>(20));
+        readonly field = signal(this.first);
+      }
+      const {fixture, input} = await setup(SwitchedField);
+
+      type('20.0');
+      if (when === 'after') {
+        await fixture.whenStable();
+        expect(input.value).toBe('20.0');
+      }
+      fixture.componentInstance.field.set(fixture.componentInstance.second);
+      await fixture.whenStable();
+
+      expect(fixture.componentInstance.first().value()).toBe(20);
+      expect(input.value).toBe('20');
+    });
+  }
+
   it('should update a sibling control bound to the same field', async () => {
     @Component({
       imports: [FormField],
