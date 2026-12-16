@@ -1584,6 +1584,52 @@ describe('FieldNode', () => {
     });
   });
 
+  describe('controlValue', () => {
+    it('should follow the model when an object is set back to its previous value', () => {
+      const model = signal({name: 'foo'});
+      const f = form(model, {injector: TestBed.inject(Injector)});
+      expect(f.name().controlValue()).toBe('foo');
+
+      f.name().controlValue.set('bar');
+      model.set({name: 'foo'});
+
+      expect(f.name().value()).toBe('foo');
+      expect(f.name().controlValue()).toBe('foo');
+    });
+
+    it('should follow the model when a nested array is set back to its previous value', () => {
+      const model = signal({names: ['foo']});
+      const f = form(model, {injector: TestBed.inject(Injector)});
+      expect(f.names[0]().controlValue()).toBe('foo');
+
+      f.names[0]().controlValue.set('bar');
+      model.set({names: ['foo']});
+
+      expect(f.names[0]().value()).toBe('foo');
+      expect(f.names[0]().controlValue()).toBe('foo');
+    });
+
+    it('should not throw when the write removes the field from the model', async () => {
+      const model = signal({items: [{name: 'foo'}, {name: 'bar'}]});
+      const set = model.set;
+      model.set = ({items}) => set({items: items.filter(({name}) => name !== '')});
+      model.update = (updateFn) => model.set(updateFn(model()));
+      const f = form(model, {injector: TestBed.inject(Injector)});
+      const name = f.items[1].name();
+      expect(name.controlValue()).toBe('bar');
+
+      const errors: unknown[] = [];
+      const onRejection = (error: unknown) => errors.push(error);
+      process.on('unhandledRejection', onRejection);
+      name.controlValue.set('');
+      await new Promise((resolve) => setTimeout(resolve));
+      process.off('unhandledRejection', onRejection);
+
+      expect(model().items.map(({name}) => name)).toEqual(['foo']);
+      expect(errors).toEqual([]);
+    });
+  });
+
   describe('reset', () => {
     it('should propagate to descendants', () => {
       const model = signal({a: {b: 2}});

@@ -172,6 +172,32 @@ describe('ControlValueAccessor', () => {
     expect(control.writeCount).toBe(1); // Should still be 1 (No write-back!)
   });
 
+  it('should write to the CVA when the model is set back to its previous value', () => {
+    @Component({
+      imports: [CustomControl, FormField],
+      template: `<custom-control [formField]="f.name" />`,
+    })
+    class TestCmp {
+      readonly model = signal({name: 'foo'});
+      readonly f = form(this.model);
+      readonly control = viewChild.required(CustomControl);
+    }
+
+    const fixture = act(() => TestBed.createComponent(TestCmp));
+    const control = fixture.componentInstance.control();
+    const input = fixture.nativeElement.querySelector('input');
+
+    act(() => {
+      input.value = 'bar';
+      input.dispatchEvent(new Event('input'));
+      expect(control.value).toBe('bar');
+      fixture.componentInstance.model.set({name: 'foo'});
+    });
+
+    expect(fixture.componentInstance.f.name().value()).toBe('foo');
+    expect(control.value).toBe('foo');
+  });
+
   it('propagates parse errors from legacy NG_VALIDATORS to field', () => {
     const legacyErrors = signal<ValidationErrors | null>(null);
 

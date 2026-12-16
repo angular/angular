@@ -411,6 +411,14 @@ export class FieldNode implements FieldState<unknown> {
    */
   private sync() {
     this.value.set(this.controlValue());
+    // `value` is computed lazily for child fields. Read it now, so that `controlValue` is reset even
+    // if the model goes back to the previous value before anything else reads it. The write itself may
+    // have removed the field, e.g. if the model drops empty items.
+    untracked(() => {
+      if (!this.structure.isOrphaned()) {
+        this.value();
+      }
+    });
   }
 
   /**
