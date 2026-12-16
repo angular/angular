@@ -87,6 +87,8 @@ export {
   PristineChangeEvent,
   StatusChangeEvent,
   TouchedChangeEvent,
+  updateParentPristine as ɵupdateParentPristine,
+  updateParentTouched as ɵupdateParentTouched,
   ValueChangeEvent,
   ɵCoerceStrArrToNumArr,
   ɵGetProperty,
