@@ -8,9 +8,113 @@
 
 import MagicString, {SourceMap, type SourceMapOptions} from 'magic-string';
 import type {ExpressionPrinter, PrintedSnippet} from './output_ast_printer.js';
+import {isAbsolutePosixOrWindowsPath} from './types.js';
 
-/** Options for `OutputSourceMapBuilder.generateMap`, a subset of MagicString's. */
+/**
+ * Options for `ProcessedFile.generateSourceMap`, a subset of MagicString's.
+ *
+ * `source` names the processed file and defaults to its path. As MagicString does for `source`
+ * and for the sources of a `Bundle`, when `file` is given every source path (including the
+ * templates the compiled definitions map to) is made relative to the directory of `file`.
+ * Virtual IDs are opaque rather than paths, so they are kept verbatim.
+ */
 export type OutputSourceMapOptions = Pick<SourceMapOptions, 'file' | 'source' | 'includeContent'>;
+
+/** The `file` and `sources` names of a processed file's source map. */
+interface SourceMapNaming {
+  /** The map's `file`: the base name of `options.file`, as MagicString writes it. */
+  file: string | undefined;
+  /** The `sources` entry for a source URL. */
+  sourceName(url: string): string;
+}
+
+function sourceMapNaming(
+  filePath: string,
+  virtualSources: ReadonlySet<string>,
+  {file, source}: OutputSourceMapOptions,
+): SourceMapNaming {
+  const relativize = (url: string) => (file ? relativeToFileDirectory(file, url) : url);
+  const nameOf = (url: string) => (virtualSources.has(url) ? url : relativize(url));
+  // An explicit `source` is a name the caller chose, which MagicString treats as a path.
+  const ownName = source !== undefined ? relativize(source) : nameOf(filePath);
+  return {
+    file: file ? file.split(/[/\\]/).pop() : undefined,
+    sourceName: (url) => (url === filePath ? ownName : nameOf(url)),
+  };
+}
+
+/** Splits `p` into a normalized root (`''`, `'/'`, or uppercased `'C:'`) and collapsed segments. */
+function splitNormalizedPath(p: string): {root: string; parts: string[]} {
+  const normalized = p.replace(/\\/g, '/');
+  let root = '';
+  let rest = normalized;
+  if (isAbsolutePosixOrWindowsPath(normalized)) {
+    if (normalized.startsWith('/')) {
+      root = '/';
+      rest = normalized.slice(1);
+    } else {
+      root = normalized.slice(0, 2).toUpperCase();
+      rest = normalized.slice(3);
+    }
+  }
+  const parts: string[] = [];
+  for (const segment of rest.split('/')) {
+    if (segment === '' || segment === '.') {
+      continue;
+    }
+    if (segment === '..' && parts.length > 0 && parts[parts.length - 1] !== '..') {
+      parts.pop();
+    } else if (segment !== '..' || root === '') {
+      parts.push(segment);
+    }
+  }
+  return {root, parts};
+}
+
+/**
+ * `url` relative to the directory of `file`, as MagicString computes it for its `source` option.
+ * When `file` and `url` do not share a root (e.g. absolute vs. relative, different Windows drives,
+ * or a relative `file` that walks above `url`'s base without a known working directory), `url` is
+ * kept as is rather than producing a broken `..` path.
+ */
+function relativeToFileDirectory(file: string, url: string): string {
+  const from = splitNormalizedPath(file);
+  const to = splitNormalizedPath(url);
+  if (from.root !== to.root) {
+    return url;
+  }
+  from.parts.pop();
+  let common = 0;
+  while (
+    common < from.parts.length &&
+    common < to.parts.length &&
+    from.parts[common] === to.parts[common]
+  ) {
+    common++;
+  }
+  if (from.parts[common] === '..') {
+    return url;
+  }
+  return [...from.parts.slice(common).map(() => '..'), ...to.parts.slice(common)].join('/');
+}
+
+/**
+ * The source map of a file with nothing to compile, whose output is its original text. Without
+ * analysis metadata the kind of `filePath` is unknown, so it is named as a path.
+ */
+export function generateUnprocessedSourceMap(
+  s: MagicString,
+  filePath: string,
+  options: OutputSourceMapOptions = {},
+): SourceMap {
+  const naming = sourceMapNaming(filePath, new Set(), options);
+  const decoded = s.generateDecodedMap({
+    includeContent: options.includeContent,
+    // Disable high resolution source maps, because they use a lot of memory.
+    hires: 'boundary',
+  });
+  return new SourceMap({...decoded, file: naming.file, sources: [naming.sourceName(filePath)]});
+}
 
 /** A piece of compiled text spliced into the output, with the printed snippets it contains. */
 interface Insertion {
@@ -39,6 +143,8 @@ export class OutputSourceMapBuilder {
     private readonly printer: ExpressionPrinter,
     private readonly filePath: string,
     private readonly content: string,
+    /** Source URLs (the file itself, external templates) that are virtual IDs, not paths. */
+    private readonly virtualSources: ReadonlySet<string>,
   ) {}
 
   appendLeft(position: number, text: string): void {
@@ -54,19 +160,21 @@ export class OutputSourceMapBuilder {
   /** Generates the source map of `s.toString()`. */
   generateMap(options: OutputSourceMapOptions = {}): SourceMap {
     const output = this.s.toString();
-    const sourceName = options.source ?? this.filePath;
+    const naming = sourceMapNaming(this.filePath, this.virtualSources, options);
+    // `file` and `source` are left out: MagicString would treat `source` as a path even for a
+    // virtual ID, and the names of the other sources must be computed the same way anyway.
     const decoded = this.s.generateDecodedMap({
-      ...options,
+      includeContent: options.includeContent,
       // Disable high resolution source maps, because they use a lot of memory.
       hires: 'boundary',
     });
-    const sources = [...decoded.sources];
+    const sources = [naming.sourceName(this.filePath)];
     const sourcesContent: Array<string | null> | undefined =
       decoded.sourcesContent === undefined ? undefined : [...decoded.sourcesContent];
     const mappings = decoded.mappings;
 
     const sourceIndex = (url: string, content: string | null): number => {
-      const name = url === this.filePath ? sourceName : url;
+      const name = naming.sourceName(url);
       let index = sources.indexOf(name);
       if (index === -1) {
         index = sources.push(name) - 1;
@@ -118,7 +226,7 @@ export class OutputSourceMapBuilder {
     }
 
     return new SourceMap({
-      file: decoded.file,
+      file: naming.file,
       sources,
       sourcesContent: sourcesContent as string[] | undefined,
       names: decoded.names,

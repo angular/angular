@@ -98,10 +98,6 @@ function targetsDeclarationFile(
   return format !== undefined ? format === 'dts' : isDeclarationFilePath(target);
 }
 
-function isAbsolutePosixOrWindowsPath(p: string): boolean {
-  return p.startsWith('/') || /^[a-zA-Z]:\//.test(p);
-}
-
 /**
  * Whether `filePath` is a TypeScript/JavaScript source or a JSON file (e.g. a tsconfig), as
  * opposed to a template or stylesheet a component may read.
@@ -410,7 +406,7 @@ export class HybridCompiler {
     }
     if (options.rootDir !== undefined) {
       const norm = options.rootDir.replace(/\\/g, '/');
-      if (!isAbsolutePosixOrWindowsPath(norm)) {
+      if (!nga.isAbsolutePosixOrWindowsPath(norm)) {
         throw new Error(`'${options.rootDir}' in 'rootDir' must be an absolute path`);
       }
       this.rootDir = norm;
@@ -424,7 +420,7 @@ export class HybridCompiler {
     if (options.rootDirs) {
       this.rootDirs = options.rootDirs.map((d) => {
         const norm = d.replace(/\\/g, '/');
-        if (!isAbsolutePosixOrWindowsPath(norm)) {
+        if (!nga.isAbsolutePosixOrWindowsPath(norm)) {
           throw new Error(`'${d}' in 'rootDirs' must be an absolute path`);
         }
         return norm;

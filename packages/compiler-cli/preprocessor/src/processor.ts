@@ -106,7 +106,11 @@ import {analyzeForeignComponentFeatures} from './foreign_component.js';
 import {extractHmrMetadata, getHmrUpdateDeclaration} from './hmr.js';
 import type {IAnalyzer} from './hybrid_compiler.js';
 import {ExpressionPrinter, RawSource} from './output_ast_printer.js';
-import {OutputSourceMapBuilder, type OutputSourceMapOptions} from './output_source_map.js';
+import {
+  generateUnprocessedSourceMap,
+  OutputSourceMapBuilder,
+  type OutputSourceMapOptions,
+} from './output_source_map.js';
 import {Counter, SpanKind, type Tracer} from './perf.js';
 import {
   combineTcbContent,
@@ -168,6 +172,10 @@ const R3NgModuleMetadataKind = {Global: 0, Local: 1, Isolated: 2} as const;
 const R3SelectorScopeMode = {Inline: 0, SideEffect: 1, Omit: 2} as const;
 
 export interface ProcessedFile {
+  /**
+   * Edited view of the source file. Do not mutate in place: `HybridCompiler` caches and reuses
+   * `ProcessedFile` instances across incremental builds.
+   */
   magicString: MagicString;
   /**
    * Generates the source map of `magicString.toString()`. Unlike `magicString.generateMap()`,
@@ -189,15 +197,10 @@ export interface ProcessedFile {
 }
 
 /** The result for a file with nothing to compile, whose output is its original text. */
-function unprocessedFile(s: MagicString): ProcessedFile {
+function unprocessedFile(s: MagicString, filePath: string): ProcessedFile {
   return {
     magicString: s,
-    generateSourceMap: (options = {}) =>
-      s.generateMap({
-        ...options,
-        // Disable high resolution source maps, because they use a lot of memory.
-        hires: 'boundary',
-      }),
+    generateSourceMap: (options) => generateUnprocessedSourceMap(s, filePath, options),
   };
 }
 
@@ -353,7 +356,7 @@ export async function processFile(
 ): Promise<ProcessedFile> {
   const result = metadata || (await rawCtx.analyzer.getMetadataForFile(filePath));
   if (!result) {
-    return unprocessedFile(new MagicString(content));
+    return unprocessedFile(new MagicString(content), filePath);
   }
   const {parsedTemplates: templatesByClass} = getOrCreateFileAnalysis(rawCtx.fileCache, filePath);
   const resourceMap = new Map<string, nga.ResolvedResource | null>();
@@ -406,7 +409,17 @@ export async function processFile(
     format: result.format,
   });
   // Compiled text goes through `out` rather than `s` directly, so its source mappings survive.
-  const out = new OutputSourceMapBuilder(s, printer, filePath, content);
+  // Virtual IDs are opaque, so the source map must not rewrite them as paths.
+  const virtualSources = new Set<string>();
+  if (result.idKind === 'virtual') {
+    virtualSources.add(filePath);
+  }
+  for (const {component} of classes) {
+    if (component?.templateUrl?.idKind === 'virtual') {
+      virtualSources.add(component.templateUrl.resolvedPath);
+    }
+  }
+  const out = new OutputSourceMapBuilder(s, printer, filePath, content, virtualSources);
   const generateSourceMap = (options?: OutputSourceMapOptions) => out.generateMap(options);
 
   if (!ctx.emitDeclarationOnly) {
