@@ -44,11 +44,13 @@ export function nativeControlCreate(
   let updateMode = false;
   const input = parent.nativeFormElement;
 
-  // The field whose edit the control shows, possibly as unfinished text (`60.`) that writing the
-  // value back would destroy. Kept until another value is written to the control.
-  let ownEditState: FieldState<unknown> | undefined;
-  // The value read from that edit, kept until the next update pass. An edit is never `undefined`.
+  // The value last read from this control, kept until the next update pass. The control already
+  // shows it, possibly as unfinished text (`60.`) that writing the value back would destroy.
+  // An edit is never `undefined`.
   let ownEditValue: unknown;
+  // The field that edit was made in. Kept after the update pass if the write was skipped, as the
+  // text has to be replaced once the control is bound to another field, even one of equal value.
+  let ownEditState: FieldState<unknown> | undefined;
 
   // TODO: (perf) ok to always create this?
   const parser = createParser(
@@ -147,13 +149,18 @@ export function nativeControlCreate(
     const radioValueChanged =
       input.type === 'radio' && bindingUpdated(bindings, 'radioValue', input.value);
 
-    const isOwnEdit = ownEditValue !== undefined && Object.is(ownEditValue, controlValue);
-    const showsOtherField = ownEditState !== undefined && ownEditState !== state;
+    const hasEdit = ownEditValue !== undefined;
+    const isOwnEdit = hasEdit && ownEditState === state && Object.is(ownEditValue, controlValue);
+    // With a new edit the state may differ only because the app rebuilt the model in response, so
+    // the text is left alone unless the value changed.
+    const showsOtherField = !hasEdit && ownEditState !== undefined && ownEditState !== state;
     ownEditValue = undefined;
 
     if ((controlValueChanged && !isOwnEdit) || radioValueChanged || showsOtherField) {
       ownEditState = undefined;
       setNativeControlValue(input, controlValue);
+    } else if (hasEdit && !controlValueChanged) {
+      ownEditState = undefined;
     }
 
     updateMode = true;

@@ -306,6 +306,49 @@ describe('editing a native control', () => {
     });
   }
 
+  it('should keep typed text when the edited array item is rebuilt on input', async () => {
+    @Component({
+      imports: [FormField],
+      template: `
+        <div (input)="rebuild()">
+          @for (item of f; track $index) {
+            <input type="text" [formField]="item.name" />
+            <input type="number" step="any" [formField]="item.price" />
+          }
+        </div>
+      `,
+    })
+    class RebuiltItems {
+      readonly data = signal([{name: '', price: null as number | null}]);
+      readonly f = form(this.data);
+
+      rebuild() {
+        this.data.update((items) => items.map(({name, price}) => ({name: name.trim(), price})));
+      }
+    }
+    const {fixture, input} = await setup(RebuiltItems);
+    const price = host!.querySelectorAll('input')[1];
+
+    for (const key of 'Main hall') {
+      type(key);
+      await fixture.whenStable();
+    }
+    price.focus();
+    for (const key of '7.05') {
+      type(key);
+      await fixture.whenStable();
+    }
+    // A rebuild that does not come from an edit.
+    fixture.componentInstance.rebuild();
+    await fixture.whenStable();
+
+    expect(input.value).toBe('Main hall');
+    expect(price.value).toBe('7.05');
+    const [item] = fixture.componentInstance.data();
+    expect(item.name).toBe('Main hall');
+    expect(item.price).toBe(7.05);
+  });
+
   it('should update a sibling control bound to the same field', async () => {
     @Component({
       imports: [FormField],
