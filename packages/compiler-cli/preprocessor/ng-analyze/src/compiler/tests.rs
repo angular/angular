@@ -8999,6 +8999,64 @@ fn test_local_compilation_custom_decorators_diagnostic() {
 }
 
 #[test]
+fn test_explicit_compilation_mode_options_without_tsconfig() {
+    let source = r#"
+        import { Component } from '@angular/core';
+        import { customDecorator } from './some-where';
+
+        @customDecorator
+        @Component({
+            template: '',
+        })
+        export class Main {}
+    "#;
+    for (options, mode_name) in [
+        (
+            AnalyzerOptions {
+                local_compilation: Some(true),
+                ..Default::default()
+            },
+            "local compilation",
+        ),
+        (
+            AnalyzerOptions {
+                emit_declaration_only: Some(true),
+                ..Default::default()
+            },
+            "experimental declaration-only emission",
+        ),
+    ] {
+        let mut virtual_files = HashMap::new();
+        virtual_files.insert("/project/app.ts".to_string(), source.to_string());
+        let analyzer = Analyzer::new(AnalyzerOptions {
+            entry_points: Some(vec!["/project/app.ts".to_string()]),
+            optimize: Some(false),
+            virtual_files: Some(virtual_files),
+            ..options
+        })
+        .unwrap();
+        let iterator = analyzer.analyze().unwrap();
+        let chunk = futures::executor::block_on(iterator.next())
+            .unwrap()
+            .expect("chunk");
+        let meta = &chunk.files[0];
+        assert!(meta.classes.is_empty(), "{mode_name}: {:?}", meta.classes);
+        let custom_decorator_diags: Vec<_> = meta
+            .diagnostics
+            .iter()
+            .filter(|diag| diag.code == 1005)
+            .collect();
+        assert_eq!(custom_decorator_diags.len(), 1, "{:?}", meta.diagnostics);
+        assert_eq!(
+            custom_decorator_diags[0].message_text,
+            format!(
+                "In {mode_name} mode, Angular does not support custom decorators. Ensure all class decorators are from Angular."
+            )
+        );
+    }
+}
+
+#[test]
 fn test_failed_ngmodule_analysis_suppresses_wire_metadata_and_preserves_diagnostics() {
     let mut virtual_files = HashMap::new();
     virtual_files.insert(

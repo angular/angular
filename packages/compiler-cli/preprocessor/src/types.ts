@@ -194,6 +194,28 @@ export interface AnalyzerOptions {
    * `angularCompilerOptions._angularCoreVersion` (`false` below v19) when unset (default `true`).
    */
   implicitStandalone?: boolean;
+  /**
+   * ngtsc's local compilation mode (`angularCompilerOptions.compilationMode` of `'local'` or
+   * `'experimental-local'`). Only affects non-optimized analysis, where it:
+   * - reports each custom (non-Angular) class decorator (`NG1005`) and leaves the class out of
+   *   the results;
+   * - keeps `@NgModule` classes whose analysis failed in the results instead of omitting them.
+   *
+   * Falls back to the tsconfig's `compilationMode` when unset (default `false`).
+   */
+  localCompilation?: boolean;
+  /**
+   * ngtsc's experimental declaration-only emission (`emitDeclarationOnly` together with
+   * `angularCompilerOptions._experimentalAllowEmitDeclarationOnly`). Only affects non-optimized
+   * analysis, where it does everything `localCompilation` does and also:
+   * - resolves `@NgModule` `imports`/`exports` into isolated type tuples, reading the `.d.ts`
+   *   files they reference;
+   * - resolves host directives against ambient globals only;
+   * - reports inline input transforms whose first parameter is untyped or a rest parameter.
+   *
+   * Falls back to the tsconfig when unset (default `false`).
+   */
+  emitDeclarationOnly?: boolean;
   /** Configuration of the built-in file-system module resolution. */
   defaultHost?: DefaultHostConfig;
 }

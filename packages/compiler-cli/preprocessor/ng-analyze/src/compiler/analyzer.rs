@@ -613,8 +613,12 @@ impl EffectiveConfig {
         let implicit_standalone = options
             .implicit_standalone
             .unwrap_or(tsconfig.implicit_standalone);
-        let emit_declaration_only = tsconfig.emit_declaration_only;
-        let experimental_local_compilation = tsconfig.experimental_local_compilation;
+        let emit_declaration_only = options
+            .emit_declaration_only
+            .unwrap_or(tsconfig.emit_declaration_only);
+        let experimental_local_compilation = options
+            .local_compilation
+            .unwrap_or(tsconfig.experimental_local_compilation);
         let angular_core_compilation = options
             .angular_core_compilation
             .or(tsconfig.is_angular_core_compilation)
@@ -3728,6 +3732,8 @@ mod effective_config_tests {
         assert!(config.implicit_standalone);
         assert_eq!(config.r3_symbols_file, None);
         assert_eq!(config.angular_core_compilation, None);
+        assert!(!config.experimental_local_compilation);
+        assert!(!config.emit_declaration_only);
     }
 
     #[test]
@@ -3738,6 +3744,8 @@ mod effective_config_tests {
             strict_standalone: Some(true),
             implicit_standalone: Some(false),
             import_prefix_roots: Some(vec!["/app".to_string()]),
+            local_compilation: Some(true),
+            emit_declaration_only: Some(true),
             ..Default::default()
         })
         .unwrap();
@@ -3752,6 +3760,48 @@ mod effective_config_tests {
         assert!(config.strict_standalone);
         assert!(!config.implicit_standalone);
         assert_eq!(config.import_prefix_roots, paths(&["/app"]));
+        assert!(config.experimental_local_compilation);
+        assert!(config.emit_declaration_only);
+    }
+
+    #[test]
+    fn explicit_compilation_modes_win_over_tsconfig() {
+        let physical: Arc<dyn crate::physical_fs::PhysicalFs> =
+            Arc::new(crate::physical_fs::default_physical_fs());
+        let fs = OverlayFileSystem::new_with_allowed_sources_and_fs(None, physical);
+        fs.upsert_file(
+            PathBuf::from("/modes/tsconfig.json"),
+            r#"{
+                "compilerOptions": {"emitDeclarationOnly": true},
+                "angularCompilerOptions": {
+                    "compilationMode": "local",
+                    "_experimentalAllowEmitDeclarationOnly": true
+                }
+            }"#
+            .to_string(),
+        );
+        let resolve_modes = |options: AnalyzerOptions| {
+            EffectiveConfig::resolve(
+                AnalyzerOptions {
+                    tsconfig_path: Some("/modes/tsconfig.json".to_string()),
+                    ..options
+                },
+                &fs,
+            )
+            .unwrap()
+        };
+
+        let from_tsconfig = resolve_modes(AnalyzerOptions::default());
+        assert!(from_tsconfig.experimental_local_compilation);
+        assert!(from_tsconfig.emit_declaration_only);
+
+        let explicit = resolve_modes(AnalyzerOptions {
+            local_compilation: Some(false),
+            emit_declaration_only: Some(false),
+            ..Default::default()
+        });
+        assert!(!explicit.experimental_local_compilation);
+        assert!(!explicit.emit_declaration_only);
     }
 
     #[test]

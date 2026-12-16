@@ -20,6 +20,7 @@ import {
 import type {PerfSummary, RustSummary, TraceEvent} from '../src/perf.js';
 import {SidecarAnalyzer} from '../src/analyzer_sidecar.js';
 import {HOST_ERROR_CODE} from '../src/diagnostic.js';
+import {ErrorCode} from '../src/error_code.js';
 import {createHybridCompiler, HybridCompiler, type IAnalyzer} from '../src/hybrid_compiler.js';
 import type {AnalysisResult} from '../src/types.js';
 import {run} from '../ngp.js';
@@ -132,6 +133,57 @@ describe('ngp CLI (main.ts)', () => {
     expect(compiler.isClosureCompilerEnabled).toBe(true);
     expect(compiler.workspaceName).toBe('my_ws');
     expect(compiler.rootDir).toBe('/workspace');
+  });
+
+  it('merges explicit compilerOptions overrides over innerAnalyzer options without clearing on undefined', () => {
+    const fakeAnalyzer = {
+      getCompilerOptions: () => ({
+        workspaceName: 'from_tsconfig',
+        preserveWhitespaces: true,
+        supportTestBed: false,
+        externalRuntimeStyles: true,
+      }),
+      close: () => {},
+    } as unknown as IAnalyzer;
+    const compiler = createHybridCompiler(fakeAnalyzer, {
+      compilerOptions: {
+        workspaceName: 'override_ws',
+        supportTestBed: undefined,
+        supportJitMode: false,
+        _enableHmr: true,
+        compilationMode: 'full',
+        rootDirs: ['/workspace/src', '/workspace/gen'],
+      },
+    });
+    expect(compiler.workspaceName).toBe('override_ws');
+    expect(compiler.templateParseOptions.preserveWhitespaces).toBe(true);
+    expect(compiler.supportTestBed).toBe(false);
+    expect(compiler.supportJitMode).toBe(false);
+    expect(compiler.externalRuntimeStyles).toBe(true);
+    expect(compiler.enableHmr).toBe(true);
+    expect(compiler.compilationMode).toBe('full');
+    expect(compiler.optimize).toBe(true);
+    expect(compiler.rootDirs).toEqual(['/workspace/src', '/workspace/gen']);
+  });
+
+  it('configures HybridCompiler from compilerOptions when innerAnalyzer returns none', () => {
+    const fakeAnalyzer = {
+      getCompilerOptions: () => ({}),
+      close: () => {},
+    } as unknown as IAnalyzer;
+    const compiler = createHybridCompiler(fakeAnalyzer, {
+      compilerOptions: {
+        externalRuntimeStyles: true,
+        strictTemplates: false,
+        extendedDiagnostics: {defaultCategory: 'error'},
+      },
+    });
+    expect(compiler.externalRuntimeStyles).toBe(true);
+    expect(compiler.optionDiagnostics).toEqual([
+      jasmine.objectContaining({
+        code: ErrorCode.CONFIG_EXTENDED_DIAGNOSTICS_IMPLIES_STRICT_TEMPLATES,
+      }),
+    ]);
   });
 
   it('creates an incremental HybridCompiler unless incremental is false', () => {

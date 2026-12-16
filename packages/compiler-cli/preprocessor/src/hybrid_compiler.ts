@@ -219,6 +219,28 @@ export interface HybridCompilerOptions {
 
 /** Options for {@link createHybridCompiler}. */
 export interface CreateHybridCompilerOptions {
+  /**
+   * Compiler options merged shallowly over those returned by `innerAnalyzer.getCompilerOptions()`
+   * (keys with `undefined` values are ignored so they do not clear analyzer-provided values).
+   * Useful both for overriding tsconfig settings and for host-only analyzers that do not read a
+   * tsconfig.
+   *
+   * These only configure the `HybridCompiler`; the analyzer reads its own settings from its
+   * tsconfig or `AnalyzerOptions`. Options that affect analysis must be given to the analyzer:
+   *
+   * - Read only by the analyzer, so they have no effect here: `strictStandalone`,
+   *   `strictInjectionParameters`, `compileNonExportedClasses`, `generateExtraImportsInLocalMode`,
+   *   `_angularCoreVersion` (`implicitStandalone`), and `_useHostForImportGeneration` /
+   *   `_useHostForImportAndAliasGeneration` (`useHostForImportGeneration`).
+   * - Read by both, so they must agree: `_enableHmr` (`enableHmr`), `_compilePoisonedComponents`
+   *   (`usePoisonedData`), `_isAngularCoreCompilation` (`angularCoreCompilation`),
+   *   `compilationMode` (`localCompilation` when `'local'` or `'experimental-local'`), and
+   *   `emitDeclarationOnly` (`emitDeclarationOnly`; here it also requires
+   *   `_experimentalAllowEmitDeclarationOnly: true`, whereas `AnalyzerOptions.emitDeclarationOnly`
+   *   does not). `workspaceName` and `rootDirs` also matter to the analyzer when it uses
+   *   host-style import generation (`workspaceName`, `importPrefixRoots`).
+   */
+  compilerOptions?: NgpCompilerOptions;
   optimize?: boolean;
   rootDir?: string;
   enableTemplateTypeChecker?: boolean;
@@ -226,51 +248,69 @@ export interface CreateHybridCompilerOptions {
   tracer?: Tracer;
 }
 
+function mergeCompilerOptions(
+  base: NgpCompilerOptions | undefined,
+  overrides: NgpCompilerOptions | undefined,
+): NgpCompilerOptions {
+  if (!overrides) {
+    return base ?? {};
+  }
+  const defined = Object.fromEntries(
+    Object.entries(overrides).filter(([, value]) => value !== undefined),
+  );
+  return {...base, ...defined};
+}
+
 /**
- * Creates a configured {@link HybridCompiler} using compiler options read from `innerAnalyzer`.
+ * Creates a configured {@link HybridCompiler} using compiler options read from `innerAnalyzer`,
+ * merged with any explicit `options.compilerOptions` overrides.
  */
 export function createHybridCompiler(
   innerAnalyzer: IAnalyzer,
   options: CreateHybridCompilerOptions = {},
 ): HybridCompiler {
-  const angularCompilerOptions = innerAnalyzer.getCompilerOptions?.();
-  const optionDiagnostics = verifyCompilerOptions(angularCompilerOptions ?? {});
+  const angularCompilerOptions = mergeCompilerOptions(
+    innerAnalyzer.getCompilerOptions?.(),
+    options.compilerOptions,
+  );
+  const optionDiagnostics = verifyCompilerOptions(angularCompilerOptions);
   const tcbConfig = buildTypeCheckingConfig(
     angularCompilerOptions,
     options.enableTemplateTypeChecker,
   );
-  const isClosureCompilerEnabled = angularCompilerOptions?.annotateForClosureCompiler === true;
+  const isClosureCompilerEnabled = angularCompilerOptions.annotateForClosureCompiler === true;
   const emitDeclarationOnly =
-    angularCompilerOptions?.emitDeclarationOnly === true &&
-    angularCompilerOptions?._experimentalAllowEmitDeclarationOnly === true;
+    angularCompilerOptions.emitDeclarationOnly === true &&
+    angularCompilerOptions._experimentalAllowEmitDeclarationOnly === true;
   const onlyPublishPublicTypingsForNgModules =
-    angularCompilerOptions?.onlyPublishPublicTypingsForNgModules === true;
-  const workspaceName = angularCompilerOptions?.workspaceName || undefined;
-  const rootDirs = angularCompilerOptions?.rootDirs;
-  const enableHmr = angularCompilerOptions?._enableHmr;
+    angularCompilerOptions.onlyPublishPublicTypingsForNgModules === true;
+  const workspaceName = angularCompilerOptions.workspaceName || undefined;
+  const rootDirs = angularCompilerOptions.rootDirs;
+  const enableHmr = angularCompilerOptions._enableHmr;
   const optimize = options.optimize ?? false;
-  const compilationMode = resolveCompilationMode(angularCompilerOptions ?? {}, {optimize});
+  const compilationMode = resolveCompilationMode(angularCompilerOptions, {optimize});
 
   return new HybridCompiler(innerAnalyzer, {
     optimize: compilationMode !== 'local',
     compilationMode,
     tcbConfig,
     optionDiagnostics,
-    legacyOptionalChaining: angularCompilerOptions?.legacyOptionalChaining,
+    legacyOptionalChaining: angularCompilerOptions.legacyOptionalChaining,
     isClosureCompilerEnabled,
-    onlyExplicitDeferDependencyImports: angularCompilerOptions?.onlyExplicitDeferDependencyImports,
-    enableTemplateSourceLocations: angularCompilerOptions?.enableTemplateSourceLocations,
+    externalRuntimeStyles: angularCompilerOptions.externalRuntimeStyles,
+    onlyExplicitDeferDependencyImports: angularCompilerOptions.onlyExplicitDeferDependencyImports,
+    enableTemplateSourceLocations: angularCompilerOptions.enableTemplateSourceLocations,
     emitDeclarationOnly,
     onlyPublishPublicTypingsForNgModules,
-    forbidOrphanComponents: angularCompilerOptions?.forbidOrphanComponents,
-    supportJitMode: angularCompilerOptions?.supportJitMode !== false,
-    preserveWhitespaces: angularCompilerOptions?.preserveWhitespaces,
-    supportTestBed: angularCompilerOptions?.supportTestBed,
-    enableI18nLegacyMessageIdFormat: angularCompilerOptions?.enableI18nLegacyMessageIdFormat,
-    i18nUseExternalIds: angularCompilerOptions?.i18nUseExternalIds,
-    i18nNormalizeLineEndingsInICUs: angularCompilerOptions?.i18nNormalizeLineEndingsInICUs,
+    forbidOrphanComponents: angularCompilerOptions.forbidOrphanComponents,
+    supportJitMode: angularCompilerOptions.supportJitMode !== false,
+    preserveWhitespaces: angularCompilerOptions.preserveWhitespaces,
+    supportTestBed: angularCompilerOptions.supportTestBed,
+    enableI18nLegacyMessageIdFormat: angularCompilerOptions.enableI18nLegacyMessageIdFormat,
+    i18nUseExternalIds: angularCompilerOptions.i18nUseExternalIds,
+    i18nNormalizeLineEndingsInICUs: angularCompilerOptions.i18nNormalizeLineEndingsInICUs,
     i18nPreserveWhitespaceForLegacyExtraction:
-      angularCompilerOptions?.i18nPreserveWhitespaceForLegacyExtraction,
+      angularCompilerOptions.i18nPreserveWhitespaceForLegacyExtraction,
     enableHmr,
     rootDir: options.rootDir,
     workspaceName,
