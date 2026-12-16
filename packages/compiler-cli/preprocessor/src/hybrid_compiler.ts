@@ -401,15 +401,12 @@ export class HybridCompiler {
   private readonly pendingVerification = new Map<string, ProcessedFile>();
   private readonly knownResources = new Set<string>();
   private readonly knownVirtualFiles = new Set<string>();
-  private readonly templateStyleLinkOwners = new ResourceOwnerIndex();
   /**
-   * Inputs of `transformStylesheet` that the fingerprint does not cover once they are unchanged on
-   * disk: the dependencies it reported, plus the decorator `styleUrls` and external templates
-   * whose stylesheets it was given. Invalidating one re-runs the transform for its owners.
+   * Resources read while processing each file whose invalidation must drop its cached output even
+   * when unchanged on disk: template `<link>` stylesheets, plus (when `transformStylesheet` is set)
+   * reported dependencies, external `templateUrl`s, and inlined `styleUrls`.
    */
-  private readonly transformInputOwners = new ResourceOwnerIndex();
-  /** Files that passed at least one stylesheet to `transformStylesheet` when last processed. */
-  private readonly transformedStyleFiles = new Set<string>();
+  private readonly processedResourceOwners = new ResourceOwnerIndex();
   private readonly unresolvedTemplateStyleFiles = new Set<string>();
   private readonly metadataByFile = new Map<string, nga.AnalysisResult>();
   private readonly knownFormats = new Map<string, nga.ModuleFormat>();
@@ -673,9 +670,7 @@ export class HybridCompiler {
     this.processedFiles.delete(filePath);
     this.currentProcessedFiles.delete(filePath);
     this.currentProcessErrors.delete(filePath);
-    this.templateStyleLinkOwners.delete(filePath);
-    this.transformInputOwners.delete(filePath);
-    this.transformedStyleFiles.delete(filePath);
+    this.processedResourceOwners.delete(filePath);
     this.unresolvedTemplateStyleFiles.delete(filePath);
     this.ngContentSignatureByFile.delete(filePath);
     this.jsDirtyFiles.delete(filePath);
@@ -928,11 +923,11 @@ export class HybridCompiler {
       const invalidated = await this.analyzer.clearResolutionCache();
       this.dropProcessedOutput(this.unresolvedTemplateStyleFiles);
       // The transform resolves its own inputs (e.g. Sass `@use` of a package), which the flush may
-      // also have changed. That includes files whose transform failed, which never recorded that
-      // they transform styles.
-      this.dropProcessedOutput(this.transformedStyleFiles);
+      // also have changed. Dropping every tracked file also retries previously failed transforms
+      // (already recorded in `lastChunkByFile`).
       if (this.transformStylesheet !== undefined) {
-        this.dropProcessedOutput(this.currentProcessErrors.keys());
+        this.processedFiles.clear();
+        this.dropProcessedOutput(this.lastChunkByFile.keys());
       }
       // The flush also evicts declaration files that resolved their own re-exports. None of them
       // changed, and recording one would make the tracker start over and re-emit every file. The
@@ -1011,12 +1006,12 @@ export class HybridCompiler {
           this.jsDirtyFiles.add(knownTs);
         }
       }
-      this.dropProcessedOutput(this.templateStyleLinkOwners.ownersOf(filePath));
-      // Owners whose transform read the update, whether or not its text changed. Files the
-      // analyzer then reports as stale only through a dependency reuse their output by fingerprint.
-      this.dropProcessedOutput(this.transformInputOwners.ownersOf(filePath));
+      // Owners whose processed output (template `<link>` or `transformStylesheet`) read the update,
+      // whether or not its text changed. Files the analyzer then reports as stale only through a
+      // dependency reuse their output by fingerprint.
+      this.dropProcessedOutput(this.processedResourceOwners.ownersOf(filePath));
       if (hostPath !== filePath) {
-        this.dropProcessedOutput(this.transformInputOwners.ownersOf(hostPath));
+        this.dropProcessedOutput(this.processedResourceOwners.ownersOf(hostPath));
       }
       this.invalidateCachedFile(filePath);
       if (updateType === nga.FileUpdateType.Deleted) {
@@ -1203,9 +1198,7 @@ export class HybridCompiler {
         this.metadataByFile.clear();
         this.lastChunkByFile.clear();
         this.processedFiles.clear();
-        this.templateStyleLinkOwners.clear();
-        this.transformInputOwners.clear();
-        this.transformedStyleFiles.clear();
+        this.processedResourceOwners.clear();
         this.unresolvedTemplateStyleFiles.clear();
         this.analysisDiagnosticsBySource.clear();
         this.processedDiagnosticsBySource.clear();
@@ -1243,9 +1236,7 @@ export class HybridCompiler {
           this.currentProcessedFiles.delete(filePath);
           this.currentProcessErrors.delete(filePath);
           this.processedFiles.delete(filePath);
-          this.templateStyleLinkOwners.delete(filePath);
-          this.transformInputOwners.delete(filePath);
-          this.transformedStyleFiles.delete(filePath);
+          this.processedResourceOwners.delete(filePath);
           this.unresolvedTemplateStyleFiles.delete(filePath);
           this.replaceDiagnostics(this.processedDiagnosticsBySource, filePath, []);
           this.recordForIncrementalEmit(fileResult, chunkContext, undefined);
@@ -1568,7 +1559,7 @@ export class HybridCompiler {
             fresh.stylesheetDependencies,
           );
         }
-        processed = this.rememberProcessed(normPath, fingerprint, fresh);
+        processed = this.rememberProcessed(normPath, result, fingerprint, fresh);
       }
       this.recordProcessedDiagnostics(normPath, processed);
       return processed;
@@ -1648,6 +1639,7 @@ export class HybridCompiler {
 
   private rememberProcessed(
     filePath: string,
+    result: nga.AnalysisResult | null | undefined,
     fingerprint: string | null,
     processed: ProcessedFile,
   ): ProcessedFile {
@@ -1656,29 +1648,40 @@ export class HybridCompiler {
       this.pendingVerification.delete(filePath);
       assertSameProcessedOutput(filePath, reusable, processed);
     }
+    const ownedResources: string[] = [];
     if (processed.referencedStyleFiles && processed.referencedStyleFiles.length > 0) {
-      this.templateStyleLinkOwners.set(filePath, processed.referencedStyleFiles);
+      ownedResources.push(...processed.referencedStyleFiles);
       for (const styleFile of processed.referencedStyleFiles) {
         this.knownResources.add(styleFile);
       }
       for (const virtualStyleFile of processed.referencedVirtualStyleFiles ?? []) {
         this.knownVirtualFiles.add(virtualStyleFile);
       }
-    } else {
-      this.templateStyleLinkOwners.delete(filePath);
     }
-    for (const dep of processed.stylesheetDependencies ?? []) {
-      this.knownResources.add(dep);
+    if (processed.stylesheetDependencies && processed.stylesheetDependencies.length > 0) {
+      ownedResources.push(...processed.stylesheetDependencies);
+      for (const dep of processed.stylesheetDependencies) {
+        this.knownResources.add(dep);
+      }
     }
-    this.transformInputOwners.set(filePath, [
-      ...(processed.stylesheetDependencies ?? []),
-      ...(processed.transformedStyleResources ?? []),
-    ]);
-    if (processed.hasTransformedStyles) {
-      this.transformedStyleFiles.add(filePath);
-    } else {
-      this.transformedStyleFiles.delete(filePath);
+    if (this.transformStylesheet !== undefined && result) {
+      for (const {component} of result.classes) {
+        if (!component) {
+          continue;
+        }
+        if (component.templateUrl?.resolvedPath) {
+          ownedResources.push(component.templateUrl.resolvedPath);
+        }
+        if (!this.externalRuntimeStyles) {
+          for (const styleUrl of component.styleUrls ?? []) {
+            if (!styleUrl.isMissing && styleUrl.resolvedPath) {
+              ownedResources.push(styleUrl.resolvedPath);
+            }
+          }
+        }
+      }
     }
+    this.processedResourceOwners.set(filePath, ownedResources);
     if (processed.hasUnresolvedStyleLinks) {
       this.unresolvedTemplateStyleFiles.add(filePath);
     } else {
@@ -1809,12 +1812,7 @@ export class HybridCompiler {
     if (!this.incrementalEnabled || !result) {
       return;
     }
-    const templateStyles = this.templateStyleLinkOwners.resourcesOf(result.filePath);
-    const styleDeps = this.transformInputOwners.resourcesOf(result.filePath);
-    const extraResources =
-      templateStyles && styleDeps
-        ? [...templateStyles, ...styleDeps]
-        : (templateStyles ?? styleDeps);
+    const extraResources = this.processedResourceOwners.resourcesOf(result.filePath);
     this.incremental.recordFile(
       result,
       this.fileCache.get(result.filePath)?.preparedTcbData?.boundTargetMap,
