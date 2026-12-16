@@ -58,11 +58,11 @@ import {Params} from './shared';
 import {StateManager} from './statemanager/state_manager';
 import {UrlHandlingStrategy} from './url_handling_strategy';
 import {
-  containsTree, // 3p-only
-  exactMatchOptions, // 3p-only
-  IsActiveMatchOptions, // 3p-only
+  containsTree,
+  exactMatchOptions,
+  IsActiveMatchOptions,
   isUrlTree,
-  subsetMatchOptions, // 3p-only
+  subsetMatchOptions,
   UrlSegmentGroup,
   UrlSerializer,
   UrlTree,
