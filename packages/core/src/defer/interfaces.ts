@@ -307,7 +307,7 @@ export interface LDeferBlockDetails extends Array<unknown> {
   /**
    * A set of callbacks to be invoked once the main content is rendered.
    */
-  [ON_COMPLETE_FNS]: VoidFunction[] | null;
+  [ON_COMPLETE_FNS]: ((state: DeferBlockState) => void)[] | null;
 
   /**
    * List of cleanup functions for hydrate triggers.

@@ -2763,6 +2763,70 @@ describe('platform-server partial hydration integration', () => {
       expect(appHostNode.outerHTML.match(/Rendering primary block/g)?.length).toBe(1);
       expect(doc.getElementById('loading')).toBeNull();
     });
+
+    it('should discard the server content on an immediate reset after a failed prefetch', async () => {
+      let attempts = 0;
+      let rejectRetry!: () => void;
+      const retry = new Promise<never>((_, reject) => (rejectRetry = reject));
+      const interceptor = {
+        intercept: () => () => [attempts++ === 0 ? failedDynamicImport() : retry],
+      };
+
+      @Component({selector: 'auto-reset', template: 'Failed'})
+      class AutoReset {
+        @Input() reset!: () => void;
+
+        ngOnInit() {
+          if (attempts === 1) {
+            this.reset();
+          }
+        }
+      }
+
+      @Component({
+        selector: 'app',
+        imports: [AutoReset],
+        template: `
+          @defer (when show(); prefetch on immediate; hydrate when show()) {
+            <article>Server content</article>
+          } @loading {
+            <span>Loading</span>
+          } @error {
+            <auto-reset [reset]="$reset" />
+          }
+        `,
+      })
+      class SimpleComponent {
+        show = signal(false);
+      }
+
+      const hydrationFeatures = () => [withIncrementalHydration()];
+      const html = await ssr(SimpleComponent, {hydrationFeatures});
+      resetTViewsFor(SimpleComponent);
+
+      const appRef = await prepareEnvironmentAndHydrate(getDocument(), html, SimpleComponent, {
+        envProviders: [
+          {provide: PLATFORM_ID, useValue: 'browser'},
+          {provide: ɵDEFER_BLOCK_DEPENDENCY_INTERCEPTOR, useValue: interceptor},
+        ],
+        hydrationFeatures,
+      });
+      const compRef = getComponentRef<SimpleComponent>(appRef);
+      const text = () => compRef.location.nativeElement.textContent.trim();
+      await appRef.whenStable();
+      expect(attempts).toBe(1);
+      expect(text()).toBe('Server content');
+
+      // The prefetch has already failed, so hydration renders the error view synchronously.
+      compRef.instance.show.set(true);
+      await allPendingDynamicImports();
+      expect(attempts).toBe(2);
+      expect(text()).toBe('Loading');
+
+      rejectRetry();
+      await appRef.whenStable();
+      expect(text()).toBe('Failed');
+    });
   });
 
   describe('cleanup', () => {

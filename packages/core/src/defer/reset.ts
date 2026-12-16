@@ -9,6 +9,7 @@
 import type {TNode} from '../render3/interfaces/node';
 import {isDestroyed} from '../render3/interfaces/type_checks';
 import {LView, TVIEW} from '../render3/interfaces/view';
+import {getLView} from '../render3/state';
 import {
   DEFER_BLOCK_STATE,
   DeferBlockInternalState,
@@ -36,7 +37,17 @@ export function ɵɵdeferEnableReset(tDetails: TDeferBlockDetails): void {
 
 /** Creates the context of the `@error` view. */
 function createErrorContext(lView: LView, tNode: TNode) {
-  return {$reset: () => resetDeferBlock(lView, tNode)};
+  return {
+    $reset: () => {
+      // Called while a view is created or checked (e.g. from an output, a hook or an
+      // effect): reset after it, so the `@error` view isn't replaced in the middle.
+      if (getLView() !== null) {
+        queueMicrotask(() => resetDeferBlock(lView, tNode));
+      } else {
+        resetDeferBlock(lView, tNode);
+      }
+    },
+  };
 }
 
 /** Loads the dependencies of a block in the error state again. */

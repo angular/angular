@@ -539,7 +539,6 @@
       "defaultEquals",
       "defaultErrorHandler",
       "defaultThrowError",
-      "deferBlockHasErrored",
       "delayChangeDetectionForEvents",
       "destroyLView",
       "destroyViewTree",

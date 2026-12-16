@@ -330,7 +330,7 @@ function applyDeferBlockState(
       Array.isArray(lDetails[ON_COMPLETE_FNS])
     ) {
       for (const callback of lDetails[ON_COMPLETE_FNS]) {
-        callback();
+        callback(newState);
       }
       lDetails[ON_COMPLETE_FNS] = null;
     }
