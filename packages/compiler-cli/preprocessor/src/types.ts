@@ -13,6 +13,11 @@ export type IdKind = 'path' | 'virtual';
 export type ModuleFormat = 'ts' | 'tsx' | 'dts' | 'js' | 'jsx';
 export type ModuleRef = string | {id: string; idKind?: IdKind};
 
+/** Whether `p` is an absolute POSIX path or a Windows path with a drive letter (`C:/` or `C:\`). */
+export function isAbsolutePosixOrWindowsPath(p: string): boolean {
+  return p.startsWith('/') || /^[a-zA-Z]:[\\/]/.test(p);
+}
+
 export function isVirtualModuleRef(ref: ModuleRef): boolean {
   return typeof ref !== 'string' && ref.idKind === 'virtual';
 }
