@@ -2101,8 +2101,9 @@ function serializeOutput(file: FileCompilation): void {
   // `ImportManager`, which rebuilds a file it adds imports to as its existing import statements
   // (`import` declarations and `import X = …`), the generated imports, then everything else. This
   // also keeps CommonJS / Closure downleveling from emitting a `const ... = require(...)` below a
-  // statement that reads it. ngtsc adds no imports to a file whose classes are all `jit: true`, but
-  // this emitter does (`getOrCreateNamespace` above), so the gate is a compiled class.
+  // statement that reads it. ngtsc adds imports to a file with a compiled class, and its JIT
+  // transform to some files with `jit: true` classes. This emitter adds one for every `jit: true`
+  // class (`getOrCreateNamespace` above), so the gate cannot be the generated imports.
   // TODO: as with ngtsc's `isImportStatement`, `import X = Local.Y` moves above a later local
   // `namespace` / `enum` / class `Local` and then reads `undefined.Y` at runtime (for an enum, the
   // type-checked output also reports TS2450). Skipping aliases of local declarations would fix both.
@@ -2110,7 +2111,7 @@ function serializeOutput(file: FileCompilation): void {
   const hoistedImports: string[] = [];
   const isDts =
     result.format !== undefined ? result.format === 'dts' : isDeclarationFilePath(filePath);
-  if (!isDts && compiledClasses.length > 0) {
+  if (!isDts && (compiledClasses.length > 0 || jitTransformAddsImport(file))) {
     const lateImports = [
       ...importDeclarations.filter((decl) => !removedDecls.has(decl)),
       ...(result.importEqualsDeclarations ?? []),
@@ -2137,6 +2138,84 @@ function serializeOutput(file: FileCompilation): void {
     const prefix = importsEnd === 0 || content[importsEnd - 1] === '\n' ? '' : '\n';
     out.appendRight(importsEnd, prefix + topOfFileStatements + '\n');
   }
+}
+
+/**
+ * Whether ngtsc's JIT transform adds an import to the file. When it emits JavaScript and
+ * `supportJitMode` is on, it decorates the initializer-API members (`input`, `output`, `model` and
+ * the signal queries) of named `jit: true` components and directives, and reads each decorator off
+ * a namespace import of `@angular/core`: one the file already has, or else a new one.
+ * https://github.com/angular/angular/blob/7fe3866/packages/compiler-cli/src/ngtsc/transform/jit/src/initializer_api_transforms/transform_api.ts#L33-L55
+ */
+function jitTransformAddsImport({ctx, result}: FileCompilation): boolean {
+  if (ctx.emitDeclarationOnly || ctx.supportJitMode === false) {
+    return false;
+  }
+  // Loose `== null` treats both `null` (JSON wire) and `undefined` (Napi) as absent.
+  const hasCoreNamespaceImport = result.imports.some(
+    (decl) =>
+      decl.specifier === '@angular/core' &&
+      decl.bindings.some((binding) => binding.imported == null && !binding.isType),
+  );
+  if (hasCoreNamespaceImport) {
+    return false;
+  }
+  return result.classes.some(
+    ({className, component, directive, inputs, outputs, queries, viewQueries, memberDecorators}) =>
+      className != null &&
+      (component?.isJit || directive?.isJit) &&
+      hasTransformableJitInitializer(inputs, outputs, queries, viewQueries, memberDecorators),
+  );
+}
+
+/**
+ * Whether a class has at least one initializer-API member that ngtsc's JIT transform will decorate.
+ * `ngtsc` skips a member that already carries its matching Angular decorator (`@Input` for
+ * `input()`, `@Output` for `output()`/`outputFromObservable()`, either for `model()`, and any
+ * query decorator for signal queries — which `ng-analyze` already omits from `queries`).
+ */
+function hasTransformableJitInitializer(
+  inputs: nga.InputMetadata[],
+  outputs: nga.OutputMetadata[],
+  queries: nga.QueryMetadata[],
+  viewQueries: nga.QueryMetadata[],
+  memberDecorators: nga.DecoratedMemberMetadata[] | undefined,
+): boolean {
+  if ([...queries, ...viewQueries].some((member) => member.isSignal)) {
+    return true;
+  }
+  const signalInputs = inputs.filter((m) => m.isSignal);
+  const signalOutputs = outputs.filter((m) => m.isSignal);
+  if (signalInputs.length === 0 && signalOutputs.length === 0) {
+    return false;
+  }
+  const decoratorNamesByMember = new Map<string, Set<string | undefined>>();
+  for (const member of memberDecorators ?? []) {
+    const names = new Set<string | undefined>();
+    for (const dec of member.decorators) {
+      if (dec.isAngular) {
+        names.add(dec.canonicalName);
+      }
+    }
+    if (names.size > 0) {
+      decoratorNamesByMember.set(member.propertyName, names);
+    }
+  }
+  const signalInputNames = new Set(signalInputs.map((m) => m.name));
+  const signalOutputNames = new Set(signalOutputs.map((m) => m.name));
+  for (const name of signalInputNames) {
+    const decs = decoratorNamesByMember.get(name);
+    // `model()` emits both a signal input and output, and ngtsc skips it if either decorator is set.
+    if (!decs?.has('Input') && !(signalOutputNames.has(name) && decs?.has('Output'))) {
+      return true;
+    }
+  }
+  for (const name of signalOutputNames) {
+    if (!signalInputNames.has(name) && !decoratorNamesByMember.get(name)?.has('Output')) {
+      return true;
+    }
+  }
+  return false;
 }
 
 /**

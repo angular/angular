@@ -1033,6 +1033,167 @@ runInEachFileSystem((os: string) => {
       expect(env.getContents('test.js')).not.toContain('NonJitModule.ctorParameters');
     });
 
+    describe('late imports in a file with `jit: true` classes', () => {
+      const CORE_IMPORT = `import {Component, Directive, EventEmitter, Input, NgModule, Output, ViewChild, contentChild, contentChildren, input, model, output, viewChild, viewChildren} from '@angular/core';`;
+
+      function writeSharedDeps(): void {
+        env.write('dep.ts', `export namespace Outer { export enum Inner { A } }`);
+        env.write('late.ts', `export const late = 1;`);
+      }
+
+      function writeCase(name: string, classes: string, coreImport = CORE_IMPORT): void {
+        env.write(
+          `${name}.ts`,
+          `
+          ${coreImport}
+          // A namespace import the JIT transform cannot read its decorators off.
+          import * as interop from '@angular/core/rxjs-interop';
+          import {Outer} from './dep';
+
+          export const statement = 1;
+          import Alias = Outer.Inner;
+          import {late} from './late';
+          export const used: [Alias, typeof late] = [Alias.A, late];
+
+          ${classes}
+        `,
+        );
+      }
+
+      function expectLateImportsHoisted(output: string, expected: boolean): void {
+        const contents = env.getContents(output);
+        const statement = contents.indexOf('const statement = 1;');
+        const importEquals = contents.indexOf('Alias = Outer.Inner;');
+        const importDeclaration = contents.search(/import \{ late \} from ['"]\.\/late['"];/);
+        expect(statement).withContext(output).not.toBe(-1);
+        expect(importEquals).withContext(output).not.toBe(-1);
+        expect(importDeclaration).withContext(output).not.toBe(-1);
+        expect(importEquals < statement)
+          .withContext(output)
+          .toBe(expected);
+        expect(importDeclaration < statement)
+          .withContext(output)
+          .toBe(expected);
+      }
+
+      it('should hoist when the JIT transform adds an `@angular/core` import', () => {
+        writeSharedDeps();
+        const cases: Array<[string, string, string?]> = [
+          ['input', `@Component({template: '', jit: true}) export class C { m = input(0); }`],
+          [
+            'input_required',
+            `@Component({template: '', jit: true}) export class C { m = input.required<number>(); }`,
+          ],
+          [
+            'output',
+            `@Component({template: '', jit: true}) export class C { m = output<number>(); }`,
+          ],
+          [
+            'output_obs',
+            `@Component({template: '', jit: true}) export class C { m = interop.outputFromObservable(new EventEmitter<number>()); }`,
+          ],
+          ['model', `@Component({template: '', jit: true}) export class C { m = model(0); }`],
+          [
+            'view_child',
+            `@Component({template: '', jit: true}) export class C { m = viewChild('r'); }`,
+          ],
+          [
+            'view_children',
+            `@Component({template: '', jit: true}) export class C { m = viewChildren('r'); }`,
+          ],
+          [
+            'content_child',
+            `@Component({template: '', jit: true}) export class C { m = contentChild('r'); }`,
+          ],
+          [
+            'content_children',
+            `@Component({template: '', jit: true}) export class C { m = contentChildren('r'); }`,
+          ],
+          [
+            'directive',
+            `@Directive({selector: '[d]', jit: true}) export class D { m = input(0); }`,
+          ],
+          [
+            'type_only_ns',
+            `@Component({template: '', jit: true}) export class C { m = input<core.Version | null>(null); }`,
+            `import type * as core from '@angular/core';\n${CORE_IMPORT}`,
+          ],
+          [
+            'mismatched_input',
+            `@Component({template: '', jit: true}) export class C { @Output() m = input(0); }`,
+          ],
+          [
+            'mismatched_output',
+            `@Component({template: '', jit: true}) export class C { @Input() m = output<number>(); }`,
+          ],
+          [
+            'mixed_aot',
+            `@Component({template: ''}) export class Aot {}\n@Component({template: '', jit: true}) export class Jit { @Input() m = 0; }`,
+          ],
+        ];
+        for (const [name, body, coreImport] of cases) {
+          writeCase(name, body, coreImport);
+        }
+        env.driveMain();
+        for (const [name] of cases) {
+          expectLateImportsHoisted(`${name}.js`, true);
+        }
+      });
+
+      it('should stay in place when the JIT transform adds no import', () => {
+        writeSharedDeps();
+        const cases: Array<[string, string, string?]> = [
+          [
+            'no_initializers',
+            `@Component({template: '', jit: true}) export class C { @Input() m = 0; }\n@NgModule({jit: true}) export class M {}`,
+          ],
+          [
+            'anonymous',
+            `@Component({template: '', jit: true}) export default class { m = input(0); }`,
+          ],
+          [
+            'existing_ns',
+            `@core.Component({template: '', jit: true}) export class C { m = core.input(0); }`,
+            `import * as core from '@angular/core';`,
+          ],
+          [
+            'already_decorated',
+            `@Component({template: '', jit: true}) export class C {
+              @Input() a = input(0);
+              @Output() b = output<number>();
+              @Output() c = interop.outputFromObservable(new EventEmitter<number>());
+              @Input() d = model(0);
+              @Output() e = model(0);
+              @ViewChild('r') f = viewChild('r');
+            }`,
+          ],
+        ];
+        for (const [name, body, coreImport] of cases) {
+          writeCase(name, body, coreImport);
+        }
+        env.driveMain();
+        for (const [name] of cases) {
+          expectLateImportsHoisted(`${name}.js`, false);
+        }
+      });
+
+      it('should stay in place when `supportJitMode` is disabled', () => {
+        env.tsconfig({supportJitMode: false});
+        writeSharedDeps();
+        writeCase('test', `@Component({template: '', jit: true}) export class C { m = input(0); }`);
+        env.driveMain();
+        expectLateImportsHoisted('test.js', false);
+      });
+
+      it('should stay in place when only declarations are emitted', () => {
+        env.tsconfig({emitDeclarationOnly: true, _experimentalAllowEmitDeclarationOnly: true});
+        writeSharedDeps();
+        writeCase('test', `@Component({template: '', jit: true}) export class C { m = input(0); }`);
+        env.driveMain();
+        expectLateImportsHoisted('test.d.ts', false);
+      });
+    });
+
     it('should synthesize boxed primitive/built-in types and null for untyped params in `jit: true` ctorParameters', () => {
       env.tsconfig({noImplicitAny: false});
       env.write(

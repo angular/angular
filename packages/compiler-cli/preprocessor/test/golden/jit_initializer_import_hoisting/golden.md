@@ -86,12 +86,12 @@ export default class {
 ```ts
 import { Component, input, model, output, viewChild } from '@angular/core';
 import { Outer } from './dep';
+import Alias = Outer.Inner;
+import { late } from './late';
 // @ts-ignore
 import * as i0 from '@angular/core';
 
 export const statement = 1;
-import Alias = Outer.Inner;
-import { late } from './late';
 export const used: [Alias, typeof late] = [Alias.A, late];
 
 @Component({ template: '', jit: true })
@@ -128,12 +128,12 @@ export class JitCmp {
 ```ts
 import { Directive, input } from '@angular/core';
 import { Outer } from './dep';
+import Alias = Outer.Inner;
+import { late } from './late';
 // @ts-ignore
 import * as i0 from '@angular/core';
 
 export const statement = 1;
-import Alias = Outer.Inner;
-import { late } from './late';
 export const used: [Alias, typeof late] = [Alias.A, late];
 
 @Directive({ selector: '[dir]', jit: true })
@@ -179,12 +179,12 @@ export class ExistingNsJitCmp {
 ```ts
 import { Component, Output, input } from '@angular/core';
 import { Outer } from './dep';
+import Alias = Outer.Inner;
+import { late } from './late';
 // @ts-ignore
 import * as i0 from '@angular/core';
 
 export const statement = 1;
-import Alias = Outer.Inner;
-import { late } from './late';
 export const used: [Alias, typeof late] = [Alias.A, late];
 
 @Component({ template: '', jit: true })
@@ -235,12 +235,12 @@ export class JitModule {}
 import type * as core from '@angular/core';
 import { Component, input } from '@angular/core';
 import { Outer } from './dep';
+import Alias = Outer.Inner;
+import { late } from './late';
 // @ts-ignore
 import * as i0 from '@angular/core';
 
 export const statement = 1;
-import Alias = Outer.Inner;
-import { late } from './late';
 export const used: [Alias, typeof late] = [Alias.A, late];
 
 @Component({ template: '', jit: true })
