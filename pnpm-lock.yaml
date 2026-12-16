@@ -209,8 +209,8 @@ importers:
         specifier: ^8.0.0
         version: 8.0.3
       domino:
-        specifier: https://github.com/angular/domino.git#4d97473116d000e3fd4d6f75ec98cbd67576fa6f
-        version: '@angular/domino@https://codeload.github.com/angular/domino/tar.gz/4d97473116d000e3fd4d6f75ec98cbd67576fa6f'
+        specifier: https://github.com/angular/domino.git#15dc0d0d52ab593f7d014f9f33cbd9a8afc1d28c
+        version: '@angular/domino@https://codeload.github.com/angular/domino/tar.gz/15dc0d0d52ab593f7d014f9f33cbd9a8afc1d28c'
       esbuild:
         specifier: 0.27.2
         version: 0.27.2
@@ -1304,8 +1304,8 @@ importers:
         specifier: 3.7.2
         version: 3.7.2
       domino:
-        specifier: https://github.com/angular/domino.git#4d97473116d000e3fd4d6f75ec98cbd67576fa6f
-        version: '@angular/domino@https://codeload.github.com/angular/domino/tar.gz/4d97473116d000e3fd4d6f75ec98cbd67576fa6f'
+        specifier: https://github.com/angular/domino.git#15dc0d0d52ab593f7d014f9f33cbd9a8afc1d28c
+        version: '@angular/domino@https://codeload.github.com/angular/domino/tar.gz/15dc0d0d52ab593f7d014f9f33cbd9a8afc1d28c'
       esbuild-plugin-umd-wrapper:
         specifier: 3.0.0
         version: 3.0.0
@@ -1352,8 +1352,8 @@ importers:
   packages/zone.js/test/typings:
     dependencies:
       domino:
-        specifier: https://github.com/angular/domino.git#4d97473116d000e3fd4d6f75ec98cbd67576fa6f
-        version: '@angular/domino@https://codeload.github.com/angular/domino/tar.gz/4d97473116d000e3fd4d6f75ec98cbd67576fa6f'
+        specifier: https://github.com/angular/domino.git#15dc0d0d52ab593f7d014f9f33cbd9a8afc1d28c
+        version: '@angular/domino@https://codeload.github.com/angular/domino/tar.gz/15dc0d0d52ab593f7d014f9f33cbd9a8afc1d28c'
       zone.js:
         specifier: workspace:*
         version: link:../..
@@ -1780,9 +1780,9 @@ packages:
       '@angular/compiler':
         optional: true
 
-  '@angular/domino@https://codeload.github.com/angular/domino/tar.gz/4d97473116d000e3fd4d6f75ec98cbd67576fa6f':
-    resolution: {tarball: https://codeload.github.com/angular/domino/tar.gz/4d97473116d000e3fd4d6f75ec98cbd67576fa6f}
-    version: 2.1.6
+  '@angular/domino@https://codeload.github.com/angular/domino/tar.gz/15dc0d0d52ab593f7d014f9f33cbd9a8afc1d28c':
+    resolution: {tarball: https://codeload.github.com/angular/domino/tar.gz/15dc0d0d52ab593f7d014f9f33cbd9a8afc1d28c}
+    version: 2.1.6+git
 
   '@angular/material@21.2.9':
     resolution: {integrity: sha512-uU5Sy0rSd4Y4WjqTcrqs3MpfY/Uy5tmDPSAAvwD0y5y4QVOLoV8uhTQDI/nNg2Lh9NoJKvykZE1ITRMvjfRALQ==}
@@ -14955,7 +14955,7 @@ snapshots:
     optionalDependencies:
       '@angular/compiler': link:packages/compiler
 
-  '@angular/domino@https://codeload.github.com/angular/domino/tar.gz/4d97473116d000e3fd4d6f75ec98cbd67576fa6f': {}
+  '@angular/domino@https://codeload.github.com/angular/domino/tar.gz/15dc0d0d52ab593f7d014f9f33cbd9a8afc1d28c': {}
 
   '@angular/material@21.2.9(@angular/cdk@21.2.9(@angular/common@packages+common)(@angular/core@packages+core)(@angular/platform-browser@packages+platform-browser)(rxjs@7.8.2))(@angular/common@packages+common)(@angular/core@packages+core)(@angular/forms@packages+forms)(@angular/platform-browser@packages+platform-browser)(rxjs@7.8.2)':
     dependencies:
