@@ -15,6 +15,7 @@
     [node]="node"
     [graph]="signalGraph.graph()!"
     [element]="signalGraph.element()!"
+    [availableActions]="sigDetailsAvailableActions()"
     [hasBreakpoint]="hasBreakpoint(node)"
     (gotoSource)="gotoSource($event)"
     (setBreakpoint)="setBreakpoint($event)"

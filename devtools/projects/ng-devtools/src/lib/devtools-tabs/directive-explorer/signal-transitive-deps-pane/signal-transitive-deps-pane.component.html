@@ -18,15 +18,7 @@
     <ng-signal-details
       [node]="node"
       [graph]="graph"
-      [availableActions]="{
-        gotoSource: false,
-        expandCluster: true,
-        highlightDownstreamDeps: true,
-        highlightUpstreamDeps: true,
-        showTransitiveDeps: false,
-        watch: true,
-        setBreakpoint: true,
-      }"
+      [availableActions]="{gotoSource: false}"
       [transitiveDepsNode]="data.signalNode"
       (expandCluster)="expandCluster($event)"
       (close)="detailsVisible.set(false)"
