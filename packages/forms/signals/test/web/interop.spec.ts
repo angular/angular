@@ -7,6 +7,7 @@
  */
 
 import {
+  ChangeDetectionStrategy,
   Component,
   Directive,
   forwardRef,
@@ -172,9 +173,10 @@ describe('ControlValueAccessor', () => {
     expect(control.writeCount).toBe(1); // Should still be 1 (No write-back!)
   });
 
-  it('should write to the CVA when an object model is set back to its previous value', () => {
+  it('should write to the CVA when an object model is set back to its previous value', async () => {
     @Component({
       imports: [CustomControl, FormField],
+      changeDetection: ChangeDetectionStrategy.OnPush,
       template: `<custom-control [formField]="f.name" />`,
     })
     class TestCmp {
@@ -183,16 +185,19 @@ describe('ControlValueAccessor', () => {
       readonly control = viewChild.required(CustomControl);
     }
 
-    const fixture = act(() => TestBed.createComponent(TestCmp));
+    const fixture = TestBed.createComponent(TestCmp);
+    await fixture.whenStable();
     const control = fixture.componentInstance.control();
-    const input = fixture.nativeElement.querySelector('input');
 
-    act(() => {
-      input.value = 'bar';
-      input.dispatchEvent(new Event('input'));
-      expect(control.value).toBe('bar');
-      fixture.componentInstance.model.set({name: 'foo'});
-    });
+    // Mark dirty beforehand and invoke onChange outside a template listener so OnPush/zoneless CD
+    // relies on signal notifications rather than template event marking or dirty state transitions.
+    fixture.componentInstance.f.name().markAsDirty();
+    await fixture.whenStable();
+
+    control.onInput('bar');
+    expect(control.value).toBe('bar');
+    fixture.componentInstance.model.set({name: 'foo'});
+    await fixture.whenStable();
 
     expect(fixture.componentInstance.f.name().value()).toBe('foo');
     expect(control.value).toBe('foo');
