@@ -1121,10 +1121,10 @@ function compileClasses(file: FileCompilation): string | null | undefined {
         changeDetectionValue = component.changeDetectionValue ?? null;
       }
 
-      // When `externalRuntimeStyles` is enabled, styleUrls are not loaded from disk; instead
-      // the resolved resource URLs are emitted via the `ɵɵExternalStylesFeature(...)` so the
-      // runtime can fetch them. Inline styles are likewise treated as external URLs. Mirrors
-      // the reference component handler.
+      // When `externalRuntimeStyles` is enabled, external stylesheets (`styleUrls` and template
+      // `<link>` elements) are not inlined; instead their resolved URLs are emitted via
+      // `ɵɵExternalStylesFeature(...)` so the runtime can fetch them. Inline styles stay bundled
+      // into `allStyles` (see below).
       // https://github.com/angular/angular/blob/5b525f9/packages/compiler-cli/src/ngtsc/annotations/component/src/handler.ts#L868-L978
       const externalRuntimeStyles = !!ctx.externalRuntimeStyles;
       const transformedStyles = transformedStylesByClass?.get(classMeta);
@@ -1266,8 +1266,9 @@ function compileClasses(file: FileCompilation): string | null | undefined {
         }
       }
 
-      // Inline styles (`styles` and `<style>`) are always bundled into `allStyles`, even under
-      // `externalRuntimeStyles`, matching `ngtsc` synchronous compilation behavior.
+      // Inline styles (`styles` and `<style>`) stay bundled into `allStyles`, even under
+      // `externalRuntimeStyles`: `transformStylesheet` always returns CSS text rather than
+      // external URLs (matching `ngtsc` when inline styles are not externalized).
       if (component.styles) {
         allStyles.push(...(transformedStyles?.fromComponent ?? component.styles));
       }
