@@ -322,7 +322,6 @@ groups:
           'scripts/**/{*,.*}',
           'third_party/**/{*,.*}',
           'tools/contributing-stats/**/{*,.*}',
-          'tools/gulp-tasks/**/{*,.*}',
           'tools/manual_api_docs/**/{*,.*}',
           'tools/pnpm-patches/**/{*,.*}',
           'tools/rxjs/**/{*,.*}',

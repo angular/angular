@@ -15,6 +15,7 @@
 // tslint:disable:no-console
 import {input, select} from '@inquirer/prompts';
 import chalk from 'chalk';
+import {ConventionalChangelog, defaultCommitTransform} from 'conventional-changelog';
 import semver from 'semver';
 import {chmod, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import {exec as nodeExec, execFile, spawn, type SpawnOptions} from 'node:child_process';
@@ -99,13 +100,7 @@ async function createPrWorkflow(): Promise<void> {
 
   // Generate changelog
   console.log(chalk.blue('Generating changelog...'));
-  await execAndStream('pnpm', ['gulp', 'changelog:zonejs'], {
-    env: {
-      ...process.env,
-      TAG: tagName,
-      PREVIOUS_ZONE_TAG: previousTag,
-    },
-  });
+  await generateChangelog(tagName, previousTag, newVersion);
 
   console.log(chalk.yellow(`Please review the changes in ${changelogPath}`));
   await input({
@@ -315,6 +310,48 @@ async function updatingPackageJsonVersion(newVersion: string): Promise<void> {
   const manifest = JSON.parse(await readFile(packageJsonPath, 'utf-8'));
   manifest.version = newVersion;
   await writeFile(packageJsonPath, JSON.stringify(manifest, undefined, 2) + '\n');
+}
+
+const CHANGELOG_COMMIT_TYPES = new Set(['feat', 'fix', 'perf', 'revert']);
+
+async function generateChangelog(
+  tagName: string,
+  previousTag: string,
+  version: string,
+): Promise<void> {
+  const generator = new ConventionalChangelog(rootPath)
+    .readPackage()
+    .tags({prefix: 'zone.js-'})
+    .commits({from: previousTag, to: 'HEAD'})
+    .context({
+      linkCompare: true,
+      previousTag,
+      currentTag: tagName,
+      version,
+    })
+    .options({
+      transformCommit(commit, params) {
+        if (commit.scope !== 'zone.js') {
+          return null;
+        }
+        if (
+          !commit.revert &&
+          commit.notes.length === 0 &&
+          (!commit.type || !CHANGELOG_COMMIT_TYPES.has(commit.type))
+        ) {
+          return null;
+        }
+        return defaultCommitTransform(commit, params);
+      },
+    });
+
+  let generated = '';
+  for await (const chunk of generator.write()) {
+    generated += chunk;
+  }
+
+  const existing = await readFile(changelogPath, 'utf-8');
+  await writeFile(changelogPath, generated + existing);
 }
 
 async function ensureExitGateAdcLogin(): Promise<void> {
