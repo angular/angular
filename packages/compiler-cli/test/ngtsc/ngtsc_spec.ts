@@ -982,6 +982,69 @@ runInEachFileSystem((os: string) => {
       );
     });
 
+    it('should not emit a cyclic self-import in .d.ts for a same-file class re-exported under an alias', () => {
+      env.tsconfig({
+        strictTemplates: true,
+      });
+      env.write(
+        'external.ts',
+        `
+          import {Component} from '@angular/core';
+
+          @Component({selector: 'ext-cmp', template: ''})
+          export class ExternalComponent {}
+        `,
+      );
+      env.write(
+        'contact.ts',
+        `
+          import {Component, Input, NgModule} from '@angular/core';
+          import {ExternalComponent as LocalExternal} from './external';
+
+          @Component({
+            selector: 'app-contact',
+            template: '{{name}}',
+          })
+          class ContactComponent {
+            @Input() name = '';
+          }
+
+          export {ContactComponent as Contact};
+
+          @NgModule({
+            imports: [ContactComponent, LocalExternal],
+            exports: [ContactComponent, LocalExternal],
+          })
+          export class ContactModule {}
+        `,
+      );
+      env.write(
+        'app.ts',
+        `
+          import {Component} from '@angular/core';
+          import {ContactModule} from './contact';
+
+          @Component({
+            selector: 'app-root',
+            imports: [ContactModule],
+            template: '<app-contact [name]="title"></app-contact><ext-cmp></ext-cmp>',
+          })
+          export class AppComponent {
+            title = 'hello';
+          }
+        `,
+      );
+
+      expect(env.driveDiagnostics()).toEqual([]);
+      env.driveMain();
+
+      const contactDts = env.getContents('contact.d.ts');
+      expect(contactDts).not.toMatch(/from ['"]\.\/contact['"]/);
+      expect(contactDts).toMatch(
+        /static ɵmod: i0\.ɵɵNgModuleDeclaration<ContactModule, never, \[typeof ContactComponent, typeof i\d+\.ExternalComponent\], \[typeof ContactComponent, typeof i\d+\.ExternalComponent\]>;/,
+      );
+    });
+
     it('should error when supportJitMode is false and forbidOrphanComponents is true', () => {
       env.tsconfig({
         supportJitMode: false,
