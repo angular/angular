@@ -18,8 +18,9 @@ pub struct ExtractContext<'a, 'e> {
 }
 
 use super::utils::{
-    decorator_local_name, extract_literal_string, extract_property_key, get_decorator_args,
-    is_angular_decorator_named, resolve_angular_call, ResolvedAngularCall,
+    decorator_local_name, extract_literal_string, extract_property_key,
+    get_canonical_decorator_name, get_decorator_args, is_angular_decorator_named,
+    resolve_angular_call, ResolvedAngularCall,
 };
 
 fn check_io_decorator_arity<'a, 'b>(
@@ -456,27 +457,40 @@ fn process_decorators<'a>(
 ) {
     let mut is_input = matches!(signal, Some(SignalMember::Input | SignalMember::Model));
 
+    // ngtsc's `tryGetDecoratorOnMember` selects only the first `@Input` and first `@Output`
+    // decorator on a class member and ignores any subsequent duplicates of the same kind.
+    // https://github.com/angular/angular/blob/8695b1c/packages/compiler-cli/src/ngtsc/annotations/directive/src/shared.ts#L1331-L1346
+    let mut first_input = None;
+    let mut first_output = None;
     for decorator in decorators {
-        let collision = signal.and_then(|signal| {
-            ["Input", "Output"]
-                .into_iter()
-                .find(|name| {
-                    is_angular_decorator_named(decorator, name, ctx.semantic, ctx.angular_imports)
-                })
-                .and_then(|name| disallowed_decorator_message(name, signal))
-        });
-        if let Some(message) = collision {
+        match get_canonical_decorator_name(decorator, ctx.semantic, ctx.angular_imports) {
+            Some("Input") if first_input.is_none() => first_input = Some(decorator),
+            Some("Output") if first_output.is_none() => first_output = Some(decorator),
+            _ => {}
+        }
+        if first_input.is_some() && first_output.is_some() {
+            break;
+        }
+    }
+
+    if let Some(decorator) = first_input {
+        if let Some(message) = signal.and_then(|s| disallowed_decorator_message("Input", s)) {
             out.issues
                 .push(ValueIssue::disallowed_decorator(decorator.span, message));
-            continue;
-        }
-        if let Some((input, _transform)) =
+        } else if let Some((input, _transform)) =
             parse_input_decorator(decorator, prop_name, property_span, ctx, out)
         {
             out.fields.push(AngularField::Input(input));
             is_input = true;
         }
-        if let Some(output) = parse_output_decorator(decorator, prop_name, property_span, ctx, out)
+    }
+
+    if let Some(decorator) = first_output {
+        if let Some(message) = signal.and_then(|s| disallowed_decorator_message("Output", s)) {
+            out.issues
+                .push(ValueIssue::disallowed_decorator(decorator.span, message));
+        } else if let Some(output) =
+            parse_output_decorator(decorator, prop_name, property_span, ctx, out)
         {
             out.fields.push(AngularField::Output(output));
         }
