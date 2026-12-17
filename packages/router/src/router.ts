@@ -611,6 +611,7 @@ export class Router {
     }
   }
 
+  // 3p-only-start
   /**
    * Returns whether the url is activated.
    *
@@ -650,6 +651,7 @@ export class Router {
     const urlTree = this.parseUrl(url);
     return containsTree(this.currentUrlTree, urlTree, options);
   }
+  // 3p-only-end
 
   private scheduleNavigation(
     rawUrl: UrlTree,
