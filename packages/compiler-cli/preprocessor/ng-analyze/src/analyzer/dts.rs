@@ -6,7 +6,8 @@ use crate::{ClassType, HostDirectiveBinding, InputMetadata, OutputMetadata};
 
 use super::imports::{FileExportInfo, LocalExportAlias, ReexportInfo, WildcardExport};
 use super::utils::{
-    extract_class_body_type_check_meta, extract_property_key, extract_type_parameters,
+    collect_ng_field_directive_interfaces, extract_class_body_type_check_meta,
+    extract_property_key, extract_type_parameters,
 };
 use oxc_ast_visit::utf8_to_utf16::Utf8ToUtf16;
 
@@ -58,6 +59,7 @@ pub fn analyze_dts<'a>(
 
     let import_map = crate::analyzer::imports::extract_import_map(module_record);
     let local_exported_names = crate::analyzer::utils::get_local_exported_names(module_record);
+    let ng_field_directive_interfaces = collect_ng_field_directive_interfaces(program);
     let eval = EvalInput {
         semantic,
         file: file_id,
@@ -107,6 +109,7 @@ pub fn analyze_dts<'a>(
                         reference_id,
                         &eval,
                         &local_exported_names,
+                        &ng_field_directive_interfaces,
                         converter,
                         &mut classes,
                         &mut registrations,
@@ -180,6 +183,7 @@ pub fn analyze_dts<'a>(
                             reference_id,
                             &eval,
                             &local_exported_names,
+                            &ng_field_directive_interfaces,
                             converter,
                             &mut classes,
                             &mut registrations,
@@ -236,6 +240,7 @@ pub fn analyze_dts<'a>(
                     reference_id,
                     &eval,
                     &local_exported_names,
+                    &ng_field_directive_interfaces,
                     converter,
                     &mut classes,
                     &mut registrations,
@@ -320,6 +325,7 @@ fn process_dts_class<'a>(
     reference_id: ReferenceId,
     eval: &EvalInput<'a, '_>,
     local_exported_names: &std::collections::HashSet<&str>,
+    ng_field_directive_interfaces: &std::collections::HashSet<&str>,
     converter: &Utf8ToUtf16,
     classes: &mut Vec<ClassData>,
     registrations: &mut Vec<RegistrationInfo>,
@@ -333,6 +339,7 @@ fn process_dts_class<'a>(
         reference_id,
         eval,
         local_exported_names,
+        ng_field_directive_interfaces,
         converter,
     );
     let signal_input_names: Vec<&str> = analysis
@@ -373,6 +380,7 @@ fn extract_class_metadata<'a>(
     reference_id: ReferenceId,
     eval: &EvalInput<'a, '_>,
     local_exported_names: &std::collections::HashSet<&str>,
+    ng_field_directive_interfaces: &std::collections::HashSet<&str>,
     converter: &Utf8ToUtf16,
 ) -> Option<DtsClassAnalysis> {
     let class_name = class.id.as_ref()?.name.to_string();
@@ -397,7 +405,8 @@ fn extract_class_metadata<'a>(
     let type_check_meta = extract_class_body_type_check_meta(class);
     let has_ng_template_context_guard = type_check_meta.has_ng_template_context_guard;
     let ng_template_guards = type_check_meta.ng_template_guards;
-    let has_ng_field_directive = type_check_meta.has_ng_field_directive;
+    let has_ng_field_directive = type_check_meta.has_ng_field_directive
+        || ng_field_directive_interfaces.contains(class_name.as_str());
     let public_methods = type_check_meta.public_methods;
 
     let mut class_type = None;
@@ -1618,6 +1627,44 @@ export declare class NotAField {
 
         assert!(find_class("FormField").has_ng_field_directive);
         // The query engine reads the flag from the registration, so it must be set there too.
+        assert!(find_registration("FormField").has_ng_field_directive);
+
+        assert!(!find_class("NotAField").has_ng_field_directive);
+        assert!(!find_registration("NotAField").has_ng_field_directive);
+    }
+
+    #[test]
+    fn test_ng_field_directive_on_merged_interface_propagates_to_registration() {
+        let source = r#"
+import * as i0 from "@angular/core";
+declare const ɵNgFieldDirective: unique symbol;
+export declare class FormField<T> {
+    static ɵdir: i0.ɵɵDirectiveDeclaration<FormField<any>, "[formField]", never, { "formField": { "alias": "formField"; "required": true; "isSignal": true; }; }, {}, never, never, true, never>;
+}
+export interface FormField<T> {
+    readonly [ɵNgFieldDirective]: true;
+}
+export declare class NotAField {
+    static ɵdir: i0.ɵɵDirectiveDeclaration<NotAField, "[notAField]", never, {}, {}, never, never, true, never>;
+}
+"#;
+        let result = run_analyze_dts(source);
+        let find_class = |name: &str| {
+            result
+                .classes
+                .iter()
+                .find(|c| c.class_name.as_deref() == Some(name))
+                .unwrap()
+        };
+        let find_registration = |name: &str| {
+            result
+                .registrations
+                .iter()
+                .find(|r| r.class_name == name)
+                .unwrap()
+        };
+
+        assert!(find_class("FormField").has_ng_field_directive);
         assert!(find_registration("FormField").has_ng_field_directive);
 
         assert!(!find_class("NotAField").has_ng_field_directive);
