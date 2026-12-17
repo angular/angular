@@ -972,6 +972,11 @@ export interface ReferenceMetadata {
   localAlias?: string;
   /** Reason the target could not be imported from its owning package. */
   invalidReason?: string;
+  /**
+   * `true` when the symbol is declared in the consumer file itself (rather than imported under
+   * a local alias from another file).
+   */
+  declaredInConsumer?: boolean;
 }
 
 /** Wire form of `ResolvedHostDirective`. */

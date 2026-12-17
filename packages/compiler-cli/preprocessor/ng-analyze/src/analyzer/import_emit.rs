@@ -216,11 +216,7 @@ impl ReferenceEmitStrategy for ApfImportStrategy {
             Some(owning) => Some(owning.export_name().to_string()),
             None => declaring_export_name.map(str::to_string),
         };
-        // A reference synthesized from a still-unresolved import records the importer as its
-        // `file`, so only a reference with no `owning_reference` is actually declared in
-        // `consumer`.
-        let declared_in_consumer =
-            reference.file == consumer && reference.owning_reference.is_none();
+        let declared_in_consumer = reference.is_declared_in(consumer);
         if declared_in_consumer {
             // Already in scope here, so nothing is being imported and there is nothing to
             // decline; the .ngtypecheck.ts import is governed by export and bounds status.
@@ -240,6 +236,7 @@ impl ReferenceEmitStrategy for ApfImportStrategy {
                     .cloned()
                     .or_else(|| Some(reference.name.clone())),
                 invalid_reason: None,
+                declared_in_consumer: Some(true),
             }
         } else {
             let local_alias = reference.aliases.get(&consumer).cloned();
@@ -262,6 +259,7 @@ impl ReferenceEmitStrategy for ApfImportStrategy {
                 typecheck_import,
                 local_alias,
                 invalid_reason,
+                declared_in_consumer: None,
             }
         }
     }
@@ -378,8 +376,7 @@ impl ReferenceEmitStrategy for PrefixImportStrategy {
         // so the name has to be the declaring file's too — pairing it with a barrel's alias
         // emits an import that file does not satisfy.
         let mut symbol = declaring_export_name.map(str::to_string);
-        let declared_in_consumer =
-            reference.file == consumer && reference.owning_reference.is_none();
+        let declared_in_consumer = reference.is_declared_in(consumer);
         if declared_in_consumer {
             symbol = symbol.or_else(|| Some(reference.name.clone()));
         }
@@ -395,6 +392,7 @@ impl ReferenceEmitStrategy for PrefixImportStrategy {
                     .cloned()
                     .or_else(|| Some(reference.name.clone())),
                 invalid_reason: None,
+                declared_in_consumer: Some(true),
             }
         } else {
             let local_alias = reference.aliases.get(&consumer).cloned();
@@ -417,6 +415,7 @@ impl ReferenceEmitStrategy for PrefixImportStrategy {
                 typecheck_import,
                 local_alias,
                 invalid_reason,
+                declared_in_consumer: None,
             }
         }
     }
@@ -503,9 +502,31 @@ mod tests {
 
         assert!(meta.consumer_import.is_none());
         assert_eq!(meta.local_alias.as_deref(), Some("MyComp"));
+        assert_eq!(meta.declared_in_consumer, Some(true));
         let tc = meta.typecheck_import.expect("Expected typecheck import");
         assert_eq!(tc.specifier, "./my.component");
         assert_eq!(tc.symbol, "MyComp");
+    }
+
+    #[test]
+    fn test_apf_strategy_same_file_aliased_export() {
+        let strategy = ApfImportStrategy::new();
+        let reference = make_reference(1, "ContactComponent", None, vec![(1, "ContactComponent")]);
+
+        let meta = strategy.emit(
+            &reference,
+            1,
+            Path::new("/src/app/contact.ts"),
+            Path::new("/src/app/contact.ts"),
+            Some("Contact"),
+        );
+
+        assert!(meta.consumer_import.is_none());
+        assert_eq!(meta.local_alias.as_deref(), Some("ContactComponent"));
+        assert_eq!(meta.declared_in_consumer, Some(true));
+        let tc = meta.typecheck_import.expect("Expected typecheck import");
+        assert_eq!(tc.specifier, "./contact");
+        assert_eq!(tc.symbol, "Contact");
     }
 
     /// A symbol in its own file is already in scope, so there is nothing to decline.
@@ -542,6 +563,7 @@ mod tests {
 
         assert!(meta.consumer_import.is_none());
         assert_eq!(meta.local_alias.as_deref(), Some("OtherCompAlias"));
+        assert_eq!(meta.declared_in_consumer, None);
         let tc = meta.typecheck_import.expect("Expected typecheck import");
         assert_eq!(tc.specifier, "./other.component");
         assert_eq!(tc.symbol, "OtherComp");
@@ -689,9 +711,31 @@ mod tests {
 
         assert!(meta.consumer_import.is_none());
         assert_eq!(meta.local_alias.as_deref(), Some("MyComp"));
+        assert_eq!(meta.declared_in_consumer, Some(true));
         let tc = meta.typecheck_import.expect("Expected typecheck import");
         assert_eq!(tc.specifier, "google3/src/app/my.component");
         assert_eq!(tc.symbol, "MyComp");
+    }
+
+    #[test]
+    fn test_prefix_strategy_same_file_aliased_export() {
+        let strategy = PrefixImportStrategy::new("google3", vec![PathBuf::from("/workspace")]);
+        let reference = make_reference(1, "ContactComponent", None, vec![(1, "ContactComponent")]);
+
+        let meta = strategy.emit(
+            &reference,
+            1,
+            Path::new("/workspace/src/app/contact.ts"),
+            Path::new("/workspace/src/app/contact.ts"),
+            Some("Contact"),
+        );
+
+        assert!(meta.consumer_import.is_none());
+        assert_eq!(meta.local_alias.as_deref(), Some("ContactComponent"));
+        assert_eq!(meta.declared_in_consumer, Some(true));
+        let tc = meta.typecheck_import.expect("Expected typecheck import");
+        assert_eq!(tc.specifier, "google3/src/app/contact");
+        assert_eq!(tc.symbol, "Contact");
     }
 
     #[test]
@@ -727,6 +771,7 @@ mod tests {
 
         assert!(meta.consumer_import.is_none());
         assert_eq!(meta.local_alias.as_deref(), Some("Btn"));
+        assert_eq!(meta.declared_in_consumer, None);
         let tc = meta.typecheck_import.expect("Expected typecheck import");
         assert_eq!(tc.specifier, "google3/src/app/button.component");
         assert_eq!(tc.symbol, "ButtonComp");
@@ -1198,6 +1243,89 @@ mod tests {
         assert_eq!(
             meta.consumer_import.as_ref().map(|i| i.specifier.as_str()),
             Some("/workspace/virt.ts?inline")
+        );
+    }
+
+    #[test]
+    fn test_same_file_ref_with_owning_reference_is_declared_in_consumer() {
+        use crate::host::IdKind;
+        use crate::types::analysis::OwningReference;
+
+        let resolved_local = Reference {
+            file: 1,
+            name: "ContactComponent".to_string(),
+            symbol_id: Some(oxc_semantic::SymbolId::from_usize(0)),
+            owning_reference: Some(OwningReference::from_source_specifier(
+                "google3/src/contact",
+                "Contact",
+            )),
+            aliases: std::collections::HashMap::new(),
+            is_default_export: false,
+        };
+        let unresolved_hole = Reference {
+            file: 1,
+            name: "ExternalComp".to_string(),
+            symbol_id: None,
+            owning_reference: Some(OwningReference::from_source_specifier(
+                "@ext/pkg",
+                "ExternalComp",
+            )),
+            aliases: std::collections::HashMap::new(),
+            is_default_export: false,
+        };
+
+        let apf = ApfImportStrategy::new();
+        let apf_local = apf.emit_with_kinds(
+            &resolved_local,
+            1,
+            Path::new("/workspace/src/contact.ts"),
+            IdKind::Path,
+            Path::new("/workspace/src/contact.ts"),
+            IdKind::Path,
+            Some("Contact"),
+        );
+        assert_eq!(apf_local.declared_in_consumer, Some(true));
+        assert!(apf_local.consumer_import.is_none());
+        assert_eq!(apf_local.local_alias.as_deref(), Some("ContactComponent"));
+        assert_eq!(
+            apf_local.typecheck_import.as_ref().map(|i| i.symbol.as_str()),
+            Some("Contact")
+        );
+
+        let apf_hole = apf.emit_with_kinds(
+            &unresolved_hole,
+            1,
+            Path::new("/workspace/src/contact.ts"),
+            IdKind::Path,
+            Path::new("/workspace/src/contact.ts"),
+            IdKind::Path,
+            None,
+        );
+        assert_eq!(apf_hole.declared_in_consumer, None);
+        assert!(apf_hole.consumer_import.is_some());
+
+        let prefix = PrefixImportStrategy::new("google3", vec![PathBuf::from("/workspace")]);
+        let prefix_local = prefix.emit_with_kinds(
+            &resolved_local,
+            1,
+            Path::new("/workspace/src/contact.ts"),
+            IdKind::Path,
+            Path::new("/workspace/src/contact.ts"),
+            IdKind::Path,
+            Some("Contact"),
+        );
+        assert_eq!(prefix_local.declared_in_consumer, Some(true));
+        assert!(prefix_local.consumer_import.is_none());
+        assert_eq!(
+            prefix_local.local_alias.as_deref(),
+            Some("ContactComponent")
+        );
+        assert_eq!(
+            prefix_local
+                .typecheck_import
+                .as_ref()
+                .map(|i| (i.specifier.as_str(), i.symbol.as_str())),
+            Some(("google3/src/contact", "Contact"))
         );
     }
 }

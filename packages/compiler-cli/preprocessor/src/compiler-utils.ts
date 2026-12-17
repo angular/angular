@@ -581,13 +581,20 @@ export function refToExpression(ref: nga.ReferenceMetadata): o.Expression {
 
 /**
  * Converts a `ReferenceMetadata` to an expression suitable for `.d.ts` type parameter emission
- * (such as `ɵɵNgModuleDeclaration` type arguments). When a symbol was imported under a local alias
- * (e.g., `import { Foo as LocalFoo } from './foo'`) or resolved to an underlying class declaration
- * behind a re-exported `const` alias, emits an external module reference (`i<N>.Foo`) so the
- * generated `.d.ts` references the exported symbol rather than an unexported local alias.
+ * (such as `ɵɵNgModuleDeclaration` type arguments). When an external symbol was imported under a
+ * local alias (e.g., `import { Foo as LocalFoo } from './foo'`) or resolved to an underlying class
+ * declaration behind a re-exported `const` alias, emits an external module reference (`i<N>.Foo`)
+ * so the generated `.d.ts` references the exported symbol rather than an unexported local alias.
+ * Symbols declared in the consumer file itself (`declaredInConsumer`) always stay local so `.d.ts`
+ * does not emit a cyclic self-import when a class is re-exported under an alias or as default.
  */
 export function refToTypeExpression(ref: nga.ReferenceMetadata): o.Expression {
-  if (ref.typecheckImport && ref.localAlias && ref.localAlias !== ref.typecheckImport.symbol) {
+  if (
+    !ref.declaredInConsumer &&
+    ref.typecheckImport &&
+    ref.localAlias &&
+    ref.localAlias !== ref.typecheckImport.symbol
+  ) {
     return o.importExpr({
       moduleName: ref.typecheckImport.specifier,
       name: ref.typecheckImport.symbol,

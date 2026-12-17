@@ -314,6 +314,13 @@ impl Reference {
             }
         }
     }
+    /// Returns `true` when this reference resolves to a declaration inside `consumer` itself
+    /// (excluding unresolved import-hole and synthetic `.d.ts` references whose `file` records
+    /// the importer alongside an `owning_reference` and `symbol_id: None`).
+    pub fn is_declared_in(&self, consumer: FileId) -> bool {
+        self.file == consumer && (self.owning_reference.is_none() || self.symbol_id.is_some())
+    }
+
     pub fn from_value_reference(r: &crate::evaluator::value::ValueReference) -> Self {
         let mut aliases = std::collections::HashMap::new();
         aliases.insert(r.file, r.name.clone());
