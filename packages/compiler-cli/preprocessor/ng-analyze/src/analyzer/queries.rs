@@ -406,6 +406,7 @@ pub fn extract_queries<'a>(
     semantic: &Semantic<'a>,
     eval: &crate::evaluator::EvalInput<'a, '_>,
     mut top_level_reads: Option<&mut super::TopLevelReads<'_, 'a, '_>>,
+    duplicate_io_members: &[oxc_span::Span],
     issues: &mut Vec<ValueIssue>,
 ) -> Vec<AngularField> {
     let mut fields = Vec::new();
@@ -441,6 +442,12 @@ pub fn extract_queries<'a>(
         let Some(prop_name_cow) = crate::analyzer::utils::class_member_name(key) else {
             continue;
         };
+
+        // ngtsc rejects duplicate `@Input`/`@Output` decorators during input/output extraction
+        // before query extraction runs, so suppress cascading query collision diagnostics here.
+        if duplicate_io_members.contains(&element.span()) {
+            continue;
+        }
 
         let found = match member_query_decorator(element, decorators, semantic, angular_imports) {
             Ok(found) => found,
@@ -796,12 +803,19 @@ mod tests {
         let mut issues = Vec::new();
         for stmt in &ret.program.body {
             if let oxc_ast::ast::Statement::ClassDeclaration(class_decl) = stmt {
+                let member_io = crate::analyzer::input_output::extract_inputs_outputs(
+                    class_decl,
+                    &angular_imports,
+                    &semantic,
+                    &eval,
+                );
                 let fields = extract_queries(
                     class_decl,
                     &angular_imports,
                     &semantic,
                     &eval,
                     None,
+                    &member_io.duplicate_io_members,
                     &mut issues,
                 );
                 for field in fields {
@@ -1401,6 +1415,39 @@ mod tests {
                     "@ViewChild predicate cannot be interpreted\n  Value is of type 'number'."
                         .to_string(),
                     "42".to_string()
+                ),
+            ]
+        );
+    }
+
+    #[test]
+    fn test_duplicate_io_decorator_suppresses_query_collision() {
+        let source = r#"
+        import { ViewChild, Input, Output } from '@angular/core';
+
+        class TestCmp {
+            @Input() @Input() @ViewChild('foo') dupInput: any;
+            @Output() @Output() @ViewChild('a') @ViewChild('b') dupOutput: any;
+            @Input() @ViewChild('bar') singleInput: any;
+            @Input() @Input() @ViewChild('priv') get #priv() { return 1; }
+        }
+        "#;
+
+        let (content, view, issues) = parse_class_with_core(source, false);
+        assert!(content.is_empty());
+        assert!(view.is_empty());
+        assert_eq!(
+            issues,
+            vec![
+                (
+                    crate::ErrorCode::DECORATOR_COLLISION,
+                    "Cannot combine @Input decorators with query decorators".to_string(),
+                    "@Input() @ViewChild('bar') singleInput: any;".to_string(),
+                ),
+                (
+                    crate::ErrorCode::DECORATOR_COLLISION,
+                    "Cannot combine @Input decorators with query decorators".to_string(),
+                    "@Input() @Input() @ViewChild('priv') get #priv() { return 1; }".to_string(),
                 ),
             ]
         );

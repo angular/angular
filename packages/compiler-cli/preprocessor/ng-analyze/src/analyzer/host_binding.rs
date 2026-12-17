@@ -468,12 +468,18 @@ pub fn extract_host_bindings_listeners<'a>(
     class: &oxc_ast::ast::Class<'a>,
     eval: &EvalInput<'a, '_>,
     angular_imports: &AngularImports,
+    duplicate_io_members: &[oxc_span::Span],
     issues: &mut Vec<ValueIssue>,
 ) -> (Vec<HostBindingData>, Vec<HostListenerData>) {
     let mut host_bindings = Vec::new();
     let mut host_listeners = Vec::new();
 
     for element in &class.body.body {
+        // ngtsc rejects duplicate `@Input`/`@Output` decorators during input/output extraction
+        // before host binding/listener extraction runs, so suppress cascading diagnostics here.
+        if duplicate_io_members.contains(&element.span()) {
+            continue;
+        }
         match element {
             ClassElement::PropertyDefinition(prop) => {
                 if prop.r#static {
@@ -564,6 +570,7 @@ mod tests {
                     class_decl,
                     &eval,
                     &angular_imports,
+                    &[],
                     &mut issues,
                 );
                 bindings.extend(b);

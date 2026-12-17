@@ -788,12 +788,14 @@ fn process_class_common<'a>(
         semantic,
         eval,
         top_level_reads.as_mut(),
+        &member_io.duplicate_io_members,
         &mut member_io.issues,
     ));
     let (host_bindings, host_listeners) = host_binding::extract_host_bindings_listeners(
         class,
         eval,
         angular_imports,
+        &member_io.duplicate_io_members,
         &mut member_io.issues,
     );
 
