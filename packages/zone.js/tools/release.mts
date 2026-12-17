@@ -15,6 +15,7 @@
 // tslint:disable:no-console
 import {input, select} from '@inquirer/prompts';
 import chalk from 'chalk';
+import {ConventionalChangelog, defaultCommitTransform, type Commit} from 'conventional-changelog';
 import semver from 'semver';
 import {chmod, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import {exec as nodeExec, execFile, spawn, type SpawnOptions} from 'node:child_process';
@@ -99,13 +100,7 @@ async function createPrWorkflow(): Promise<void> {
 
   // Generate changelog
   console.log(chalk.blue('Generating changelog...'));
-  await execAndStream('pnpm', ['gulp', 'changelog:zonejs'], {
-    env: {
-      ...process.env,
-      TAG: tagName,
-      PREVIOUS_ZONE_TAG: previousTag,
-    },
-  });
+  await generateChangelog(previousTag, newVersion);
 
   console.log(chalk.yellow(`Please review the changes in ${changelogPath}`));
   await input({
@@ -266,7 +261,7 @@ async function checkCleanWorkingDirectory(): Promise<void> {
 }
 
 async function getCurrentVersion(): Promise<string> {
-  const manifest = JSON.parse(await readFile(packageJsonPath, 'utf-8'));
+  const manifest = JSON.parse(await readFile(packageJsonPath, 'utf8'));
   return manifest.version;
 }
 
@@ -312,9 +307,63 @@ async function getPreviousTag(): Promise<string> {
 }
 
 async function updatingPackageJsonVersion(newVersion: string): Promise<void> {
-  const manifest = JSON.parse(await readFile(packageJsonPath, 'utf-8'));
+  const manifest = JSON.parse(await readFile(packageJsonPath, 'utf8'));
   manifest.version = newVersion;
   await writeFile(packageJsonPath, JSON.stringify(manifest, undefined, 2) + '\n');
+}
+
+const CHANGELOG_COMMIT_TYPES = new Set(['feat', 'fix', 'perf', 'revert']);
+
+/**
+ * Matches both Git's default `Revert "..."` format and Angular's `revert: ...` format
+ * (per `contributing-docs/commit-message-guidelines.md`) so same-release reverts are cancelled.
+ */
+const REVERT_PATTERN =
+  /^(?:Revert|revert:)\s+"?([^\r\n]+?)"?(?:\r?\n|$)[\s\S]*?This reverts commit ([0-9a-f]{7,40})\b/i;
+
+const ZONE_SCOPE_HEADER_REGEX = /\(zone\.js\):/;
+
+function shouldIncludeCommit(commit: Commit): boolean {
+  if (commit.revert) {
+    return (
+      typeof commit.revert.header === 'string' && ZONE_SCOPE_HEADER_REGEX.test(commit.revert.header)
+    );
+  }
+  if (commit.type === 'revert' && commit.scope === null) {
+    return typeof commit.subject === 'string' && ZONE_SCOPE_HEADER_REGEX.test(commit.subject);
+  }
+  if (commit.scope !== 'zone.js') {
+    return false;
+  }
+  return (
+    commit.notes.length > 0 || (commit.type !== null && CHANGELOG_COMMIT_TYPES.has(commit.type))
+  );
+}
+
+async function generateChangelog(previousTag: string, version: string): Promise<void> {
+  // Intentionally uses conventional-changelog's default minimal template (matching the 0.16.x
+  // CHANGELOG.md format without requiring an extra preset dependency).
+  const generator = new ConventionalChangelog(rootPath)
+    .readPackage()
+    .tags({prefix: 'zone.js-'})
+    .commits({from: previousTag, to: 'HEAD', filterReverts: true}, {revertPattern: REVERT_PATTERN})
+    .context({version})
+    .options({
+      transformCommit(commit, params) {
+        if (!shouldIncludeCommit(commit)) {
+          return null;
+        }
+        return defaultCommitTransform(commit, params);
+      },
+    });
+
+  let generated = '';
+  for await (const chunk of generator.write()) {
+    generated += chunk;
+  }
+
+  const existing = await readFile(changelogPath, 'utf8');
+  await writeFile(changelogPath, generated ? `${generated}\n${existing}` : existing);
 }
 
 async function ensureExitGateAdcLogin(): Promise<void> {
