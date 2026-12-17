@@ -1121,8 +1121,8 @@ export function performNgpCompilationSync(params: {
  *
  * TypeScript re-parses the compiled text and so emits a mapping for every token in it, which in
  * ngtsc has no counterpart: ngtsc's synthesized nodes only produce a mapping where a node with a
- * source-map range starts or ends. To match that, consecutive TS mappings that resolve to the
- * same original location through the *same* preprocessor mapping collapse into one segment.
+ * source-map range starts or ends. To match that, consecutive non-exact TS mappings that resolve
+ * to the same original location collapse into one segment.
  *
  * TODO(ngp): this composition only exists in the test driver. A build that compiles the `.ng.ts`
  * output with TypeScript (e.g. the CLI's NGP integration) has to chain the emitted `.js.map`
@@ -1195,10 +1195,11 @@ function composeEmittedSourceMap(
           continue;
         }
         if (
-          previous !== null &&
-          lookedUp.via !== null &&
-          lookedUp.via === previous.via &&
-          lookedUp.exact === false
+          previous?.via != null &&
+          !lookedUp.exact &&
+          lookedUp.sourcePath === previous.sourcePath &&
+          lookedUp.line === previous.line &&
+          lookedUp.column === previous.column
         ) {
           // Another token inside the same compiled node; ngtsc has no mapping here.
           continue;

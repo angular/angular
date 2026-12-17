@@ -287,6 +287,7 @@ describe('ExpressionPrinter.printStatement - DeclareVarStmt source maps', () => 
         sourceOffset: 15,
         line: 0,
         column: 15,
+        isEnd: true,
       },
     ]);
   });
@@ -325,6 +326,7 @@ describe('ExpressionPrinter.printStatement - DeclareVarStmt source maps', () => 
         sourceOffset: 15,
         line: 0,
         column: 15,
+        isEnd: true,
       },
     ]);
   });

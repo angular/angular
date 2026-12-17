@@ -7,7 +7,7 @@
  */
 
 import MagicString, {SourceMap, type SourceMapOptions} from 'magic-string';
-import type {ExpressionPrinter, PrintedSnippet} from './output_ast_printer.js';
+import type {ExpressionPrinter, PrintedMapping, PrintedSnippet} from './output_ast_printer.js';
 import {isAbsolutePosixOrWindowsPath} from './types.js';
 
 /**
@@ -124,6 +124,8 @@ interface Insertion {
   side: 'left' | 'right';
   text: string;
   snippets: Array<{offset: number; snippet: PrintedSnippet}>;
+  /** Offset in the original file that unmapped lines in this insertion fall back to. */
+  fallbackOffset: number;
 }
 
 /**
@@ -148,14 +150,24 @@ export class OutputSourceMapBuilder {
     private readonly virtualSources: ReadonlySet<string>,
   ) {}
 
-  appendLeft(position: number, text: string, snippets = this.printer.takePendingSnippets()): void {
+  appendLeft(
+    position: number,
+    text: string,
+    snippets = this.printer.takePendingSnippets(),
+    fallbackOffset = position,
+  ): void {
     this.s.appendLeft(position, text);
-    this.record(position, 'left', text, snippets);
+    this.record(position, 'left', text, snippets, fallbackOffset);
   }
 
-  appendRight(position: number, text: string, snippets = this.printer.takePendingSnippets()): void {
+  appendRight(
+    position: number,
+    text: string,
+    snippets = this.printer.takePendingSnippets(),
+    fallbackOffset = position,
+  ): void {
     this.s.appendRight(position, text);
-    this.record(position, 'right', text, snippets);
+    this.record(position, 'right', text, snippets, fallbackOffset);
   }
 
   /** Generates the source map of `s.toString()`. */
@@ -185,29 +197,63 @@ export class OutputSourceMapBuilder {
     };
 
     const outputLineStarts = computeLineStarts(output);
+    const ownLineStarts = this.lineStartsOf(this.content);
     const touchedLines = new Set<number>();
+    const addSegment = (offset: number, source: [number, number, number]) => {
+      const line = lineOf(outputLineStarts, offset);
+      while (mappings.length <= line) {
+        mappings.push([]);
+      }
+      mappings[line].push([offset - outputLineStarts[line], ...source]);
+      touchedLines.add(line);
+    };
+    const sourceOf = (mapping: PrintedMapping): [number, number, number] => {
+      const {line, column} = this.sourcePosition(mapping);
+      return [sourceIndex(mapping.source, mapping.sourceContent), line, column];
+    };
+
     for (const insertion of this.insertions) {
       const start = this.locate(output, insertion);
       if (start === -1) {
         continue;
       }
+
+      const fallbackLine = lineOf(ownLineStarts, insertion.fallbackOffset);
+      const fallback: [number, number, number] = [
+        0,
+        fallbackLine,
+        insertion.fallbackOffset - ownLineStarts[fallbackLine],
+      ];
+
+      const snippetPoints: Array<{generatedOffset: number; mapping: PrintedMapping}> = [];
       for (const {offset, snippet} of insertion.snippets) {
         for (const mapping of snippet.mappings) {
-          const generatedOffset = start + offset + mapping.offset;
-          const line = lineOf(outputLineStarts, generatedOffset);
-          const column = generatedOffset - outputLineStarts[line];
-          const {line: sourceLine, column: sourceColumn} = this.sourcePosition(mapping);
-          while (mappings.length <= line) {
-            mappings.push([]);
-          }
-          mappings[line].push([
-            column,
-            sourceIndex(mapping.source, mapping.sourceContent),
-            sourceLine,
-            sourceColumn,
-          ]);
-          touchedLines.add(line);
+          snippetPoints.push({generatedOffset: start + offset + mapping.offset, mapping});
         }
+      }
+      snippetPoints.sort((a, b) => a.generatedOffset - b.generatedOffset);
+
+      // Map every non-empty inserted line so downstream composers don't emit unmapped segments
+      // for synthesized code. Lines inside a multi-line snippet span inherit that span; other
+      // lines fall back to `fallbackOffset`. Exact snippet mappings are added afterwards so they
+      // win on equal columns in the dedupe pass below.
+      const {text} = insertion;
+      let activeMapping: PrintedMapping | null = null;
+      let ptIdx = 0;
+      for (const lineStart of computeLineStarts(text)) {
+        if (lineStart >= text.length || text[lineStart] === '\n' || text[lineStart] === '\r') {
+          continue;
+        }
+        const lineOffset = start + lineStart;
+        while (ptIdx < snippetPoints.length && snippetPoints[ptIdx].generatedOffset <= lineOffset) {
+          const mapping = snippetPoints[ptIdx++].mapping;
+          activeMapping = mapping.isEnd ? null : mapping;
+        }
+        addSegment(lineOffset, activeMapping !== null ? sourceOf(activeMapping) : fallback);
+      }
+
+      for (const {generatedOffset, mapping} of snippetPoints) {
+        addSegment(generatedOffset, sourceOf(mapping));
       }
     }
 
@@ -240,6 +286,7 @@ export class OutputSourceMapBuilder {
     side: 'left' | 'right',
     text: string,
     pendingSnippets: readonly PrintedSnippet[],
+    fallbackOffset: number,
   ): void {
     const snippets: Insertion['snippets'] = [];
     let cursor = 0;
@@ -256,8 +303,8 @@ export class OutputSourceMapBuilder {
       snippets.push({offset, snippet});
       cursor = offset + snippet.text.length;
     }
-    if (snippets.length > 0) {
-      this.insertions.push({position, side, text, snippets});
+    if (text.length > 0) {
+      this.insertions.push({position, side, text, snippets, fallbackOffset});
     }
   }
 
