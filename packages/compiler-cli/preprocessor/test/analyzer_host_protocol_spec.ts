@@ -2368,4 +2368,62 @@ describe('host-only WebAssembly build (without default-fs-host)', () => {
       (err: unknown) => String(err).includes('host_fs is not supported in host-only WebAssembly'),
     );
   });
+
+  it('is preferred by the loader when a host is provided, and skipped otherwise', async () => {
+    const prevBinding = process.env['NG_EXP_COMPILER_WASM_BINDING'];
+    const prevDebug = process.env['NG_EXP_DEBUG_LOADER'];
+    delete process.env['NG_EXP_COMPILER_WASM_BINDING'];
+    // The resolution trace is the only record of candidates the loader tried and then rejected.
+    process.env['NG_EXP_DEBUG_LOADER'] = '1';
+    const trace = spyOn(console, 'error');
+    const triedCandidates = () =>
+      trace.calls
+        .allArgs()
+        .map(([message]) => String(message))
+        .filter((message) => message.includes('trying wasm'));
+    const host: AnalyzerHost = {
+      resolve: async (reqs) => reqs.map(() => null),
+      load: async (reqs) => reqs.map(() => null),
+    };
+    try {
+      const withHost = await createAnalyzerWithInfo({host, entryPoints: []});
+      try {
+        expect(withHost.backend).toBe('wasm');
+        expect(fsSync.realpathSync(withHost.resolvedFrom)).toBe(
+          fsSync.realpathSync(resolveHostOnlyWasmBinding()),
+        );
+      } finally {
+        withHost.analyzer.close();
+      }
+
+      trace.calls.reset();
+      const withoutHost = await createAnalyzerWithInfo({
+        backend: 'wasm',
+        hostFs: null,
+        entryPoints: [],
+      });
+      try {
+        expect(withoutHost.backend).toBe('wasm');
+        expect(fsSync.realpathSync(withoutHost.resolvedFrom)).toBe(
+          fsSync.realpathSync(resolveWasmBinding()),
+        );
+        // Loading the default build does not show that the host-only build was skipped: the loader
+        // also ends up there after requiring the host-only build and rejecting it.
+        const tried = triedCandidates();
+        expect(tried.length).toBeGreaterThan(0);
+        expect(tried.join('\n')).not.toContain('ng_analyze_wasm_host_only');
+      } finally {
+        withoutHost.analyzer.close();
+      }
+    } finally {
+      if (prevBinding !== undefined) {
+        process.env['NG_EXP_COMPILER_WASM_BINDING'] = prevBinding;
+      }
+      if (prevDebug === undefined) {
+        delete process.env['NG_EXP_DEBUG_LOADER'];
+      } else {
+        process.env['NG_EXP_DEBUG_LOADER'] = prevDebug;
+      }
+    }
+  });
 });
