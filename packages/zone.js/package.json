@@ -8,9 +8,6 @@
   "fesm2015": "./fesm2015/zone.js",
   "typings": "./zone.d.ts",
   "devDependencies": {
-    "@csstools/css-calc": "3.4.4",
-    "@csstools/css-color-parser": "4.2.8",
-    "@externs/nodejs": "1.5.0",
     "@types/jasmine": "6.0.0",
     "@types/node": "^24.3.0",
     "@types/systemjs": "6.15.4",
