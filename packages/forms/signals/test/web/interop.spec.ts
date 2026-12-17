@@ -203,6 +203,48 @@ describe('ControlValueAccessor', () => {
     expect(control.value).toBe('foo');
   });
 
+  it('should not infinite-loop when writeValue synchronously emits onChange with a structurally equal copy', async () => {
+    @Component({
+      selector: 'echo-cva',
+      template: '',
+      providers: [{provide: NG_VALUE_ACCESSOR, useExisting: EchoCva, multi: true}],
+    })
+    class EchoCva implements ControlValueAccessor {
+      writeCount = 0;
+      private onChangeFn?: (value: readonly string[]) => void;
+
+      writeValue(value: readonly string[]): void {
+        this.writeCount++;
+        // Mimic CVAs that synchronously re-emit a cloned/normalized value from writeValue.
+        this.onChangeFn?.([...value]);
+      }
+
+      registerOnChange(fn: (value: readonly string[]) => void): void {
+        this.onChangeFn = fn;
+      }
+
+      registerOnTouched(): void {}
+    }
+
+    @Component({
+      imports: [EchoCva, FormField],
+      template: `<echo-cva [formField]="f" />`,
+    })
+    class TestCmp {
+      readonly model = signal<readonly string[]>(['a', 'b'], {
+        equal: (a, b) => a.length === b.length && a.every((v, i) => v === b[i]),
+      });
+      readonly f = form(this.model);
+      readonly control = viewChild.required(EchoCva);
+    }
+
+    const fixture = TestBed.createComponent(TestCmp);
+    await fixture.whenStable();
+
+    expect(fixture.componentInstance.control().writeCount).toBe(1);
+    expect(fixture.componentInstance.f().value()).toEqual(['a', 'b']);
+  });
+
   it('propagates parse errors from legacy NG_VALIDATORS to field', () => {
     const legacyErrors = signal<ValidationErrors | null>(null);
 
