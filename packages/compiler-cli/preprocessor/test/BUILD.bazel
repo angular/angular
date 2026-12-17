@@ -16,6 +16,8 @@ ts_project(
         "//:node_modules/typescript",
         "//packages/compiler",
         "//packages/compiler-cli/preprocessor",
+        "//packages/compiler-cli/preprocessor:analysis",
+        "//packages/compiler-cli/preprocessor:preprocessing",
     ],
 )
 
@@ -39,6 +41,8 @@ ts_project(
         "//packages/compiler",
         "//packages/compiler-cli:node_modules/@jridgewell/sourcemap-codec",
         "//packages/compiler-cli/preprocessor",
+        "//packages/compiler-cli/preprocessor:analysis",
+        "//packages/compiler-cli/preprocessor:preprocessing",
         "//packages/compiler-cli/src/ngtsc/file_system",
         "//packages/compiler-cli/test/compliance/test_helpers",
     ],

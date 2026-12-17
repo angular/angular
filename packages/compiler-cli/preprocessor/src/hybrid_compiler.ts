@@ -13,6 +13,7 @@ import {
   ParseTemplateOptions,
   TcbDirectiveMetadata,
 } from '@angular/compiler';
+import type {IAnalyzer} from './analyzer.js';
 import {isDeclarationFilePath, makeClassKey} from './compiler-utils.js';
 import {
   resolveCompilationMode,
@@ -29,7 +30,6 @@ import {IndexedComponent} from './indexer_api.js';
 import {IncrementalEmitTracker} from './incremental.js';
 import {getIndexedComponents} from './indexing/indexer.js';
 import {fingerprintOf, ProcessedFileCache} from './processed_file_cache.js';
-import {Counter, NOOP_TRACER, SpanKind, type AnalyzerPerfTake, type Tracer} from './perf.js';
 import {
   buildTcbTargets,
   processFile,
@@ -46,6 +46,7 @@ import {
   prepareTcbTargets,
   type NgpTypeCheckingConfig,
 } from './tcb.js';
+import {Counter, NOOP_TRACER, SpanKind, type Tracer} from './tracer.js';
 import * as nga from './types.js';
 
 export function getDiagnosticPath(tsconfigPath: string): string {
@@ -119,47 +120,8 @@ function isSourceOrConfigFile(filePath: string): boolean {
   return /\.(?:[cm]?[jt]sx?|json)$/i.test(filePath);
 }
 
-export interface IAnalyzer {
-  analyze(): AsyncIterable<nga.CompilationChunk>;
-  analyzeOptimized(): AsyncIterable<nga.CompilationChunk>;
-  analyzeDelta(): AsyncIterable<nga.CompilationChunk>;
-  analyzeOptimizedDelta(): AsyncIterable<nga.CompilationChunk>;
-  getMetadataForFile(file: nga.ModuleRef): Promise<nga.AnalysisResult | null>;
-  /** Applies updates and returns every path or module ID whose cached analysis is now stale. */
-  updateFileContent(updates: nga.FileUpdate[]): Promise<string[]>;
-  /** Like `updateFileContent`, for changed or deleted files. */
-  invalidateFiles(updates: nga.FileInvalidation[]): Promise<string[]>;
-  /**
-   * Replaces the compilation roots and returns every path or module ID whose cached analysis is
-   * now stale. From then on the roots are no longer re-read from the tsconfig.
-   */
-  setEntryPoints(entryPoints: nga.ModuleRef[]): Promise<string[]>;
-  /**
-   * Flushes cached module resolutions and returns every module ID whose cached analysis is now
-   * stale.
-   */
-  clearResolutionCache?(): Promise<string[]>;
-  getTsFileForTemplate(templatePath: nga.ModuleRef): Promise<nga.TemplateUsage[] | null>;
-  getFileContent(filePath: string): Promise<string>;
-  /**
-   * Resolves `url` from `containingFile` exactly as the analyzer resolves a component's
-   * `templateUrl`/`styleUrls` (`rootDirs`, virtual overlay, preprocessor-extension fallback)
-   * and reads it. `null` when the URL cannot be resolved at all; a result without `content`
-   * when it resolved to a file that cannot be read. It backs `<link rel="stylesheet">`, so a
-   * host-backed analyzer asks `AnalyzerHost.resolveResource` with `kind: 'style'`.
-   */
-  readResource(containingFile: string, url: string): Promise<nga.ResolvedResource | null>;
-  /**
-   * The paths the analyzer reports `paths` as in its results (canonicalized, symlinks resolved),
-   * so callers can relate host-reported paths to results without path arithmetic of their own.
-   * Engines without it report paths as given.
-   */
-  canonicalPaths?(paths: string[]): Promise<string[]>;
-  getCompilerOptions?(): NgpCompilerOptions;
-  /** Drains the analyzer's perf events and summary. */
-  takePerf?(): Promise<AnalyzerPerfTake>;
-  close(): void;
-}
+export type {IAnalyzer};
+
 export interface HybridCompilerOptions {
   optimize?: boolean;
   compilationMode?: CompilationMode;

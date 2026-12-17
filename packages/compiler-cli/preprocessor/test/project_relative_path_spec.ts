@@ -8,6 +8,7 @@
 
 import {createAnalyzer} from '../api.js';
 import {HybridCompiler, type IAnalyzer} from '../src/hybrid_compiler.js';
+import {relativePathWithin} from '../src/path.js';
 import {resolveFixtureNodeModules, resolveWasmBinding} from './utils.js';
 
 describe('HybridCompiler project-relative path resolution across rootDirs', () => {
@@ -194,5 +195,31 @@ export class MyComp {}
     const hmrUpdateModule = await compiler.emitHmrUpdateModule(compPath, 'MyComp');
     expect(hmrUpdateModule).not.toBeNull();
     expect(hmrUpdateModule!).toContain(`filePath: '${compPath}'`);
+  });
+
+  it('computes relative paths within a rootDir across POSIX and Windows edge cases', () => {
+    const cases: Array<[string, string, string | null]> = [
+      ['/workspace', '/workspace/a/b.ts', 'a/b.ts'],
+      ['/workspace/', '/workspace/a/b.ts', 'a/b.ts'],
+      ['/', '/a/b.ts', 'a/b.ts'],
+      ['/workspace', '/workspace', ''],
+      ['/workspace', '/workspace/sub/../a.ts', 'a.ts'],
+      ['/workspace', '/workspace/..foo', '..foo'],
+      ['/workspace', '/workspace-2/a.ts', null],
+      ['/workspace', '/workspace/../other/a.ts', null],
+      ['/workspace', 'relative/a.ts', null],
+      ['C:/workspace', 'c:\\workspace\\a\\b.ts', 'a/b.ts'],
+      ['C:/workspace', 'D:/workspace/a.ts', null],
+      ['', '/a.ts', null],
+      ['src', 'src/a/b.ts', 'a/b.ts'],
+      ['..', '../a.ts', 'a.ts'],
+      ['.', '../a.ts', null],
+      ['..', '../../a.ts', null],
+    ];
+    for (const [rootDir, filePath, expected] of cases) {
+      expect(relativePathWithin(rootDir, filePath))
+        .withContext(`rootDir=${rootDir}, filePath=${filePath}`)
+        .toBe(expected);
+    }
   });
 });

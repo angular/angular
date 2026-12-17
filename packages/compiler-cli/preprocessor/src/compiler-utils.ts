@@ -38,7 +38,7 @@ import {ErrorCode} from './error_code.js';
 import * as nga from './types.js';
 import {PipeMeta} from './tcb.js';
 import type {ParsedComponentTemplate} from './file_analysis.js';
-import {Counter, NOOP_TRACER, SpanKind, type Tracer} from './perf.js';
+import {Counter, NOOP_TRACER, SpanKind, type Tracer} from './tracer.js';
 import {RawSource} from './output_ast_printer.js';
 import {offsetToPosition} from './tcb_util.js';
 import MagicString from 'magic-string';

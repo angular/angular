@@ -36,7 +36,7 @@ import {
   isLocalDeclaration,
   isStaticSourceNode,
 } from './compiler-utils.js';
-import {NOOP_TRACER, SpanKind, type Tracer} from './perf.js';
+import {NOOP_TRACER, SpanKind, type Tracer} from './tracer.js';
 
 export function createInputPropertyMapping(
   metadata: nga.InputMetadata[] | null | undefined,
