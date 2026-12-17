@@ -16,10 +16,14 @@ const TSCONFIG: TestFile = {
 async function diagnose(
   source: string,
   optimize = true,
+  extraFiles: TestFile[] = [],
 ): Promise<Array<{code: number; messageText: string; text: string}>> {
-  const outputs = await runPipeline([TSCONFIG, {path: '/test.ts', content: source}], {
-    optimize,
-  });
+  const outputs = await runPipeline(
+    [TSCONFIG, ...extraFiles, {path: '/test.ts', content: source}],
+    {
+      optimize,
+    },
+  );
   const report = outputs.find((o) => o.path.endsWith('.ngdiag.json'));
   if (!report) {
     return [];
@@ -226,6 +230,209 @@ describe('duplicate Angular decorator validation', () => {
         export class ValidComponent {}
       `,
         optimize,
+      );
+
+      expect(diagnostics).toEqual([]);
+    });
+
+    it(`reports NG1006 for duplicate @Input and @Output decorators on the same member (${modeLabel})`, async () => {
+      const diagnostics = await diagnose(
+        `
+        import {Component, Directive, EventEmitter, HostBinding, HostListener, Input, Input as MyInput, Output, Output as MyOutput, ViewChild, input, model, output} from '@angular/core';
+
+        function Custom(): PropertyDecorator { return () => {}; }
+
+        @Directive({selector: '[dup-in]'})
+        export class DupInputDir {
+          @Input({required: true})
+          @Input()
+          a!: string;
+        }
+
+        @Directive({selector: '[aliased-in]'})
+        export class AliasedInputDir {
+          @Input()
+          @Custom()
+          @MyInput('b')
+          b!: string;
+        }
+
+        @Directive({selector: '[dup-out]'})
+        export class DupOutputDir {
+          @Output()
+          @MyOutput('c')
+          c = new EventEmitter<void>();
+        }
+
+        @Component({selector: 'dup-combo', template: ''})
+        export class DupComboCmp {
+          @Input()
+          @Input('sig')
+          x = input<string>();
+
+          @Output()
+          @Output('sig-out')
+          y = output<void>();
+
+          @Input()
+          @Input('q')
+          @ViewChild('ref')
+          z: any;
+
+          @Input()
+          @Input('hb')
+          @HostBinding('[id]')
+          hb = '';
+
+          @Input()
+          @Input('hm')
+          @HostBinding()
+          hm() {}
+
+          @Input()
+          @Input('hl')
+          @HostListener('(click)')
+          hl() {}
+        }
+
+        @Directive({selector: '[dup-order]'})
+        export class DupOrderDir {
+          @Output()
+          @Output('priv-in')
+          private privIn = input<string>();
+
+          @Output()
+          @Output('stat-in')
+          static statIn = input<string>();
+
+          @Input()
+          @Output()
+          @Output('model-in')
+          modelIn = model<string>();
+
+          @Input(42 as any)
+          @Output()
+          @Output('bad-in')
+          badIn: any;
+
+          @Output()
+          @Output('priv-out')
+          private privOut = output<void>();
+        }
+      `,
+        optimize,
+      );
+
+      expect(diagnostics.map((d) => [d.code, d.messageText, d.text])).toEqual([
+        [1006, 'Cannot apply @Input decorator more than once on the same class member', '@Input()'],
+        [
+          1006,
+          'Cannot apply @Input decorator more than once on the same class member',
+          "@MyInput('b')",
+        ],
+        [
+          1006,
+          'Cannot apply @Output decorator more than once on the same class member',
+          "@MyOutput('c')",
+        ],
+        [
+          1006,
+          'Cannot apply @Input decorator more than once on the same class member',
+          "@Input('sig')",
+        ],
+        [
+          1006,
+          'Cannot apply @Output decorator more than once on the same class member',
+          "@Output('sig-out')",
+        ],
+        [
+          1006,
+          'Cannot apply @Input decorator more than once on the same class member',
+          "@Input('q')",
+        ],
+        [
+          1006,
+          'Cannot apply @Input decorator more than once on the same class member',
+          "@Input('hb')",
+        ],
+        [
+          1006,
+          'Cannot apply @Input decorator more than once on the same class member',
+          "@Input('hm')",
+        ],
+        [
+          1006,
+          'Cannot apply @Input decorator more than once on the same class member',
+          "@Input('hl')",
+        ],
+        [
+          1053,
+          'Cannot use "input" on a class member that is declared as private.\n  Update the class field to be either: public, public readonly, protected',
+          'input<string>()',
+        ],
+        [
+          1100,
+          'Input "statIn" is incorrectly declared as static member of "DupOrderDir".',
+          "@Output()\n          @Output('stat-in')\n          static statIn = input<string>();",
+        ],
+        [1050, 'Using @Input with a model input is not allowed.', '@Input()'],
+        [
+          1010,
+          "@Input decorator argument must resolve to a string or an object literal\n  Value is of type 'number'.",
+          '@Input(42 as any)',
+        ],
+        [
+          1006,
+          'Cannot apply @Output decorator more than once on the same class member',
+          "@Output('priv-out')",
+        ],
+      ]);
+    });
+
+    it(`allows valid @Input/@Output combinations, non-Angular decorators, and jit: true (${modeLabel})`, async () => {
+      const diagnostics = await diagnose(
+        `
+        import {Component, Directive, EventEmitter, Input as NgInput, Output as NgOutput} from '@angular/core';
+        import {Input, Output} from './custom';
+
+        @Directive({selector: '[valid]', inputs: ['meta']})
+        export class ValidDir {
+          @NgInput()
+          @NgOutput()
+          both: any;
+
+          @NgInput()
+          meta!: string;
+
+          @NgInput()
+          @Input()
+          customIn!: string;
+
+          @NgOutput()
+          @Output()
+          customOut = new EventEmitter<void>();
+
+          @NgInput()
+          get prop(): string { return ''; }
+          set prop(_v: string) {}
+        }
+
+        @Component({selector: 'jit-cmp', template: '', jit: true})
+        export class JitCmp {
+          @NgInput()
+          @NgInput()
+          foo!: string;
+        }
+      `,
+        optimize,
+        [
+          {
+            path: '/custom.ts',
+            content:
+              'export function Input(): PropertyDecorator { return () => {}; }\n' +
+              'export function Output(): PropertyDecorator { return () => {}; }\n',
+          },
+        ],
       );
 
       expect(diagnostics).toEqual([]);

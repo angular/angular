@@ -4419,6 +4419,367 @@ runInEachFileSystem((os: string) => {
       });
     });
 
+    describe('duplicate @Input and @Output decorators on class members', () => {
+      it('should error on duplicate `@Input` decorators on the same member', () => {
+        env.write(
+          'test.ts',
+          `
+          import * as core from '@angular/core';
+          import {Component, Directive, Input, Input as MyInput} from '@angular/core';
+
+          function Custom(): PropertyDecorator {
+            return () => {};
+          }
+
+          @Directive({selector: '[dup-options]'})
+          export class DupOptionsDir {
+            @Input({required: true})
+            @Input()
+            foo!: string;
+          }
+
+          @Directive({selector: '[triple]'})
+          export class TripleInputDir {
+            @Input('a')
+            @Input('b')
+            @Input('c')
+            foo!: string;
+          }
+
+          @Directive({selector: '[aliased]'})
+          export class AliasedInputDir {
+            @Input()
+            @MyInput('b')
+            foo!: string;
+          }
+
+          @Directive({selector: '[namespaced]'})
+          export class NamespacedInputDir {
+            @core.Input()
+            @core.Input('ns')
+            foo!: string;
+          }
+
+          @Directive({selector: '[interleaved]'})
+          export class InterleavedInputDir {
+            @Input()
+            @Custom()
+            @Input('after')
+            foo!: string;
+          }
+
+          @Component({selector: 'dup-getter', template: ''})
+          export class DupGetterCmp {
+            @Input()
+            @Input('on-get')
+            get foo() {
+              return '';
+            }
+          }
+
+          @Component({selector: 'dup-setter', template: ''})
+          export class DupSetterCmp {
+            @Input()
+            @Input('on-set')
+            set foo(_v: string) {}
+          }
+
+          @Directive({selector: '[uncalled]'})
+          export class UncalledInputDir {
+            // @ts-ignore
+            @Input
+            @Input('called')
+            foo!: string;
+          }
+        `,
+        );
+
+        const errors = env.driveDiagnostics();
+        expect(errors.map((e) => [e.code, e.messageText, getDiagnosticSourceCode(e)])).toEqual([
+          [
+            ngErrorCode(ErrorCode.DECORATOR_COLLISION),
+            'Cannot apply @Input decorator more than once on the same class member',
+            '@Input()',
+          ],
+          [
+            ngErrorCode(ErrorCode.DECORATOR_COLLISION),
+            'Cannot apply @Input decorator more than once on the same class member',
+            "@Input('b')",
+          ],
+          [
+            ngErrorCode(ErrorCode.DECORATOR_COLLISION),
+            'Cannot apply @Input decorator more than once on the same class member',
+            "@MyInput('b')",
+          ],
+          [
+            ngErrorCode(ErrorCode.DECORATOR_COLLISION),
+            'Cannot apply @Input decorator more than once on the same class member',
+            "@core.Input('ns')",
+          ],
+          [
+            ngErrorCode(ErrorCode.DECORATOR_COLLISION),
+            'Cannot apply @Input decorator more than once on the same class member',
+            "@Input('after')",
+          ],
+          [
+            ngErrorCode(ErrorCode.DECORATOR_COLLISION),
+            'Cannot apply @Input decorator more than once on the same class member',
+            "@Input('on-get')",
+          ],
+          [
+            ngErrorCode(ErrorCode.DECORATOR_COLLISION),
+            'Cannot apply @Input decorator more than once on the same class member',
+            "@Input('on-set')",
+          ],
+          [
+            ngErrorCode(ErrorCode.DECORATOR_COLLISION),
+            'Cannot apply @Input decorator more than once on the same class member',
+            "@Input('called')",
+          ],
+        ]);
+      });
+
+      it('should error on duplicate `@Output` decorators on the same member', () => {
+        env.write(
+          'test.ts',
+          `
+          import * as core from '@angular/core';
+          import {Component, Directive, EventEmitter, Output, Output as MyOutput} from '@angular/core';
+
+          function Custom(): PropertyDecorator {
+            return () => {};
+          }
+
+          @Directive({selector: '[dup-out]'})
+          export class DupOutputDir {
+            @Output()
+            @Output('second')
+            bar = new EventEmitter<void>();
+          }
+
+          @Directive({selector: '[aliased-out]'})
+          export class AliasedOutputDir {
+            @Output()
+            @MyOutput('aliased')
+            bar = new EventEmitter<void>();
+          }
+
+          @Directive({selector: '[namespaced-out]'})
+          export class NamespacedOutputDir {
+            @core.Output()
+            @core.Output('ns')
+            bar = new EventEmitter<void>();
+          }
+
+          @Directive({selector: '[interleaved-out]'})
+          export class InterleavedOutputDir {
+            @Output()
+            @Custom()
+            @Output('after')
+            bar = new EventEmitter<void>();
+          }
+
+          @Component({selector: 'dup-out-getter', template: ''})
+          export class DupOutputGetterCmp {
+            private _bar = new EventEmitter<void>();
+            @Output()
+            @Output('on-get')
+            get bar() {
+              return this._bar;
+            }
+          }
+        `,
+        );
+
+        const errors = env.driveDiagnostics();
+        expect(errors.map((e) => [e.code, e.messageText, getDiagnosticSourceCode(e)])).toEqual([
+          [
+            ngErrorCode(ErrorCode.DECORATOR_COLLISION),
+            'Cannot apply @Output decorator more than once on the same class member',
+            "@Output('second')",
+          ],
+          [
+            ngErrorCode(ErrorCode.DECORATOR_COLLISION),
+            'Cannot apply @Output decorator more than once on the same class member',
+            "@MyOutput('aliased')",
+          ],
+          [
+            ngErrorCode(ErrorCode.DECORATOR_COLLISION),
+            'Cannot apply @Output decorator more than once on the same class member',
+            "@core.Output('ns')",
+          ],
+          [
+            ngErrorCode(ErrorCode.DECORATOR_COLLISION),
+            'Cannot apply @Output decorator more than once on the same class member',
+            "@Output('after')",
+          ],
+          [
+            ngErrorCode(ErrorCode.DECORATOR_COLLISION),
+            'Cannot apply @Output decorator more than once on the same class member',
+            "@Output('on-get')",
+          ],
+        ]);
+      });
+
+      it('should report a single NG1006 when duplicate `@Input`/`@Output` combines with initializers, queries, or static members', () => {
+        env.write(
+          'test.ts',
+          `
+          import {Component, Directive, Input, Output, ViewChild, input, output} from '@angular/core';
+
+          @Directive({selector: '[sig-in]'})
+          export class DupInputSignalDir {
+            @Input()
+            @Input('dup-sig-in')
+            x = input<string>();
+          }
+
+          @Directive({selector: '[sig-out]'})
+          export class DupOutputSignalDir {
+            @Output()
+            @Output('dup-sig-out')
+            y = output<void>();
+          }
+
+          @Component({selector: 'query-cmp', template: ''})
+          export class DupInputWithQueryCmp {
+            @Input()
+            @Input('dup-query')
+            @ViewChild('ref')
+            z: any;
+          }
+
+          @Directive({selector: '[static-in]'})
+          export class DupStaticInputDir {
+            @Input()
+            @Input('dup-static')
+            static s = '';
+          }
+
+          @Directive({selector: '[both-dup]'})
+          export class BothDupDir {
+            @Input()
+            @Input('dup-in')
+            @Output()
+            @Output('dup-out')
+            both: any;
+          }
+        `,
+        );
+
+        const errors = env.driveDiagnostics();
+        expect(errors.map((e) => [e.code, e.messageText, getDiagnosticSourceCode(e)])).toEqual([
+          [
+            ngErrorCode(ErrorCode.DECORATOR_COLLISION),
+            'Cannot apply @Input decorator more than once on the same class member',
+            "@Input('dup-sig-in')",
+          ],
+          [
+            ngErrorCode(ErrorCode.DECORATOR_COLLISION),
+            'Cannot apply @Output decorator more than once on the same class member',
+            "@Output('dup-sig-out')",
+          ],
+          [
+            ngErrorCode(ErrorCode.DECORATOR_COLLISION),
+            'Cannot apply @Input decorator more than once on the same class member',
+            "@Input('dup-query')",
+          ],
+          [
+            ngErrorCode(ErrorCode.DECORATOR_COLLISION),
+            'Cannot apply @Input decorator more than once on the same class member',
+            "@Input('dup-static')",
+          ],
+          [
+            ngErrorCode(ErrorCode.DECORATOR_COLLISION),
+            'Cannot apply @Input decorator more than once on the same class member',
+            "@Input('dup-in')",
+          ],
+        ]);
+      });
+
+      it('should allow valid `@Input`/`@Output` combinations, class metadata overrides, accessors, custom decorators, and `jit: true`', () => {
+        env.write(
+          'custom.ts',
+          `
+          export function Input(): PropertyDecorator {
+            return () => {};
+          }
+          export function Output(): PropertyDecorator {
+            return () => {};
+          }
+        `,
+        );
+        env.write(
+          'test.ts',
+          `
+          import {
+            Component,
+            Directive,
+            EventEmitter,
+            Input as NgInput,
+            Output as NgOutput,
+          } from '@angular/core';
+          import {Input, Output} from './custom';
+
+          @Directive({
+            selector: '[valid]',
+            inputs: ['metaInput'],
+            outputs: ['metaOutput'],
+          })
+          export class ValidDir {
+            @NgInput()
+            @NgOutput()
+            both: any;
+
+            @NgInput()
+            metaInput!: string;
+
+            @NgOutput()
+            metaOutput = new EventEmitter<void>();
+
+            @NgInput()
+            get getterOnly(): string {
+              return '';
+            }
+            set getterOnly(_v: string) {}
+
+            get setterOnly(): string {
+              return '';
+            }
+            @NgInput()
+            set setterOnly(_v: string) {}
+
+            @NgInput()
+            @Input()
+            withCustomInput!: string;
+
+            @NgOutput()
+            @Output()
+            withCustomOutput = new EventEmitter<void>();
+          }
+
+          @Component({
+            selector: 'jit-cmp',
+            template: '',
+            jit: true,
+          })
+          export class JitCmp {
+            @NgInput()
+            @NgInput()
+            foo!: string;
+
+            @NgOutput()
+            @NgOutput()
+            bar = new EventEmitter<void>();
+          }
+        `,
+        );
+
+        const errors = env.driveDiagnostics();
+        expect(errors).toEqual([]);
+      });
+    });
+
     describe('compiling invalid @Injectables', () => {
       describe('with strictInjectionParameters = true', () => {
         it('should give a compile-time error if an invalid @Injectable is used with no arguments', () => {
