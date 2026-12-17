@@ -1,3 +1,38 @@
+<a name="22.3.4"></a>
+# 22.3.4 (2026-12-16)
+### common
+| Commit | Type | Description |
+| -- | -- | -- |
+| [34c029b5d8](https://github.com/angular/angular/commit/34c029b5d8a153956f57310c98b4106e46b604f2) | fix | do not fetch unloaded lazy images when NgOptimizedImage is destroyed |
+### compiler-cli
+| Commit | Type | Description |
+| -- | -- | -- |
+| [b92493b144](https://github.com/angular/angular/commit/b92493b14430491a12686d0e08f5ae4caf034623) | fix | inline external resources for aliased `@Component` in class metadata |
+| [9a22691602](https://github.com/angular/angular/commit/9a226916023c925a299b13e1317df1909105ed7e) | fix | suggest exposing file and global symbols in ngp template diagnostics |
+| [d23638457d](https://github.com/angular/angular/commit/d23638457dffe3b140cb4bda7715494a068584b5) | fix | suggest exposing file and global symbols used in templates |
+### core
+| Commit | Type | Description |
+| -- | -- | -- |
+| [4236fcbe0f](https://github.com/angular/angular/commit/4236fcbe0f5304be9049017c989f562606ef0a09) | fix | unsubscribe when toSignal fails its requireSync check |
+### forms
+| Commit | Type | Description |
+| -- | -- | -- |
+| [02d5f6e9b5](https://github.com/angular/angular/commit/02d5f6e9b554a0fec479445a75649acbfd778bc1) | fix | don&apos;t reset sibling touched and dirty state from SignalFormControl |
+| [40c416e7d8](https://github.com/angular/angular/commit/40c416e7d880e613b05add4ea2551fcaf0c434fe) | fix | ignore NaN and invalid dates when merging min and max metadata |
+| [8544b0e002](https://github.com/angular/angular/commit/8544b0e002731387d9a69a333cedf6e85f7863d2) | fix | skip min and max validation for non-finite values |
+| [300c4efeec](https://github.com/angular/angular/commit/300c4efeecf7328b7e6139fd1a28e443b13e1d5c) | fix | validate consistently with global or sticky patterns |
+### migrations
+| Commit | Type | Description |
+| -- | -- | -- |
+| [286c7145c3](https://github.com/angular/angular/commit/286c7145c372b16bb3993a6f392fcfa357e5f43a) | fix | avoid migrating queries multiple times in signal queries migration |
+### router
+| Commit | Type | Description |
+| -- | -- | -- |
+| [661d47431e](https://github.com/angular/angular/commit/661d47431ef189fa5f60402d33e1ad50273fa2eb) | fix | let error boundaries catch child errors when the parent route is reused |
+| [fcf554ce53](https://github.com/angular/angular/commit/fcf554ce5373aa45f311402111789ed879a7f7da) | fix | only set the error input on error components that declare it |
+
+<!-- CHANGELOG SPLIT MARKER -->
+
 <a name="22.4.0-next.1"></a>
 # 22.4.0-next.1 (2026-12-09)
 ### common
