@@ -73,9 +73,7 @@ ts_project(
     ),
     deps = [
         "//packages/zone.js:node_modules/@types/node",
-        "//packages/zone.js:node_modules/@types/systemjs",
         "//packages/zone.js:node_modules/rxjs",
-        "//packages/zone.js:node_modules/systemjs",
         "//packages/zone.js/lib",
     ],
 )
@@ -89,9 +87,7 @@ ts_project(
     ],
     deps = [
         ":common_spec_env",
-        "//packages/zone.js:node_modules/@types/systemjs",
         "//packages/zone.js:node_modules/rxjs",
-        "//packages/zone.js:node_modules/systemjs",
         "//packages/zone.js/lib",
     ],
 )
@@ -254,9 +250,7 @@ env_deps = [
     ":common_spec_util",
     ":error_spec_srcs",
     "//packages/zone.js/lib:lib",
-    "//packages/zone.js:node_modules/@types/systemjs",
     "//packages/zone.js:node_modules/rxjs",
-    "//packages/zone.js:node_modules/systemjs",
 ]
 
 env_entry_point = ":browser-env-setup.ts"
@@ -281,9 +275,7 @@ test_deps = [
     ":common_spec_util",
     ":error_spec_srcs",
     "//packages/zone.js/lib:lib",
-    "//packages/zone.js:node_modules/@types/systemjs",
     "//packages/zone.js:node_modules/rxjs",
-    "//packages/zone.js:node_modules/systemjs",
 ]
 
 test_entry_point = ":browser_entry_point.ts"
