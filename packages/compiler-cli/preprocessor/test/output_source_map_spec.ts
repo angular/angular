@@ -6,6 +6,8 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
+import {decode} from '@jridgewell/sourcemap-codec';
+
 import {
   createAnalyzer,
   HybridCompiler,
@@ -36,10 +38,16 @@ function createTestAnalyzer(
 async function compileVirtual(
   entryPath: string,
   virtualFiles: Record<string, string>,
+  options: {compilationMode?: 'full' | 'partial' | 'local'; optimize?: boolean} = {},
 ): Promise<ProcessedFile> {
+  const optimize = options.optimize ?? true;
   const analyzer = await createTestAnalyzer(entryPath, virtualFiles);
   try {
-    const compiler = new HybridCompiler(analyzer, {optimize: true, rootDirs: ['/app']});
+    const compiler = new HybridCompiler(analyzer, {
+      optimize,
+      compilationMode: options.compilationMode,
+      rootDirs: ['/app'],
+    });
     const outputs = await compiler.compile({readFile: (filePath) => virtualFiles[filePath]});
     const processed = outputs.get(entryPath);
     if (!processed) {
@@ -270,4 +278,169 @@ export class AppComponent {
     expect(await sourceOf('a.ts', {file: '../a.js'})).toBe('a.ts');
     expect(await sourceOf('../src/a.ts', {file: '../out/a.js'})).toBe('../src/a.ts');
   });
+
+  it('maps synthesized class definitions to the class declaration while preserving external template spans', async () => {
+    const tsPath = '/app/src/app.component.ts';
+    const htmlPath = '/app/src/app.component.html';
+    const tsLines = [
+      `import {Component} from '@angular/core';`,
+      ``,
+      `@Component({`,
+      `  selector: 'app-root',`,
+      `  templateUrl: './app.component.html',`,
+      `})`,
+      `export class AppComponent {`,
+      `  title = 'hi';`,
+      `}`,
+      ``,
+    ];
+    const tsContent = tsLines.join('\n');
+    const processed = await compileVirtual(tsPath, {
+      [tsPath]: tsContent,
+      [htmlPath]: '<div>Hello {{ title }}</div>\n',
+    });
+    const segmentsFor = decodeFullyMapped(processed);
+    const classLine = tsLines.indexOf('export class AppComponent {');
+
+    for (const pattern of [
+      /static ɵfac/,
+      /static ɵcmp/,
+      /function AppComponent_Template/,
+      /encapsulation: 2/,
+      /ɵsetClassMetadata\(AppComponent/,
+    ]) {
+      expect(segmentsFor(pattern))
+        .withContext(`${pattern}`)
+        .toEqual(jasmine.arrayWithExactContents([{source: tsPath, line: classLine}]));
+    }
+    expect(segmentsFor(/import \* as i0/).every((s) => s.source === tsPath)).toBe(true);
+    // Exact template mappings still win over the fallback.
+    expect(segmentsFor(/ɵɵ(dom)?ElementStart/).some((s) => s.source === htmlPath)).toBe(true);
+  });
+
+  it('maps 0-snippet definitions, hoisted views, and multi-line i18n continuation lines', async () => {
+    const tsPath = '/app/src/fixture.ts';
+    const tsLines = [
+      `import {Component, Injectable, NgModule} from '@angular/core';`,
+      ``,
+      `@Injectable({providedIn: 'root'})`,
+      `export class SampleService {}`,
+      ``,
+      `@Component({`,
+      `  selector: 'app-sample',`,
+      `  template: \``,
+      `    @if (show) {`,
+      `      <pre i18n>Hello`,
+      `world</pre>`,
+      `    }`,
+      `  \`,`,
+      `})`,
+      `export class SampleComponent {`,
+      `  show = true;`,
+      `}`,
+      ``,
+      `@NgModule({`,
+      `  imports: [SampleComponent],`,
+      `  exports: [SampleComponent],`,
+      `})`,
+      `export class SampleModule {}`,
+      ``,
+    ];
+    const processed = await compileVirtual(tsPath, {[tsPath]: tsLines.join('\n')});
+    const segmentsFor = decodeFullyMapped(processed);
+    const lineOf = (text: string) => tsLines.indexOf(text);
+    const onlyLine = (line: number) => jasmine.arrayWithExactContents([{source: tsPath, line}]);
+
+    expect(segmentsFor(/static ɵprov/)).toEqual(onlyLine(lineOf('export class SampleService {}')));
+    for (const pattern of [/static ɵmod/, /static ɵinj/, /ɵɵsetNgModuleScope/]) {
+      expect(segmentsFor(pattern))
+        .withContext(`${pattern}`)
+        .toEqual(onlyLine(lineOf('export class SampleModule {}')));
+    }
+    expect(
+      segmentsFor(/function SampleComponent_Conditional_0_Template/).every(
+        (s) => s.source === tsPath,
+      ),
+    ).toBe(true);
+    // The continuation line of a multi-line `$localize` keeps the template's i18n span, while the
+    // boilerplate after the template falls back to the class.
+    expect(segmentsFor(/^world`/)).toContain({
+      source: tsPath,
+      line: lineOf('      <pre i18n>Hello'),
+    });
+    expect(segmentsFor(/encapsulation: 2/)).toEqual(
+      onlyLine(lineOf('export class SampleComponent {')),
+    );
+  });
+
+  it('maps each interior line of a multi-line inline template literal to its original line in partial mode', async () => {
+    const tsPath = '/app/src/app.component.ts';
+    const tsLines = [
+      `import {Component} from '@angular/core';`,
+      ``,
+      `@Component({`,
+      `  selector: 'app-root',`,
+      `  template: \``,
+      `    <div>Hello</div>`,
+      ``,
+      `    <hr>`,
+      `  \`,`,
+      `})`,
+      `export class AppComponent {}`,
+      ``,
+    ];
+    const processed = await compileVirtual(
+      tsPath,
+      {[tsPath]: tsLines.join('\n')},
+      {compilationMode: 'partial', optimize: false},
+    );
+    decodeFullyMapped(processed);
+
+    const outputLines = processed.magicString.toString().split('\n');
+    const decoded = decode(processed.generateSourceMap({includeContent: false}).mappings);
+    const lineOf = (text: string) => tsLines.indexOf(text);
+    const segmentsAt = (pattern: RegExp) => {
+      const idx = outputLines.findIndex((text) => pattern.test(text));
+      expect(idx).withContext(`line matching ${pattern}`).toBeGreaterThanOrEqual(0);
+      return decoded[idx];
+    };
+
+    expect(segmentsAt(/<div>Hello<\/div>/)).toEqual([[0, 0, lineOf('    <div>Hello</div>'), 0]]);
+    expect(segmentsAt(/<hr>/)).toEqual([[0, 0, lineOf('    <hr>'), 0]]);
+    const closingLine = lineOf('  `,');
+    expect(segmentsAt(/^\s*`, isInline: true/)).toEqual([
+      [0, 0, closingLine, 0],
+      [3, 0, closingLine, 3],
+    ]);
+  });
 });
+
+/**
+ * Decodes `processed`'s source map, expects every non-empty output line to be mapped, and returns
+ * a lookup of the distinct original locations mapped on the first output line matching a pattern.
+ */
+function decodeFullyMapped(
+  processed: ProcessedFile,
+): (pattern: RegExp) => Array<{source: string; line: number}> {
+  const outputLines = processed.magicString.toString().split('\n');
+  const map = processed.generateSourceMap({includeContent: false});
+  const decoded = decode(map.mappings);
+  outputLines.forEach((text, i) => {
+    if (text.trim()) {
+      expect(decoded[i]?.length ?? 0)
+        .withContext(`line ${i + 1}: ${text}`)
+        .toBeGreaterThan(0);
+    }
+  });
+  return (pattern) => {
+    const lineIdx = outputLines.findIndex((text) => pattern.test(text));
+    expect(lineIdx).withContext(`line matching ${pattern}`).toBeGreaterThanOrEqual(0);
+    const locations = new Map<string, {source: string; line: number}>();
+    for (const seg of decoded[lineIdx] ?? []) {
+      const loc =
+        seg.length === 1 ? {source: '', line: -1} : {source: map.sources[seg[1]], line: seg[2]};
+      locations.set(`${loc.source}:${loc.line}`, loc);
+    }
+    return [...locations.values()];
+  };
+}

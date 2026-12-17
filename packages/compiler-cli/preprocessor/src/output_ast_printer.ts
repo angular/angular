@@ -10,6 +10,7 @@ import {
   outputAst as o,
   AbstractEmitterVisitor,
   EmitterVisitorContext,
+  ParseLocation,
   ParseSourceSpan,
 } from '@angular/compiler';
 import type {ModuleFormat, SpanMetadata} from './types.js';
@@ -45,6 +46,8 @@ export interface PrintedMapping {
   line: number;
   /** Zero-based column in the source file. */
   column: number;
+  /** Whether this point marks the end of the outermost ranged node rather than an active span. */
+  isEnd?: true;
 }
 
 /** Text produced by the printer, along with the source locations it maps back to. */
@@ -375,6 +378,10 @@ class MappingContext extends EmitterVisitorContext {
   private column = 0;
   /** The span text is currently attributed to, or `null` before the first ranged node. */
   private current: ParseSourceSpan | null = null;
+  /** Nesting depth of active `withSpan` calls. */
+  private spanDepth = 0;
+  /** Whether `current` marks the end of the outermost ranged node. */
+  private currentIsEnd = false;
   /** Whether a ranged node just started or ended, so the next part printed records a point. */
   private needsPoint = false;
   /**
@@ -384,7 +391,12 @@ class MappingContext extends EmitterVisitorContext {
   private suppressNextSpan = false;
   /** Leading comments are emitted before a node's start mapping, so they don't record points. */
   private inComment = false;
-  private readonly points: Array<{line: number; column: number; span: ParseSourceSpan}> = [];
+  private readonly points: Array<{
+    line: number;
+    column: number;
+    span: ParseSourceSpan;
+    isEnd: boolean;
+  }> = [];
 
   constructor(indent: number) {
     super(indent);
@@ -401,7 +413,7 @@ class MappingContext extends EmitterVisitorContext {
       // Once a child prints something, it is no longer the "immediate child" to suppress.
       this.suppressNextSpan = false;
       if (this.current !== null && this.needsPoint) {
-        this.record(this.current, this.line, column);
+        this.record(this.current, this.line, column, this.currentIsEnd);
       }
     }
     super.print(from, part, newLine);
@@ -417,6 +429,44 @@ class MappingContext extends EmitterVisitorContext {
     }
     if (newLine) {
       this.line++;
+    }
+  }
+
+  /**
+   * Prints a verbatim slice of `span`'s source file, recording a mapping point at the start of
+   * each interior line so downstream source-map composers see each line's original position
+   * instead of resetting interior lines back to `span.start`.
+   */
+  printVerbatim(
+    from: {sourceSpan?: ParseSourceSpan | null} | null,
+    part: string,
+    span: ParseSourceSpan | null,
+  ): void {
+    const startLine = this.line;
+    const isMultiLineVerbatim =
+      !this.inComment &&
+      span !== null &&
+      this.current === span &&
+      part.includes('\n') &&
+      span.start.file.content.slice(span.start.offset, span.end.offset) === part;
+    this.print(from, part);
+    if (!isMultiLineVerbatim) {
+      return;
+    }
+    let lineDelta = 0;
+    for (let i = part.indexOf('\n'); i !== -1; i = part.indexOf('\n', i + 1)) {
+      lineDelta++;
+      const lineOffset = i + 1;
+      if (lineOffset >= part.length) {
+        break;
+      }
+      const loc = new ParseLocation(
+        span.start.file,
+        span.start.offset + lineOffset,
+        span.start.line + lineDelta,
+        0,
+      );
+      this.record(new ParseSourceSpan(loc, loc), startLine + lineDelta, 0, false);
     }
   }
 
@@ -451,15 +501,19 @@ class MappingContext extends EmitterVisitorContext {
       fn();
       return;
     }
+    this.spanDepth++;
     this.current = span;
+    this.currentIsEnd = false;
     this.needsPoint = true;
     this.suppressNextSpan = suppressChildSpan;
     try {
       fn();
     } finally {
       this.suppressNextSpan = false;
+      this.spanDepth--;
       // Anything printed after the node maps to its end, until the next ranged node starts.
       this.current = new ParseSourceSpan(span.end, span.end);
+      this.currentIsEnd = this.spanDepth === 0;
       this.needsPoint = true;
     }
   }
@@ -484,26 +538,27 @@ class MappingContext extends EmitterVisitorContext {
       }
     }
     const mappings: PrintedMapping[] = [];
-    for (const {line, column, span} of this.points) {
+    for (const {line, column, span, isEnd} of this.points) {
       if (line >= lineStarts.length) {
         continue;
       }
-      mappings.push(toPrintedMapping(lineStarts[line] + column, span));
+      mappings.push(toPrintedMapping(lineStarts[line] + column, span, isEnd));
     }
     // The end of the last ranged node, if nothing was printed after it.
     if (this.current !== null && this.needsPoint) {
-      mappings.push(toPrintedMapping(text.length, this.current));
+      mappings.push(toPrintedMapping(text.length, this.current, this.currentIsEnd));
     }
     return mappings;
   }
 
-  private record(span: ParseSourceSpan, line: number, column: number): void {
+  private record(span: ParseSourceSpan, line: number, column: number, isEnd: boolean): void {
     const last = this.points[this.points.length - 1];
     if (last !== undefined && last.line === line && last.column === column) {
       // Several nodes starting at the same position: the innermost one wins, as in TypeScript.
       last.span = span;
+      last.isEnd = isEnd;
     } else {
-      this.points.push({line, column, span});
+      this.points.push({line, column, span, isEnd});
     }
     this.needsPoint = false;
   }
@@ -513,7 +568,7 @@ class MappingContext extends EmitterVisitorContext {
   }
 }
 
-function toPrintedMapping(offset: number, span: ParseSourceSpan): PrintedMapping {
+function toPrintedMapping(offset: number, span: ParseSourceSpan, isEnd: boolean): PrintedMapping {
   const {file, offset: sourceOffset, line, col} = span.start;
   return {
     offset,
@@ -522,6 +577,7 @@ function toPrintedMapping(offset: number, span: ParseSourceSpan): PrintedMapping
     sourceOffset,
     line,
     column: col,
+    ...(isEnd ? {isEnd: true} : {}),
   };
 }
 
@@ -887,7 +943,13 @@ class EmitterVisitor extends AbstractEmitterVisitor {
 
   override visitWrappedNodeExpr(ast: o.WrappedNodeExpr<any>, ctx: EmitterVisitorContext): void {
     if (ast.node instanceof RawSource) {
-      withSpan(ctx, ast.sourceSpan, () => ctx.print(ast, ast.node.source));
+      withSpan(ctx, ast.sourceSpan, () => {
+        if (ctx instanceof MappingContext) {
+          ctx.printVerbatim(ast, ast.node.source, ast.sourceSpan);
+        } else {
+          ctx.print(ast, ast.node.source);
+        }
+      });
     } else {
       throw new Error('Unsupported WrappedNodeExpr');
     }

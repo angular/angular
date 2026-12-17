@@ -839,6 +839,7 @@ function compileClasses(file: FileCompilation): string | null | undefined {
         // TODO: this was added to avoid invalidating the import graph since we're almost
         // always guaranteed to need a core import. Figure out if we still need it.
         printer.getOrCreateNamespace('@angular/core');
+        const classAnchor = classMeta.nameSpan?.start ?? span.start;
         if (constructorParams) {
           for (const param of constructorParams) {
             const hasNgDecorators = param.decorators.some((d) => d.isAngular);
@@ -848,10 +849,12 @@ function compileClasses(file: FileCompilation): string | null | undefined {
           }
           const ctorExpr = buildJitCtorParametersExpr(constructorParams, s);
           const nocollapse = ctx.isClosureCompilerEnabled ? '/** @nocollapse */\n  ' : '';
-          s.appendLeft(
+          out.appendLeft(
             span.end - 1,
             // ts-ignore is necessary to suppress errors if the base class has `ctorParameters`.
             `\n  ${nocollapse}// @ts-ignore\n  static ctorParameters = ${printer.print(ctorExpr)};\n`,
+            undefined,
+            classAnchor,
           );
         }
 
@@ -865,10 +868,12 @@ function compileClasses(file: FileCompilation): string | null | undefined {
         );
         if (propExpr !== null) {
           const nocollapse = ctx.isClosureCompilerEnabled ? '/** @nocollapse */\n  ' : '';
-          s.appendLeft(
+          out.appendLeft(
             span.end - 1,
             // ts-ignore is necessary to suppress errors if the base class has `propDecorators`.
             `\n  ${nocollapse}// @ts-ignore\n  static propDecorators${printer.emitTypes ? ': any' : ''} = ${printer.print(propExpr)};\n`,
+            undefined,
+            classAnchor,
           );
         }
       }
@@ -2506,13 +2511,14 @@ function appendCompiledClass(
   flushers: Array<() => void>,
 ): void {
   const {
-    classMeta: {span},
+    classMeta: {span, nameSpan},
     fields,
     ngModule,
     classMetadataStmt,
     debugInfoStmt,
     hmrInitializerStmt,
   } = compiled;
+  const classAnchor = nameSpan?.start ?? span.start;
 
   for (const field of fields) {
     const factory = field.factory ? printStaticField('ɵfac', field.factory, printer, ctx) : null;
@@ -2523,6 +2529,7 @@ function appendCompiledClass(
         span.end - 1,
         (factory?.format() ?? '') + def.format() + (field.coercionMembers ?? ''),
         snippets,
+        classAnchor,
       );
     });
   }
@@ -2541,7 +2548,12 @@ function appendCompiledClass(
     const inj = printStaticField('ɵinj', ngModule.inj, printer, ctx);
     const snippets = [...factory.snippets, ...mod.snippets, ...inj.snippets];
     flushers.push(() => {
-      out.appendLeft(span.end - 1, factory.format() + mod.format() + inj.format(), snippets);
+      out.appendLeft(
+        span.end - 1,
+        factory.format() + mod.format() + inj.format(),
+        snippets,
+        classAnchor,
+      );
     });
   }
 
@@ -2552,23 +2564,33 @@ function appendCompiledClass(
       !!compiled.classMeta.hasNonAngularClassDecorators;
     const metadata = printSetClassMetadata(classMetadataStmt, printer, emitOutsideClass);
     if (emitOutsideClass) {
-      out.appendRight(span.end, '\n' + metadata);
+      out.appendRight(span.end, '\n' + metadata, undefined, classAnchor);
     } else {
       // Defer alongside static fields so the static block stays after them inside the class body.
       const snippets = printer.takePendingSnippets();
-      flushers.push(() => out.appendLeft(span.end - 1, metadata, snippets));
+      flushers.push(() => out.appendLeft(span.end - 1, metadata, snippets, classAnchor));
     }
   }
 
   if (debugInfoStmt !== null) {
-    out.appendRight(span.end, '\n' + printer.printStatement(debugInfoStmt, 0));
+    out.appendRight(
+      span.end,
+      '\n' + printer.printStatement(debugInfoStmt, 0),
+      undefined,
+      classAnchor,
+    );
   }
 
   // ngtsc appends the initializer to the `ɵcmp` statements, after `ɵsetClassMetadata` and
   // `ɵsetClassDebugInfo`.
   // https://github.com/angular/angular/blob/e3ac727/packages/compiler-cli/src/ngtsc/annotations/common/src/util.ts#L427-L439
   if (hmrInitializerStmt !== null) {
-    out.appendRight(span.end, '\n' + printer.printStatement(hmrInitializerStmt, 0));
+    out.appendRight(
+      span.end,
+      '\n' + printer.printStatement(hmrInitializerStmt, 0),
+      undefined,
+      classAnchor,
+    );
   }
 
   // The NgModule side-effect statements (`ɵɵsetNgModuleScope`, `ɵɵregisterNgModuleType`)
@@ -2576,7 +2598,12 @@ function appendCompiledClass(
   // metadata statement to the front of these statements before emission.
   // https://github.com/angular/angular/blob/83622ee/packages/compiler-cli/src/ngtsc/annotations/ng_module/src/handler.ts#L1007-L1014
   if (ngModuleStatements) {
-    out.appendRight(span.end, '\n' + ngModuleStatements + '\n', ngModuleStatementSnippets);
+    out.appendRight(
+      span.end,
+      '\n' + ngModuleStatements + '\n',
+      ngModuleStatementSnippets,
+      classAnchor,
+    );
   }
 }
 
