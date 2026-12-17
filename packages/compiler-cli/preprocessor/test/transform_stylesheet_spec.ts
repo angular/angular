@@ -234,8 +234,9 @@ describe('HybridCompiler transformStylesheet', () => {
         context: {origin: 'template', containingFile, className: 'TwoComponent', index: 0},
       },
     ]);
+    // `ɵsetClassMetadata` keeps the raw inline `template` literal, so check the compiled selector.
     expect(emitted).toContain('.one-c[_ngcontent-%COMP%]');
-    expect(emitted).not.toContain('.one-t');
+    expect(emitted).not.toContain('.one-t[_ngcontent-%COMP%]');
     expect(emitted).toContain('.two-c[_ngcontent-%COMP%]');
     expect(emitted).toContain('.two-t[_ngcontent-%COMP%]');
   });
