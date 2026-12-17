@@ -230,5 +230,77 @@ describe('duplicate Angular decorator validation', () => {
 
       expect(diagnostics).toEqual([]);
     });
+
+    it(`uses first-wins precedence for duplicate @Input and @Output decorators on a member (${modeLabel})`, async () => {
+      const outputs = await runPipeline(
+        [
+          TSCONFIG,
+          {
+            path: '/test.ts',
+            content: `
+              import {Directive, EventEmitter, Input, Output} from '@angular/core';
+
+              function toStr(v: string | number): string {
+                return String(v);
+              }
+              function toBool(v: boolean): boolean {
+                return v;
+              }
+
+              @Directive({
+                selector: '[dir]',
+                inputs: ['overridden: classAlias'],
+                outputs: ['outOverridden: classOutAlias'],
+              })
+              export class DupIoDir {
+                @Input({required: true})
+                @Input()
+                reqThenPlain!: string;
+
+                @Input('firstAlias')
+                @Input('secondAlias')
+                aliased!: string;
+
+                @Input({alias: 'firstTx', transform: toStr})
+                @Input({alias: 'secondTx', transform: toBool})
+                transformed!: string;
+
+                @Input({required: true, alias: 'firstOverridden'})
+                @Input('secondOverridden')
+                overridden!: string;
+
+                @Output('firstOut')
+                @Output('secondOut')
+                ev = new EventEmitter<void>();
+
+                @Output('firstOutOverridden')
+                @Output('secondOutOverridden')
+                outOverridden = new EventEmitter<void>();
+              }
+            `,
+          },
+        ],
+        {optimize},
+      );
+
+      const report = outputs.find((o) => o.path.endsWith('.ngdiag.json'));
+      expect(report ? JSON.parse(report.content).diagnostics : []).toEqual([]);
+
+      const out = outputs.find((o) => o.path === '/out/test.ts')!.content;
+      expect(out).toContain(`'reqThenPlain': { 'alias': 'reqThenPlain'; 'required': true }`);
+      expect(out).toContain(`'aliased': { 'alias': 'firstAlias'; 'required': false }`);
+      expect(out).toContain(`'transformed': { 'alias': 'firstTx'; 'required': false }`);
+      expect(out).toContain(`'overridden': { 'alias': 'firstOverridden'; 'required': true }`);
+      expect(out).toContain(`'ev': 'firstOut'`);
+      expect(out).toContain(`'outOverridden': 'firstOutOverridden'`);
+      expect(out).toContain(`aliased: [0, 'firstAlias', 'aliased']`);
+      expect(out).toContain(`overridden: [0, 'firstOverridden', 'overridden']`);
+      expect(out).toContain(`transformed: [2, 'firstTx', 'transformed', toStr]`);
+      expect(out).toContain(
+        optimize
+          ? `ngAcceptInputType_transformed: string | number;`
+          : `ngAcceptInputType_transformed: Parameters<typeof toStr>[0];`,
+      );
+    });
   }
 });

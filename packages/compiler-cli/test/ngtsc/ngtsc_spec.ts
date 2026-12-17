@@ -8471,6 +8471,126 @@ runInEachFileSystem((os: string) => {
       );
     });
 
+    it('should use the first @Input and @Output decorator when duplicated on the same class member', () => {
+      env.write(
+        'test.ts',
+        `
+        import {Component, Directive, EventEmitter, Input, Output} from '@angular/core';
+
+        export function toStr(v: string | number): string {
+          return String(v);
+        }
+
+        export function toBool(v: boolean): boolean {
+          return v;
+        }
+
+        @Directive({
+          selector: '[dir]',
+          inputs: ['overridden: classAlias', 'dupOverridden: classDupAlias'],
+          outputs: ['outOverridden: classOutAlias', 'dupOutOverridden: classDupOutAlias'],
+        })
+        export class TestDir {
+          @Input({required: true})
+          @Input()
+          reqThenPlain!: string;
+
+          @Input('firstAlias')
+          @Input('secondAlias')
+          aliased!: string;
+
+          @Input({alias: 'firstTx', transform: toStr})
+          @Input({alias: 'secondTx', transform: toBool})
+          transformed!: string;
+
+          @Input('memberAlias')
+          overridden!: string;
+
+          @Input({required: true, alias: 'firstOverridden'})
+          @Input('secondOverridden')
+          dupOverridden!: string;
+
+          @Input({required: true})
+          @Input()
+          get acc(): string {
+            return '';
+          }
+          set acc(_v: string) {}
+
+          @Output('firstOut')
+          @Output('secondOut')
+          out = new EventEmitter<void>();
+
+          @Output('memberOut')
+          outOverridden = new EventEmitter<void>();
+
+          @Output('firstOutOverridden')
+          @Output('secondOutOverridden')
+          dupOutOverridden = new EventEmitter<void>();
+        }
+      `,
+      );
+
+      env.driveMain();
+
+      const dtsContents = trim(env.getContents('test.d.ts'));
+      expect(dtsContents).toContain(
+        'static ɵdir: i0.ɵɵDirectiveDeclaration<TestDir, "[dir]", never, ' +
+          '{ "overridden": { "alias": "memberAlias"; "required": false; }; ' +
+          '"dupOverridden": { "alias": "firstOverridden"; "required": true; }; ' +
+          '"reqThenPlain": { "alias": "reqThenPlain"; "required": true; }; ' +
+          '"aliased": { "alias": "firstAlias"; "required": false; }; ' +
+          '"transformed": { "alias": "firstTx"; "required": false; }; ' +
+          '"acc": { "alias": "acc"; "required": true; }; }, ' +
+          '{ "outOverridden": "memberOut"; "dupOutOverridden": "firstOutOverridden"; "out": "firstOut"; }, ' +
+          'never, never, true, never>;',
+      );
+      expect(dtsContents).toContain('static ngAcceptInputType_transformed: string | number;');
+
+      const jsContents = trim(env.getContents('test.js'));
+      expect(jsContents).toContain(
+        'inputs: { overridden: [0, "memberAlias", "overridden"], ' +
+          'dupOverridden: [0, "firstOverridden", "dupOverridden"], ' +
+          'reqThenPlain: "reqThenPlain", ' +
+          'aliased: [0, "firstAlias", "aliased"], ' +
+          'transformed: [2, "firstTx", "transformed", toStr], ' +
+          'acc: "acc" }',
+      );
+      expect(jsContents).toContain(
+        'outputs: { outOverridden: "memberOut", dupOutOverridden: "firstOutOverridden", out: "firstOut" }',
+      );
+    });
+
+    it('should enforce required input from the first @Input decorator when duplicated on the same class member', () => {
+      env.write(
+        'test.ts',
+        `
+        import {Component, Directive, Input} from '@angular/core';
+
+        @Directive({
+          selector: '[dir]',
+        })
+        export class TestDir {
+          @Input({required: true})
+          @Input()
+          reqThenPlain!: string;
+        }
+
+        @Component({
+          selector: 'test-cmp',
+          imports: [TestDir],
+          template: '<div dir></div>',
+        })
+        export class TestCmp {}
+      `,
+      );
+
+      const diags = env.driveDiagnostics();
+      expect(diags.map((d) => d.messageText)).toEqual([
+        `Required input 'reqThenPlain' from directive TestDir must be specified.`,
+      ]);
+    });
+
     it('should generate the correct declaration for directives using the `inputs` array', () => {
       env.write(
         'test.ts',

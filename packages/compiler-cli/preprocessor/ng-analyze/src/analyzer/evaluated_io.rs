@@ -765,4 +765,41 @@ mod tests {
             vec![("value".to_string(), Some("fromMember".to_string()), true)]
         );
     }
+
+    #[test]
+    fn first_duplicate_member_decorator_wins_over_imported_array_and_secondary_remote_alias() {
+        let names_ts = r#"
+            export const INPUTS = ['value: fromArray'];
+            export const FIRST = 'firstRemote';
+            export const SECOND = 'secondRemote';
+        "#;
+        let field_ts = r#"
+            import { Directive, Input } from '@angular/core';
+            import { INPUTS, FIRST, SECOND } from './names';
+            @Directive({ selector: '[field]', inputs: INPUTS })
+            export class Field {
+                @Input(FIRST)
+                @Input(SECOND)
+                value = '';
+
+                @Input('localFirst')
+                @Input(SECOND)
+                other = '';
+            }
+        "#;
+        let engine = engine_for(
+            &[("/app/names.ts", names_ts), ("/app/field.ts", field_ts)],
+            "/app/field.ts",
+        );
+        let field_id = engine.intern_path("/app/field.ts");
+        let ctx = crate::query::QueryContext::new(engine);
+        let evaluated = futures::executor::block_on(ctx.analyze_file_evaluated(field_id));
+        assert_eq!(
+            wire_inputs(evaluated.class_index["Field"].fields.as_deref().unwrap()),
+            vec![
+                ("value".to_string(), Some("firstRemote".to_string()), true),
+                ("other".to_string(), Some("localFirst".to_string()), true),
+            ]
+        );
+    }
 }

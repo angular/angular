@@ -4036,4 +4036,124 @@ export class SecondCmp {}
             .collect();
         assert_eq!(class_names, vec!["InnerCmp", "OuterCmp", "SecondCmp"]);
     }
+
+    #[test]
+    fn test_duplicate_member_io_decorators_and_class_metadata_precedence() {
+        let source = r#"
+import { Directive, EventEmitter, Input, Output, ViewChild, input, viewChild } from '@angular/core';
+
+@Directive({
+    selector: '[dir]',
+    inputs: ['classOnly: clsAlias', 'overridden: clsOverridden', 'dupMember: clsDup'],
+    outputs: ['outOverridden: clsOutOverridden', 'dupOut: clsDupOut'],
+})
+export class PrecedenceDir {
+    classOnly!: string;
+
+    @Input('memberAlias')
+    overridden!: string;
+
+    @Input({ required: true, alias: 'firstMember' })
+    @Input('secondMember')
+    dupMember!: string;
+
+    @Output('memberOut')
+    outOverridden = new EventEmitter<void>();
+
+    @Output('firstOut')
+    @Output('secondOut')
+    dupOut = new EventEmitter<void>();
+}
+
+@Directive({
+    selector: '[collisions]',
+    inputs: ['sigIn'],
+    queries: { sigQ: new ViewChild('x') },
+})
+export class CollisionDir {
+    sigIn = input<string>();
+    sigQ = viewChild('x');
+
+    @Input()
+    @Input()
+    @ViewChild('y')
+    queryColl: any;
+}
+"#;
+
+        let allocator = oxc_allocator::Allocator::default();
+        let ret = oxc_parser::Parser::new(&allocator, source, oxc_span::SourceType::ts()).parse();
+        let semantic_ret = oxc_semantic::SemanticBuilder::new()
+            .with_build_nodes(true)
+            .with_class_table(true)
+            .build(&ret.program);
+        let converter = Utf8ToUtf16::new(source);
+        let analysis = analyze_parsed(
+            Path::new("/test/app.ts"),
+            0,
+            source,
+            &ret.program,
+            &ret.module_record,
+            &semantic_ret.semantic,
+            &converter,
+            false,
+            false,
+            false,
+            true,
+        );
+
+        let DecoratorData::Directive(precedence) = &analysis.classes[0].decorator else {
+            panic!("expected PrecedenceDir to be a directive");
+        };
+        assert!(
+            precedence.io_issues.is_empty(),
+            "unexpected issues: {:?}",
+            precedence.io_issues
+        );
+        let inputs: Vec<(&str, Option<&str>, bool)> = precedence
+            .fields
+            .iter()
+            .filter_map(|f| match f {
+                AngularField::Input(i) => Some((i.name.as_str(), i.alias.as_deref(), i.required)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            inputs,
+            vec![
+                ("classOnly", Some("clsAlias"), false),
+                ("overridden", Some("memberAlias"), false),
+                ("dupMember", Some("firstMember"), true),
+            ]
+        );
+        let outputs: Vec<(&str, Option<&str>)> = precedence
+            .fields
+            .iter()
+            .filter_map(|f| match f {
+                AngularField::Output(o) => Some((o.name.as_str(), o.alias.as_deref())),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            outputs,
+            vec![
+                ("outOverridden", Some("memberOut")),
+                ("dupOut", Some("firstOut")),
+            ]
+        );
+
+        let DecoratorData::Directive(collisions) = &analysis.classes[1].decorator else {
+            panic!("expected CollisionDir to be a directive");
+        };
+        let issue_codes: Vec<crate::ErrorCode> =
+            collisions.io_issues.iter().map(|i| i.code).collect();
+        assert_eq!(
+            issue_codes,
+            vec![
+                crate::ErrorCode::INITIALIZER_API_DECORATOR_METADATA_COLLISION,
+                crate::ErrorCode::INITIALIZER_API_DECORATOR_METADATA_COLLISION,
+                crate::ErrorCode::DECORATOR_COLLISION,
+            ]
+        );
+    }
 }

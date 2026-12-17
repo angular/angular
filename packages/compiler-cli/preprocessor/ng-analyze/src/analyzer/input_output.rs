@@ -674,6 +674,7 @@ mod tests {
         coerced: Vec<String>,
         pending: Vec<MemberIoOptions>,
         issues: Vec<ValueIssue>,
+        transform_sites: Vec<InputTransformSite>,
     }
 
     use oxc_allocator::Allocator;
@@ -707,12 +708,14 @@ mod tests {
         let mut coerced = Vec::new();
         let mut pending = Vec::new();
         let mut issues = Vec::new();
+        let mut transform_sites = Vec::new();
 
         for stmt in &ret.program.body {
             if let oxc_ast::ast::Statement::ClassDeclaration(class_decl) = stmt {
                 let res = extract_inputs_outputs(class_decl, &angular_imports, &semantic, &eval);
                 pending.extend(res.pending_options);
                 issues.extend(res.issues);
+                transform_sites.extend(res.transform_sites);
                 for field in res.fields {
                     match field {
                         AngularField::Input(i) => inputs.push(i),
@@ -730,6 +733,7 @@ mod tests {
             coerced,
             pending,
             issues,
+            transform_sites,
         }
     }
 
@@ -1383,6 +1387,243 @@ mod tests {
             vec![
                 "Alias needs to be a string that is statically analyzable.",
                 "Argument needs to be an object literal that is statically analyzable.",
+            ]
+        );
+    }
+
+    #[test]
+    fn test_duplicate_input_output_decorators_first_wins() {
+        let source = r#"import {Input, Input as NgInput, Output, Output as NgOutput, EventEmitter} from '@angular/core';
+        function fnA(v: string): string { return v; }
+        function fnB(v: number): number { return v; }
+        function Custom(): PropertyDecorator { return () => {}; }
+        class DuplicateIoComponent {
+            @Input({ required: true })
+            @Input()
+            reqThenPlain: string;
+
+            @Input('firstAlias')
+            @Input('secondAlias')
+            aliased: string;
+
+            @Input({ alias: 'firstTx', transform: fnA })
+            @Input({ alias: 'secondTx', transform: fnB })
+            transformed: string;
+
+            @NgInput({ required: true })
+            @Input()
+            aliasedImport: string;
+
+            @Custom()
+            @Input('firstMixed')
+            @Custom()
+            @Input('secondMixed')
+            interleaved: string;
+
+            @Input({ required: true })
+            @Input()
+            private restrictedInput: string;
+
+            @Input({ required: true })
+            @Input()
+            'literal-input': string;
+
+            @Input({ required: true })
+            @Input()
+            get getterAcc(): string { return ''; }
+            set getterAcc(_v: string) {}
+
+            get setterAcc(): string { return ''; }
+            @Input({ required: true })
+            @Input()
+            set setterAcc(_v: string) {}
+
+            @Output('firstOut')
+            @Output('secondOut')
+            ev = new EventEmitter();
+
+            @NgOutput('aliasedOut')
+            @Output('ignoredOut')
+            aliasedEv = new EventEmitter();
+
+            @Input('bothIn1')
+            @Input('bothIn2')
+            @Output('bothOut1')
+            @Output('bothOut2')
+            both: any;
+        }
+        "#;
+
+        let ext = parse_class(source);
+        assert!(ext.issues.is_empty(), "unexpected issues: {:?}", ext.issues);
+
+        let inputs: Vec<(&str, Option<&str>, bool, bool, bool)> = ext
+            .inputs
+            .iter()
+            .map(|i| {
+                (
+                    i.name.as_str(),
+                    i.alias.as_deref(),
+                    i.required,
+                    i.is_restricted,
+                    i.is_literal,
+                )
+            })
+            .collect();
+        assert_eq!(
+            inputs,
+            vec![
+                ("reqThenPlain", None, true, false, false),
+                ("aliased", Some("firstAlias"), false, false, false),
+                ("transformed", Some("firstTx"), false, false, false),
+                ("aliasedImport", None, true, false, false),
+                ("interleaved", Some("firstMixed"), false, false, false),
+                ("restrictedInput", None, true, true, false),
+                ("literal-input", None, true, false, true),
+                ("getterAcc", None, true, false, false),
+                ("setterAcc", None, true, false, false),
+                ("both", Some("bothIn1"), false, false, false),
+            ]
+        );
+
+        let transformed = ext
+            .inputs
+            .iter()
+            .find(|i| i.name == "transformed")
+            .expect("transformed input");
+        let Some(TransformData::Expression(span)) = &transformed.transform else {
+            panic!(
+                "expected expression transform, got {:?}",
+                transformed.transform
+            );
+        };
+        assert_eq!(&source[span.start as usize..span.end as usize], "fnA");
+        assert_eq!(ext.transform_sites.len(), 1);
+        assert_eq!(ext.transform_sites[0].input, "transformed");
+        assert_eq!(
+            &source[ext.transform_sites[0].value_span.start as usize
+                ..ext.transform_sites[0].value_span.end as usize],
+            "fnA"
+        );
+
+        let outputs: Vec<(&str, Option<&str>)> = ext
+            .outputs
+            .iter()
+            .map(|o| (o.name.as_str(), o.alias.as_deref()))
+            .collect();
+        assert_eq!(
+            outputs,
+            vec![
+                ("ev", Some("firstOut")),
+                ("aliasedEv", Some("aliasedOut")),
+                ("both", Some("bothOut1")),
+            ]
+        );
+    }
+
+    #[test]
+    fn test_duplicate_input_output_decorators_ignore_secondary_errors_and_pending() {
+        let source = r#"import {Input, Output, input, output, EventEmitter} from '@angular/core';
+        import {REMOTE_ALIAS} from './remote';
+        class DuplicateEdgeCases {
+            @Input('ok')
+            @Input('extra', 'ignored')
+            ignoredArity: string;
+
+            @Input('ok2')
+            @Input(42)
+            ignoredWrongType: string;
+
+            @Input('a', 'b')
+            @Input('fallback')
+            badFirstArity: string;
+
+            @Input('local')
+            @Input(REMOTE_ALIAS)
+            localFirst: string;
+
+            @Input(REMOTE_ALIAS)
+            @Input('local')
+            remoteFirst: string;
+
+            @Output('outOk')
+            @Output('extra', 'ignored')
+            ignoredOutArity = new EventEmitter();
+
+            @Input()
+            @Input()
+            sigIn = input<string>();
+
+            @Output()
+            @Output()
+            sigOut = output<string>();
+        }
+        "#;
+
+        let ext = parse_class(source);
+        let inputs: Vec<(&str, Option<&str>, bool)> = ext
+            .inputs
+            .iter()
+            .map(|i| (i.name.as_str(), i.alias.as_deref(), i.is_signal))
+            .collect();
+        assert_eq!(
+            inputs,
+            vec![
+                ("ignoredArity", Some("ok"), false),
+                ("ignoredWrongType", Some("ok2"), false),
+                ("localFirst", Some("local"), false),
+                ("remoteFirst", None, false),
+                ("sigIn", None, true),
+            ]
+        );
+
+        let outputs: Vec<(&str, Option<&str>, bool)> = ext
+            .outputs
+            .iter()
+            .map(|o| (o.name.as_str(), o.alias.as_deref(), o.is_signal))
+            .collect();
+        assert_eq!(
+            outputs,
+            vec![
+                ("ignoredOutArity", Some("outOk"), false),
+                ("sigOut", None, true)
+            ]
+        );
+
+        // Only `remoteFirst` has a pending cross-file option; `localFirst`'s secondary `@Input(REMOTE_ALIAS)` is ignored.
+        assert_eq!(ext.pending.len(), 1);
+        assert_eq!(ext.pending[0].member, "remoteFirst");
+        assert_eq!(ext.pending[0].kind, IoKind::Input);
+
+        let issues: Vec<(crate::ErrorCode, &str, &str)> = ext
+            .issues
+            .iter()
+            .map(|i| {
+                (
+                    i.code,
+                    i.message.as_str(),
+                    &source[i.span.start as usize..i.span.end as usize],
+                )
+            })
+            .collect();
+        assert_eq!(
+            issues,
+            vec![
+                (
+                    crate::ErrorCode::DECORATOR_ARITY_WRONG,
+                    "@Input can have at most one argument, got 2 argument(s)",
+                    "@Input('a', 'b')",
+                ),
+                (
+                    crate::ErrorCode::INITIALIZER_API_WITH_DISALLOWED_DECORATOR,
+                    "Using @Input with a signal input is not allowed.",
+                    "@Input()",
+                ),
+                (
+                    crate::ErrorCode::INITIALIZER_API_WITH_DISALLOWED_DECORATOR,
+                    "Using \"@Output\" with \"output()\" is not allowed.",
+                    "@Output()",
+                ),
             ]
         );
     }
