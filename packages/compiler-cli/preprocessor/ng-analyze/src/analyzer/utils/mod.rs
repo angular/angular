@@ -771,6 +771,46 @@ pub fn extract_class_body_type_check_meta(
     }
 }
 
+/// Returns the names of top-level `interface` declarations (exported or not) in `program` that
+/// declare a computed property `[ɵNgFieldDirective]`.
+///
+/// Mirrors ngtsc's `tcb_adapter.ts`, which checks both class members and declaration-merged
+/// sibling `InterfaceDeclaration`s (used under TypeScript `--isolatedDeclarations`, where
+/// computed symbol properties on classes cannot be emitted).
+pub fn collect_ng_field_directive_interfaces<'a>(
+    program: &'a oxc_ast::ast::Program<'a>,
+) -> std::collections::HashSet<&'a str> {
+    let mut names = std::collections::HashSet::new();
+    for stmt in &program.body {
+        let iface = match stmt {
+            oxc_ast::ast::Statement::TSInterfaceDeclaration(iface) => Some(iface.as_ref()),
+            oxc_ast::ast::Statement::ExportDeclaration(export) => match &export.declaration {
+                oxc_ast::ast::Declaration::TSInterfaceDeclaration(iface) => Some(iface.as_ref()),
+                _ => None,
+            },
+            _ => None,
+        };
+        let Some(iface) = iface else {
+            continue;
+        };
+        let has_marker = iface.body.body.iter().any(|sig| match sig {
+            oxc_ast::ast::TSSignature::TSPropertySignature(prop) => {
+                prop.computed
+                    && matches!(
+                        prop.key.as_expression(),
+                        Some(oxc_ast::ast::Expression::Identifier(ident))
+                            if ident.name == "ɵNgFieldDirective"
+                    )
+            }
+            _ => false,
+        });
+        if has_marker {
+            names.insert(iface.id.name.as_str());
+        }
+    }
+    names
+}
+
 /// Extracts the `controlCreate` definition for the private `ɵngControlCreate` control directive
 /// lifecycle hook from a class body.
 ///

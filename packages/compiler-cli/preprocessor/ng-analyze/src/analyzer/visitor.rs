@@ -21,7 +21,8 @@ use super::{
     component, directive, get_constructor_params, host_binding, injectable, input_output, pipe,
     queries, service,
     utils::{
-        extract_class_body_type_check_meta, extract_control_create, extract_property_key,
+        collect_ng_field_directive_interfaces, extract_class_body_type_check_meta,
+        extract_control_create, extract_property_key,
         extract_type_parameters, get_local_exported_names, get_type_only_exports,
     },
 };
@@ -36,6 +37,7 @@ pub struct ClassVisitor<'a, 'b> {
     angular_imports: &'b crate::analyzer::imports::AngularImports,
     semantic: &'b Semantic<'a>,
     local_exported_names: &'b HashSet<&'b str>,
+    ng_field_directive_interfaces: &'b HashSet<&'b str>,
     file_exports: FileExportInfo,
     compile_non_exported_classes: bool,
     enable_hmr: bool,
@@ -59,6 +61,7 @@ impl<'a, 'b> ClassVisitor<'a, 'b> {
         import_map: &'b std::collections::HashMap<String, ImportedSymbol>,
         angular_imports: &'b crate::analyzer::imports::AngularImports,
         local_exported_names: &'b HashSet<&'b str>,
+        ng_field_directive_interfaces: &'b HashSet<&'b str>,
         file_exports: FileExportInfo,
         compile_non_exported_classes: bool,
         enable_hmr: bool,
@@ -73,6 +76,7 @@ impl<'a, 'b> ClassVisitor<'a, 'b> {
             import_map,
             angular_imports,
             local_exported_names,
+            ng_field_directive_interfaces,
             file_exports,
             compile_non_exported_classes,
             enable_hmr,
@@ -206,6 +210,7 @@ impl<'a, 'b> ClassVisitor<'a, 'b> {
             self.angular_imports,
             self.semantic,
             self.local_exported_names,
+            self.ng_field_directive_interfaces,
             &eval,
             self.enable_hmr,
             super_class,
@@ -572,6 +577,7 @@ fn process_class_common<'a>(
     angular_imports: &crate::analyzer::imports::AngularImports,
     semantic: &Semantic<'a>,
     local_exported_names: &HashSet<&str>,
+    ng_field_directive_interfaces: &HashSet<&str>,
     eval: &crate::evaluator::EvalInput<'a, '_>,
     enable_hmr: bool,
     super_class: Option<crate::types::analysis::DeclarationTarget>,
@@ -836,6 +842,11 @@ fn process_class_common<'a>(
         && class_name
             .as_ref()
             .is_some_and(|name| local_exported_names.contains(name.as_str()));
+    let has_ng_field_directive = type_check_meta.has_ng_field_directive
+        || (is_top_level
+            && class_name
+                .as_ref()
+                .is_some_and(|name| ng_field_directive_interfaces.contains(name.as_str())));
 
     let decorated_span = oxc_span::Span::new(
         declaration_statement_start(class, class_node_id, semantic),
@@ -864,7 +875,7 @@ fn process_class_common<'a>(
             type_parameters,
             has_ng_template_context_guard: type_check_meta.has_ng_template_context_guard,
             ng_template_guards: type_check_meta.ng_template_guards,
-            has_ng_field_directive: type_check_meta.has_ng_field_directive,
+            has_ng_field_directive,
             public_methods: type_check_meta.public_methods,
             signal_members,
             uses_inheritance,
@@ -1058,6 +1069,7 @@ pub fn analyze_parsed<'a>(
     let import_map = super::imports::extract_import_map(module_record);
     let angular_imports = super::imports::extract_angular_imports(module_record, semantic, is_core);
     let local_exported_names = get_local_exported_names(module_record);
+    let ng_field_directive_interfaces = collect_ng_field_directive_interfaces(program);
     let file_exports = extract_file_exports(module_record, program);
 
     let mut visitor = ClassVisitor::new(
@@ -1069,6 +1081,7 @@ pub fn analyze_parsed<'a>(
         &import_map,
         &angular_imports,
         &local_exported_names,
+        &ng_field_directive_interfaces,
         file_exports,
         compile_non_exported_classes,
         enable_hmr,

@@ -187,6 +187,36 @@ fn test_extract_template_guards_dts() {
     assert!(found_class, "Test class not found");
 }
 
+#[test]
+fn test_collect_ng_field_directive_interfaces() {
+    let source_text = "
+    declare const ɵNgFieldDirective: unique symbol;
+    export interface ExportedField<T> {
+        readonly [ɵNgFieldDirective]: true;
+    }
+    interface LocalField {
+        [ɵNgFieldDirective]: true;
+    }
+    export interface NonComputed {
+        ɵNgFieldDirective: true;
+    }
+    export interface OtherInterface {
+        foo: string;
+    }
+    ";
+    let allocator = Allocator::default();
+    let source_type = SourceType::default()
+        .with_typescript(true)
+        .with_module(true);
+    let ret = Parser::new(&allocator, source_text, source_type).parse();
+
+    let names = collect_ng_field_directive_interfaces(&ret.program);
+    assert!(names.contains("ExportedField"));
+    assert!(names.contains("LocalField"));
+    assert!(!names.contains("NonComputed"));
+    assert!(!names.contains("OtherInterface"));
+}
+
 /// Parse `source` and return the `publicMethods` of its first class (declared or exported).
 fn public_methods_of(source: &str) -> Vec<String> {
     let allocator = Allocator::default();
