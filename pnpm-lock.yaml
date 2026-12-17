@@ -1474,9 +1474,6 @@ importers:
       '@types/node':
         specifier: ^24.3.0
         version: 24.19.5
-      '@types/systemjs':
-        specifier: 6.15.4
-        version: 6.15.4
       bluebird:
         specifier: 3.7.2
         version: 3.7.2
@@ -1510,9 +1507,6 @@ importers:
       rxjs:
         specifier: 7.8.2
         version: 7.8.2
-      systemjs:
-        specifier: 6.15.1
-        version: 6.15.1
       vitest:
         specifier: ^5.0.0
         version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@24.19.5)(jsdom@31.3.0)(vite@8.4.2(@types/node@24.19.5)(esbuild@0.28.2)(jiti@1.21.7)(sass-embedded@1.109.0)(sass@1.109.0)(tsx@4.23.16)(yaml@2.9.1))
@@ -5162,9 +5156,6 @@ packages:
 
   '@types/stack-utils@2.0.3':
     resolution: {integrity: sha512-9aEbYZ3TbYMznPdcdr3SmIrLXwC/AKZXQeCf9Pgao5CKb8CyHuEX5jzWPTkvregvhRJHcpRO6BFoGW9ycaOkYw==}
-
-  '@types/systemjs@6.15.4':
-    resolution: {integrity: sha512-GUosUMKBP5ZH2xvB6bqSccmjcX0Jz0SMM9i+AjefCucIQQ8Hi0yWIGLLuyuvTF6kgFJkLXxldD31DSu4R5Eq0w==}
 
   '@types/tmp@0.2.6':
     resolution: {integrity: sha512-chhaNf2oKHlRkDGt+tiKE2Z5aJ6qalm7Z9rlLdBwmOiAAf09YQvvoLXjWK4HWPF1xU/fqvMgfNfpVoBscA/tKA==}
@@ -10047,9 +10038,6 @@ packages:
     os: [darwin, linux, win32, freebsd, openbsd, netbsd, sunos, android]
     hasBin: true
 
-  systemjs@6.15.1:
-    resolution: {integrity: sha512-Nk8c4lXvMB98MtbmjX7JwJRgJOL8fluecYCfCeYBznwmpOs8Bf15hLM6z4z71EDAhQVrQrI+wt1aLWSXZq+hXA==}
-
   tailwindcss@3.4.19:
     resolution: {integrity: sha512-3ofp+LL8E+pK/JuPLPggVAIaEuhvIz4qNcf3nA1Xn2o/7fb7s/TYpHhwGDv1ZU3PkBluUVaF8PyCHcm48cKLWQ==}
     engines: {node: '>=14.0.0'}
@@ -14862,8 +14850,6 @@ snapshots:
   '@types/stack-trace@0.0.33': {}
 
   '@types/stack-utils@2.0.3': {}
-
-  '@types/systemjs@6.15.4': {}
 
   '@types/tmp@0.2.6': {}
 
@@ -20513,8 +20499,6 @@ snapshots:
       '@pkgr/core': 0.3.6
 
   systeminformation@5.33.37: {}
-
-  systemjs@6.15.1: {}
 
   tailwindcss@3.4.19(tsx@4.23.16)(yaml@2.9.1):
     dependencies:
