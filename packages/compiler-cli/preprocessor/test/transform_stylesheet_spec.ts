@@ -241,37 +241,6 @@ describe('HybridCompiler transformStylesheet', () => {
     expect(emitted).toContain('.two-t[_ngcontent-%COMP%]');
   });
 
-  it('skips external styles when externalRuntimeStyles is enabled while transforming inline styles', async () => {
-    const origins: StylesheetTransformContext[] = [];
-    const {compiler, root} = await createSession(
-      {
-        'cmp.ts': component(
-          'Cmp',
-          `styleUrls: ['./ext.scss'], styles: ['.inline { color: $x; }'], template: '<link rel="stylesheet" href="./lnk.scss"><style>.tpl { color: $y; }</style>'`,
-        ),
-        'ext.scss': '.ext { color: $x; }',
-        'lnk.scss': '.lnk { color: $y; }',
-      },
-      {
-        externalRuntimeStyles: true,
-        transformStylesheet: (code, context) => {
-          origins.push(context);
-          return {code: code.replace(/\$([xy])/g, 'green')};
-        },
-      },
-    );
-
-    const emitted = getEmitted(await compiler.compile(), 'cmp.ts');
-    const containingFile = path.join(root, 'cmp.ts');
-    expect(origins).toEqual([
-      {origin: 'component', containingFile, className: 'Cmp', index: 0},
-      {origin: 'template', containingFile, className: 'Cmp', index: 0},
-    ]);
-    expect(emitted).toContain('color: green');
-    expect(emitted).not.toContain('.ext');
-    expect(emitted).not.toContain('.lnk');
-  });
-
   it('keeps styleUrls aligned with stylesFromUrls when an earlier styleUrl is missing', async () => {
     const calls: RecordedCall[] = [];
     const {compiler, root} = await createSession(

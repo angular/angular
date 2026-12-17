@@ -496,9 +496,6 @@ export async function runPipeline(
     forbidOrphanComponents,
     supportJitMode,
     ...ngtscOptions,
-    externalRuntimeStyles:
-      tsconfigOptions.externalRuntimeStyles ??
-      options.templateParseOptions?.['externalRuntimeStyles'],
     rootDir,
     complianceMode: options.complianceMode,
     workspaceName,

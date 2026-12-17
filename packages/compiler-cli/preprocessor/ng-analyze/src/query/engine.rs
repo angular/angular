@@ -1724,8 +1724,8 @@ impl QueryEngine {
     }
 
     /// Resolve a component resource ID through [`crate::host::AnalysisHost::resolve_resource`]
-    /// without triggering a follow-up [`crate::host::AnalysisHost::load`] (used by
-    /// `externalRuntimeStyles` where only the resolved stylesheet URL/ID is needed).
+    /// without triggering a follow-up [`crate::host::AnalysisHost::load`] (when only the resolved
+    /// resource URL/ID is needed).
     pub async fn resolve_resource_id(
         self: &Arc<Self>,
         containing_file: &str,

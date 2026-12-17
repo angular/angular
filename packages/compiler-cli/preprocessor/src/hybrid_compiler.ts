@@ -169,7 +169,6 @@ export interface HybridCompilerOptions {
   legacyOptionalChaining?: boolean;
   isClosureCompilerEnabled?: boolean;
   emitDeclarationOnly?: boolean;
-  externalRuntimeStyles?: boolean;
   onlyExplicitDeferDependencyImports?: boolean;
   enableTemplateSourceLocations?: boolean;
   onlyPublishPublicTypingsForNgModules?: boolean;
@@ -227,8 +226,7 @@ export interface HybridCompilerOptions {
    *
    * Called once per stylesheet, per component, every time the owning file is processed. Calls
    * for one file run concurrently and are not deduplicated, so callers that share stylesheets
-   * across components should cache. External stylesheets are not passed when
-   * `externalRuntimeStyles` is enabled. A thrown or rejected error fails processing of the whole
+   * across components should cache. A thrown or rejected error fails processing of the whole
    * file; to report a preprocessor error and still compile the component, return `{code: ''}`.
    * `dependencies` should use the same absolute paths (or virtual IDs) that are later passed to
    * `invalidateFiles`/`updateFileContent`.
@@ -262,6 +260,9 @@ export interface CreateHybridCompilerOptions {
    *   `_experimentalAllowEmitDeclarationOnly: true`, whereas `AnalyzerOptions.emitDeclarationOnly`
    *   does not). `workspaceName` and `rootDirs` also matter to the analyzer when it uses
    *   host-style import generation (`workspaceName`, `importPrefixRoots`).
+   *
+   * The internal `externalRuntimeStyles` option is not supported and is ignored: stylesheets are
+   * always inlined, and `transformStylesheet` must return CSS text.
    */
   compilerOptions?: NgpCompilerOptions;
   optimize?: boolean;
@@ -321,7 +322,6 @@ export function createHybridCompiler(
     optionDiagnostics,
     legacyOptionalChaining: angularCompilerOptions.legacyOptionalChaining,
     isClosureCompilerEnabled,
-    externalRuntimeStyles: angularCompilerOptions.externalRuntimeStyles,
     onlyExplicitDeferDependencyImports: angularCompilerOptions.onlyExplicitDeferDependencyImports,
     enableTemplateSourceLocations: angularCompilerOptions.enableTemplateSourceLocations,
     emitDeclarationOnly,
@@ -380,7 +380,6 @@ export class HybridCompiler {
   readonly legacyOptionalChaining: boolean;
   readonly isClosureCompilerEnabled: boolean;
   readonly emitDeclarationOnly: boolean;
-  readonly externalRuntimeStyles: boolean;
   readonly onlyExplicitDeferDependencyImports: boolean;
   readonly enableTemplateSourceLocations: boolean;
   readonly onlyPublishPublicTypingsForNgModules: boolean;
@@ -404,7 +403,7 @@ export class HybridCompiler {
   /**
    * Resources read while processing each file whose invalidation must drop its cached output even
    * when unchanged on disk: template `<link>` stylesheets, plus (when `transformStylesheet` is set)
-   * reported dependencies, external `templateUrl`s, and inlined `styleUrls`.
+   * reported dependencies, external `templateUrl`s, and `styleUrls`.
    */
   private readonly processedResourceOwners = new ResourceOwnerIndex();
   private readonly unresolvedTemplateStyleFiles = new Set<string>();
@@ -442,7 +441,6 @@ export class HybridCompiler {
     this.legacyOptionalChaining =
       options.legacyOptionalChaining ?? LEGACY_OPTIONAL_CHAINING_DEFAULT;
     this.isClosureCompilerEnabled = options.isClosureCompilerEnabled ?? false;
-    this.externalRuntimeStyles = options.externalRuntimeStyles ?? false;
     this.onlyExplicitDeferDependencyImports = options.onlyExplicitDeferDependencyImports ?? false;
     this.enableTemplateSourceLocations = options.enableTemplateSourceLocations ?? false;
     this.onlyPublishPublicTypingsForNgModules =
@@ -1672,11 +1670,9 @@ export class HybridCompiler {
         if (component.templateUrl?.resolvedPath) {
           ownedResources.push(component.templateUrl.resolvedPath);
         }
-        if (!this.externalRuntimeStyles) {
-          for (const styleUrl of component.styleUrls ?? []) {
-            if (!styleUrl.isMissing && styleUrl.resolvedPath) {
-              ownedResources.push(styleUrl.resolvedPath);
-            }
+        for (const styleUrl of component.styleUrls ?? []) {
+          if (!styleUrl.isMissing && styleUrl.resolvedPath) {
+            ownedResources.push(styleUrl.resolvedPath);
           }
         }
       }
