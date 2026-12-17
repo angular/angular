@@ -10,27 +10,24 @@ import {Descriptor, NestedProp, PropType} from '../../../../../../protocol';
 import {FlatNode} from '../../../shared/object-tree-explorer/object-tree-types';
 
 export const getExpandedDirectiveProperties = (data: FlatNode[]): NestedProp[] => {
-  const getChildren = (prop: Descriptor) => {
-    if ((prop.type === PropType.Object || prop.type === PropType.Array) && prop.value) {
-      return Object.entries(prop.value).map(
-        ([k, v]: [string, any]): {name: number | string; children: NestedProp[]} => {
-          return {
-            name: prop.type === PropType.Array ? parseInt(k, 10) : k,
-            children: getChildren(v),
-          };
-        },
-      );
+  const toNestedProp = (name: string | number, prop: Descriptor): NestedProp => {
+    if ((prop.type !== PropType.Object && prop.type !== PropType.Array) || !prop.value) {
+      return {name, children: []};
     }
-    return [];
+
+    return {
+      name,
+      // An expanded object/array might be empty. Without the flag,
+      // it would look the same as a prop that hasn't been expanded.
+      expanded: true,
+      children: Object.entries(prop.value).map(([k, v]: [string, any]) =>
+        toNestedProp(prop.type === PropType.Array ? parseInt(k, 10) : k, v),
+      ),
+    };
   };
 
   const getExpandedProperties = (props: {[name: string]: Descriptor}) => {
-    return Object.keys(props).map((name) => {
-      return {
-        name,
-        children: getChildren(props[name]),
-      };
-    });
+    return Object.keys(props).map((name) => toNestedProp(name, props[name]));
   };
 
   const parents: {[name: string]: Descriptor} = {};

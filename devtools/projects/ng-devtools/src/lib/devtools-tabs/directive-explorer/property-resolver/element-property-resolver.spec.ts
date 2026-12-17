@@ -117,13 +117,16 @@ describe('ElementPropertyResolver', () => {
     expect(fooProps).toEqual([
       {
         name: 'foo',
+        expanded: true,
         children: [
           {
             name: 'bar',
+            expanded: true,
             children: [],
           },
           {
             name: 'baz',
+            expanded: true,
             children: [],
           },
         ],

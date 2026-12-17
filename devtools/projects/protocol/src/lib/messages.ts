@@ -262,6 +262,11 @@ export interface DirectivePosition {
 export interface NestedProp {
   name: string | number;
   children: NestedProp[];
+  /**
+   * Whether the client has loaded the children of the prop. Lets the backend tell apart
+   * an empty object/array, whose children are loaded, from a prop that hasn't been expanded.
+   */
+  expanded?: boolean;
 }
 
 export interface ComponentExplorerViewProperties {
