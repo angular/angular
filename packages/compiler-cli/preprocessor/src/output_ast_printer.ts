@@ -10,6 +10,7 @@ import {
   outputAst as o,
   AbstractEmitterVisitor,
   EmitterVisitorContext,
+  ParseLocation,
   ParseSourceSpan,
 } from '@angular/compiler';
 import type {ModuleFormat, SpanMetadata} from './types.js';
@@ -428,6 +429,44 @@ class MappingContext extends EmitterVisitorContext {
     }
     if (newLine) {
       this.line++;
+    }
+  }
+
+  /**
+   * Prints a verbatim slice of `span`'s source file, recording a mapping point at the start of
+   * each interior line so downstream source-map composers see each line's original position
+   * instead of resetting interior lines back to `span.start`.
+   */
+  printVerbatim(
+    from: {sourceSpan?: ParseSourceSpan | null} | null,
+    part: string,
+    span: ParseSourceSpan | null,
+  ): void {
+    const startLine = this.line;
+    const isMultiLineVerbatim =
+      !this.inComment &&
+      span !== null &&
+      this.current === span &&
+      part.includes('\n') &&
+      span.start.file.content.slice(span.start.offset, span.end.offset) === part;
+    this.print(from, part);
+    if (!isMultiLineVerbatim) {
+      return;
+    }
+    let lineDelta = 0;
+    for (let i = part.indexOf('\n'); i !== -1; i = part.indexOf('\n', i + 1)) {
+      lineDelta++;
+      const lineOffset = i + 1;
+      if (lineOffset >= part.length) {
+        break;
+      }
+      const loc = new ParseLocation(
+        span.start.file,
+        span.start.offset + lineOffset,
+        span.start.line + lineDelta,
+        0,
+      );
+      this.record(new ParseSourceSpan(loc, loc), startLine + lineDelta, 0, false);
     }
   }
 
@@ -904,7 +943,13 @@ class EmitterVisitor extends AbstractEmitterVisitor {
 
   override visitWrappedNodeExpr(ast: o.WrappedNodeExpr<any>, ctx: EmitterVisitorContext): void {
     if (ast.node instanceof RawSource) {
-      withSpan(ctx, ast.sourceSpan, () => ctx.print(ast, ast.node.source));
+      withSpan(ctx, ast.sourceSpan, () => {
+        if (ctx instanceof MappingContext) {
+          ctx.printVerbatim(ast, ast.node.source, ast.sourceSpan);
+        } else {
+          ctx.print(ast, ast.node.source);
+        }
+      });
     } else {
       throw new Error('Unsupported WrappedNodeExpr');
     }

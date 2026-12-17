@@ -38,10 +38,16 @@ function createTestAnalyzer(
 async function compileVirtual(
   entryPath: string,
   virtualFiles: Record<string, string>,
+  options: {compilationMode?: 'full' | 'partial' | 'local'; optimize?: boolean} = {},
 ): Promise<ProcessedFile> {
+  const optimize = options.optimize ?? true;
   const analyzer = await createTestAnalyzer(entryPath, virtualFiles);
   try {
-    const compiler = new HybridCompiler(analyzer, {optimize: true, rootDirs: ['/app']});
+    const compiler = new HybridCompiler(analyzer, {
+      optimize,
+      compilationMode: options.compilationMode,
+      rootDirs: ['/app'],
+    });
     const outputs = await compiler.compile({readFile: (filePath) => virtualFiles[filePath]});
     const processed = outputs.get(entryPath);
     if (!processed) {
@@ -365,6 +371,47 @@ export class AppComponent {
     expect(segmentsFor(/encapsulation: 2/)).toEqual(
       onlyLine(lineOf('export class SampleComponent {')),
     );
+  });
+
+  it('maps each interior line of a multi-line inline template literal to its original line in partial mode', async () => {
+    const tsPath = '/app/src/app.component.ts';
+    const tsLines = [
+      `import {Component} from '@angular/core';`,
+      ``,
+      `@Component({`,
+      `  selector: 'app-root',`,
+      `  template: \``,
+      `    <div>Hello</div>`,
+      ``,
+      `    <hr>`,
+      `  \`,`,
+      `})`,
+      `export class AppComponent {}`,
+      ``,
+    ];
+    const processed = await compileVirtual(
+      tsPath,
+      {[tsPath]: tsLines.join('\n')},
+      {compilationMode: 'partial', optimize: false},
+    );
+    decodeFullyMapped(processed);
+
+    const outputLines = processed.magicString.toString().split('\n');
+    const decoded = decode(processed.generateSourceMap({includeContent: false}).mappings);
+    const lineOf = (text: string) => tsLines.indexOf(text);
+    const segmentsAt = (pattern: RegExp) => {
+      const idx = outputLines.findIndex((text) => pattern.test(text));
+      expect(idx).withContext(`line matching ${pattern}`).toBeGreaterThanOrEqual(0);
+      return decoded[idx];
+    };
+
+    expect(segmentsAt(/<div>Hello<\/div>/)).toEqual([[0, 0, lineOf('    <div>Hello</div>'), 0]]);
+    expect(segmentsAt(/<hr>/)).toEqual([[0, 0, lineOf('    <hr>'), 0]]);
+    const closingLine = lineOf('  `,');
+    expect(segmentsAt(/^\s*`, isInline: true/)).toEqual([
+      [0, 0, closingLine, 0],
+      [3, 0, closingLine, 3],
+    ]);
   });
 });
 

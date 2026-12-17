@@ -212,8 +212,13 @@ export class OutputSourceMapBuilder {
       return [sourceIndex(mapping.source, mapping.sourceContent), line, column];
     };
 
+    const anchorByPosition = this.computeAnchors();
     for (const insertion of this.insertions) {
-      const start = this.locate(output, insertion);
+      const start = this.locate(
+        output,
+        insertion,
+        anchorByPosition.get(insertion.position) ?? null,
+      );
       if (start === -1) {
         continue;
       }
@@ -308,21 +313,36 @@ export class OutputSourceMapBuilder {
     }
   }
 
-  /** Finds where an insertion's text starts in the output, or -1 if it was edited away. */
-  private locate(output: string, {position, side, text}: Insertion): number {
-    // `slice(0, position)` is the output up to and including everything appended to the left
-    // of `position`, so a left insertion ends at or before it and a right one starts at or
-    // after it.
-    let anchor: number | null = null;
-    if (position === 0) {
-      anchor = 0;
-    } else {
+  /**
+   * Computes `s.slice(0, position).length` for each unique insertion position in a single forward
+   * pass so `locate` avoids walking MagicString chunks from offset 0 per insertion.
+   */
+  private computeAnchors(): Map<number, number | null> {
+    const anchors = new Map<number, number | null>([[0, 0]]);
+    const positions = [...new Set(this.insertions.map((i) => i.position))].sort((a, b) => a - b);
+    let prev = 0;
+    let running = 0;
+    for (const pos of positions) {
+      if (pos === 0) {
+        continue;
+      }
       try {
-        anchor = this.s.slice(0, position).length;
+        running += this.s.slice(prev, pos).length;
+        prev = pos;
+        anchors.set(pos, running);
       } catch {
-        // `position` ended up inside a replaced range.
+        // `pos` ended up inside a replaced range.
+        anchors.set(pos, null);
       }
     }
+    return anchors;
+  }
+
+  /** Finds where an insertion's text starts in the output, or -1 if it was edited away. */
+  private locate(output: string, {side, text}: Insertion, anchor: number | null): number {
+    // `anchor` is `slice(0, position).length`: the output up to and including everything appended
+    // to the left of `position`, so a left insertion ends at or before it and a right one starts
+    // at or after it.
     if (anchor !== null) {
       if (side === 'left') {
         const start = output.lastIndexOf(text, anchor - text.length);
