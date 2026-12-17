@@ -40,8 +40,17 @@ export function cvaControlCreate(
   // when the model reverts back to its previous value (or clamps the write) in the same turn.
   let cvaChangeCount = 0;
   const cvaChangeVersion = signal(0);
+  // Guard against legacy CVAs that synchronously call `onChange` inside `writeValue` with a
+  // structurally equal copy (e.g. a new array or normalized value) when the model signal uses
+  // custom equality and retains its original reference.
+  let isWritingValue = false;
 
   parent.controlValueAccessor!.registerOnChange((value: unknown) => {
+    if (isWritingValue) {
+      parent.state().controlValue.set(value);
+      bindings['controlValue'] = untracked(parent.state().controlValue);
+      return;
+    }
     // Update tracking for 'controlValue' here so that when the effect runs,
     // `bindingUpdated` sees that the model value matches the last seen view value.
     // This prevents the framework from writing the same value back to the CVA (CVA loopback).
@@ -87,7 +96,12 @@ export function cvaControlCreate(
     reset: () => {
       const value = parent.state().value();
       bindings['controlValue'] = value;
-      untracked(() => parent.controlValueAccessor!.writeValue(value));
+      isWritingValue = true;
+      try {
+        untracked(() => parent.controlValueAccessor!.writeValue(value));
+      } finally {
+        isWritingValue = false;
+      }
     },
   });
 
@@ -99,7 +113,12 @@ export function cvaControlCreate(
     if (bindingUpdated(bindings, 'controlValue', controlValue)) {
       // We don't know if the interop control has underlying signals, so we must use `untracked` to
       // prevent writing to a signal in a reactive context.
-      untracked(() => parent.controlValueAccessor!.writeValue(controlValue));
+      isWritingValue = true;
+      try {
+        untracked(() => parent.controlValueAccessor!.writeValue(controlValue));
+      } finally {
+        isWritingValue = false;
+      }
     }
 
     for (const name of CONTROL_BINDING_NAMES) {
