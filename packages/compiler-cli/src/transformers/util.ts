@@ -25,15 +25,3 @@ export function createMessageDiagnostic(messageText: string): ts.Diagnostic {
     source: SOURCE,
   };
 }
-
-/**
- * Strip multiline comment start and end markers from the `commentText` string.
- *
- * This will also strip the JSDOC comment start marker (`/**`).
- */
-export function stripComment(commentText: string): string {
-  return commentText
-    .replace(/^\/\*\*?/, '')
-    .replace(/\*\/$/, '')
-    .trim();
-}

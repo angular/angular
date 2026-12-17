@@ -40,37 +40,6 @@ import {
   SelectorlessMatcher,
 } from '@angular/compiler';
 
-export function extractReferencesFromType(
-  checker: ts.TypeChecker,
-  def: ts.TypeNode,
-  bestGuessOwningModule: OwningModule | null,
-): {result: Reference<ClassDeclaration>[]; isIncomplete: boolean} {
-  if (!ts.isTupleTypeNode(def)) {
-    return {result: [], isIncomplete: false};
-  }
-
-  const result: Reference<ClassDeclaration>[] = [];
-  let isIncomplete = false;
-
-  for (const element of def.elements) {
-    if (!ts.isTypeQueryNode(element)) {
-      throw new Error(`Expected TypeQueryNode: ${nodeDebugInfo(element)}`);
-    }
-
-    const ref = extraReferenceFromTypeQuery(checker, element, def, bestGuessOwningModule);
-
-    // Note: Sometimes a reference inside the type tuple/array
-    // may not be resolvable/existent. We proceed with incomplete data.
-    if (ref === null) {
-      isIncomplete = true;
-    } else {
-      result.push(ref);
-    }
-  }
-
-  return {result, isIncomplete};
-}
-
 export function extraReferenceFromTypeQuery(
   checker: ts.TypeChecker,
   typeNode: ts.TypeQueryNode,

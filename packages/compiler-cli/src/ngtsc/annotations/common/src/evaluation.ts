@@ -10,9 +10,8 @@ import {ViewEncapsulation} from '@angular/compiler';
 import ts from 'typescript';
 
 import {ErrorCode, FatalDiagnosticError} from '../../../diagnostics';
-import {Reference} from '../../../imports';
 import {EnumValue, PartialEvaluator, ResolvedValue} from '../../../partial_evaluator';
-import {ClassDeclaration, Decorator} from '../../../reflection';
+import {Decorator} from '../../../reflection';
 
 import {createValueHasWrongTypeError} from './diagnostics';
 import {isAngularCoreReferenceWithPotentialAliasing, unwrapExpression} from './util';
@@ -79,15 +78,6 @@ export function resolveEncapsulationEnumValueLocally(expr?: ts.Expression): numb
 /** Determines if the result of an evaluation is a string array. */
 export function isStringArray(resolvedValue: ResolvedValue): resolvedValue is string[] {
   return Array.isArray(resolvedValue) && resolvedValue.every((elem) => typeof elem === 'string');
-}
-
-export function isClassReferenceArray(
-  resolvedValue: ResolvedValue,
-): resolvedValue is Reference<ClassDeclaration>[] {
-  return (
-    Array.isArray(resolvedValue) &&
-    resolvedValue.every((elem) => elem instanceof Reference && ts.isClassDeclaration(elem.node))
-  );
 }
 
 export function isArray(value: ResolvedValue): value is Array<ResolvedValue> {

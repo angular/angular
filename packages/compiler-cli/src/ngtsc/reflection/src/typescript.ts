@@ -742,14 +742,6 @@ export function reflectClassMember(node: ts.ClassElement): Omit<ClassMember, 'de
   };
 }
 
-export function findMember(
-  members: ClassMember[],
-  name: string,
-  isStatic: boolean = false,
-): ClassMember | null {
-  return members.find((member) => member.isStatic === isStatic && member.name === name) || null;
-}
-
 export function reflectObjectLiteral(node: ts.ObjectLiteralExpression): Map<string, ts.Expression> {
   const map = new Map<string, ts.Expression>();
   node.properties.forEach((prop) => {

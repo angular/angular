@@ -70,7 +70,6 @@ import {InliningMode, TsCreateProgramDriver} from '../../program_driver';
 import {
   ClassDeclaration,
   isNamedClassDeclaration,
-  isNamedFunctionDeclaration,
   TypeScriptReflectionHost,
 } from '../../reflection';
 import {
@@ -625,18 +624,6 @@ export function getClass(sf: ts.SourceFile, name: string): ClassDeclaration<ts.C
     }
   }
   throw new Error(`Class ${name} not found in file: ${sf.fileName}: ${sf.text}`);
-}
-
-export function getFunction(
-  sf: ts.SourceFile,
-  name: string,
-): ClassDeclaration<ts.FunctionDeclaration> {
-  for (const stmt of sf.statements) {
-    if (isNamedFunctionDeclaration(stmt) && stmt.name.text === name) {
-      return stmt;
-    }
-  }
-  throw new Error(`Function ${name} not found in file: ${sf.fileName}`);
 }
 
 function getDirectiveMetaFromDeclaration(

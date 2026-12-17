@@ -16,18 +16,3 @@ const TS_EXTENSIONS = /\.tsx?$/i;
 export function makeShimFileName(fileName: AbsoluteFsPath, suffix: string): AbsoluteFsPath {
   return absoluteFrom(fileName.replace(TS_EXTENSIONS, suffix));
 }
-
-export function generatedModuleName(
-  originalModuleName: string,
-  originalFileName: string,
-  genSuffix: string,
-): string {
-  let moduleName: string;
-  if (originalFileName.endsWith('/index.ts')) {
-    moduleName = originalModuleName + '/index' + genSuffix;
-  } else {
-    moduleName = originalModuleName + genSuffix;
-  }
-
-  return moduleName;
-}

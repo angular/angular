@@ -246,9 +246,3 @@ function parseTemplateAsSourceFile(fileName: string, template: string): ts.Sourc
     ts.ScriptKind.JSX,
   );
 }
-
-export function isTemplateDiagnostic(diagnostic: ts.Diagnostic): diagnostic is TemplateDiagnostic {
-  return (
-    Object.hasOwn(diagnostic, 'componentFile') && ts.isSourceFile((diagnostic as any).componentFile)
-  );
-}
