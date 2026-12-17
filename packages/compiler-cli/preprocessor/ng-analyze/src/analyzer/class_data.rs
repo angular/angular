@@ -4924,7 +4924,10 @@ impl ClassData {
             cx.kind_of(r.file),
             cx.declaring_export_name(r.file, &r.name),
         );
-        if r.owning_reference.is_some() && emitted.typecheck_import.is_some() {
+        if r.owning_reference.is_some()
+            && !r.is_declared_in(file_id)
+            && emitted.typecheck_import.is_some()
+        {
             emitted.consumer_import = emitted.typecheck_import.clone();
             emitted.local_alias = None;
         }
@@ -5261,6 +5264,7 @@ impl ClassData {
                 typecheck_import,
                 local_alias: Some(i.local_name.clone()),
                 invalid_reason: None,
+                declared_in_consumer: i.import_source.is_none().then_some(true),
             }
         };
         Ok(ComponentMetadata {

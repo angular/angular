@@ -748,6 +748,10 @@ pub struct ReferenceMetadata {
     /// Reason the target could not be imported from its owning package.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub invalid_reason: Option<String>,
+    /// `true` when the symbol is declared in the consumer file itself (rather than imported under
+    /// a local alias from another file).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub declared_in_consumer: Option<bool>,
 }
 
 impl ReferenceMetadata {
@@ -757,6 +761,7 @@ impl ReferenceMetadata {
             typecheck_import: None,
             local_alias: Some(name),
             invalid_reason: None,
+            declared_in_consumer: Some(true),
         }
     }
 
@@ -765,6 +770,7 @@ impl ReferenceMetadata {
         consumer: crate::query::FileId,
         specifier: Option<String>,
     ) -> Self {
+        let declared_in_consumer = reference.is_declared_in(consumer);
         let importable = specifier.map(|specifier| ImportableRef {
             specifier,
             symbol: reference.export_name().to_string(),
@@ -774,6 +780,7 @@ impl ReferenceMetadata {
             typecheck_import: importable,
             local_alias: reference.aliases.get(&consumer).cloned(),
             invalid_reason: None,
+            declared_in_consumer: declared_in_consumer.then_some(true),
         }
     }
 }
