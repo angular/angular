@@ -1,3 +1,53 @@
+<a name="22.4.0-next.2"></a>
+# 22.4.0-next.2 (2026-12-17)
+### common
+| Commit | Type | Description |
+| -- | -- | -- |
+| [1a4fcb9dd7](https://github.com/angular/angular/commit/1a4fcb9dd7fa9c0c9381dd92406dcc18f511ca2f) | fix | do not fetch unloaded lazy images when NgOptimizedImage is destroyed |
+### compiler
+| Commit | Type | Description |
+| -- | -- | -- |
+| [a18497d28a](https://github.com/angular/angular/commit/a18497d28a66e8caee7e172f486484f303a3aaf9) | fix | parse a division after a postfix increment or decrement |
+### compiler-cli
+| Commit | Type | Description |
+| -- | -- | -- |
+| [37d22212f3](https://github.com/angular/angular/commit/37d22212f3c78bb5c1f9e72d4352605e3e39f65e) | fix | collapse repeated path separators in preprocessor |
+| [8695b1c565](https://github.com/angular/angular/commit/8695b1c565e138b4575be8b7c776592b82f0ba3a) | fix | detect ɵNgFieldDirective from declaration-merged interface |
+| [f319bdaccb](https://github.com/angular/angular/commit/f319bdaccb40ef06417f799f5d16d152f58d2155) | fix | disallow `@HostBinding` on regular methods |
+| [fe2418ae40](https://github.com/angular/angular/commit/fe2418ae4073f7ca2be4ad039944ec9dde4bd1f7) | fix | disallow bracket/parenthesis wrappers in `@HostBinding` and `@HostListener` |
+| [32ebe3d780](https://github.com/angular/angular/commit/32ebe3d780075e79f4d478e9be0f0d0e9c191b63) | fix | emit source maps for goog.getMsg declarations |
+| [d2bde50e6c](https://github.com/angular/angular/commit/d2bde50e6ce328183b6e630c00eb20b6dfce4de2) | fix | error on duplicate Angular decorators on a class |
+| [e90af5ab8e](https://github.com/angular/angular/commit/e90af5ab8e533c5a83709900d852af3a1776b933) | fix | inline external resources for aliased `@Component` in class metadata |
+| [913bb1261b](https://github.com/angular/angular/commit/913bb1261b2c7028d464c01b3b2e11fd63fbe832) | fix | print runtime code before type annotations in preprocessor |
+| [97715058fd](https://github.com/angular/angular/commit/97715058fdeb77305980367b3c18661644c4c25b) | fix | suggest exposing file and global symbols in ngp template diagnostics |
+| [a568b013f5](https://github.com/angular/angular/commit/a568b013f512e6dd5905bf230f0790b4df2e3848) | fix | suggest exposing file and global symbols used in templates |
+### core
+| Commit | Type | Description |
+| -- | -- | -- |
+| [d70ab5d39d](https://github.com/angular/angular/commit/d70ab5d39dec1fe0174a89c505ef2833bb0c9957) | fix | remove placeholder getSignalTransitiveDependencies util |
+| [fcf969f747](https://github.com/angular/angular/commit/fcf969f747b4532884f1726bb9acf7e6e402afa5) | fix | unsubscribe when toSignal fails its requireSync check |
+### forms
+| Commit | Type | Description |
+| -- | -- | -- |
+| [0082419521](https://github.com/angular/angular/commit/00824195213cc41432d3e52f06dd0a8d977b5dc5) | feat | pass SubmitEvent to FormSubmitOptions.action |
+| [fd3031344b](https://github.com/angular/angular/commit/fd3031344bcc8c65d4fd9498e9dbb0dba827dbf5) | fix | don&apos;t reset sibling touched and dirty state from SignalFormControl |
+| [2afa62a83b](https://github.com/angular/angular/commit/2afa62a83bcd9662f6c23ce01eb9ccfee395e2d5) | fix | ignore NaN and invalid dates when merging min and max metadata |
+| [63d55e89bc](https://github.com/angular/angular/commit/63d55e89bcb6218280a7ef97297b4fd47827111a) | fix | skip min and max validation for non-finite values |
+| [fe3e888716](https://github.com/angular/angular/commit/fe3e8887163800d43962103f184f7477308825be) | fix | validate consistently with global or sticky patterns |
+### migrations
+| Commit | Type | Description |
+| -- | -- | -- |
+| [d311609eea](https://github.com/angular/angular/commit/d311609eea81b0af18ddfbcd753b6891c00b7586) | fix | avoid migrating queries multiple times in signal queries migration |
+### router
+| Commit | Type | Description |
+| -- | -- | -- |
+| [0589cf7503](https://github.com/angular/angular/commit/0589cf750355a100ae84e5a801c224b54ff4539a) | fix | keep navigation abortable until route activation begins |
+| [869e86f267](https://github.com/angular/angular/commit/869e86f2676a8c6aa8e63c628e2ae965eeba64ac) | fix | let error boundaries catch child errors when the parent route is reused |
+| [cbcb853472](https://github.com/angular/angular/commit/cbcb85347275bba2f16436ab216145ebb4ada17f) | fix | only set the error input on error components that declare it |
+| [8af5ce7e4c](https://github.com/angular/angular/commit/8af5ce7e4ca61e1fef02cd219465c81946773667) | fix | stop recognition and preloading after navigation abort |
+
+<!-- CHANGELOG SPLIT MARKER -->
+
 <a name="22.3.4"></a>
 # 22.3.4 (2026-12-16)
 ### common
