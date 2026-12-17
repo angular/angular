@@ -75,28 +75,47 @@ export class Search {
 
   private getUniqueSearchResultItems(items: SearchResult[]): SearchResult[] {
     const uniqueUrls = new Set<string>();
+    const matchedPageUrls = new Set<string>();
+
+    const isUnmatchedLevelHit = (item: SearchResult): boolean =>
+      item.type.startsWith('lvl') &&
+      item._snippetResult.hierarchy?.[item.type as 'lvl1']?.matchLevel === 'none';
+
+    for (const item of items) {
+      if (
+        typeof item.url === 'string' &&
+        item.url &&
+        !(item.type === 'content' && !item._snippetResult.content) &&
+        !isUnmatchedLevelHit(item)
+      ) {
+        matchedPageUrls.add(getBaseUrl(item.url));
+      }
+    }
 
     return items.filter((item) => {
+      if (!item.url || typeof item.url !== 'string' || uniqueUrls.has(item.url)) {
+        return false;
+      }
+
       if (item.type === 'content' && !item._snippetResult.content) {
         return false;
       }
-      // Ensure that this result actually matched on the type.
-      // If not, this is going to be a duplicate. There should be another result in
-      // the list that already matched on its type.
-      // A lvl2 match will also return all its lvl3 results as well, even if those
-      // values don't also match the query.
-      if (
-        item.type.indexOf('lvl') === 0 &&
-        item._snippetResult.hierarchy?.[item.type as 'lvl1']?.matchLevel === 'none'
-      ) {
-        return false;
+
+      // Drop child lvl* hits whose own heading did not match when another hit
+      // for the same page already matched directly (e.g. a lvl1 match returning
+      // all of its lvl2/lvl3 children). If no direct match for that page is
+      // present in the results, keep at most one hit for the page rather than
+      // discarding it completely.
+      if (isUnmatchedLevelHit(item)) {
+        const baseUrl = getBaseUrl(item.url);
+        if (matchedPageUrls.has(baseUrl)) {
+          return false;
+        }
+        matchedPageUrls.add(baseUrl);
       }
 
-      if (item['url'] && typeof item['url'] === 'string' && !uniqueUrls.has(item['url'])) {
-        uniqueUrls.add(item['url']);
-        return true;
-      }
-      return false;
+      uniqueUrls.add(item.url);
+      return true;
     });
   }
 
@@ -232,6 +251,11 @@ export class Search {
 
 function matched(snippet: SnippetResult | undefined): boolean {
   return snippet?.matchLevel !== undefined && snippet.matchLevel !== 'none';
+}
+
+function getBaseUrl(url: string): string {
+  const hashIndex = url.indexOf('#');
+  return hashIndex === -1 ? url : url.slice(0, hashIndex);
 }
 
 function extractPackageNameFromUrl(url: string): string | null {
