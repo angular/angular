@@ -167,6 +167,91 @@ describe('signal queries migration', () => {
 
       expect(tree.readContent('/index.ts')).toContain("@ContentChild('ref') ref!: ElementRef;");
     });
+
+    it('should not migrate a query that is overridden in the spec file', async () => {
+      writeFile(
+        '/index.spec.ts',
+        `
+        import {ElementRef} from '@angular/core';
+        import {SomeDirective} from './index';
+
+        export class TestDirective extends SomeDirective {
+          override ref = new ElementRef(null);
+        }`,
+      );
+
+      await runMigration();
+
+      expect(tree.readContent('/index.ts')).toContain("@ContentChild('ref') ref!: ElementRef;");
+    });
+
+    it('should not migrate a query that is overridden by an indirect subclass in the spec file', async () => {
+      writeFile(
+        '/middle.ts',
+        `
+        import {SomeDirective} from './index';
+
+        export class MiddleDirective extends SomeDirective {}`,
+      );
+      writeFile(
+        '/index.spec.ts',
+        `
+        import {ElementRef} from '@angular/core';
+        import {MiddleDirective} from './middle';
+
+        export class TestDirective extends MiddleDirective {
+          override ref = new ElementRef(null);
+        }`,
+      );
+
+      await runMigration();
+
+      expect(tree.readContent('/index.ts')).toContain("@ContentChild('ref') ref!: ElementRef;");
+    });
+
+    it('should not migrate a query that is overridden by an incompatible query in the spec file', async () => {
+      writeFile(
+        '/index.spec.ts',
+        `
+        import {ContentChild, Directive, ElementRef} from '@angular/core';
+        import {SomeDirective} from './index';
+
+        @Directive({})
+        export class TestDirective extends SomeDirective {
+          @ContentChild('ref') override ref!: ElementRef;
+
+          reset() {
+            this.ref = new ElementRef(null);
+          }
+        }`,
+      );
+
+      await runMigration();
+
+      expect(tree.readContent('/index.ts')).toContain("@ContentChild('ref') ref!: ElementRef;");
+      expect(tree.readContent('/index.spec.ts')).toContain(
+        "@ContentChild('ref') override ref!: ElementRef;",
+      );
+    });
+
+    it('should migrate a query and its override in the spec file', async () => {
+      writeFile(
+        '/index.spec.ts',
+        `
+        import {ContentChild, Directive, ElementRef} from '@angular/core';
+        import {SomeDirective} from './index';
+
+        @Directive({})
+        export class TestDirective extends SomeDirective {
+          @ContentChild('ref') override ref!: ElementRef;
+        }`,
+      );
+
+      await runMigration();
+
+      expect(tree.readContent('/index.ts')).toContain('readonly ref = contentChild');
+      expect(tree.readContent('/index.spec.ts')).toContain('readonly ref = contentChild');
+    });
   });
 
   it('should report correct statistics', async () => {

@@ -105,8 +105,9 @@ export class SignalQueriesMigration extends TsurgeComplexMigration<
 
   override async analyze(info: ProgramInfo): Promise<Serializable<CompilationUnitData>> {
     // Pre-Analyze the program and get access to the template type checker.
-    const {templateTypeChecker} = info.ngCompiler?.['ensureAnalyzed']() ?? {
+    const {templateTypeChecker, metaReader} = info.ngCompiler?.['ensureAnalyzed']() ?? {
       templateTypeChecker: null,
+      metaReader: null,
     };
     const resourceLoader = info.ngCompiler?.['resourceManager'] ?? null;
 
@@ -129,6 +130,11 @@ export class SignalQueriesMigration extends TsurgeComplexMigration<
     const referenceResult: ReferenceResult<ClassFieldDescriptor> = {references: []};
     const classesWithFilteredQueries = new Set<ts.ClassDeclaration>();
     const filteredQueriesForCompilationUnit = new Map<ClassFieldUniqueKey, {fieldName: string}>();
+    const knownQueries = new KnownQueries(info, this.config, {
+      knownQueryFields: res.knownQueryFields,
+      problematicQueries: res.potentialProblematicQueries,
+      reusableAnalysisReferences: null,
+    });
 
     const findQueryDefinitionsVisitor = (node: ts.Node) => {
       const extractedQuery = extractSourceQueryDefinition(node, reflector, evaluator, info);
@@ -156,6 +162,7 @@ export class SignalQueriesMigration extends TsurgeComplexMigration<
           fieldName: extractedQuery.queryInfo.propertyName,
           isMulti: extractedQuery.queryInfo.first === false,
         };
+        knownQueries.registerQueryField(queryNode, extractedQuery.id);
 
         if (ts.isAccessor(queryNode)) {
           markFieldIncompatibleInMetadata(
@@ -202,9 +209,10 @@ export class SignalQueriesMigration extends TsurgeComplexMigration<
     this.config.reportProgressFn?.(20, 'Scanning for queries..');
     // Search all program files: another unit may own the file that declares a query, but this
     // unit's files can still use the class in incompatible ways (e.g. `new` in a spec).
-    const queryDefinitionsAstVisitor = new GroupedTsAstVisitor(
-      info.fullProgramSourceFiles.filter((sf) => !sf.isDeclarationFile && !isShim(sf)),
+    const programFiles = info.fullProgramSourceFiles.filter(
+      (sf) => !sf.isDeclarationFile && !isShim(sf),
     );
+    const queryDefinitionsAstVisitor = new GroupedTsAstVisitor(programFiles);
     queryDefinitionsAstVisitor.register(findQueryDefinitionsVisitor);
     queryDefinitionsAstVisitor.execute();
 
@@ -253,7 +261,7 @@ export class SignalQueriesMigration extends TsurgeComplexMigration<
       ).visitor,
     );
 
-    const inheritanceGraph = new InheritanceGraph(checker).expensivePopulate(info.sourceFiles);
+    const inheritanceGraph = new InheritanceGraph(checker).expensivePopulate(programFiles);
     checkIncompatiblePatterns(
       inheritanceGraph,
       checker,
@@ -315,6 +323,27 @@ export class SignalQueriesMigration extends TsurgeComplexMigration<
       // Check for other incompatible query list accesses.
       checkForIncompatibleQueryListAccesses(ref, res);
     }
+
+    // Only this unit may see a subclass that overrides a query of another unit (e.g. in a spec),
+    // so report it before that unit migrates the query.
+    checkInheritanceOfKnownFields(
+      inheritanceGraph,
+      metaReader,
+      {
+        shouldTrackClassReference: (clazz) => knownQueries.shouldTrackClassReference(clazz),
+        attemptRetrieveDescriptorFromSymbol: (s) =>
+          knownQueries.attemptRetrieveDescriptorFromSymbol(s),
+        captureKnownFieldInheritanceRelationship: (derived, parent) =>
+          knownQueries.captureKnownFieldInheritanceRelationship(derived, parent),
+        captureUnknownDerivedField: (field) => knownQueries.captureUnknownDerivedField(field),
+        // Checked in the migrate stage, as the parent may be a query from a foreign `.d.ts`.
+        captureUnknownParentField: () => {},
+      },
+      {
+        getFieldsForClass: (n) => knownQueries.getQueryFieldsOfClass(n) ?? [],
+        isClassWithKnownFields: (clazz) => knownQueries.getQueryFieldsOfClass(clazz) !== undefined,
+      },
+    );
 
     if (this.config.assumeNonBatch) {
       res.reusableAnalysisReferences = referenceResult.references;
@@ -503,9 +532,8 @@ export class SignalQueriesMigration extends TsurgeComplexMigration<
     }
 
     // Check inheritance.
-    // NOTE: Inheritance is only checked in the migrate stage as we cannot reliably
-    // check during analyze— where we don't know what fields from foreign `.d.ts`
-    // files refer to queries or not.
+    // NOTE: This repeats the check from the analyze stage, where we don't know what
+    // fields from foreign `.d.ts` files refer to queries or not.
     const inheritanceGraph = new InheritanceGraph(checker).expensivePopulate(info.sourceFiles);
     checkInheritanceOfKnownFields(inheritanceGraph, metaReader, knownQueries, {
       getFieldsForClass: (n) => knownQueries.getQueryFieldsOfClass(n) ?? [],
