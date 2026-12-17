@@ -3238,11 +3238,11 @@ withEachNg1Version(() => {
         }
 
         // Define `Ng2Component`
-        // The inputs shadow the form's `nodeType` and `setAttribute`.
+        // The inputs shadow the form's `nodeType` and `toggleAttribute`.
         @Component({
           selector: 'ng2',
           imports: [Ng1ComponentFacade],
-          template: '<ng1><form><input name="nodeType"><input name="setAttribute"></form></ng1>',
+          template: '<ng1><form><input name="nodeType"><input name="toggleAttribute"></form></ng1>',
         })
         class Ng2Component {}
 

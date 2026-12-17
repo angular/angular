@@ -165,7 +165,7 @@ export class UpgradeHelper {
       const getNodeType = getter(Node.prototype, 'nodeType');
       nodes.forEach((node) => {
         if (getNodeType.call(node) === Node.ELEMENT_NODE) {
-          Element.prototype.setAttribute.call(node, 'ng-non-bindable', '');
+          Element.prototype.toggleAttribute.call(node, 'ng-non-bindable', true);
         }
       });
       return cloneAttachFn(nodes, scope);
