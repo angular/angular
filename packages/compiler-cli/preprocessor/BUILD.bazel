@@ -21,22 +21,66 @@ ts_config(
     ],
 )
 
+_ANALYSIS_SRCS = [
+    "src/analyzer.ts",
+    "src/analyzer_wasm.ts",
+    "src/compiler_options.ts",
+    "src/error_code.ts",
+    "src/tracer.ts",
+    "src/types.ts",
+]
+
+_NODE_SRCS = [
+    "api.ts",
+    "main.ts",
+    "ngp.ts",
+    "src/analyzer_loader.ts",
+    "src/analyzer_napi.ts",
+    "src/analyzer_sidecar.ts",
+    "src/perf.ts",
+    "src/wasm_host_fs.ts",
+    "src/workspace.ts",
+]
+
+# Runtime-agnostic analysis adapter and shared contract (no `@angular/compiler`, `magic-string`,
+# `@types/node`, or bundled WASM runtime). The `ts_project` default for `packages/compiler-cli/**`
+# is `//packages/compiler-cli:tsconfig_build`, which enables `types: ["node"]`, so this explicitly
+# uses `//packages:tsconfig_build` (`types: []`) to keep Node globals from leaking in.
 ts_project(
-    name = "preprocessor",
+    name = "analysis",
+    srcs = _ANALYSIS_SRCS,
+    tsconfig = "//packages:tsconfig_build",
+)
+
+# Runtime-agnostic preprocessing core (no `@types/node` or bundled WASM runtime). Explicitly uses
+# `//packages:tsconfig_build` (`types: []`) for the same reason as `:analysis`.
+ts_project(
+    name = "preprocessing",
     srcs = glob(
         include = [
-            "*.ts",
             "src/**/*.ts",
         ],
-        exclude = [
+        exclude = _ANALYSIS_SRCS + _NODE_SRCS + [
             "src/diagnostics.ts",
         ],
     ),
-    tsconfig = ":tsconfig",
+    tsconfig = "//packages:tsconfig_build",
     deps = [
-        "//:node_modules/@types/node",
+        ":analysis",
         "//:node_modules/magic-string",
         "//packages/compiler",
+    ],
+)
+
+# Node-backed entrypoint, CLI, and engine/transport adapters.
+ts_project(
+    name = "preprocessor",
+    srcs = _NODE_SRCS,
+    tsconfig = ":tsconfig",
+    deps = [
+        ":analysis",
+        ":preprocessing",
+        "//:node_modules/@types/node",
         "//packages/compiler-cli/preprocessor/ng-analyze:wasm",
     ],
 )
@@ -54,6 +98,8 @@ js_binary(
 npm_package(
     srcs = [
         "package.json",
+        ":analysis",
+        ":preprocessing",
         ":preprocessor",
         "//packages/compiler-cli/preprocessor/ng-analyze:wasm",
     ],

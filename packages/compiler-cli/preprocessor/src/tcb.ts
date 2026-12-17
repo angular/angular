@@ -38,7 +38,7 @@ import MagicString from 'magic-string';
 import {makeClassKey} from './compiler-utils.js';
 import {OutOfBandDiagnosticRecorderImpl} from './oob.js';
 import {allocateNamespaceAlias, escapeModuleSpecifier} from './output_ast_printer.js';
-import {NOOP_TRACER, type Tracer} from './perf.js';
+import {NOOP_TRACER, type Tracer} from './tracer.js';
 import {adaptTcbInput, ExtendedTcbTypeParameter} from './tcb_adapter.js';
 import {requiresInlineDeclaration, requiresInlineTypeCheckBlock} from './tcb_util.js';
 import {getTemplateSemanticsDiagnostics} from './template_semantics.js';

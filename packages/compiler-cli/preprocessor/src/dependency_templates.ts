@@ -19,7 +19,7 @@ import {
   type ParsedComponentTemplate,
 } from './file_analysis.js';
 import type {IAnalyzer} from './hybrid_compiler.js';
-import {NOOP_TRACER, type Tracer} from './perf.js';
+import {NOOP_TRACER, type Tracer} from './tracer.js';
 import type * as nga from './types.js';
 
 /** Shared analyzer and cache state for cross-file dependency template lookups. */

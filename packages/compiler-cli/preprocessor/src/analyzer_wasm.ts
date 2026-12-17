@@ -8,7 +8,7 @@
 
 import type * as nga from './types.js';
 import type {NgpCompilerOptions} from './compiler_options.js';
-import type {IAnalyzer} from './hybrid_compiler.js';
+import type {IAnalyzer} from './analyzer.js';
 
 export type {IdKind, ModuleFormat, ModuleRef} from './types.js';
 

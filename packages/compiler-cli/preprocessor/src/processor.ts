@@ -66,7 +66,6 @@ import {
 } from '@angular/compiler';
 import {ErrorCode} from './error_code.js';
 import MagicString, {type SourceMap} from 'magic-string';
-import * as path from 'path';
 import {hasAnimations} from './animations.js';
 import {
   buildDeps,
@@ -111,7 +110,7 @@ import {
   OutputSourceMapBuilder,
   type OutputSourceMapOptions,
 } from './output_source_map.js';
-import {Counter, SpanKind, type Tracer} from './perf.js';
+import {relativePathWithin} from './path.js';
 import {
   combineTcbContent,
   generateTcbCode,
@@ -121,6 +120,7 @@ import {
   type TcbTargetInput,
 } from './tcb.js';
 import {lineNumberAtOffset, offsetToPosition} from './tcb_util.js';
+import {Counter, SpanKind, type Tracer} from './tracer.js';
 import type * as nga from './types.js';
 
 /** Context describing a stylesheet passed to {@link TransformStylesheet}. */
@@ -3200,11 +3200,9 @@ function getProjectRelativePath(filePath: string, ctx: HybridCompilerContext): s
   let shortest: string | null = null;
   for (const rootDir of rootDirs) {
     if (!rootDir) continue;
-    const rel = path.posix.relative(rootDir, filePath);
-    if (!rel.startsWith('..') && !path.posix.isAbsolute(rel)) {
-      if (shortest === null || rel.length < shortest.length) {
-        shortest = rel;
-      }
+    const rel = relativePathWithin(rootDir, filePath);
+    if (rel !== null && (shortest === null || rel.length < shortest.length)) {
+      shortest = rel;
     }
   }
   return shortest;

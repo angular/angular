@@ -8,7 +8,7 @@
 
 import MagicString, {SourceMap, type SourceMapOptions} from 'magic-string';
 import type {ExpressionPrinter, PrintedMapping, PrintedSnippet} from './output_ast_printer.js';
-import {isAbsolutePosixOrWindowsPath} from './types.js';
+import {splitNormalizedPath} from './path.js';
 
 /**
  * Options for `ProcessedFile.generateSourceMap`, a subset of MagicString's.
@@ -41,34 +41,6 @@ function sourceMapNaming(
     file: file ? file.split(/[/\\]/).pop() : undefined,
     sourceName: (url) => (url === filePath ? ownName : nameOf(url)),
   };
-}
-
-/** Splits `p` into a normalized root (`''`, `'/'`, or uppercased `'C:'`) and collapsed segments. */
-function splitNormalizedPath(p: string): {root: string; parts: string[]} {
-  const normalized = p.replace(/\\/g, '/');
-  let root = '';
-  let rest = normalized;
-  if (isAbsolutePosixOrWindowsPath(normalized)) {
-    if (normalized.startsWith('/')) {
-      root = '/';
-      rest = normalized.slice(1);
-    } else {
-      root = normalized.slice(0, 2).toUpperCase();
-      rest = normalized.slice(3);
-    }
-  }
-  const parts: string[] = [];
-  for (const segment of rest.split('/')) {
-    if (segment === '' || segment === '.') {
-      continue;
-    }
-    if (segment === '..' && parts.length > 0 && parts[parts.length - 1] !== '..') {
-      parts.pop();
-    } else if (segment !== '..' || root === '') {
-      parts.push(segment);
-    }
-  }
-  return {root, parts};
 }
 
 /**
