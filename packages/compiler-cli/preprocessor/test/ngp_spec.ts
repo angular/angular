@@ -141,7 +141,6 @@ describe('ngp CLI (main.ts)', () => {
         workspaceName: 'from_tsconfig',
         preserveWhitespaces: true,
         supportTestBed: false,
-        externalRuntimeStyles: true,
       }),
       close: () => {},
     } as unknown as IAnalyzer;
@@ -159,7 +158,6 @@ describe('ngp CLI (main.ts)', () => {
     expect(compiler.templateParseOptions.preserveWhitespaces).toBe(true);
     expect(compiler.supportTestBed).toBe(false);
     expect(compiler.supportJitMode).toBe(false);
-    expect(compiler.externalRuntimeStyles).toBe(true);
     expect(compiler.enableHmr).toBe(true);
     expect(compiler.compilationMode).toBe('full');
     expect(compiler.optimize).toBe(true);
@@ -173,12 +171,12 @@ describe('ngp CLI (main.ts)', () => {
     } as unknown as IAnalyzer;
     const compiler = createHybridCompiler(fakeAnalyzer, {
       compilerOptions: {
-        externalRuntimeStyles: true,
+        supportJitMode: false,
         strictTemplates: false,
         extendedDiagnostics: {defaultCategory: 'error'},
       },
     });
-    expect(compiler.externalRuntimeStyles).toBe(true);
+    expect(compiler.supportJitMode).toBe(false);
     expect(compiler.optionDiagnostics).toEqual([
       jasmine.objectContaining({
         code: ErrorCode.CONFIG_EXTENDED_DIAGNOSTICS_IMPLIES_STRICT_TEMPLATES,

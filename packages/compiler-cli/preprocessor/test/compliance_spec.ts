@@ -247,6 +247,9 @@ describe('Angular Compliance Tests', () => {
           const modeSuffix = isLocal ? ' (local compile)' : ' (full compile)';
 
           it(`${baseDescription}${modeSuffix}`, async () => {
+            if (testCase.angularCompilerOptions?.['externalRuntimeStyles']) {
+              pending('The preprocessor intentionally does not support `externalRuntimeStyles`.');
+            }
             try {
               const capturedErrors: string[] = [];
               const actualOutputs = await runPipeline(sourceFiles, {

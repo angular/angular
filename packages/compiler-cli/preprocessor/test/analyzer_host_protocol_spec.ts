@@ -2135,7 +2135,7 @@ export class H8DepApp {
       }
     });
 
-    it(`reports HOST_ERROR_CODE for <link> resolveResource and empty-string errors, skips empty externalRuntimeStyles, and recovers (optimize=${optimize})`, async () => {
+    it(`reports HOST_ERROR_CODE for <link> resolveResource and empty-string errors, and recovers (optimize=${optimize})`, async () => {
       const appPath = '/h8link/app.ts';
       const resolveErrCss = '/h8link/resolve-err.css';
       const emptyErrCss = '/h8link/empty-err.css';
@@ -2200,25 +2200,6 @@ export class H8LinkErr {}
       });
 
       try {
-        // Under externalRuntimeStyles, resolved stylesheet links are still emitted (matching
-        // ngtsc, which resolves them without loading), while unresolved stylesheets are omitted
-        // without emitting empty URLs.
-        const extCompiler = new HybridCompiler(analyzer, {
-          optimize,
-          externalRuntimeStyles: true,
-          incremental: false,
-          rootDir: '/h8link',
-        });
-        const extOut = await extCompiler.compile();
-        const extJs = extOut.get(appPath)!.magicString.toString();
-        expect(extJs).toMatch(
-          /ɵɵExternalStylesFeature\(\s*\[\s*['"]\/h8link\/empty-err\.css['"]\s*\]\s*\)/,
-        );
-        expect(extCompiler.getDiagnostics().filter((d) => d.code === 2008)).toEqual([]);
-        expect(extCompiler.getDiagnostics().filter((d) => d.code === HOST_ERROR_CODE).length).toBe(
-          2,
-        );
-
         // Normal mode reports resolve, empty-string load, and decorator resolve host errors
         // without NG2008, and recovers cleanly on incremental rebuild.
         const compiler = new HybridCompiler(analyzer, {

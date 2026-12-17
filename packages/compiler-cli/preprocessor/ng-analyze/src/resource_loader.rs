@@ -18,7 +18,7 @@ pub trait ResourceResolverFs: FileSystem {
 pub struct LoadedResource {
     /// The canonical path of the file the URL resolved to. When no such file exists this is the
     /// lenient candidate `resolve_resource` settled on, so a consumer can still name the file it
-    /// expected (e.g. `externalRuntimeStyles` emits URLs without reading them).
+    /// expected (e.g. for diagnostics or callers that only need the URL).
     pub resolved_path: PathBuf,
     /// The file's text, or `None` when the resolved path could not be read — ngtsc's
     /// `resourceLoader.load` failing, which the caller reports as `NG2008`.

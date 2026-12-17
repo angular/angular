@@ -617,7 +617,6 @@ export function performNgpCompilationSync(params: {
         legacyOptionalChaining: Boolean(rawOpts['legacyOptionalChaining']),
         isClosureCompilerEnabled,
         emitDeclarationOnly,
-        externalRuntimeStyles: Boolean(rawOpts['externalRuntimeStyles']),
         onlyExplicitDeferDependencyImports: Boolean(rawOpts['onlyExplicitDeferDependencyImports']),
         enableTemplateSourceLocations: Boolean(rawOpts['enableTemplateSourceLocations']),
         onlyPublishPublicTypingsForNgModules: Boolean(

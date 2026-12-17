@@ -180,7 +180,6 @@ interface HybridCompilerContext {
   legacyOptionalChaining: boolean;
   isClosureCompilerEnabled: boolean;
   emitDeclarationOnly?: boolean;
-  externalRuntimeStyles?: boolean;
   onlyExplicitDeferDependencyImports?: boolean;
   enableTemplateSourceLocations?: boolean;
   onlyPublishPublicTypingsForNgModules?: boolean;
@@ -609,7 +608,6 @@ async function transformFileStyles(
 }> {
   const byClass = new Map<nga.ClassMetadata, string[]>();
   const dependencies = new Set<string>();
-  const externalRuntimeStyles = !!ctx.externalRuntimeStyles;
   const tasks: Array<Promise<void>> = [];
 
   for (const classMeta of classes) {
@@ -658,7 +656,7 @@ async function transformFileStyles(
       );
     };
 
-    if (!externalRuntimeStyles && component.stylesFromUrls?.length) {
+    if (component.stylesFromUrls?.length) {
       // `resolve_style_urls` pushes to `styles_from_urls` iff `!is_missing`, in order.
       const loadedStyleUrls = (component.styleUrls ?? []).filter((u) => !u.isMissing);
       for (let i = 0; i < component.stylesFromUrls.length; i++) {
@@ -673,20 +671,18 @@ async function transformFileStyles(
       }
     }
 
-    if (!externalRuntimeStyles) {
-      for (const styleUrl of parsed.styleUrls) {
-        const resource = resourceMap.get(styleUrl) ?? null;
-        if (resource?.error !== undefined || resource?.content == null) {
-          continue;
-        }
-        enqueue(resource.content, {
-          origin: 'external',
-          id: resource.resolvedPath,
-          idKind: resource.idKind ?? 'path',
-          containingFile: templateContainingFile,
-          className,
-        });
+    for (const styleUrl of parsed.styleUrls) {
+      const resource = resourceMap.get(styleUrl) ?? null;
+      if (resource?.error !== undefined || resource?.content == null) {
+        continue;
       }
+      enqueue(resource.content, {
+        origin: 'external',
+        id: resource.resolvedPath,
+        idKind: resource.idKind ?? 'path',
+        containingFile: templateContainingFile,
+        className,
+      });
     }
 
     if (component.styles?.length) {
@@ -1017,12 +1013,6 @@ function compileClasses(file: FileCompilation): string | null | undefined {
         changeDetectionValue = component.changeDetectionValue ?? null;
       }
 
-      // When `externalRuntimeStyles` is enabled, external stylesheets (`styleUrls` and template
-      // `<link>` elements) are not inlined; instead their resolved URLs are emitted via
-      // `ɵɵExternalStylesFeature(...)` so the runtime can fetch them. Inline styles stay bundled
-      // into `allStyles` (see below).
-      // https://github.com/angular/angular/blob/5b525f9/packages/compiler-cli/src/ngtsc/annotations/component/src/handler.ts#L868-L978
-      const externalRuntimeStyles = !!ctx.externalRuntimeStyles;
       const transformedStyles = transformedStylesByClass?.get(classMeta);
 
       // Collect styles in precedence order (least to greatest priority => array start to end):
@@ -1032,14 +1022,7 @@ function compileClasses(file: FileCompilation): string | null | undefined {
       // 4. <style> from template (parsed.styles)
       // https://github.com/angular/angular/blob/0eeb1b5/packages/compiler-cli/src/ngtsc/annotations/component/src/handler.ts#L837-L839
       const allStyles: string[] = transformedStyles ?? [];
-      const externalStyles: string[] = [];
-      if (externalRuntimeStyles) {
-        for (const styleUrl of component.styleUrls ?? []) {
-          if (styleUrl.resolvedPath) {
-            externalStyles.push(styleUrl.resolvedPath);
-          }
-        }
-      } else if (!transformedStyles && component.stylesFromUrls) {
+      if (!transformedStyles && component.stylesFromUrls) {
         allStyles.push(...component.stylesFromUrls);
       }
 
@@ -1123,11 +1106,6 @@ function compileClasses(file: FileCompilation): string | null | undefined {
           }
         }
 
-        if (externalRuntimeStyles && resource !== null && resource.resolvedPath) {
-          externalStyles.push(resource.resolvedPath);
-          continue;
-        }
-
         if (resource?.error !== undefined) {
           file.hasUnresolvedStyleLinks = true;
           const span = component.templateUrlSpan ?? component.templateSpan;
@@ -1163,9 +1141,6 @@ function compileClasses(file: FileCompilation): string | null | undefined {
         }
       }
 
-      // Inline styles (`styles` and `<style>`) stay bundled into `allStyles`, even under
-      // `externalRuntimeStyles`: `transformStylesheet` always returns CSS text rather than
-      // external URLs (matching `ngtsc` when inline styles are not externalized).
       if (!transformedStyles) {
         if (component.styles) {
           allStyles.push(...component.styles);
@@ -1873,7 +1848,6 @@ function compileClasses(file: FileCompilation): string | null | undefined {
         declarationListEmitMode: depMeta.declarationListEmitMode,
         rawImports: depMeta.rawImports,
         styles: allStyles,
-        externalStyles: externalStyles.length > 0 ? externalStyles : undefined,
         encapsulation: encapsulationValue,
         animations: component.animationsSpan ? rawSlice(s, component.animationsSpan, guards) : null,
         changeDetection: changeDetectionValue,
