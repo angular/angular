@@ -1,3 +1,12 @@
+<a name="21.2.28"></a>
+# 21.2.28 (2026-12-17)
+### platform-server
+| Commit | Type | Description |
+| -- | -- | -- |
+| [e399604580](https://github.com/angular/angular/commit/e39960458088f7267b8e6b858619151fc613c67a) | fix | update domino to latest version |
+
+<!-- CHANGELOG SPLIT MARKER -->
+
 <a name="21.2.27"></a>
 # 21.2.27 (2026-12-02)
 ### upgrade
