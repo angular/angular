@@ -58,6 +58,7 @@ export interface LoadAnalyzerOptions extends nga.AnalyzerOptions {
    * Asynchronous bundler host supplying module resolutions and source text.
    *
    * When provided without an explicit `backend`, the `'wasm'` backend is selected automatically.
+   * A host-only build of the engine is preferred over the default build where both are present.
    * Mutually exclusive with `backend: 'native'`, `tsconfigPath`, `hostFs`, `defaultHost`,
    * `nodeModulesPathOverride`, and `allowedSources`.
    */
@@ -273,31 +274,43 @@ async function wasmCandidates(options: LoadAnalyzerOptions): Promise<Candidate[]
     }
   };
 
-  const wasmBinRel = path.join(
-    'packages',
-    'compiler-cli',
-    'preprocessor',
-    'ng-analyze',
-    'ng_analyze_wasm',
-    'ng_analyze_wasm.js',
-  );
-  const [ngAnalyzeWasmDirIndex, bundledWasm, bazelBinWasm, bazelOutWasm, inRepoWasm] =
-    await Promise.all([
-      options.ngAnalyzeDir
-        ? existingPath(path.join(options.ngAnalyzeDir, '..', 'ng-analyze-wasm', 'ng_analyze.js'))
-        : null,
-      existingPath(path.resolve(SELF_DIR, '../ng-analyze/ng_analyze_wasm/ng_analyze_wasm.js')),
-      !IS_INSTALLED ? walkUpFor(path.join('dist', 'bin', wasmBinRel)) : null,
-      !IS_INSTALLED ? walkUpFor(wasmBinRel) : null,
-      !IS_INSTALLED ? walkUpFor(path.join('ng-analyze-wasm', 'ng_analyze.js')) : null,
-    ]);
+  // Only probe the host-only build when an `AnalyzerHost` is supplied; without one it cannot run
+  // and requiring it would eagerly read its `.wasm` binary only to reject it.
+  const targets = options.host
+    ? (['ng_analyze_wasm_host_only', 'ng_analyze_wasm'] as const)
+    : (['ng_analyze_wasm'] as const);
+  const binRel = (target: string) =>
+    path.join('packages', 'compiler-cli', 'preprocessor', 'ng-analyze', target, `${target}.js`);
+
+  const [ngAnalyzeWasmDirIndex, bundled, bazelBin, bazelOut, inRepoWasm] = await Promise.all([
+    options.ngAnalyzeDir
+      ? existingPath(path.join(options.ngAnalyzeDir, '..', 'ng-analyze-wasm', 'ng_analyze.js'))
+      : null,
+    Promise.all(
+      targets.map((target) =>
+        existingPath(path.resolve(SELF_DIR, '..', 'ng-analyze', target, `${target}.js`)),
+      ),
+    ),
+    !IS_INSTALLED
+      ? Promise.all(targets.map((target) => walkUpFor(path.join('dist', 'bin', binRel(target)))))
+      : [],
+    !IS_INSTALLED ? Promise.all(targets.map((target) => walkUpFor(binRel(target)))) : [],
+    !IS_INSTALLED ? walkUpFor(path.join('ng-analyze-wasm', 'ng_analyze.js')) : null,
+  ]);
 
   push(options.wasmBinding, 'wasmBinding option');
   push(process.env['NG_EXP_COMPILER_WASM_BINDING'], 'NG_EXP_COMPILER_WASM_BINDING');
   push(ngAnalyzeWasmDirIndex, 'ngAnalyzeDir option');
-  push(bundledWasm, 'bundled ng_analyze_wasm');
-  push(bazelBinWasm, 'bazel-bin ng_analyze_wasm');
-  push(bazelOutWasm, 'bazel-out ng_analyze_wasm');
+  // Order location-first so a stale build in `dist/bin` cannot shadow a bundled build.
+  for (const [label, specs] of [
+    ['bundled', bundled],
+    ['bazel-bin', bazelBin],
+    ['bazel-out', bazelOut],
+  ] as const) {
+    for (let i = 0; i < specs.length; i++) {
+      push(specs[i], `${label} ${targets[i]}`);
+    }
+  }
   push('ng-exp-compiler-arch-wasm', 'ng-exp-compiler-arch-wasm package');
   push(inRepoWasm, 'in-repo ng-analyze-wasm/');
 
