@@ -12,21 +12,21 @@
     "rxjs": "^7.0.0",
     "tslib": "^2.3.0",
     "typescript": "6.0.3",
-    "zone.js": "0.16.3"
+    "zone.js": "0.16.4"
   },
   "devDependencies": {
-    "@babel/core": "8.1.5",
+    "@babel/core": "8.1.8",
     "@rollup/plugin-babel": "^7.0.0",
     "@rollup/plugin-node-resolve": "^16.0.0",
     "@types/jasmine": "^7.0.0",
     "@types/node": "^20.14.8",
     "@types/selenium-webdriver": "3.0.7",
     "concurrently": "10.1.0",
-    "jasmine": "7.0.0",
-    "jasmine-core": "7.0.2",
+    "jasmine": "7.1.0",
+    "jasmine-core": "7.1.0",
     "jasmine-spec-reporter": "~7.0.0",
     "lite-server": "2.6.1",
-    "rollup": "4.70.2",
+    "rollup": "4.71.1",
     "selenium-webdriver": "3.5.0",
     "ts-node": "^10.9.1"
   },
@@ -37,5 +37,5 @@
     "e2e": "jasmine --config=e2e/jasmine.json 'e2e/**/*.e2e-spec.ts'"
   },
   "private": true,
-  "packageManager": "pnpm@12.28.0"
+  "packageManager": "pnpm@12.29.0"
 }

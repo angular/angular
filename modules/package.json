@@ -15,7 +15,7 @@
     "@angular/upgrade": "workspace:*",
     "@types/jasmine": "7.0.0",
     "@types/jasminewd2": "2.0.13",
-    "@types/node": "24.19.4",
+    "@types/node": "24.19.5",
     "@types/selenium-webdriver": "3.0.7",
     "angular-1.8": "npm:angular@1.8",
     "reflect-metadata": "0.2.2",
@@ -24,6 +24,6 @@
     "source-map": "0.8.0",
     "tslib": "2.9.1",
     "yargs": "18.2.1",
-    "zone.js": "0.16.3"
+    "zone.js": "0.16.4"
   }
 }

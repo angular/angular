@@ -6,11 +6,11 @@
   "homepage": "https://github.com/angular/angular",
   "bugs": "https://github.com/angular/angular/issues",
   "license": "MIT",
-  "packageManager": "pnpm@12.28.0",
+  "packageManager": "pnpm@12.29.0",
   "engines": {
     "npm": "Please use pnpm instead of NPM to install dependencies",
     "yarn": "Please use pnpm instead of Yarn to install dependencies",
-    "pnpm": "12.28.0"
+    "pnpm": "12.29.0"
   },
   "repository": {
     "type": "git",
@@ -79,9 +79,9 @@
     "@angular/service-worker": "workspace:*",
     "@angular/ssr": "22.4.0-next.1",
     "@angular/upgrade": "workspace:*",
-    "@babel/cli": "8.1.5",
-    "@babel/core": "8.1.5",
-    "@babel/generator": "8.1.5",
+    "@babel/cli": "8.1.8",
+    "@babel/core": "8.1.8",
+    "@babel/generator": "8.1.8",
     "@rollup/plugin-commonjs": "^29.0.0",
     "@rollup/plugin-node-resolve": "^16.0.0",
     "@schematics/angular": "22.4.0-next.1",
@@ -107,8 +107,8 @@
     "domino": "https://github.com/angular/domino.git#15dc0d0d52ab593f7d014f9f33cbd9a8afc1d28c",
     "esbuild": "0.28.2",
     "http-server": "^14.0.0",
-    "jasmine": "7.0.0",
-    "jasmine-core": "7.0.2",
+    "jasmine": "7.1.0",
+    "jasmine-core": "7.1.0",
     "jasmine-reporters": "^2.5.2",
     "karma": "~6.4.0",
     "karma-chrome-launcher": "^3.1.0",
@@ -117,7 +117,7 @@
     "karma-sourcemap-loader": "^0.4.0",
     "magic-string": "^1.0.0",
     "reflect-metadata": "^0.2.0",
-    "rollup": "4.70.2",
+    "rollup": "4.71.1",
     "rollup-plugin-dts": "^6.1.1",
     "rxjs": "^7.0.0",
     "selenium-webdriver": "3.5.0",
@@ -129,7 +129,7 @@
     "typescript": "6.0.3",
     "ws": "^8.15.0",
     "yargs": "^18.0.0",
-    "zone.js": "0.16.3"
+    "zone.js": "0.16.4"
   },
   "// 2": "devDependencies are not used under Bazel. Many can be removed after test.sh is deleted.",
   "devDependencies": {
@@ -147,7 +147,7 @@
     "cldr": "9.0.0",
     "cldrjs": "0.5.5",
     "conventional-changelog": "^8.0.0",
-    "cypress": "16.5.1",
+    "cypress": "16.6.0",
     "firebase-tools": "^15.0.0",
     "get-tsconfig": "^4.10.1",
     "gulp": "^5.0.0",
