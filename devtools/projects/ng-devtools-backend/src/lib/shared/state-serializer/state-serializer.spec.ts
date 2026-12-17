@@ -6,7 +6,8 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {PropType} from '../../../../../protocol';
+import {computed, signal} from '@angular/core';
+import {NestedProp, PropType} from '../../../../../protocol';
 
 import {getDescriptor, getKeys} from './object-utils';
 import {deeplySerializeSelectedProperties, serializeDirectiveState} from './state-serializer';
@@ -154,6 +155,21 @@ describe('deeplySerializeSelectedProperties', () => {
             expandable: true,
             preview: 'Array(4)',
             value: [
+              {
+                type: PropType.Object,
+                editable: false,
+                expandable: true,
+                preview: '{...}',
+                containerType: null,
+              },
+              {
+                type: PropType.Number,
+                expandable: false,
+                editable: true,
+                preview: '2',
+                value: 2,
+                containerType: null,
+              },
               {
                 type: PropType.Array,
                 editable: false,
@@ -611,5 +627,149 @@ describe('deeplySerializeSelectedProperties', () => {
     };
 
     expect(getKeys(instance)).toEqual(['baz']);
+  });
+});
+
+describe('deeplySerializeSelectedProperties with an outdated query', () => {
+  const prop = (name: string | number, children: NestedProp[] = []): NestedProp => ({
+    name,
+    children,
+  });
+  const expandedProp = (name: string | number, children: NestedProp[] = []): NestedProp => ({
+    name,
+    children,
+    expanded: true,
+  });
+
+  const previewsOf = (descriptor: {value?: unknown}) =>
+    Object.values(descriptor.value as {}).map((d: any) => d.preview);
+
+  it('should serialize the requested children of an object wrapped in a signal', () => {
+    const cmp = {store: {params: signal({search: 'foo'})}};
+
+    const result = deeplySerializeSelectedProperties(cmp, [
+      prop('store', [prop('params', [prop('search')])]),
+    ]);
+
+    expect(result['store'].value.params).toEqual({
+      type: PropType.Object,
+      editable: false,
+      expandable: true,
+      preview: 'Signal({...})',
+      containerType: 'WritableSignal',
+      value: {
+        search: {
+          type: PropType.String,
+          expandable: false,
+          editable: true,
+          preview: '"foo"',
+          value: 'foo',
+          containerType: null,
+        },
+      },
+    });
+  });
+
+  it('should not serialize the items that an expanded array no longer has', () => {
+    const cmp = {store: {users: computed(() => ['foo', 'bar'])}};
+
+    const result = deeplySerializeSelectedProperties(cmp, [
+      prop('store', [prop('users', [prop(0), prop(1), prop(2), prop(3)])]),
+    ]);
+
+    expect(previewsOf(result['store'].value.users)).toEqual(['"foo"', '"bar"']);
+  });
+
+  it('should serialize the items added to an expanded array', () => {
+    const cmp = {store: {users: computed(() => ['foo', 'bar', 'baz'])}};
+
+    const result = deeplySerializeSelectedProperties(cmp, [
+      prop('store', [prop('users', [prop(0)])]),
+    ]);
+
+    expect(previewsOf(result['store'].value.users)).toEqual(['"foo"', '"bar"', '"baz"']);
+  });
+
+  it('should keep the expanded items of an array that has changed', () => {
+    const cmp = {store: {users: [{id: 1}, {id: 2}, {id: 3}]}};
+
+    const result = deeplySerializeSelectedProperties(cmp, [
+      prop('store', [prop('users', [prop(0), prop(1, [prop('id')])])]),
+    ]);
+
+    const users = result['store'].value.users.value;
+    expect(users.length).toBe(3);
+    expect(users[0].value).toBeUndefined();
+    expect(users[1].value).toEqual({
+      id: jasmine.objectContaining({type: PropType.Number, value: 2}),
+    });
+    expect(users[2].value).toBeUndefined();
+  });
+
+  it('should serialize the props added to and omit the props removed from an expanded object', () => {
+    const cmp = {store: {state: {current: 1, added: 2}}};
+
+    const result = deeplySerializeSelectedProperties(cmp, [
+      prop('store', [prop('state', [prop('current'), prop('removed')])]),
+    ]);
+
+    expect(Object.keys(result['store'].value.state.value)).toEqual(['current', 'added']);
+  });
+
+  it('should serialize the children of an expanded prop that used to be empty', () => {
+    const cmp = {store: {users: ['foo'], state: {foo: 1}}};
+
+    const result = deeplySerializeSelectedProperties(cmp, [
+      prop('store', [expandedProp('users'), expandedProp('state')]),
+    ]);
+
+    expect(previewsOf(result['store'].value.users)).toEqual(['"foo"']);
+    expect(previewsOf(result['store'].value.state)).toEqual(['1']);
+  });
+
+  it('should serialize an expanded prop that has become empty', () => {
+    const cmp = {store: {users: [], state: {}}};
+
+    const result = deeplySerializeSelectedProperties(cmp, [
+      prop('store', [expandedProp('users', [prop(0)]), expandedProp('state', [prop('foo')])]),
+    ]);
+
+    expect(result['store'].value.users.value).toEqual([]);
+    expect(result['store'].value.state.value).toEqual({});
+  });
+
+  it('should not serialize the children of a prop that is not expanded', () => {
+    const cmp = {store: {users: ['foo'], state: {foo: 1}}};
+
+    const result = deeplySerializeSelectedProperties(cmp, [
+      prop('store', [prop('users'), prop('state')]),
+    ]);
+
+    expect(result['store'].value.users.value).toBeUndefined();
+    expect(result['store'].value.state.value).toBeUndefined();
+  });
+
+  it('should serialize the getters of an expanded class instance', () => {
+    class State {
+      foo = 1;
+
+      get bar(): number {
+        return 2;
+      }
+
+      get baz(): number {
+        throw new Error('Cannot read baz');
+      }
+    }
+    const cmp = {store: {state: new State()}};
+
+    const result = deeplySerializeSelectedProperties(cmp, [
+      prop('store', [prop('state', [prop('foo'), prop('bar'), prop('baz')])]),
+    ]);
+
+    const state = result['store'].value.state.value;
+    expect(Object.keys(state)).toEqual(['foo', 'bar', 'baz']);
+    expect(state.bar).toEqual(jasmine.objectContaining({type: PropType.Number, value: 2}));
+    expect(state.baz.type).toBe(PropType.Error);
   });
 });
