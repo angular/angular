@@ -1172,6 +1172,7 @@ impl UrlData {
             string_literal_span: self
                 .string_literal_span
                 .map(|s| crate::types::metadata::SpanMetadata::new(s, converter)),
+            is_missing: self.is_missing.then_some(true),
         }
     }
 }

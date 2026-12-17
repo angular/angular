@@ -1095,4 +1095,9 @@ export interface UrlMetadata {
   resolvedPath: string;
   idKind?: IdKind;
   stringLiteralSpan?: SpanMetadata;
+  /**
+   * `true` when the resource failed to resolve or load. For `styleUrls` entries, this means it
+   * has no corresponding entry in `stylesFromUrls`.
+   */
+  isMissing?: boolean;
 }

@@ -350,6 +350,10 @@ pub struct UrlMetadata {
     pub id_kind: Option<crate::host::IdKind>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub string_literal_span: Option<SpanMetadata>,
+    /// `true` when the resource failed to resolve or load. For `style_urls` entries, this means it
+    /// has no corresponding entry in `styles_from_urls`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub is_missing: Option<bool>,
 }
 
 #[cfg_attr(feature = "napi", napi(object))]
