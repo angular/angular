@@ -39,7 +39,7 @@ export abstract class BackendService {
   protected db: {[key: string]: any} = {};
   protected dbReadySubject: BehaviorSubject<boolean> | undefined;
   private passThruBackend: PassThruBackend | undefined;
-  protected requestInfoUtils = this.getRequestInfoUtils();
+  protected requestInfoUtils: RequestInfoUtilities = this.getRequestInfoUtils();
 
   constructor(
     protected inMemDbService: InMemoryDbService,
@@ -192,16 +192,16 @@ export abstract class BackendService {
   /**
    * Get a method from the `InMemoryDbService` (if it exists), bound to that service
    */
-  protected bind<T extends Function>(methodName: string) {
+  protected bind<T extends Function>(methodName: string): T | undefined {
     const fn = (this.inMemDbService as any)[methodName];
     return fn ? (fn.bind(this.inMemDbService) as T) : undefined;
   }
 
-  protected bodify(data: any) {
+  protected bodify(data: any): any {
     return this.config.dataEncapsulation ? {data} : data;
   }
 
-  protected clone(data: any) {
+  protected clone(data: any): any {
     return JSON.parse(JSON.stringify(data));
   }
 
@@ -707,7 +707,7 @@ export abstract class BackendService {
     }
   }
 
-  protected removeById(collection: any[], id: number) {
+  protected removeById(collection: any[], id: number): boolean {
     const ix = this.indexOf(collection, id);
     if (ix > -1) {
       collection.splice(ix, 1);

@@ -22,7 +22,7 @@ let maxCol: number;
 let numberData: TableCell[][];
 let charData: TableCell[][];
 
-export function initTableUtils() {
+export function initTableUtils(): void {
   maxRow = getIntParameter('rows');
   maxCol = getIntParameter('cols');
   tableCreateCount = 0;

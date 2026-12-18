@@ -46,12 +46,12 @@ export class AppComponent {
 export class TableComponent {
   @Input() data: TableCell[][] = [];
 
-  getColor(row: number) {
+  getColor(row: number): SafeStyle {
     return row % 2 ? trustedEmptyColor : trustedGreyColor;
   }
 }
 
-export function setupTransferState(cols: string, rows: string) {
+export function setupTransferState(cols: string, rows: string): void {
   const script = document.createElement('script');
   script.id = 'ng-state';
   script.type = 'application/json';

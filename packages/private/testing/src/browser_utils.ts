@@ -119,7 +119,7 @@ export function templateAwareRoot(el: Node): any {
   return getDOM().isElementNode(el) && el.nodeName === 'TEMPLATE' ? getContent(el) : el;
 }
 
-export function setCookie(name: string, value: string) {
+export function setCookie(name: string, value: string): void {
   // document.cookie is magical, assigning into it assigns/overrides one cookie value, but does
   // not clear other cookies.
   document.cookie = encodeURIComponent(name) + '=' + encodeURIComponent(value);

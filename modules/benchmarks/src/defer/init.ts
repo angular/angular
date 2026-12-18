@@ -28,7 +28,7 @@ export function syncUrlParamsToForm(): {cols: string; rows: string} {
   return {cols, rows};
 }
 
-export function init(appRef: ApplicationRef) {
+export function init(appRef: ApplicationRef): void {
   const table = appRef.components[0].instance;
 
   function destroyDom() {

@@ -87,7 +87,7 @@ export function installWebMcpMock(): ModelContextMock {
 /**
  * Uninstalls the current WebMCP mock from the document.
  */
-export function uninstallWebMcpMock() {
+export function uninstallWebMcpMock(): void {
   const doc = document as {modelContext?: unknown};
 
   if (doc.modelContext instanceof ModelContextMock) {

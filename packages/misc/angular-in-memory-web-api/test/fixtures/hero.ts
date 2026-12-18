@@ -11,7 +11,7 @@ export class Hero {
     public id = 0,
     public name = '',
   ) {}
-  clone() {
+  clone(): Hero {
     return new Hero(this.id, this.name);
   }
 }

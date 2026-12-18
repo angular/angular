@@ -514,7 +514,7 @@ export const STATUS_CODE_INFO: {
 /**
  * get the status text from StatusCode
  */
-export function getStatusText(code: number) {
+export function getStatusText(code: number): string {
   return STATUS_CODE_INFO[code + ''].text || 'Unknown Status';
 }
 

@@ -8,11 +8,11 @@
 
 urlParamsToForm();
 
-export function getIntParameter(name: string) {
+export function getIntParameter(name: string): number {
   return parseInt(getStringParameter(name), 10);
 }
 
-export function getStringParameter(name: string) {
+export function getStringParameter(name: string): string {
   const els = document.querySelectorAll(`input[name="${name}"]`);
   let value: any;
   let el: any;
@@ -33,11 +33,11 @@ export function getStringParameter(name: string) {
   return value;
 }
 
-export function bindAction(selector: string, callback: () => void) {
+export function bindAction(selector: string, callback: () => void): void {
   document.querySelector(selector)!.addEventListener('click', callback);
 }
 
-export function profile(create: () => void, destroy: () => void, name: string) {
+export function profile(create: () => void, destroy: () => void, name: string): () => void {
   return function () {
     // 'console.profile' is experimental and was removed from DOM lib in TS 3.9
     (window.console as any).profile(name);

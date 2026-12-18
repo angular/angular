@@ -8,5 +8,5 @@
 
 // Set by the test initialization scripts.
 
-export const isBrowser = !!(globalThis as any).isBrowser;
-export const isNode = !!(globalThis as any).isNode;
+export const isBrowser: boolean = !!(globalThis as any).isBrowser;
+export const isNode: boolean = !!(globalThis as any).isNode;
