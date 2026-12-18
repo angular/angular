@@ -172,7 +172,7 @@
     "@types/jasmine": "^7.0.0",
     "@types/node": "^20.14.8",
     "@types/vscode": "^1.74.3",
-    "@vscode/test-electron": "^3.1.0",
+    "@vscode/test-electron": "^4.0.0",
     "esbuild": "^0.28.0",
     "jasmine": "^7.0.0",
     "typescript": "5.9.3"
