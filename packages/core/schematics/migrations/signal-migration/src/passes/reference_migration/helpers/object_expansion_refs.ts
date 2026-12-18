@@ -45,7 +45,7 @@ export function migrateBindingElementInputReference(
   info: ProgramInfo,
   replacements: Replacement[],
   printer: ts.Printer,
-) {
+): void {
   const nameGenerator = new UniqueNamesGenerator(['Input', 'Signal', 'Ref']);
 
   for (const reference of tsReferencesInBindingElements) {

@@ -47,7 +47,7 @@ export function migrateTypeScriptReferences<D extends ClassFieldDescriptor>(
   references: Reference<D>[],
   checker: ts.TypeChecker,
   info: ProgramInfo,
-) {
+): void {
   const tsReferencesWithNarrowing = new Map<ClassFieldUniqueKey, NarrowableTsReferences>();
   const tsReferencesInBindingElements = new Set<IdentifierOfBindingElement>();
 

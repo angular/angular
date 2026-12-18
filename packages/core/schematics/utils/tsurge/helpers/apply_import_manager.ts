@@ -22,7 +22,7 @@ export function applyImportManagerChanges(
   replacements: Replacement[],
   sourceFiles: readonly ts.SourceFile[],
   info: Pick<ProgramInfo, 'sortedRootDirs' | 'projectRoot'>,
-) {
+): void {
   const {newImports, updatedImports, deletedImports} = importManager.finalize();
   const printer = ts.createPrinter({});
   const pathToFile = new Map<string, ts.SourceFile>(sourceFiles.map((s) => [s.fileName, s]));

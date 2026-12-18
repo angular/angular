@@ -24,7 +24,7 @@ export const nakedcase = 'ngSwitchCase';
 export const switchdefault = '*ngSwitchDefault';
 export const nakeddefault = 'ngSwitchDefault';
 
-export const cases = [boundcase, switchcase, nakedcase, switchdefault, nakeddefault];
+export const cases: string[] = [boundcase, switchcase, nakedcase, switchdefault, nakeddefault];
 
 /**
  * Replaces structural directive ngSwitch instances with new switch.

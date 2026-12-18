@@ -403,7 +403,13 @@ export class SignalQueriesMigration extends TsurgeComplexMigration<
     return confirmAsSerializable(globalUnitData);
   }
 
-  override async migrate(globalMetadata: GlobalUnitData, info: ProgramInfo) {
+  override async migrate(
+    globalMetadata: GlobalUnitData,
+    info: ProgramInfo,
+  ): Promise<{
+    replacements: Replacement[];
+    knownQueries: KnownQueries;
+  }> {
     // Pre-Analyze the program and get access to the template type checker.
     const {templateTypeChecker, metaReader} = info.ngCompiler?.['ensureAnalyzed']() ?? {
       templateTypeChecker: null,
@@ -610,7 +616,13 @@ export class SignalQueriesMigration extends TsurgeComplexMigration<
     return {replacements, knownQueries};
   }
 
-  override async stats(globalMetadata: GlobalUnitData) {
+  override async stats(globalMetadata: GlobalUnitData): Promise<
+    Serializable<{
+      queriesCount: number;
+      multiQueries: number;
+      incompatibleQueries: number;
+    }>
+  > {
     let queriesCount = 0;
     let multiQueries = 0;
     let incompatibleQueries = 0;

@@ -51,7 +51,7 @@ export function checkInheritanceOfKnownFields<D extends ClassFieldDescriptor>(
     getFieldsForClass: (node: ts.ClassDeclaration) => D[];
     isClassWithKnownFields: (node: ts.ClassDeclaration) => boolean;
   },
-) {
+): void {
   const allInputClasses = Array.from(inheritanceGraph.allClassesInInheritance).filter(
     (t) => ts.isClassDeclaration(t) && opts.isClassWithKnownFields(t),
   );

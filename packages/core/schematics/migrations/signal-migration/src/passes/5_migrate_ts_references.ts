@@ -24,6 +24,6 @@ export function pass5__migrateTypeScriptReferences<D extends ClassFieldDescripto
   references: Reference<D>[],
   checker: ts.TypeChecker,
   info: ProgramInfo,
-) {
+): void {
   migrateTypeScriptReferences(host, references, checker, info);
 }

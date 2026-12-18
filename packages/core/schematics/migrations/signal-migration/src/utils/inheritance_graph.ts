@@ -24,16 +24,16 @@ export type GraphNode = ts.ClassDeclaration | ts.ClassExpression | ts.InterfaceD
  */
 export class InheritanceGraph {
   /** Maps nodes to their parent nodes. */
-  classToParents = new Map<GraphNode, GraphNode[]>();
+  classToParents: Map<GraphNode, GraphNode[]> = new Map<GraphNode, GraphNode[]>();
   /** Maps nodes to their derived nodes. */
-  parentToChildren = new Map<GraphNode, GraphNode[]>();
+  parentToChildren: Map<GraphNode, GraphNode[]> = new Map<GraphNode, GraphNode[]>();
   /** All classes seen participating in inheritance chains. */
-  allClassesInInheritance = new Set<GraphNode>();
+  allClassesInInheritance: Set<GraphNode> = new Set<GraphNode>();
 
   constructor(private checker: ts.TypeChecker) {}
 
   /** Registers a given class in the graph. */
-  registerClass(clazz: GraphNode, parents: GraphNode[]) {
+  registerClass(clazz: GraphNode, parents: GraphNode[]): void {
     this.classToParents.set(clazz, parents);
     this.allClassesInInheritance.add(clazz);
 
@@ -120,7 +120,7 @@ export class InheritanceGraph {
    *
    * NOTE: This is expensive and should be called with caution.
    */
-  expensivePopulate(files: readonly ts.SourceFile[]) {
+  expensivePopulate(files: readonly ts.SourceFile[]): this {
     for (const file of files) {
       const visitor = (node: ts.Node) => {
         if (

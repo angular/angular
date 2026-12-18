@@ -33,7 +33,7 @@ export function checkIncompatiblePatterns<D extends ClassFieldDescriptor>(
   groupedTsAstVisitor: GroupedTsAstVisitor,
   fields: KnownFields<D> & ProblematicFieldRegistry<D>,
   getAllClassesWithKnownFields: () => ts.ClassDeclaration[],
-) {
+): void {
   const inputClassSymbolsToClass = new Map<ts.Symbol, ts.ClassDeclaration>();
 
   for (const knownFieldClass of getAllClassesWithKnownFields()) {

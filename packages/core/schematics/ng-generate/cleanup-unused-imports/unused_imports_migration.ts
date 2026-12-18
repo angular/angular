@@ -115,7 +115,9 @@ export class UnusedImportsMigration extends TsurgeFunnelMigration<
     return confirmAsSerializable({replacements, removedImports, changedFiles});
   }
 
-  override async migrate(globalData: CompilationUnitData) {
+  override async migrate(
+    globalData: CompilationUnitData,
+  ): Promise<Serializable<CompilationUnitData>> {
     return confirmAsSerializable(globalData);
   }
 
@@ -136,7 +138,12 @@ export class UnusedImportsMigration extends TsurgeFunnelMigration<
     return confirmAsSerializable(combinedData);
   }
 
-  override async stats(globalMetadata: CompilationUnitData) {
+  override async stats(globalMetadata: CompilationUnitData): Promise<
+    Serializable<{
+      removedImports: number;
+      changedFiles: number;
+    }>
+  > {
     return confirmAsSerializable({
       removedImports: globalMetadata.removedImports,
       changedFiles: globalMetadata.changedFiles,

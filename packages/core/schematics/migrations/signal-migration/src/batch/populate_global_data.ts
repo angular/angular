@@ -13,7 +13,7 @@ import {CompilationUnitData} from './unit_data';
 export function populateKnownInputsFromGlobalData(
   knownInputs: KnownInputs,
   globalData: CompilationUnitData,
-) {
+): void {
   // Populate from batch metadata.
   for (const [_key, info] of Object.entries(globalData.knownInputs)) {
     const key = _key as unknown as ClassFieldUniqueKey;

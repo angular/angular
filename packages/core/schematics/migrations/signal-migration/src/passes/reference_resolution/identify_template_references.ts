@@ -43,7 +43,7 @@ export function identifyTemplateReferences<D extends ClassFieldDescriptor>(
   result: ReferenceResult<D>,
   knownFields: KnownFields<D>,
   fieldNamesToConsiderForReferenceLookup: Set<string> | null,
-) {
+): void {
   const template =
     templateTypeChecker.getTemplate(node, OptimizeFor.WholeProgram) ??
     // If there is no template registered in the TCB or compiler, the template may

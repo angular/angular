@@ -13,4 +13,4 @@ import {dedent as dedentFn} from '../utils/tsurge/testing/dedent';
  * string literal. The smallest common indentation will be omitted.
  * Additionally, whitespace in empty lines is removed.
  */
-export const dedent = dedentFn;
+export const dedent: typeof dedentFn = dedentFn;

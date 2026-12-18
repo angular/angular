@@ -25,7 +25,7 @@ export function migrateTypeScriptTypeReferences<D extends ClassFieldDescriptor>(
   references: Reference<D>[],
   importManager: ImportManager,
   info: ProgramInfo,
-) {
+): void {
   const seenTypeNodes = new WeakSet<ts.TypeReferenceNode>();
 
   for (const reference of references) {

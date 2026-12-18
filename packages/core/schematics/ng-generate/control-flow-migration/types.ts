@@ -23,7 +23,7 @@ export const endMarker = '✢';
 export const startI18nMarker = '⚈';
 export const endI18nMarker = '⚉';
 
-export const importRemovals = [
+export const importRemovals: string[] = [
   'NgIf',
   'NgIfElse',
   'NgIfThenElse',
@@ -35,7 +35,7 @@ export const importRemovals = [
   'NgSwitchDefault',
 ];
 
-export const importWithCommonRemovals = [...importRemovals, 'CommonModule'];
+export const importWithCommonRemovals: string[] = [...importRemovals, 'CommonModule'];
 
 function allFormsOf(selector: string): string[] {
   return [selector, `*${selector}`, `[${selector}]`];
@@ -244,11 +244,11 @@ export class Template {
     this.i18n = i18n;
   }
 
-  get isNgTemplateOutlet() {
+  get isNgTemplateOutlet(): boolean {
     return this.attributes.find((attr) => attr.name === '*ngTemplateOutlet') !== undefined;
   }
 
-  get outletContext() {
+  get outletContext(): string {
     const letVar = this.attributes.find((attr) => attr.name.startsWith('let-'));
     return letVar ? `; context: {$implicit: ${letVar.name.split('-')[1]}}` : '';
   }
@@ -259,7 +259,7 @@ export class Template {
     return `<ng-container *ngTemplateOutlet="${outletValue}${this.outletContext}"></ng-container>`;
   }
 
-  generateContents(tmpl: string) {
+  generateContents(tmpl: string): void {
     this.contents = tmpl.slice(this.el.sourceSpan.start.offset, this.el.sourceSpan.end.offset);
     this.children = '';
     if (this.el.children.length > 0) {
@@ -330,7 +330,7 @@ export class AnalyzedFile {
    * This verifies whether a component class is safe to remove module imports.
    * It is only run on .ts files.
    */
-  verifyCanRemoveImports() {
+  verifyCanRemoveImports(): void {
     const importDeclaration = this.importRanges.find((r) => r.type === 'importDeclaration');
     const instances = lookupIdentifiersInSourceFile(this.sourceFile, importWithCommonRemovals);
     let foundImportDeclaration = false;
@@ -375,7 +375,7 @@ export class CommonCollector extends RecursiveVisitor {
     super.visitBlock(ast, null);
   }
 
-  override visitText(ast: Text) {
+  override visitText(ast: Text): void {
     if (this.hasPipes(ast.value)) {
       this.count++;
     }

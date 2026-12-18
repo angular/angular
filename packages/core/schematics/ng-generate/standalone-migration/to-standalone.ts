@@ -625,7 +625,10 @@ function findNgModuleClassesToMigrate(sourceFile: ts.SourceFile, typeChecker: ts
 }
 
 /** Finds all testing object literals that need to be migrated. */
-export function findTestObjectsToMigrate(sourceFile: ts.SourceFile, typeChecker: ts.TypeChecker) {
+export function findTestObjectsToMigrate(
+  sourceFile: ts.SourceFile,
+  typeChecker: ts.TypeChecker,
+): ts.ObjectLiteralExpression[] {
   const testObjects: ts.ObjectLiteralExpression[] = [];
   const {testBed, catalyst} = getTestingImports(sourceFile);
 
@@ -774,7 +777,7 @@ export function migrateTestDeclarations(
   tracker: ChangeTracker,
   templateTypeChecker: TemplateTypeChecker,
   typeChecker: ts.TypeChecker,
-) {
+): void {
   const {decorators, componentImports} = analyzeTestingModules(testObjects, typeChecker);
   const allDeclarations = new Set(declarationsOutsideOfTestFiles);
 

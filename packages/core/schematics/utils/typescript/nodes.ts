@@ -9,7 +9,7 @@
 import ts from 'typescript';
 
 /** Checks whether the given TypeScript node has the specified modifier set. */
-export function hasModifier(node: ts.Node, modifierKind: ts.SyntaxKind) {
+export function hasModifier(node: ts.Node, modifierKind: ts.SyntaxKind): boolean {
   return (
     ts.canHaveModifiers(node) &&
     !!node.modifiers &&

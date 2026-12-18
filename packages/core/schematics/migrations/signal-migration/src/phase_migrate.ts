@@ -34,7 +34,7 @@ export function executeMigrationPhase(
   knownInputs: KnownInputs,
   result: MigrationResult,
   info: AnalysisProgramInfo,
-) {
+): void {
   const {typeChecker, sourceFiles} = info;
   const importManager = new ImportManager({
     // For the purpose of this migration, we always use `input` and don't alias

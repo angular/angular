@@ -124,7 +124,12 @@ export class SelfClosingTagsMigration extends TsurgeFunnelMigration<
     return confirmAsSerializable(globalMeta);
   }
 
-  override async stats(globalMetadata: SelfClosingTagsCompilationUnitData) {
+  override async stats(globalMetadata: SelfClosingTagsCompilationUnitData): Promise<
+    Serializable<{
+      touchedFilesCount: number;
+      replacementCount: number;
+    }>
+  > {
     const touchedFilesCount = globalMetadata.tagReplacements.length;
     const replacementCount = globalMetadata.tagReplacements.reduce(
       (acc, cur) => acc + cur.replacementCount,
@@ -137,7 +142,9 @@ export class SelfClosingTagsMigration extends TsurgeFunnelMigration<
     });
   }
 
-  override async migrate(globalData: SelfClosingTagsCompilationUnitData) {
+  override async migrate(globalData: SelfClosingTagsCompilationUnitData): Promise<{
+    replacements: Replacement[];
+  }> {
     return {replacements: globalData.tagReplacements.flatMap(({replacements}) => replacements)};
   }
 }

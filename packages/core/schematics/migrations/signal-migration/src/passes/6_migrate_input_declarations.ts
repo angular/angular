@@ -27,7 +27,7 @@ export function pass6__migrateInputDeclarations(
   knownInputs: KnownInputs,
   importManager: ImportManager,
   info: ProgramInfo,
-) {
+): void {
   let filesWithMigratedInputs = new Set<ts.SourceFile>();
   let filesWithIncompatibleInputs = new WeakSet<ts.SourceFile>();
 

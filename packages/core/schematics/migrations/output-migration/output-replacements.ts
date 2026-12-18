@@ -78,7 +78,16 @@ export function calculateDeclarationReplacement(
   );
 }
 
-export function calculateImportReplacements(info: ProgramInfo, sourceFiles: Set<ts.SourceFile>) {
+export function calculateImportReplacements(
+  info: ProgramInfo,
+  sourceFiles: Set<ts.SourceFile>,
+): Record<
+  ProjectFileID,
+  {
+    add: Replacement[];
+    addAndRemove: Replacement[];
+  }
+> {
   const importReplacements: Record<
     ProjectFileID,
     {add: Replacement[]; addAndRemove: Replacement[]}

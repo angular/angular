@@ -20,7 +20,7 @@ declare global {
   }
 }
 
-export function setupTsurgeJasmineHelpers() {
+export function setupTsurgeJasmineHelpers(): void {
   jasmine.addMatchers({
     toMatchWithDiff: () => {
       return {

@@ -46,7 +46,9 @@ export function executeAnalysisPhase(
     resourceLoader,
     evaluator,
   }: AnalysisProgramInfo,
-) {
+): {
+  inheritanceGraph: InheritanceGraph;
+} {
   // Pass 1
   fullProgramSourceFiles.forEach(
     (sf) =>

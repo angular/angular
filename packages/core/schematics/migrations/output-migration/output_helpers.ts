@@ -33,7 +33,7 @@ export interface ExtractedOutput {
   aliasParam?: ts.Expression;
 }
 
-export function isOutputDeclarationEligibleForMigration(node: ts.PropertyDeclaration) {
+export function isOutputDeclarationEligibleForMigration(node: ts.PropertyDeclaration): boolean {
   return (
     node.initializer !== undefined &&
     ts.isNewExpression(node.initializer) &&
@@ -142,7 +142,7 @@ export function getUniqueIdForProperty(
   return `${id}@@${prop.parent.name ?? 'unknown-class'}@@${prop.name.getText()}` as ClassFieldUniqueKey;
 }
 
-export function isTestRunnerImport(node: ts.Node) {
+export function isTestRunnerImport(node: ts.Node): boolean {
   if (ts.isImportDeclaration(node)) {
     const moduleSpecifier = node.moduleSpecifier.getText();
     return moduleSpecifier.includes('jasmine') || moduleSpecifier.includes('catalyst');

@@ -91,7 +91,7 @@ export class SignalInputMigration extends TsurgeComplexMigration<
     return analysisInfo;
   }
 
-  override async analyze(info: ProgramInfo) {
+  override async analyze(info: ProgramInfo): Promise<Serializable<CompilationUnitData>> {
     info = this._prepareProgram(info);
 
     const analysisDeps = this.prepareAnalysisDeps(info);
@@ -163,7 +163,9 @@ export class SignalInputMigration extends TsurgeComplexMigration<
       host: MigrationHost;
       analysisDeps: AnalysisProgramInfo;
     },
-  ) {
+  ): Promise<{
+    replacements: Replacement[];
+  }> {
     info = this._prepareProgram(info);
 
     const knownInputs = nonBatchData?.knownInputs ?? new KnownInputs(info, this.config);
@@ -189,7 +191,13 @@ export class SignalInputMigration extends TsurgeComplexMigration<
     return {replacements: result.replacements};
   }
 
-  override async stats(globalMetadata: CompilationUnitData) {
+  override async stats(globalMetadata: CompilationUnitData): Promise<
+    Serializable<{
+      fullCompilationInputs: number;
+      sourceInputs: number;
+      incompatibleInputs: number;
+    }>
+  > {
     let fullCompilationInputs = 0;
     let sourceInputs = 0;
     let incompatibleInputs = 0;

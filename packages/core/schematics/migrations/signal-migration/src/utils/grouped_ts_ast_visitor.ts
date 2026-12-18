@@ -25,14 +25,14 @@ export class GroupedTsAstVisitor {
     insidePropertyDeclaration: null as ts.PropertyDeclaration | null,
   };
 
-  register(visitor: (node: ts.Node) => void, done?: () => void) {
+  register(visitor: (node: ts.Node) => void, done?: () => void): void {
     this.visitors.push(visitor);
     if (done !== undefined) {
       this.doneFns.push(done);
     }
   }
 
-  execute() {
+  execute(): void {
     const visitor = (node: ts.Node) => {
       for (const v of this.visitors) {
         v(node);

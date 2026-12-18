@@ -150,11 +150,15 @@ export class SafeOptionalChainingMigration extends TsurgeFunnelMigration<
     return confirmAsSerializable(data);
   }
 
-  override async stats(data: CompilationUnitData) {
+  override async stats(data: CompilationUnitData): Promise<{
+    __serializable: true;
+  }> {
     return confirmAsSerializable({});
   }
 
-  override async migrate(data: CompilationUnitData) {
+  override async migrate(data: CompilationUnitData): Promise<{
+    replacements: Replacement[];
+  }> {
     return {replacements: data.replacements};
   }
 }

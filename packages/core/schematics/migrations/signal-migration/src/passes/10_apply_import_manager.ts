@@ -21,6 +21,6 @@ export function pass10_applyImportManager(
   result: MigrationResult,
   sourceFiles: readonly ts.SourceFile[],
   info: Pick<ProgramInfo, 'sortedRootDirs' | 'projectRoot'>,
-) {
+): void {
   applyImportManagerChanges(importManager, result.replacements, sourceFiles, info);
 }

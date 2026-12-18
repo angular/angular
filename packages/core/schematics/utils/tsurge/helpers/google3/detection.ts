@@ -7,7 +7,7 @@
  */
 
 /** Whether we are executing inside Google */
-export function isGoogle3() {
+export function isGoogle3(): boolean {
   return process.env['GOOGLE3_TSURGE'] === '1';
 }
 
@@ -21,6 +21,6 @@ export function isGoogle3() {
  * can result in out of memory issues for large TS targets. In 1P we can
  * reliably distinguish between TS and Angular targets via the `angularCompilerOptions`.
  */
-export function google3UsePlainTsProgramIfNoKnownAngularOption() {
+export function google3UsePlainTsProgramIfNoKnownAngularOption(): boolean {
   return process.env['GOOGLE3_TSURGE'] === '1';
 }

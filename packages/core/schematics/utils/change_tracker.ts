@@ -42,7 +42,7 @@ export class ChangeTracker {
 
   constructor(
     private _printer: ts.Printer,
-    private _importRemapper?: ImportRemapper,
+    private _importRemapper?: ImportRemapper | undefined,
   ) {
     this._importManager = new ImportManager({
       shouldUseSingleQuotes: (file) => this._getQuoteKind(file) === QuoteKind.SINGLE,
@@ -82,7 +82,7 @@ export class ChangeTracker {
   replaceNode(
     oldNode: ts.Node,
     newNode: ts.Node,
-    emitHint = ts.EmitHint.Unspecified,
+    emitHint: ts.EmitHint = ts.EmitHint.Unspecified,
     sourceFileWhenPrinting?: ts.SourceFile,
   ): void {
     const sourceFile = oldNode.getSourceFile();

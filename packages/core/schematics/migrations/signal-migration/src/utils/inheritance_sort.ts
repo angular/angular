@@ -24,7 +24,7 @@ export interface GraphNode<T> {
  * for the migration in simpler ways, without having to
  * check in both directions (base classes, and derived classes).
  */
-export function topologicalSort<T>(graph: GraphNode<T>[]) {
+export function topologicalSort<T>(graph: GraphNode<T>[]): GraphNode<T>[] {
   // All nodes without incoming edges.
   const S = graph.filter((n) => n.incoming.size === 0);
   const result: GraphNode<T>[] = [];

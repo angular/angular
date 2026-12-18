@@ -10,7 +10,7 @@ import {
   DtsMetadataReader,
   TypeScriptReflectionHost,
 } from '@angular/compiler-cli/private/migrations';
-import {confirmAsSerializable} from '../helpers/serializable';
+import {confirmAsSerializable, Serializable} from '../helpers/serializable';
 import {TsurgeComplexMigration} from '../migration';
 import {ProgramInfo} from '../program_info';
 import {Replacement, TextUpdate} from '../replacement';
@@ -28,7 +28,7 @@ type GlobalMetadata = {[id: OutputID]: {canBeMigrated: boolean}};
  * framework works as expected. This is **not a full migration**, but rather an example.
  */
 export class OutputMigration extends TsurgeComplexMigration<AnalysisUnit, GlobalMetadata> {
-  override async analyze(info: ProgramInfo) {
+  override async analyze(info: ProgramInfo): Promise<Serializable<AnalysisUnit>> {
     const program = info.program;
     const typeChecker = program.getTypeChecker();
     const reflector = new TypeScriptReflectionHost(typeChecker, false);
@@ -53,7 +53,10 @@ export class OutputMigration extends TsurgeComplexMigration<AnalysisUnit, Global
     return confirmAsSerializable(discoveredOutputs);
   }
 
-  override async combine(unitA: AnalysisUnit, unitB: AnalysisUnit) {
+  override async combine(
+    unitA: AnalysisUnit,
+    unitB: AnalysisUnit,
+  ): Promise<Serializable<AnalysisUnit>> {
     const merged: AnalysisUnit = {};
 
     // Merge information from two compilation units. Mark
@@ -74,7 +77,7 @@ export class OutputMigration extends TsurgeComplexMigration<AnalysisUnit, Global
     return confirmAsSerializable(merged);
   }
 
-  override async globalMeta(combinedData: AnalysisUnit) {
+  override async globalMeta(combinedData: AnalysisUnit): Promise<Serializable<GlobalMetadata>> {
     const globalMeta: GlobalMetadata = {};
 
     for (const [idStr, info] of Object.entries(combinedData)) {
@@ -86,7 +89,12 @@ export class OutputMigration extends TsurgeComplexMigration<AnalysisUnit, Global
     return confirmAsSerializable(globalMeta);
   }
 
-  override async migrate(globalAnalysisData: GlobalMetadata, info: ProgramInfo) {
+  override async migrate(
+    globalAnalysisData: GlobalMetadata,
+    info: ProgramInfo,
+  ): Promise<{
+    replacements: Replacement[];
+  }> {
     const program = info.program;
     const typeChecker = program.getTypeChecker();
     const reflector = new TypeScriptReflectionHost(typeChecker, false);
@@ -121,7 +129,12 @@ export class OutputMigration extends TsurgeComplexMigration<AnalysisUnit, Global
     return {replacements};
   }
 
-  override async stats(globalMetadata: GlobalMetadata) {
+  override async stats(globalMetadata: GlobalMetadata): Promise<
+    Serializable<{
+      allOutputs: number;
+      migratedOutputs: number;
+    }>
+  > {
     let allOutputs = 0;
     let migratedOutputs = 0;
 

@@ -187,7 +187,13 @@ export function calculateImportReplacements(
   info: ProgramInfo,
   sourceFiles: Set<ts.SourceFile>,
   filesToRemoveCommonModule: Set<ProjectFileID>,
-) {
+): Record<
+  ProjectFileID,
+  {
+    add: Replacement[];
+    addAndRemove: Replacement[];
+  }
+> {
   const importReplacements: Record<
     ProjectFileID,
     {add: Replacement[]; addAndRemove: Replacement[]}

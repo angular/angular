@@ -46,7 +46,7 @@ export class NgComponentTemplateVisitor {
 
   constructor(public typeChecker: ts.TypeChecker) {}
 
-  visitNode(node: ts.Node) {
+  visitNode(node: ts.Node): void {
     if (node.kind === ts.SyntaxKind.ClassDeclaration) {
       this.visitClassDeclaration(node as ts.ClassDeclaration);
     }

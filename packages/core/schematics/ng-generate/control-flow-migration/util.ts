@@ -44,7 +44,7 @@ interface TemplateUsageResult {
  * @param sourceFile File to be analyzed.
  * @param analyzedFiles Map in which to store the results.
  */
-export function analyze(sourceFile: ts.SourceFile, analyzedFiles: Map<string, AnalyzedFile>) {
+export function analyze(sourceFile: ts.SourceFile, analyzedFiles: Map<string, AnalyzedFile>): void {
   forEachClass(sourceFile, (node) => {
     if (ts.isClassDeclaration(node)) {
       analyzeDecorators(node, sourceFile, analyzedFiles);

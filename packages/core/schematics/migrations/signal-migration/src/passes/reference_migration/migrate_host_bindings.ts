@@ -20,7 +20,7 @@ export function migrateHostBindings<D extends ClassFieldDescriptor>(
   host: ReferenceMigrationHost<D>,
   references: Reference<D>[],
   info: ProgramInfo,
-) {
+): void {
   const seenReferences = new WeakMap<ts.Node, Set<number>>();
 
   for (const reference of references) {

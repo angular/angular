@@ -10,7 +10,7 @@ import {KnownInputs} from '../input_detection/known_inputs';
 import {ClassFieldUniqueKey} from '../passes/reference_resolution/known_fields';
 import {CompilationUnitData} from './unit_data';
 
-export function getCompilationUnitMetadata(knownInputs: KnownInputs) {
+export function getCompilationUnitMetadata(knownInputs: KnownInputs): CompilationUnitData {
   const struct: CompilationUnitData = {
     knownInputs: Array.from(knownInputs.knownInputIds.entries()).reduce(
       (res, [inputClassFieldIdStr, info]) => {
