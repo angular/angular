@@ -95,37 +95,47 @@ export function adaptTypeCheckBlockMetadata(
     return result;
   };
 
+  const convertInputs = (
+    inputs: ClassPropertyMapping<InputMapping>,
+  ): ClassPropertyMapping<TcbInputMapping> =>
+    ClassPropertyMapping.fromMappedObject<TcbInputMapping>(
+      inputs.toJointMappedObject((input: InputMapping) => {
+        return {
+          classPropertyName: input.classPropertyName,
+          bindingPropertyName: input.bindingPropertyName,
+          required: input.required,
+          isSignal: input.isSignal,
+          transformType: (() => {
+            if (input.transform != null) {
+              const node = translateType(
+                new TransplantedType(input.transform.type),
+                env.contextFile,
+                reflector,
+                env.refEmitter,
+                env.importManager,
+              );
+              return tempPrint(node, env.contextFile);
+            }
+            return undefined;
+          })(),
+        };
+      }),
+    );
+
   const convertDir = (dir: TypeCheckableDirectiveMeta): TcbDirectiveMetadata => {
     if (dirCache.has(dir)) return dirCache.get(dir)!;
+
+    const dirRef = extractRef(dir.ref as Reference<ClassDeclaration>);
+    if (dir.isGeneric && dir.unfilteredInputs && !env.hasTypeCtorInputs(dirRef.key)) {
+      env.registerTypeCtorInputs(dirRef.key, convertInputs(dir.unfilteredInputs));
+    }
 
     const tcbDir: TcbDirectiveMetadata = {
       isComponent: dir.isComponent,
       name: dir.name,
       selector: dir.selector,
       exportAs: dir.exportAs,
-      inputs: ClassPropertyMapping.fromMappedObject<TcbInputMapping>(
-        dir.inputs.toJointMappedObject((input: InputMapping) => {
-          return {
-            classPropertyName: input.classPropertyName,
-            bindingPropertyName: input.bindingPropertyName,
-            required: input.required,
-            isSignal: input.isSignal,
-            transformType: (() => {
-              if (input.transform != null) {
-                const node = translateType(
-                  new TransplantedType(input.transform.type),
-                  env.contextFile,
-                  reflector,
-                  env.refEmitter,
-                  env.importManager,
-                );
-                return tempPrint(node, env.contextFile);
-              }
-              return undefined;
-            })(),
-          };
-        }),
-      ),
+      inputs: convertInputs(dir.inputs),
       outputs: dir.outputs,
       isStructural: dir.isStructural,
       isStandalone: dir.isStandalone,
@@ -144,7 +154,7 @@ export function adaptTypeCheckBlockMetadata(
       publicMethods: dir.publicMethods,
       matchSource: dir.matchSource,
 
-      ref: extractRef(dir.ref as Reference<ClassDeclaration>),
+      ref: dirRef,
       isGeneric: dir.isGeneric,
       requiresInlineTypeCtor: requiresInlineTypeCtor(
         dir.ref.node as ClassDeclaration<ts.ClassDeclaration>,

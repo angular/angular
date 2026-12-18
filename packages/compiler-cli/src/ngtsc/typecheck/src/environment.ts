@@ -7,8 +7,10 @@
  */
 
 import {
+  ClassPropertyMapping,
   TcbDirectiveMetadata,
   TcbExpr,
+  TcbInputMapping,
   TcbPipeMetadata,
   TcbReferenceKey,
   TypeCheckingConfig,
@@ -42,6 +44,7 @@ export class Environment extends ReferenceEmitEnvironment {
   };
 
   private typeCtors = new Map<TcbReferenceKey, string>();
+  private typeCtorInputs = new Map<TcbReferenceKey, ClassPropertyMapping<TcbInputMapping>>();
   protected typeCtorStatements: TcbExpr[] = [];
 
   private pipeInsts = new Map<TcbReferenceKey, string>();
@@ -58,6 +61,17 @@ export class Environment extends ReferenceEmitEnvironment {
   ) {
     super(importManager, refEmitter, contextFile);
     this.copiedSourceOriginPath = copiedSourceOriginPath;
+  }
+
+  hasTypeCtorInputs(dirKey: TcbReferenceKey): boolean {
+    return this.typeCtorInputs.has(dirKey);
+  }
+
+  registerTypeCtorInputs(
+    dirKey: TcbReferenceKey,
+    inputs: ClassPropertyMapping<TcbInputMapping>,
+  ): void {
+    this.typeCtorInputs.set(dirKey, inputs);
   }
 
   /**
@@ -84,7 +98,7 @@ export class Environment extends ReferenceEmitEnvironment {
         fnName,
         body: true,
         fields: {
-          inputs: dir.inputs,
+          inputs: this.typeCtorInputs.get(dir.ref.key) ?? dir.inputs,
           // TODO: support queries
         },
         coercedInputFields: dir.coercedInputFields,

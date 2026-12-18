@@ -8,6 +8,7 @@
 
 import {
   BoundTarget,
+  ClassPropertyMapping,
   generateTypeCheckBlock,
   isUnsafeObjectKey,
   R3Identifiers,
@@ -16,6 +17,7 @@ import {
   TcbDirectiveMetadata,
   TcbEnvironment,
   TcbExpr,
+  TcbInputMapping,
   TcbPipeMetadata,
   TcbReferenceKey,
   TcbReferenceMetadata,
@@ -67,6 +69,7 @@ export interface PreparedTcbTarget {
   typeCheckId: TypeCheckId;
   tcbMeta: TcbTypeCheckBlockMetadata;
   targetMeta: TcbComponentMetadata;
+  typeCtorInputs: Map<TcbReferenceKey, ClassPropertyMapping<TcbInputMapping>>;
 }
 
 export interface PreparedTcbData {
@@ -508,6 +511,10 @@ export class TcbEnvironmentImpl implements TcbEnvironment {
   };
 
   private readonly typeCtors = new Map<TcbReferenceKey, string>();
+  private readonly typeCtorInputs = new Map<
+    TcbReferenceKey,
+    ClassPropertyMapping<TcbInputMapping>
+  >();
   private readonly typeCtorStatements: TcbExpr[] = [];
 
   private readonly pipeInsts = new Map<TcbReferenceKey, string>();
@@ -536,6 +543,16 @@ export class TcbEnvironmentImpl implements TcbEnvironment {
     return new TcbExpr(`${alias}.${name}`);
   }
 
+  registerTypeCtorInputs(
+    inputs: ReadonlyMap<TcbReferenceKey, ClassPropertyMapping<TcbInputMapping>>,
+  ): void {
+    for (const [key, mapping] of inputs) {
+      if (!this.typeCtorInputs.has(key)) {
+        this.typeCtorInputs.set(key, mapping);
+      }
+    }
+  }
+
   typeCtorFor(dir: TcbDirectiveMetadata): TcbExpr {
     if (this.typeCtors.has(dir.ref.key)) {
       return new TcbExpr(this.typeCtors.get(dir.ref.key)!);
@@ -552,7 +569,7 @@ export class TcbEnvironmentImpl implements TcbEnvironment {
         fnName,
         body: true,
         fields: {
-          inputs: dir.inputs,
+          inputs: this.typeCtorInputs.get(dir.ref.key) ?? dir.inputs,
         },
         coercedInputFields: dir.coercedInputFields,
       };
@@ -631,6 +648,7 @@ export function prepareTcbTargets(
     tcbMeta: TcbTypeCheckBlockMetadata;
     targetMeta: TcbComponentMetadata;
     hostElement: TmplAstHostElement | null;
+    typeCtorInputs: Map<TcbReferenceKey, ClassPropertyMapping<TcbInputMapping>>;
     adaptedWithInline: boolean;
   }> = [];
 
@@ -670,7 +688,7 @@ export function prepareTcbTargets(
 
   for (let i = 0; i < tcbTargets.length; i++) {
     const {comp, typeCheckId, adaptedWithInline} = intermediateTargets[i];
-    const {tcbMeta, targetMeta, hostElement} =
+    const {tcbMeta, targetMeta, hostElement, typeCtorInputs} =
       requiresInline && !adaptedWithInline
         ? adaptTcbInput(comp, typeCheckId, filePath, config, true, content, tracer)
         : intermediateTargets[i];
@@ -679,7 +697,7 @@ export function prepareTcbTargets(
     boundTargetMap.set(classKey, tcbMeta.boundTarget);
     hostElementsMap.set(classKey, hostElement);
     typeCheckIdMap.set(classKey, typeCheckId);
-    targets.push({comp, typeCheckId, tcbMeta, targetMeta});
+    targets.push({comp, typeCheckId, tcbMeta, targetMeta, typeCtorInputs});
   }
 
   return {targets, boundTargetMap, hostElementsMap, typeCheckIdMap, requiresInline};
@@ -712,8 +730,9 @@ export function generateTcbCode(
   const sharedEnv = !requiresInline ? new TcbEnvironmentImpl(config, importManager, false) : null;
 
   for (const target of targets) {
-    const {comp, typeCheckId, tcbMeta, targetMeta} = target;
+    const {comp, typeCheckId, tcbMeta, targetMeta, typeCtorInputs} = target;
     const env = sharedEnv || new TcbEnvironmentImpl(config, importManager, true);
+    env.registerTypeCtorInputs(typeCtorInputs);
 
     const targetTypeParams = targetMeta.typeParameters
       ? (qualifyTypeParameters(targetMeta.typeParameters, env, targetMeta.ref.moduleName) ?? null)

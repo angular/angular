@@ -211,6 +211,9 @@ export interface DirectiveMeta extends T2DirectiveMeta, DirectiveTypeCheckMeta {
    */
   inputs: ClassPropertyMapping<InputMapping>;
 
+  /** All inputs of the class, set for host directives, where `inputs` holds only exposed ones. */
+  unfilteredInputs?: ClassPropertyMapping<InputMapping>;
+
   /**
    * List of input fields that were defined in the class decorator
    * metadata. Null for directives extracted from `.d.ts`
