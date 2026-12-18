@@ -71,7 +71,7 @@ import {
   TargetNodeKind,
   TemplateTarget,
 } from '@angular/language-service/private';
-import {HybridCompiler} from '../../src/hybrid_compiler.js';
+import {HybridCompiler} from '../../../../compiler/preprocessor/src/hybrid_compiler.js';
 import {TsGoFacade} from './facade.js';
 import {getSetup, SetupResult} from './type_checker_setup.js';
 import {offsetToPosition} from './tcb_ls_util.js';

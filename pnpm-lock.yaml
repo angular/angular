@@ -297,6 +297,9 @@ importers:
       '@babel/generator':
         specifier: 8.1.8
         version: 8.1.8
+      '@jridgewell/sourcemap-codec':
+        specifier: ^1.6.0
+        version: 1.6.0
       '@rollup/plugin-commonjs':
         specifier: ^29.0.0
         version: 29.1.2(rollup@5.0.2)

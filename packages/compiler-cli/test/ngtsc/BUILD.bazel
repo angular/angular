@@ -43,8 +43,8 @@ jasmine_test(
     data = [
         ":ngtsc_lib",
         "//:node_modules/yargs",
-        "//packages/compiler-cli/preprocessor/ng-analyze:wasm",
         "//packages/compiler-cli/src/ngtsc/testing/fake_common:npm_package",
+        "//packages/compiler/preprocessor/ng-analyze:wasm",
         "//packages/core:npm_package",
         "//packages/forms:npm_package",
     ],

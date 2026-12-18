@@ -10,15 +10,15 @@ import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import {readConfiguration} from '@angular/compiler-cli';
 import {API, Snapshot} from '@typescript/native-preview/async';
-import {HybridCompiler} from '../../../packages/compiler-cli/preprocessor/src/hybrid_compiler.js';
-import {NapiAnalyzer} from '../../../packages/compiler-cli/preprocessor/src/analyzer_napi.js';
-import {buildTypeCheckingConfig} from '../../../packages/compiler-cli/preprocessor/src/tcb';
+import {HybridCompiler} from '../../../packages/compiler/preprocessor/src/hybrid_compiler.js';
+import {NapiAnalyzer} from '../../../packages/compiler/preprocessor/src/analyzer_napi.js';
+import {buildTypeCheckingConfig} from '../../../packages/compiler/preprocessor/src/tcb';
 import {LanguageService} from '../../../packages/compiler-cli/preprocessor/language-service/src/language_service';
 import {TsGoFacade} from '../../../packages/compiler-cli/preprocessor/language-service/src/facade';
 import {
   FileInvalidation,
   FileUpdateType,
-} from '../../../packages/compiler-cli/preprocessor/src/types.js';
+} from '../../../packages/compiler/preprocessor/src/types.js';
 import {canonicalizePath as normalizePath} from '../../../packages/compiler-cli/preprocessor/language-service/src/utils.js';
 
 export interface ProjectInstance {

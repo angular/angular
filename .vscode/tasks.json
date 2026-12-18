@@ -31,7 +31,7 @@
     {
       "type": "shell",
       "label": "NGP VSCE: build",
-      "command": "pnpm bazel build //packages/compiler-cli/preprocessor/ng-analyze:wasm && pnpm --filter=ngp-vscode-ng-language-service run compile"
+      "command": "pnpm bazel build //packages/compiler/preprocessor/ng-analyze:wasm && pnpm --filter=ngp-vscode-ng-language-service run compile"
     }
   ]
 }

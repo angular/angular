@@ -17,7 +17,7 @@ export function resolveGoldenRoot(): string {
   if (process.env['BUILD_WORKSPACE_DIRECTORY']) {
     const candidate = path.join(
       process.env['BUILD_WORKSPACE_DIRECTORY'],
-      'packages/compiler-cli/preprocessor/test/golden',
+      'packages/compiler/preprocessor/test/golden',
     );
     if (fsSync.existsSync(candidate)) {
       return candidate;
@@ -27,9 +27,9 @@ export function resolveGoldenRoot(): string {
   const runfilesDir = process.env['JS_BINARY__RUNFILES'] || process.env['RUNFILES_DIR'];
   if (runfilesDir) {
     const candidates = [
-      path.join(runfilesDir, '_main/packages/compiler-cli/preprocessor/test/golden'),
-      path.join(runfilesDir, 'angular/packages/compiler-cli/preprocessor/test/golden'),
-      path.join(runfilesDir, 'packages/compiler-cli/preprocessor/test/golden'),
+      path.join(runfilesDir, '_main/packages/compiler/preprocessor/test/golden'),
+      path.join(runfilesDir, 'angular/packages/compiler/preprocessor/test/golden'),
+      path.join(runfilesDir, 'packages/compiler/preprocessor/test/golden'),
     ];
     for (const c of candidates) {
       if (fsSync.existsSync(c)) {
@@ -38,7 +38,7 @@ export function resolveGoldenRoot(): string {
     }
   }
   const relativeCandidates = [
-    path.resolve(process.cwd(), 'packages/compiler-cli/preprocessor/test/golden'),
+    path.resolve(process.cwd(), 'packages/compiler/preprocessor/test/golden'),
     path.resolve(process.cwd(), 'golden'),
     path.resolve(import.meta.dirname, 'golden'),
   ];

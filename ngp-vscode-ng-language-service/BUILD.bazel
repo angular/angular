@@ -8,7 +8,7 @@ npm_link_all_packages(name = "node_modules")
 ts_config(
     name = "tsconfig_build",
     src = "tsconfig-bazel.json",
-    deps = ["//packages/compiler-cli/preprocessor:tsconfig"],
+    deps = ["//packages/compiler/preprocessor:tsconfig"],
 )
 
 ts_config(

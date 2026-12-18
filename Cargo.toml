@@ -1,5 +1,5 @@
 [workspace]
 members = [
-    "packages/compiler-cli/preprocessor/ng-analyze",
+    "packages/compiler/preprocessor/ng-analyze",
 ]
 resolver = "3"

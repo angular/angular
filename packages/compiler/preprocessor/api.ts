@@ -7,7 +7,7 @@
  */
 
 /**
- * Public programmatic API of `@angular/compiler-cli/preprocessor`.
+ * Public programmatic API of `@angular/compiler/preprocessor`.
  *
  * This module is deliberately **free of static edges to the analysis-engine loader**.
  * The compiler also runs where N-API is unavailable, driven by an out-of-process

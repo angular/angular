@@ -43,7 +43,7 @@ import {getTcbPath} from '../../../packages/compiler-cli/preprocessor/language-s
 import {
   FileInvalidation,
   FileUpdateType,
-} from '../../../packages/compiler-cli/preprocessor/src/types.js';
+} from '../../../packages/compiler/preprocessor/src/types.js';
 import {ProjectManager} from './project_manager';
 import {DiagnosticPublisher} from './diagnostic_publisher';
 import {canonicalizePath as normalizePath} from '../../../packages/compiler-cli/preprocessor/language-service/src/utils.js';

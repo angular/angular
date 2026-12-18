@@ -7,7 +7,7 @@
  */
 
 import {TcbResult, TemplateTypeChecker} from './type_checker.js';
-import {HybridCompiler} from '../../src/hybrid_compiler.js';
+import {HybridCompiler} from '../../../../compiler/preprocessor/src/hybrid_compiler.js';
 import {TsGoFacade} from './facade.js';
 import {getHover} from './hover.js';
 import {getDefinition} from './definitions.js';

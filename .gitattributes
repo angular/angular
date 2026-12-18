@@ -6,4 +6,4 @@
 *.ts eol=lf
 
 # Preserve verbatim line endings for NGP golden test fixtures
-packages/compiler-cli/preprocessor/test/golden/** -text
+packages/compiler/preprocessor/test/golden/** -text

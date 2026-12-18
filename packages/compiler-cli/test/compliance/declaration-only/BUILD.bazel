@@ -24,8 +24,8 @@ jasmine_test(
     name = "declaration-only_ngp",
     data = [
         ":test_lib",
-        "//packages/compiler-cli/preprocessor/ng-analyze:wasm",
         "//packages/compiler-cli/test/compliance/test_cases",
+        "//packages/compiler/preprocessor/ng-analyze:wasm",
         "//packages/core:npm_package",
     ],
     env = {

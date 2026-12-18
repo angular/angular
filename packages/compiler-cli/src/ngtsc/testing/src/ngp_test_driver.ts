@@ -30,7 +30,7 @@ import {
   type NgpTypeCheckingConfig,
   type WasmHostFs,
   type WasmInner,
-} from '../../../../preprocessor/api';
+} from '../../../../../compiler/preprocessor/api';
 import {exitCodeFromResult} from '../../../perform_compile';
 import {verifySupportedTypeScriptVersion} from '../../../typescript_support';
 import {CompilerOptions, CustomTransformers, UNKNOWN_ERROR_CODE} from '../../../transformers/api';
@@ -139,15 +139,15 @@ export function resolveNgpWasmBinding(): string {
     const candidates = [
       path.join(
         runfilesDir,
-        '_main/packages/compiler-cli/preprocessor/ng-analyze/ng_analyze_wasm/ng_analyze_wasm.js',
+        '_main/packages/compiler/preprocessor/ng-analyze/ng_analyze_wasm/ng_analyze_wasm.js',
       ),
       path.join(
         runfilesDir,
-        'angular/packages/compiler-cli/preprocessor/ng-analyze/ng_analyze_wasm/ng_analyze_wasm.js',
+        'angular/packages/compiler/preprocessor/ng-analyze/ng_analyze_wasm/ng_analyze_wasm.js',
       ),
       path.join(
         runfilesDir,
-        'packages/compiler-cli/preprocessor/ng-analyze/ng_analyze_wasm/ng_analyze_wasm.js',
+        'packages/compiler/preprocessor/ng-analyze/ng_analyze_wasm/ng_analyze_wasm.js',
       ),
     ];
     for (const c of candidates) {
@@ -159,11 +159,11 @@ export function resolveNgpWasmBinding(): string {
   const relativeCandidates = [
     path.resolve(
       process.cwd(),
-      '../../packages/compiler-cli/preprocessor/ng-analyze/ng_analyze_wasm/ng_analyze_wasm.js',
+      '../../packages/compiler/preprocessor/ng-analyze/ng_analyze_wasm/ng_analyze_wasm.js',
     ),
     path.resolve(
       process.cwd(),
-      'dist/bin/packages/compiler-cli/preprocessor/ng-analyze/ng_analyze_wasm/ng_analyze_wasm.js',
+      'dist/bin/packages/compiler/preprocessor/ng-analyze/ng_analyze_wasm/ng_analyze_wasm.js',
     ),
   ];
   for (const c of relativeCandidates) {

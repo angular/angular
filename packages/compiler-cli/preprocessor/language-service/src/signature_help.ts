@@ -13,7 +13,7 @@ import {
 } from '@angular/language-service/private';
 import {SignatureHelp, SignatureHelpContext, MarkupContent} from 'vscode-languageserver';
 
-import {HybridCompiler} from '../../src/hybrid_compiler.js';
+import {HybridCompiler} from '../../../../compiler/preprocessor/src/hybrid_compiler.js';
 import {TemplateTypeChecker} from './type_checker.js';
 import {TsGoFacade} from './facade.js';
 import {getSetup} from './type_checker_setup.js';

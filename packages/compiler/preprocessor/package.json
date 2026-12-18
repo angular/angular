@@ -1,5 +1,5 @@
 {
-  "name": "@angular/compiler-cli/preprocessor",
+  "name": "@angular/compiler/preprocessor",
   "version": "0.0.0-PLACEHOLDER",
   "description": "Angular - Hybrid Preprocessor",
   "type": "module",
@@ -26,7 +26,7 @@
   "repository": {
     "type": "git",
     "url": "https://github.com/angular/angular.git",
-    "directory": "packages/compiler-cli/preprocessor"
+    "directory": "packages/compiler/preprocessor"
   },
   "keywords": [
     "angular",
@@ -41,5 +41,5 @@
   "bugs": {
     "url": "https://github.com/angular/angular/issues"
   },
-  "homepage": "https://github.com/angular/angular/tree/main/packages/compiler-cli/preprocessor"
+  "homepage": "https://github.com/angular/angular/tree/main/packages/compiler/preprocessor"
 }

@@ -10,9 +10,9 @@ macro_rules! define_error_codes {
         /// Angular compiler diagnostic codes.
         ///
         /// This enum is the single hand-edited source of truth for diagnostic codes shared by
-        /// `ngp` (`ng-analyze` and `@angular/compiler-cli/preprocessor`) and `ngtsc`.
+        /// `ngp` (`ng-analyze` and `@angular/compiler/preprocessor`) and `ngtsc`.
         /// TypeScript mirrors are generated into
-        /// `packages/compiler-cli/preprocessor/src/error_code.ts` (`ngp`) and
+        /// `packages/compiler/preprocessor/src/error_code.ts` (`ngp`) and
         /// `packages/compiler-cli/src/ngtsc/diagnostics/src/error_code.ts` (`ngtsc`).
         ///
         /// Negative discriminants mark error codes that have a detailed guide at
@@ -72,7 +72,7 @@ macro_rules! define_error_codes {
                      \x20*/\n\
                      \n\
                      // THIS CODE IS GENERATED - DO NOT EDIT.\n\
-                     // Source of truth: packages/compiler-cli/preprocessor/ng-analyze/src/types/error_code.rs\n\
+                     // Source of truth: packages/compiler/preprocessor/ng-analyze/src/types/error_code.rs\n\
                      // Regenerate with: pnpm bazel run //packages/compiler-cli/src/ngtsc/diagnostics:sync_error_code\n\
                      \n\
                      /**\n\
@@ -697,7 +697,7 @@ define_error_codes! {
 /// (per-slot `{error}`, rejected host batches, or missing required `ModuleFormat`). Kept outside
 /// `@publicApi` [`ErrorCode`] until a public NG error code is assigned.
 ///
-/// Keep in sync with `HOST_ERROR_CODE` in `packages/compiler-cli/preprocessor/src/diagnostic.ts`.
+/// Keep in sync with `HOST_ERROR_CODE` in `packages/compiler/preprocessor/src/diagnostic.ts`.
 pub const HOST_ERROR_CODE: u32 = 9900;
 
 #[cfg(test)]

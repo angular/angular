@@ -7,7 +7,7 @@
  */
 
 // THIS CODE IS GENERATED - DO NOT EDIT.
-// Source of truth: packages/compiler-cli/preprocessor/ng-analyze/src/types/error_code.rs
+// Source of truth: packages/compiler/preprocessor/ng-analyze/src/types/error_code.rs
 // Regenerate with: pnpm bazel run //packages/compiler-cli/src/ngtsc/diagnostics:sync_error_code
 
 /**
