@@ -11,6 +11,7 @@ import {
   escapeRegExp,
   getJitChangeDetectionDefaultForVersion,
   getJitStandaloneDefaultForVersion,
+  getJitValidateNgContentBindingsForVersion,
   splitAtColon,
   stringify,
   utf8Encode,
@@ -129,6 +130,24 @@ describe('util', () => {
     it('should return OnPush for versions 22 and above', () => {
       expect(getJitChangeDetectionDefaultForVersion('22.0.0')).toBe(ChangeDetectionStrategy.OnPush);
       expect(getJitChangeDetectionDefaultForVersion('23.0.0')).toBe(ChangeDetectionStrategy.OnPush);
+    });
+  });
+
+  describe('getJitValidateNgContentBindingsForVersion', () => {
+    it('should return true for 0.0.0-PLACEHOLDER (starts with 0.)', () => {
+      expect(getJitValidateNgContentBindingsForVersion('0.0.0-PLACEHOLDER')).toBe(true);
+    });
+
+    it('should return false for versions 1 through 22', () => {
+      expect(getJitValidateNgContentBindingsForVersion('14.2.0')).toBe(false);
+      expect(getJitValidateNgContentBindingsForVersion('21.0.0')).toBe(false);
+      expect(getJitValidateNgContentBindingsForVersion('22.0.0')).toBe(false);
+      expect(getJitValidateNgContentBindingsForVersion('22.4.0-next.0')).toBe(false);
+    });
+
+    it('should return true for versions 23 and above', () => {
+      expect(getJitValidateNgContentBindingsForVersion('23.0.0')).toBe(true);
+      expect(getJitValidateNgContentBindingsForVersion('24.0.0')).toBe(true);
     });
   });
 });

@@ -177,6 +177,29 @@ export function compileTargetsWithNgp(
             end: stmt.end - 1,
             text: synthesizeDtsStaticDeclaration(decl, stmt),
           });
+        } else if (
+          decl.type === 'directive' &&
+          decl.isComponent &&
+          decl.ngContentSelectors === null
+        ) {
+          // Legacy components with `ngContentSelectors: null` can only be represented as a
+          // pre-v11 `.d.ts` `ɵɵComponentDeclaration` with fewer than 7 type arguments.
+          const legacyBaseName = `__ngp_legacy_${clsName}`;
+          const legacyDtsPath = absoluteFrom(
+            `${path.posix.dirname(target.fileName)}/${legacyBaseName}.d.ts`,
+          );
+          files.push({
+            name: legacyDtsPath,
+            contents:
+              `import * as ɵNgpCore from '@angular/core';\n` +
+              `export declare class ${clsName} {${synthesizeDtsStaticDeclaration(decl, stmt)}}\n`,
+          });
+          rootNames.push(legacyDtsPath);
+          replacements.push({
+            start: stmt.getStart(sf),
+            end: stmt.end,
+            text: `import {${clsName}} from './${legacyBaseName}';\nexport {${clsName}};`,
+          });
         } else {
           const decoratorText = `${synthesizeTsDecoratorForDeclaration(decl, stmt, sf)}\n`;
           const updatedClassText = synthesizeSignalInitializerMembers(decl, stmt, sf);
@@ -425,7 +448,13 @@ function synthesizeTsDecoratorForDeclaration(
     props.push(`hostDirectives: [${hdEntries.join(', ')}]`);
   }
   if (decl.isComponent) {
-    props.push(`template: ''`);
+    const templateContent =
+      decl.ngContentSelectors
+        ?.map((selector) =>
+          selector === '*' ? '<ng-content/>' : `<ng-content select=${JSON.stringify(selector)}/>`,
+        )
+        .join('') ?? '';
+    props.push(`template: ${JSON.stringify(templateContent)}`);
     return `@ɵNgpComponent({${props.join(', ')}})`;
   }
   return `@ɵNgpDirective({${props.join(', ')}})`;
@@ -588,6 +617,9 @@ function synthesizeDtsStaticDeclaration(
   const standaloneType = (decl.isStandalone ?? true) ? 'true' : 'false';
   const extraPropsPrefix = missingPropDecls.length > 0 ? `\n${missingPropDecls.join('\n')}` : '';
   if (decl.isComponent) {
+    if (decl.ngContentSelectors === null) {
+      return `${extraPropsPrefix}\n  static ɵcmp: ɵNgpCore.ɵɵComponentDeclaration<${typeWithParams}, ${selectorType}, ${exportAsType}, ${inputsType}, ${outputsType}, never>;\n`;
+    }
     const ngContentType =
       decl.ngContentSelectors && decl.ngContentSelectors.length > 0
         ? `[${decl.ngContentSelectors.map((s) => JSON.stringify(s)).join(', ')}]`

@@ -278,7 +278,11 @@ export {QueryFlags} from './render3/view/query_generation';
 export * from './typecheck/api';
 export * from './typecheck/host_bindings';
 export {CommentTriviaType, ExpressionIdentifier} from './typecheck/comments';
-export {OutOfBandDiagnosticRecorder, OutOfBandDiagnosticCategory} from './typecheck/oob';
+export {
+  formatUnsupportedNgContentAttributeMessage,
+  OutOfBandDiagnosticCategory,
+  OutOfBandDiagnosticRecorder,
+} from './typecheck/oob';
 export {DomSchemaChecker} from './typecheck/schema';
 export {generateTypeCheckBlock} from './typecheck/type_check_block';
 export {TcbExpr} from './typecheck/ops/codegen';

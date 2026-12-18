@@ -11,6 +11,7 @@ import {
   AST,
   BindingPipe,
   BindingType,
+  formatUnsupportedNgContentAttributeMessage,
   ParseSourceSpan,
   PropertyRead,
   TmplAstBoundAttribute,
@@ -508,6 +509,16 @@ export class OutOfBandDiagnosticRecorderImpl implements OutOfBandDiagnosticRecor
       this.getTagNameSpan(node),
       OutOfBandDiagnosticCategory.Error,
       ErrorCode.CONFLICTING_HOST_DIRECTIVE_BINDING,
+    );
+  }
+
+  unsupportedNgContentAttribute(id: TypeCheckId, attr: TmplAstTextAttribute): void {
+    this.pushDiagnostic(
+      id,
+      formatUnsupportedNgContentAttributeMessage(attr.name),
+      attr.sourceSpan,
+      OutOfBandDiagnosticCategory.Error,
+      ErrorCode.UNSUPPORTED_NG_CONTENT_ATTRIBUTE,
     );
   }
 

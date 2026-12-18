@@ -75,6 +75,7 @@ export interface Render3ParseResult {
 
 interface Render3ParseOptions {
   collectCommentNodes: boolean;
+  validateNgContentBindings?: boolean;
 }
 
 export function htmlAstToRender3Ast(
@@ -177,8 +178,20 @@ class HtmlAstToIvyAst implements html.Visitor {
 
     let parsedElement: t.Content | t.Template | t.Element | undefined;
     if (preparsedElement.type === PreparsedElementType.NG_CONTENT) {
-      const selector = preparsedElement.selectAttr;
+      // TODO(v23): Enable this breaking change
+      // g3-only-start
+      // let attrs: t.TextAttribute[];
+      // if (this.options.validateNgContentBindings ?? true) {
+      //   this.validateNgContentElement(boundEvents, parsedProperties, references);
+      //   attrs = attributes;
+      // } else {
+      //   attrs = element.attrs.map((attr) => this.visitAttribute(attr));
+      // }
+      // g3-only-end
+      // 3p-only-start
       const attrs: t.TextAttribute[] = element.attrs.map((attr) => this.visitAttribute(attr));
+      // 3p-only-end
+      const selector = preparsedElement.selectAttr;
       parsedElement = new t.Content(
         selector,
         attrs,
@@ -985,6 +998,27 @@ class HtmlAstToIvyAst implements html.Visitor {
       keySpan,
     );
     addEvents(events, boundEvents);
+  }
+
+  private validateNgContentElement(
+    boundEvents: t.BoundEvent[],
+    parsedProperties: ParsedProperty[],
+    references: t.Reference[],
+  ): void {
+    const reportedSpans = new Set<ParseSourceSpan>();
+    for (const prop of parsedProperties) {
+      reportedSpans.add(prop.sourceSpan);
+      this.reportError(`Bindings are not supported on ng-content.`, prop.sourceSpan);
+    }
+    for (const event of boundEvents) {
+      // Avoid duplicate errors on the same span for two-way bindings like `[(foo)]`.
+      if (!reportedSpans.has(event.sourceSpan)) {
+        this.reportError(`Event bindings are not supported on ng-content.`, event.sourceSpan);
+      }
+    }
+    for (const ref of references) {
+      this.reportError(`Template references are not supported on ng-content.`, ref.sourceSpan);
+    }
   }
 
   private reportError(

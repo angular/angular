@@ -138,6 +138,7 @@ export {_global as global};
 
 const V1_TO_18 = /^([1-9]|1[0-8])\./;
 const V1_TO_21 = /^([1-9]|1[0-9]|2[0-1])\./;
+const V1_TO_22 = /^([1-9]|1[0-9]|2[0-2])\./;
 
 export function getJitStandaloneDefaultForVersion(version: string): boolean {
   if (V1_TO_18.test(version)) {
@@ -157,6 +158,16 @@ export function getJitChangeDetectionDefaultForVersion(version: string): ChangeD
 
   // All other Angular versions (v22+) default to true.
   return ChangeDetectionStrategy.OnPush;
+}
+
+export function getJitValidateNgContentBindingsForVersion(version: string): boolean {
+  if (V1_TO_22.test(version)) {
+    // Angular v2 - v22 default is false.
+    return false;
+  }
+
+  // All other Angular versions (v23+) default to true.
+  return true;
 }
 
 /**

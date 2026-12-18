@@ -11,14 +11,15 @@ import {
   AST,
   BindingPipe,
   BindingType,
+  formatUnsupportedNgContentAttributeMessage,
   OutOfBandDiagnosticCategory,
   OutOfBandDiagnosticRecorder,
   ParseSourceSpan,
   PropertyRead,
   TcbDirectiveMetadata,
+  TmplAstBoundaryBlock,
   TmplAstBoundAttribute,
   TmplAstBoundEvent,
-  TmplAstBoundaryBlock,
   TmplAstElement,
   TmplAstForLoopBlock,
   TmplAstForLoopBlockEmpty,
@@ -40,8 +41,8 @@ import {ErrorCode, ngErrorCode} from '../../diagnostics';
 import {TemplateDiagnostic} from '../api';
 import {makeTemplateDiagnostic} from '../diagnostics';
 
-import {TypeCheckSourceResolver} from './tcb_util';
 import {DOC_PAGE_BASE_URL} from '../../diagnostics/src/error_details_base_url';
+import {TypeCheckSourceResolver} from './tcb_util';
 
 export class OutOfBandDiagnosticRecorderImpl implements OutOfBandDiagnosticRecorder<TemplateDiagnostic> {
   private readonly _diagnostics: TemplateDiagnostic[] = [];
@@ -677,6 +678,19 @@ export class OutOfBandDiagnosticRecorderImpl implements OutOfBandDiagnosticRecor
         ts.DiagnosticCategory.Error,
         ngErrorCode(ErrorCode.CONFLICTING_HOST_DIRECTIVE_BINDING),
         message,
+      ),
+    );
+  }
+
+  unsupportedNgContentAttribute(id: TypeCheckId, attr: TmplAstTextAttribute): void {
+    this._diagnostics.push(
+      makeTemplateDiagnostic(
+        id,
+        this.resolver.getTemplateSourceMapping(id),
+        attr.sourceSpan,
+        ts.DiagnosticCategory.Error,
+        ngErrorCode(ErrorCode.UNSUPPORTED_NG_CONTENT_ATTRIBUTE),
+        formatUnsupportedNgContentAttributeMessage(attr.name),
       ),
     );
   }

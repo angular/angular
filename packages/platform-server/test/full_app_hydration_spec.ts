@@ -8646,7 +8646,7 @@ describe('platform-server full application hydration integration', () => {
       it('should handle let declaration inside a projected control flow node', async () => {
         @Component({
           selector: 'test',
-          template: 'Main: <ng-content/> Slot: <ng-content slot="foo"/>',
+          template: 'Main: <ng-content/> Slot: <ng-content select="[foo]"/>',
         })
         class TestComponent {}
 

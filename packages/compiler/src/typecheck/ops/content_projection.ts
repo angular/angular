@@ -7,8 +7,10 @@
  */
 
 import {CssSelector, SelectorMatcher} from '../../directive_matching';
+import {splitNsName} from '../../ml_parser/tags';
 import {
   BoundaryBlock,
+  Content,
   Element,
   ForLoopBlock,
   ForLoopBlockEmpty,
@@ -20,11 +22,13 @@ import {
   SwitchBlockCaseGroup,
   Template,
   Text,
+  TextAttribute,
 } from '../../render3/r3_ast';
 import {createCssSelectorFromNode} from '../../render3/view/util';
+import {NG_PROJECT_AS} from '../../template_parser/template_preparser';
+import {OutOfBandDiagnosticCategory} from '../oob';
 import {TcbOp} from './base';
 import {Context} from './context';
-import {OutOfBandDiagnosticCategory} from '../oob';
 
 /**
  * A `TcbOp` that finds and flags control flow nodes that interfere with content projection.
@@ -167,4 +171,131 @@ export class TcbControlFlowContentProjectionOp extends TcbOp {
 
     return false;
   }
+}
+
+export function isAllowedNgContentAttribute(name: string): boolean {
+  const lower = name.toLowerCase();
+  return lower === 'select' || name === NG_PROJECT_AS || name === 'ngPreserveWhitespaces';
+}
+
+/**
+ * Finds the static attributes on child `<ng-content>` nodes that select a specific content
+ * projection slot of their parent component. An attribute participates in projection if removing
+ * it changes the set of matched projection selector branches.
+ *
+ * Comparing all matched branches (rather than only the lowest-index slot in `ngContentSelectors`)
+ * avoids false positives when a component declares `<ng-content>` slots inside control-flow blocks,
+ * `<ng-template>`, or fallback content, where runtime slot priority differs from source order in
+ * `ngContentSelectors`.
+ *
+ * Returns `null` if no child `<ng-content>` nodes have non-allowlisted attributes to check.
+ */
+export function getContentAttributesInProjectionSlots(
+  children: Node[],
+  ngContentSelectors: string[],
+): Map<Content, Set<TextAttribute>> | null {
+  // Fast path: avoid allocating a SelectorMatcher or parsing selectors when there are no
+  // direct `<ng-content>` children with non-allowlisted attributes.
+  let candidates: Content[] | null = null;
+  for (const child of children) {
+    if (
+      child instanceof Content &&
+      !child.attributes.some((attr) => attr.name === NG_PROJECT_AS) &&
+      child.attributes.some((attr) => !isAllowedNgContentAttribute(attr.name))
+    ) {
+      candidates ??= [];
+      candidates.push(child);
+    }
+  }
+  if (candidates === null) {
+    return null;
+  }
+
+  // Register each parsed selector branch individually so a single SelectorMatcher pass
+  // reports every matching branch across all slots.
+  const matcher = new SelectorMatcher<number>();
+  let nextBranchId = 0;
+  for (const selector of ngContentSelectors) {
+    if (selector !== '*') {
+      for (const branch of CssSelector.parse(selector)) {
+        matcher.addSelectables([branch], nextBranchId++);
+      }
+    }
+  }
+
+  const result = new Map<Content, Set<TextAttribute>>();
+  for (const child of candidates) {
+    const selector = createContentCssSelector(child);
+    const matchedBranches = findMatchedBranches(matcher, selector);
+    const attributes = new Set<TextAttribute>();
+    for (const attr of child.attributes) {
+      if (isAllowedNgContentAttribute(attr.name)) {
+        continue;
+      }
+      const withoutAttr = removeAttributeFromSelector(selector, attr.name);
+      if (!setsEqual(findMatchedBranches(matcher, withoutAttr), matchedBranches)) {
+        attributes.add(attr);
+      }
+    }
+    result.set(child, attributes);
+  }
+  return result;
+}
+
+function findMatchedBranches(matcher: SelectorMatcher<number>, selector: CssSelector): Set<number> {
+  const matched = new Set<number>();
+  matcher.match(selector, (_, branchId) => {
+    matched.add(branchId);
+  });
+  return matched;
+}
+
+function setsEqual(a: Set<number>, b: Set<number>): boolean {
+  if (a.size !== b.size) {
+    return false;
+  }
+  for (const value of a) {
+    if (!b.has(value)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function removeAttributeFromSelector(selector: CssSelector, name: string): CssSelector {
+  const nameNoNs = splitNsName(name)[1];
+  const result = new CssSelector();
+  result.setElement(selector.element);
+  for (let i = 0; i < selector.attrs.length; i += 2) {
+    if (selector.attrs[i] !== nameNoNs) {
+      result.addAttribute(selector.attrs[i], selector.attrs[i + 1]);
+    }
+  }
+  if (nameNoNs.toLowerCase() !== 'class') {
+    for (const className of selector.classNames) {
+      result.addClassName(className);
+    }
+  }
+  return result;
+}
+
+function createContentCssSelector(node: Content): CssSelector {
+  const selector = new CssSelector();
+  // Set an empty element name so pure `:not(...)` selectors (indexed under `*`) still match.
+  selector.setElement('');
+  for (const attr of node.attributes) {
+    const name = splitNsName(attr.name)[1];
+    if (name.toLowerCase() === 'select') {
+      continue;
+    }
+    selector.addAttribute(name, attr.value);
+    if (name.toLowerCase() === 'class') {
+      for (const className of attr.value.trim().split(/\s+/)) {
+        if (className !== '') {
+          selector.addClassName(className);
+        }
+      }
+    }
+  }
+  return selector;
 }

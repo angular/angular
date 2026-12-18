@@ -105,6 +105,7 @@ export class PartialComponentLinkerVersion1<
     const enableLetSyntax =
       major > 18 || (major === 18 && minor >= 1) || version === PLACEHOLDER_VERSION;
     const hasOnPushByDefault = major >= 22 || version === PLACEHOLDER_VERSION;
+    const validateNgContentBindings = major >= 23 || version === PLACEHOLDER_VERSION;
 
     const template = parseTemplate(templateInfo.code, templateInfo.sourceUrl, {
       escapedString: templateInfo.isEscaped,
@@ -117,6 +118,7 @@ export class PartialComponentLinkerVersion1<
       i18nNormalizeLineEndingsInICUs: isInline,
       enableBlockSyntax,
       enableLetSyntax,
+      validateNgContentBindings,
     });
     if (template.errors !== null) {
       const errors = template.errors.map((err) => err.toString()).join('\n');

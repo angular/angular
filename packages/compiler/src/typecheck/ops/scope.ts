@@ -6,6 +6,7 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
+import {CUSTOM_ELEMENTS_SCHEMA, NO_ERRORS_SCHEMA} from '../../core';
 import {CssSelector} from '../../directive_matching';
 import {isNgTemplate, splitNsName} from '../../ml_parser/tags';
 import {
@@ -31,6 +32,7 @@ import {
   SwitchBlock,
   Template,
   Text,
+  TextAttribute,
   Variable,
   ViewportDeferredTrigger,
 } from '../../render3/r3_ast';
@@ -40,7 +42,11 @@ import {TcbOp} from './base';
 import {TcbBoundaryOp} from './boundary';
 import {TcbExpr} from './codegen';
 import {TcbComponentContextCompletionOp} from './completions';
-import {TcbControlFlowContentProjectionOp} from './content_projection';
+import {
+  getContentAttributesInProjectionSlots,
+  isAllowedNgContentAttribute,
+  TcbControlFlowContentProjectionOp,
+} from './content_projection';
 import {Context} from './context';
 import {TcbDirectiveCtorOp} from './directive_constructor';
 import {
@@ -474,7 +480,10 @@ export class Scope {
     return res;
   }
 
-  private appendNode(node: Node): void {
+  private appendNode(
+    node: Node,
+    parentProjection: Map<Content, Set<TextAttribute>> | 'unknown' | null = null,
+  ): void {
     if (node instanceof Element) {
       const opIndex = this.opQueue.push(new TcbElementOp(this.tcb, this, node)) - 1;
       this.elementOpMap.set(node, opIndex);
@@ -483,7 +492,14 @@ export class Scope {
       }
       this.appendDirectivesAndInputsOfElementLikeNode(node);
       this.appendOutputsOfElementLikeNode(node, node.inputs, node.outputs);
+      // TODO(v23): Enable this breaking change
+      // g3-only-start
+      // const childProjection = this.getChildContentProjection(node);
+      // this.appendChildren(node, childProjection);
+      // g3-only-end
+      // 3p-only-start
       this.appendChildren(node);
+      // 3p-only-end
       this.checkAndAppendReferencesOfNode(node);
     } else if (node instanceof Template) {
       // Template children are rendered in a child scope.
@@ -513,6 +529,8 @@ export class Scope {
     } else if (node instanceof Icu) {
       this.appendIcuExpressions(node);
     } else if (node instanceof Content) {
+      // TODO(v23): Enable this breaking change
+      // g3-only this.checkContentAttributes(node, parentProjection);
       this.appendChildren(node);
     } else if (node instanceof LetDeclaration) {
       const opIndex = this.opQueue.push(new TcbLetDeclarationOp(this.tcb, this, node)) - 1;
@@ -526,9 +544,12 @@ export class Scope {
     }
   }
 
-  private appendChildren(node: Node & {children: Node[]}) {
+  private appendChildren(
+    node: Node & {children: Node[]},
+    parentProjection: Map<Content, Set<TextAttribute>> | 'unknown' | null = null,
+  ) {
     for (const child of node.children) {
-      this.appendNode(child);
+      this.appendNode(child, parentProjection);
     }
   }
 
@@ -866,6 +887,58 @@ export class Scope {
         this.opQueue.push(
           new TcbControlFlowContentProjectionOp(this.tcb, root, selectors, meta.name),
         );
+      }
+    }
+  }
+
+  private getChildContentProjection(
+    root: Element,
+  ): Map<Content, Set<TextAttribute>> | 'unknown' | null {
+    const meta = this.tcb.boundTarget.getDirectivesOfNode(root)?.find((dir) => dir.isComponent);
+    if (meta === undefined) {
+      if (this.allowsUnknownElement(root.name)) {
+        return 'unknown';
+      }
+      return null;
+    }
+    // Legacy `.d.ts` components without `ngContentSelectors` have unknown projection slots;
+    // skip validation for direct `<ng-content>` children to avoid false positives.
+    if (meta.ngContentSelectors === null) {
+      return 'unknown';
+    }
+    if (
+      meta.ngContentSelectors.length === 0 ||
+      meta.ngContentSelectors.every((selector) => selector === '*')
+    ) {
+      return null;
+    }
+    return getContentAttributesInProjectionSlots(root.children, meta.ngContentSelectors);
+  }
+
+  private allowsUnknownElement(tagName: string): boolean {
+    if (this.tcb.schemas.some((schema) => schema.name === NO_ERRORS_SCHEMA.name)) {
+      return true;
+    }
+    if (
+      splitNsName(tagName, false)[1].includes('-') &&
+      this.tcb.schemas.some((schema) => schema.name === CUSTOM_ELEMENTS_SCHEMA.name)
+    ) {
+      return true;
+    }
+    return false;
+  }
+
+  private checkContentAttributes(
+    node: Content,
+    parentProjection: Map<Content, Set<TextAttribute>> | 'unknown' | null,
+  ): void {
+    if (parentProjection === 'unknown') {
+      return;
+    }
+    const usedInSlot = parentProjection?.get(node);
+    for (const attr of node.attributes) {
+      if (!isAllowedNgContentAttribute(attr.name) && !usedInSlot?.has(attr)) {
+        this.tcb.oobRecorder.unsupportedNgContentAttribute(this.tcb.id, attr);
       }
     }
   }
