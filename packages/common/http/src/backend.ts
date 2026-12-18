@@ -51,7 +51,7 @@ export abstract class HttpBackend implements HttpHandler {
 let fetchBackendWarningDisplayed = false;
 
 /** Internal function to reset the flag in tests */
-export function resetFetchBackendWarningFlag() {
+export function resetFetchBackendWarningFlag(): void {
   fetchBackendWarningDisplayed = false;
 }
 

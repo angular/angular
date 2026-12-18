@@ -95,7 +95,7 @@ export const JSON_CONTENT_TYPE = 'application/json';
  * to accept from the server, with a preference for `application/json` and `text/plain`,
  * but also accepting any other type (*\/*).
  */
-export const ACCEPT_HEADER_VALUE = `${JSON_CONTENT_TYPE}, ${TEXT_CONTENT_TYPE}, */*`;
+export const ACCEPT_HEADER_VALUE: 'application/json, text/plain, */*' = `${JSON_CONTENT_TYPE}, ${TEXT_CONTENT_TYPE}, */*`;
 
 export type HttpResponseType = 'arraybuffer' | 'blob' | 'json' | 'text';
 

@@ -70,7 +70,7 @@ export class HttpUrlEncodingCodec implements HttpParameterCodec {
    * @param value The encoded value.
    * @returns The decoded value.
    */
-  decodeValue(value: string) {
+  decodeValue(value: string): string {
     return decodeURIComponent(value);
   }
 }

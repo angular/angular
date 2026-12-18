@@ -102,9 +102,10 @@ export interface HttpTransferCacheOptions {
  *
  * @publicApi
  */
-export const HTTP_TRANSFER_CACHE_ORIGIN_MAP = new InjectionToken<Record<string, string>>(
-  typeof ngDevMode !== 'undefined' && ngDevMode ? 'HTTP_TRANSFER_CACHE_ORIGIN_MAP' : '',
-);
+export const HTTP_TRANSFER_CACHE_ORIGIN_MAP: InjectionToken<Record<string, string>> =
+  new InjectionToken<Record<string, string>>(
+    typeof ngDevMode !== 'undefined' && ngDevMode ? 'HTTP_TRANSFER_CACHE_ORIGIN_MAP' : '',
+  );
 
 /**
  * Keys within cached response data structure.
@@ -139,7 +140,7 @@ interface CacheOptions extends HttpTransferCacheOptions {
   getTransferState: (injector: Injector) => TransferState | null;
 }
 
-export const CACHE_OPTIONS = new InjectionToken<CacheOptions>(
+export const CACHE_OPTIONS: InjectionToken<CacheOptions> = new InjectionToken<CacheOptions>(
   typeof ngDevMode !== 'undefined' && ngDevMode ? 'HTTP_TRANSFER_STATE_CACHE_OPTIONS' : '',
 );
 
