@@ -190,6 +190,16 @@ export interface DecoratorInputTransform {
   type: Reference<ts.TypeNode>;
 }
 
+/** Metadata for a single statically-evaluated legacy animation trigger declared in `@Component.animations`. */
+export interface DeclaredAnimationTrigger {
+  /** Trigger name (without the leading `@`). */
+  name: string;
+  /** AST node in the component's file to anchor diagnostics on, if available. */
+  node: ts.Expression | null;
+  /** Whether the trigger may originate from a shared (exported or imported) animations array. */
+  isPotentialShared: boolean;
+}
+
 /**
  * Metadata collected for a directive within an NgModule's scope.
  */
@@ -263,6 +273,21 @@ export interface DirectiveMeta extends T2DirectiveMeta, DirectiveTypeCheckMeta {
    * Node declaring the `imports` of a standalone component. Used to produce diagnostics.
    */
   rawImports: ts.Expression | null;
+
+  /**
+   * Node declaring the `animations` of a component. Used to produce diagnostics.
+   */
+  rawAnimations?: ts.Expression | null;
+
+  /**
+   * Statically-evaluated legacy animation triggers declared in `@Component.animations`.
+   */
+  declaredAnimationTriggers?: DeclaredAnimationTrigger[] | null;
+
+  /**
+   * Legacy animation trigger names referenced in the component's host bindings or host listeners.
+   */
+  hostAnimationTriggerNames?: ReadonlySet<string> | null;
 
   /**
    * For standalone components, the list of imported types that can be used

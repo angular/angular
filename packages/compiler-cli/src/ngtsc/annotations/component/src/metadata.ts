@@ -25,6 +25,7 @@ import ts from 'typescript';
 
 import {Reference} from '../../../imports';
 import {
+  DeclaredAnimationTrigger,
   DirectiveResources,
   DirectiveTypeCheckMeta,
   ForeignComponentMeta,
@@ -92,6 +93,9 @@ export interface ComponentAnalysisData {
 
   isPoisoned: boolean;
   legacyAnimationTriggerNames: LegacyAnimationTriggerNames | null;
+  rawAnimations: ts.Expression | null;
+  declaredAnimationTriggers: DeclaredAnimationTrigger[] | null;
+  hostAnimationTriggerNames: ReadonlySet<string> | null;
 
   rawImports: ts.Expression | null;
   resolvedImports: Reference<ClassDeclaration>[] | null;

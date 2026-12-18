@@ -133,6 +133,7 @@ export interface DirectiveHandlerData {
   hostDirectives: HostDirectiveMeta[] | null;
   rawHostDirectives: ts.Expression | null;
   hostBindingNodes: HostBindingNodes;
+  hostAnimationTriggerNames: ReadonlySet<string> | null;
   resources: DirectiveResources;
 }
 
@@ -277,6 +278,7 @@ export class DirectiveDecoratorHandler implements DecoratorHandler<
         isStructural: directiveResult.isStructural,
         decorator: (decorator?.node as ts.Decorator | null) ?? null,
         hostBindingNodes: directiveResult.hostBindingNodes,
+        hostAnimationTriggerNames: directiveResult.hostAnimationTriggerNames,
         resources: {
           template: null,
           styles: null,
@@ -322,6 +324,7 @@ export class DirectiveDecoratorHandler implements DecoratorHandler<
       isPoisoned: analysis.isPoisoned,
       isStructural: analysis.isStructural,
       animationTriggerNames: null,
+      hostAnimationTriggerNames: analysis.hostAnimationTriggerNames,
       isStandalone: analysis.meta.isStandalone,
       imports: null,
       foreignImports: null,

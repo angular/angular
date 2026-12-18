@@ -1157,6 +1157,276 @@ export class ExternalSharedPlusDirectComp {}
     expect(appCode.slice(diags[3].span!.start, diags[3].span!.end)).toBe('DirA');
   });
 
+  it('NG8120: unusedAnimations reports all unused or individual unused triggers', async () => {
+    const appCode = `import {Component, HostBinding, HostListener} from '@angular/core';
+import {trigger} from '@angular/animations';
+
+const USED_CONST = trigger('usedConst', []);
+const UNUSED_CONST = trigger('unusedConst', []);
+export const SHARED_ANIMS = [trigger('sharedA', []), trigger('sharedB', [])];
+declare function getDynamic(): any;
+
+@Component({
+  selector: 'all-unused',
+  animations: [trigger('a', []), trigger('b', [])],
+  template: '<div>hello</div>',
+})
+export class AllUnusedComp {}
+
+@Component({
+  selector: 'some-unused',
+  animations: [
+    trigger('usedStatic', []),
+    trigger('usedBound', []),
+    trigger('usedListener', []),
+    trigger('unusedInline', []),
+    USED_CONST,
+    UNUSED_CONST,
+  ],
+  template: \`
+    <div @usedStatic></div>
+    <div [@usedBound]="state"></div>
+    <div (@usedListener.start)="onStart()"></div>
+    <div @usedConst></div>
+  \`,
+})
+export class SomeUnusedComp {
+  state = 'open';
+  onStart() {}
+}
+
+@Component({
+  selector: 'host-used',
+  animations: [
+    trigger('hostProp', []),
+    trigger('hostEvent', []),
+    trigger('hostBindingDec', []),
+    trigger('hostListenerDec', []),
+  ],
+  host: {
+    '[@hostProp]': 'state',
+    '(@hostEvent.done)': 'onDone()',
+  },
+  template: '<div></div>',
+})
+export class HostUsedComp {
+  state = 'open';
+  @HostBinding('@hostBindingDec') bound = 'open';
+  @HostListener('@hostListenerDec.start') onStart() {}
+  onDone() {}
+}
+
+@Component({
+  selector: 'shared-array',
+  animations: [SHARED_ANIMS],
+  template: '<div @sharedA></div>',
+})
+export class SharedArrayComp {}
+
+@Component({
+  selector: 'with-dynamic',
+  animations: [trigger('unusedWithDynamic', []), getDynamic()],
+  template: '<div></div>',
+})
+export class WithDynamicComp {}
+`;
+    const diags = await getDiagnostics(
+      {'/app.ts': appCode},
+      {
+        extendedDiagnostics: {
+          checks: {
+            unusedStandaloneImports: 'suppress',
+            unusedAnimations: 'warning',
+          },
+        },
+      },
+    );
+    const animDiags = diags.filter((d) => d.code === 8120);
+    expect(animDiags.length).toBe(4);
+
+    expect(animDiags[0]).toEqual(
+      jasmine.objectContaining({
+        code: 8120,
+        category: 'warning',
+        messageText: 'All animations are unused',
+      }),
+    );
+    expect(appCode.slice(animDiags[0].span!.start, animDiags[0].span!.end)).toBe('animations');
+
+    expect(animDiags[1]).toEqual(
+      jasmine.objectContaining({
+        code: 8120,
+        category: 'warning',
+        messageText:
+          "Animation trigger 'unusedInline' is not used within the template of SomeUnusedComp",
+      }),
+    );
+    expect(appCode.slice(animDiags[1].span!.start, animDiags[1].span!.end)).toBe(
+      "trigger('unusedInline', [])",
+    );
+
+    expect(animDiags[2]).toEqual(
+      jasmine.objectContaining({
+        code: 8120,
+        category: 'warning',
+        messageText:
+          "Animation trigger 'unusedConst' is not used within the template of SomeUnusedComp",
+      }),
+    );
+    expect(appCode.slice(animDiags[2].span!.start, animDiags[2].span!.end)).toBe('UNUSED_CONST');
+
+    expect(animDiags[3]).toEqual(
+      jasmine.objectContaining({
+        code: 8120,
+        category: 'warning',
+        messageText:
+          "Animation trigger 'unusedWithDynamic' is not used within the template of WithDynamicComp",
+      }),
+    );
+    expect(appCode.slice(animDiags[3].span!.start, animDiags[3].span!.end)).toBe(
+      "trigger('unusedWithDynamic', [])",
+    );
+  });
+
+  it('NG8120: unusedAnimations respects error and suppress categories', async () => {
+    const appCode = `import {Component} from '@angular/core';
+import {trigger} from '@angular/animations';
+
+@Component({
+  selector: 'app-root',
+  animations: [trigger('unused', [])],
+  template: '<div></div>',
+})
+export class App {}
+`;
+    const errDiags = await getDiagnostics(
+      {'/app.ts': appCode},
+      {
+        extendedDiagnostics: {
+          checks: {
+            unusedStandaloneImports: 'suppress',
+            unusedAnimations: 'error',
+          },
+        },
+      },
+    );
+    expect(errDiags.length).toBe(1);
+    expect(errDiags[0].code).toBe(8120);
+    expect(errDiags[0].category).toBe('error');
+
+    const suppressedDiags = await getDiagnostics(
+      {'/app.ts': appCode},
+      {
+        extendedDiagnostics: {
+          checks: {
+            unusedStandaloneImports: 'suppress',
+            unusedAnimations: 'suppress',
+          },
+        },
+      },
+    );
+    expect(suppressedDiags.length).toBe(0);
+  });
+
+  it('NG8120: unusedAnimations accounts for directive host bindings and hostDirectives', async () => {
+    const dirCode = `import {Directive, HostBinding, HostListener} from '@angular/core';
+
+@Directive({
+  selector: '[animateHeightDir]',
+  host: {
+    '[@animateHeight]': 'state',
+  },
+})
+export class AnimateHeightDir {
+  state = 'open';
+}
+
+@Directive({
+  selector: '[animateDecoratorDir]',
+})
+export class AnimateDecoratorDir {
+  @HostBinding('@animateWidth') widthState = 'wide';
+  @HostListener('@animateOpacity.done') onDone() {}
+}
+
+@Directive({
+  host: {'[@hostDirAnim]': 'state'},
+})
+export class HostAnimDir {
+  state = 'on';
+}
+
+@Directive({
+  selector: '[wrapperDir]',
+  hostDirectives: [HostAnimDir],
+})
+export class WrapperDir {}
+`;
+    const appCode = `import {Component} from '@angular/core';
+import {trigger} from '@angular/animations';
+import {AnimateDecoratorDir, AnimateHeightDir, HostAnimDir, WrapperDir} from './dir';
+
+@Component({
+  selector: 'child-comp',
+  animations: [trigger('fade', [])],
+  host: {'[@fade]': 'state'},
+  template: '',
+})
+export class ChildComp {
+  state = 'in';
+}
+
+@Component({
+  selector: 'template-dir-comp',
+  imports: [AnimateHeightDir, AnimateDecoratorDir, WrapperDir],
+  animations: [
+    trigger('animateHeight', []),
+    trigger('animateWidth', []),
+    trigger('animateOpacity', []),
+    trigger('hostDirAnim', []),
+  ],
+  template: '<div animateHeightDir animateDecoratorDir wrapperDir></div>',
+})
+export class TemplateDirComp {}
+
+@Component({
+  selector: 'own-host-dir-comp',
+  hostDirectives: [HostAnimDir],
+  animations: [trigger('hostDirAnim', [])],
+  template: '<div></div>',
+})
+export class OwnHostDirComp {}
+
+@Component({
+  selector: 'parent-comp',
+  imports: [ChildComp],
+  animations: [trigger('fade', [])],
+  template: '<child-comp></child-comp>',
+})
+export class ParentComp {}
+`;
+    const diags = await getDiagnostics(
+      {'/dir.ts': dirCode, '/app.ts': appCode},
+      {
+        extendedDiagnostics: {
+          checks: {
+            unusedStandaloneImports: 'suppress',
+            unusedAnimations: 'warning',
+          },
+        },
+      },
+    );
+    const animDiags = diags.filter((d) => d.code === 8120);
+    expect(animDiags.length).toBe(1);
+    expect(animDiags[0]).toEqual(
+      jasmine.objectContaining({
+        code: 8120,
+        category: 'warning',
+        messageText: 'All animations are unused',
+      }),
+    );
+  });
+
   it('NG8113: reports single-directive alias variables and imports with conditional expressions', async () => {
     const extCode = `import {Directive} from '@angular/core';
 @Directive({selector: '[extUnused]'})

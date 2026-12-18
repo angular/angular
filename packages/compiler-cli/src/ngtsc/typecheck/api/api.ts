@@ -18,7 +18,13 @@ import {
 import ts from 'typescript';
 import {ErrorCode} from '../../diagnostics';
 import {Reference} from '../../imports';
-import {DirectiveTypeCheckMeta, HostDirectiveMeta, InputMapping, PipeMeta} from '../../metadata';
+import {
+  DeclaredAnimationTrigger,
+  DirectiveTypeCheckMeta,
+  HostDirectiveMeta,
+  InputMapping,
+  PipeMeta,
+} from '../../metadata';
 import {ClassDeclaration} from '../../reflection';
 
 /**
@@ -37,6 +43,9 @@ export interface TypeCheckableDirectiveMeta extends DirectiveMeta, DirectiveType
   deferredBlocks?: Set<string> | null;
   imports: Reference<ClassDeclaration>[] | null;
   rawImports: ts.Expression | null;
+  rawAnimations?: ts.Expression | null;
+  declaredAnimationTriggers?: DeclaredAnimationTrigger[] | null;
+  hostAnimationTriggerNames?: ReadonlySet<string> | null;
 }
 
 /**

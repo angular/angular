@@ -757,6 +757,7 @@ export function generateTcbCode(
       semanticsDiagnostics.push(
         ...getTemplateSemanticsDiagnostics(typeCheckId, comp.templateNodes, tcbMeta.boundTarget),
       );
+      const classKey = makeClassKey(comp.className, comp.classMeta.span.start);
       extendedDiagnostics.push(
         ...runExtendedDiagnostics(
           typeCheckId,
@@ -767,6 +768,7 @@ export function generateTcbCode(
           undefined,
           config.checkTemplateBodies,
           config.unusedStandaloneImports,
+          preparedData.hostElementsMap.get(classKey) ?? null,
         ),
       );
     }
