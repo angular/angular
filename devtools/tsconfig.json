@@ -3,6 +3,7 @@
     "sourceMap": true,
     "inlineSources": true,
     "declaration": true,
+    "isolatedDeclarations": true,
     "noImplicitReturns": true,
     "noPropertyAccessFromIndexSignature": true,
     "downlevelIteration": true,

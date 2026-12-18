@@ -6,6 +6,7 @@
 {
   "compilerOptions": {
     "declaration": true,
+    "isolatedDeclarations": true,
     "stripInternal": true,
     "noImplicitAny": true,
     "noImplicitOverride": true,

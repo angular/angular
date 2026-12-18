@@ -5,6 +5,7 @@
     "module": "esnext",
     "moduleResolution": "nodenext",
     "declaration": true,
+    "isolatedDeclarations": true,
     "sourceMap": true,
     "paths": {
       "@angular/*": ["../../packages/*/index"]
