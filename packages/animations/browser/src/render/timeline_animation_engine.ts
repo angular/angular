@@ -51,7 +51,7 @@ export class TimelineAnimationEngine {
     private _normalizer: AnimationStyleNormalizer,
   ) {}
 
-  register(id: string, metadata: AnimationMetadata | AnimationMetadata[]) {
+  register(id: string, metadata: AnimationMetadata | AnimationMetadata[]): void {
     const errors: Error[] = [];
     const warnings: string[] = [];
     const ast = buildAnimationAst(this._driver, metadata, errors, warnings);
@@ -132,7 +132,7 @@ export class TimelineAnimationEngine {
     return player;
   }
 
-  destroy(id: string) {
+  destroy(id: string): void {
     const player = this._getPlayer(id);
     player.destroy();
     this._playersById.delete(id);

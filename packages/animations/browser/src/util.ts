@@ -37,7 +37,7 @@ export const NG_TRIGGER_SELECTOR = '.ng-trigger';
 export const NG_ANIMATING_CLASSNAME = 'ng-animating';
 export const NG_ANIMATING_SELECTOR = '.ng-animating';
 
-export function resolveTimingValue(value: string | number) {
+export function resolveTimingValue(value: string | number): number {
   if (typeof value == 'number') return value;
 
   const matches = value.match(/^(-?[\.\d]+)(m?s)/);
@@ -59,7 +59,7 @@ export function resolveTiming(
   timings: string | number | AnimateTimings,
   errors: Error[],
   allowNegativeValues?: boolean,
-) {
+): AnimateTimings {
   return typeof timings === 'object' && timings !== null && Object.hasOwn(timings, 'duration')
     ? <AnimateTimings>timings
     : parseTimeExpression(<string | number>timings, errors, allowNegativeValues);
@@ -132,7 +132,7 @@ export function normalizeStyles(styles: ɵStyleDataMap | Array<ɵStyleDataMap>):
   return Array.isArray(styles) ? new Map(...styles) : new Map(styles);
 }
 
-export function setStyles(element: any, styles: ɵStyleDataMap, formerStyles?: ɵStyleDataMap) {
+export function setStyles(element: any, styles: ɵStyleDataMap, formerStyles?: ɵStyleDataMap): void {
   styles.forEach((val, prop) => {
     const camelProp = dashCaseToCamelCase(prop);
     if (formerStyles && !formerStyles.has(prop)) {
@@ -142,7 +142,7 @@ export function setStyles(element: any, styles: ɵStyleDataMap, formerStyles?: �
   });
 }
 
-export function eraseStyles(element: any, styles: ɵStyleDataMap) {
+export function eraseStyles(element: any, styles: ɵStyleDataMap): void {
   styles.forEach((_, prop) => {
     const camelProp = dashCaseToCamelCase(prop);
     element.style[camelProp] = '';
@@ -163,7 +163,7 @@ export function validateStyleParams(
   value: string | number | null | undefined,
   options: AnimationOptions,
   errors: Error[],
-) {
+): void {
   const params = options.params || {};
   const matches = extractStyleParams(value);
   if (matches.length) {
@@ -220,7 +220,7 @@ export function camelCaseToDashCase(input: string): string {
   return input.replace(/([a-z])([A-Z])/g, '$1-$2').toLowerCase();
 }
 
-export function allowPreviousPlayerStylesMerge(duration: number, delay: number) {
+export function allowPreviousPlayerStylesMerge(duration: number, delay: number): boolean {
   return duration === 0 || delay === 0;
 }
 
@@ -228,7 +228,7 @@ export function balancePreviousStylesIntoKeyframes(
   element: any,
   keyframes: Array<ɵStyleDataMap>,
   previousStyles: ɵStyleDataMap,
-) {
+): ɵStyleDataMap[] {
   if (previousStyles.size && keyframes.length) {
     let startingKeyframe = keyframes[0];
     let missingStyleProps: string[] = [];

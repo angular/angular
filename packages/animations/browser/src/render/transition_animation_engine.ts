@@ -127,7 +127,7 @@ class StateValue {
     }
   }
 
-  absorbOptions(options: AnimationOptions) {
+  absorbOptions(options: AnimationOptions): void {
     const newParams = options.params;
     if (newParams) {
       const oldParams = this.options.params!;
@@ -351,7 +351,7 @@ class AnimationTransitionNamespace {
     return player;
   }
 
-  deregister(name: string) {
+  deregister(name: string): void {
     this._triggers.delete(name);
 
     this._engine.statesByElement.forEach((stateMap) => stateMap.delete(name));
@@ -366,7 +366,7 @@ class AnimationTransitionNamespace {
     });
   }
 
-  clearElementCache(element: any) {
+  clearElementCache(element: any): void {
     this._engine.statesByElement.delete(element);
     this._elementListeners.delete(element);
     const elementPlayers = this._engine.playersByElement.get(element);
@@ -435,7 +435,7 @@ class AnimationTransitionNamespace {
     return false;
   }
 
-  prepareLeaveAnimationListeners(element: any) {
+  prepareLeaveAnimationListeners(element: any): void {
     const listeners = this._elementListeners.get(element);
     const elementStates = this._engine.statesByElement.get(element);
 
@@ -577,7 +577,7 @@ class AnimationTransitionNamespace {
     });
   }
 
-  destroy(context: any) {
+  destroy(context: any): void {
     this.players.forEach((p) => p.destroy());
     this._signalRemovalForInnerTriggers(this.hostElement, context);
   }
@@ -591,11 +591,23 @@ interface QueuedTransition {
 
 export class TransitionAnimationEngine {
   public players: TransitionAnimationPlayer[] = [];
-  public newHostElements = new Map<any, AnimationTransitionNamespace>();
-  public playersByElement = new Map<any, TransitionAnimationPlayer[]>();
-  public playersByQueriedElement = new Map<any, TransitionAnimationPlayer[]>();
-  public statesByElement = new Map<any, Map<string, StateValue>>();
-  public disabledNodes = new Set<any>();
+  public newHostElements: Map<any, AnimationTransitionNamespace> = new Map<
+    any,
+    AnimationTransitionNamespace
+  >();
+  public playersByElement: Map<any, TransitionAnimationPlayer[]> = new Map<
+    any,
+    TransitionAnimationPlayer[]
+  >();
+  public playersByQueriedElement: Map<any, TransitionAnimationPlayer[]> = new Map<
+    any,
+    TransitionAnimationPlayer[]
+  >();
+  public statesByElement: Map<any, Map<string, StateValue>> = new Map<
+    any,
+    Map<string, StateValue>
+  >();
+  public disabledNodes: Set<any> = new Set<any>();
 
   public totalAnimations = 0;
   public totalQueuedPlayers = 0;
@@ -605,12 +617,15 @@ export class TransitionAnimationEngine {
   private _flushFns: (() => any)[] = [];
   private _whenQuietFns: (() => any)[] = [];
 
-  public namespacesByHostElement = new Map<any, AnimationTransitionNamespace>();
+  public namespacesByHostElement: Map<any, AnimationTransitionNamespace> = new Map<
+    any,
+    AnimationTransitionNamespace
+  >();
   public collectedEnterElements: any[] = [];
   public collectedLeaveElements: any[] = [];
 
   // this method is designed to be overridden by the code that uses this engine
-  public onRemovalComplete = (element: any, context: any) => {};
+  public onRemovalComplete = (element: any, context: any): void => {};
 
   /** @internal */
   _onRemovalComplete(element: any, context: any) {
@@ -635,7 +650,7 @@ export class TransitionAnimationEngine {
     return players;
   }
 
-  createNamespace(namespaceId: string, hostElement: any) {
+  createNamespace(namespaceId: string, hostElement: any): AnimationTransitionNamespace {
     const ns = new AnimationTransitionNamespace(namespaceId, hostElement, this);
     if (this.bodyNode && this.driver.containsElement(this.bodyNode, hostElement)) {
       this._balanceNamespaceList(ns, hostElement);
@@ -690,7 +705,7 @@ export class TransitionAnimationEngine {
     return ns;
   }
 
-  register(namespaceId: string, hostElement: any) {
+  register(namespaceId: string, hostElement: any): AnimationTransitionNamespace {
     let ns = this._namespaceLookup[namespaceId];
     if (!ns) {
       ns = this.createNamespace(namespaceId, hostElement);
@@ -698,14 +713,14 @@ export class TransitionAnimationEngine {
     return ns;
   }
 
-  registerTrigger(namespaceId: string, name: string, trigger: AnimationTrigger) {
+  registerTrigger(namespaceId: string, name: string, trigger: AnimationTrigger): void {
     let ns = this._namespaceLookup[namespaceId];
     if (ns && ns.register(name, trigger)) {
       this.totalAnimations++;
     }
   }
 
-  destroy(namespaceId: string, context: any) {
+  destroy(namespaceId: string, context: any): void {
     if (!namespaceId) return;
     this.afterFlush(() => {});
 
@@ -794,11 +809,11 @@ export class TransitionAnimationEngine {
     }
   }
 
-  collectEnterElement(element: any) {
+  collectEnterElement(element: any): void {
     this.collectedEnterElements.push(element);
   }
 
-  markElementAsDisabled(element: any, value: boolean) {
+  markElementAsDisabled(element: any, value: boolean): void {
     if (value) {
       if (!this.disabledNodes.has(element)) {
         this.disabledNodes.add(element);
@@ -834,7 +849,7 @@ export class TransitionAnimationEngine {
     hasAnimation?: boolean,
     context?: any,
     previousTriggersValues?: Map<string, string>,
-  ) {
+  ): void {
     this.collectedLeaveElements.push(element);
     element[REMOVAL_FLAG] = {
       namespaceId,
@@ -879,7 +894,7 @@ export class TransitionAnimationEngine {
     );
   }
 
-  destroyInnerAnimations(containerElement: any) {
+  destroyInnerAnimations(containerElement: any): void {
     let elements = this.driver.query(containerElement, NG_TRIGGER_SELECTOR, true);
     elements.forEach((element) => this.destroyActiveAnimationsForElement(element));
 
@@ -889,7 +904,7 @@ export class TransitionAnimationEngine {
     elements.forEach((element) => this.finishActiveQueriedAnimationOnElement(element));
   }
 
-  destroyActiveAnimationsForElement(element: any) {
+  destroyActiveAnimationsForElement(element: any): void {
     const players = this.playersByElement.get(element);
     if (players) {
       players.forEach((player) => {
@@ -905,7 +920,7 @@ export class TransitionAnimationEngine {
     }
   }
 
-  finishActiveQueriedAnimationOnElement(element: any) {
+  finishActiveQueriedAnimationOnElement(element: any): void {
     const players = this.playersByQueriedElement.get(element);
     if (players) {
       players.forEach((player) => player.finish());
@@ -922,7 +937,7 @@ export class TransitionAnimationEngine {
     });
   }
 
-  processLeaveNode(element: any) {
+  processLeaveNode(element: any): void {
     const details = element[REMOVAL_FLAG] as ElementAnimationState;
     if (details && details.setForRemoval) {
       // this will prevent it from removing it twice
@@ -946,7 +961,7 @@ export class TransitionAnimationEngine {
     });
   }
 
-  flush(microtaskId: number = -1) {
+  flush(microtaskId: number = -1): void {
     let players: AnimationPlayer[] = [];
     if (this.newHostElements.size) {
       this.newHostElements.forEach((ns, element) => this._balanceNamespaceList(ns, element));
@@ -1002,7 +1017,7 @@ export class TransitionAnimationEngine {
     }
   }
 
-  reportError(errors: Error[]) {
+  reportError(errors: Error[]): void {
     throw triggerTransitionsFailed(errors);
   }
 
@@ -1438,11 +1453,11 @@ export class TransitionAnimationEngine {
     return rootPlayers;
   }
 
-  afterFlush(callback: () => any) {
+  afterFlush(callback: () => any): void {
     this._flushFns.push(callback);
   }
 
-  afterFlushAnimationsDone(callback: () => any) {
+  afterFlushAnimationsDone(callback: () => any): void {
     this._whenQuietFns.push(callback);
   }
 
@@ -1648,7 +1663,7 @@ export class TransitionAnimationPlayer implements AnimationPlayer {
     public element: any,
   ) {}
 
-  setRealPlayer(player: AnimationPlayer) {
+  setRealPlayer(player: AnimationPlayer): void {
     if (this._containsRealPlayer) return;
 
     this._player = player;
@@ -1662,15 +1677,15 @@ export class TransitionAnimationPlayer implements AnimationPlayer {
     (this as Writable<this>).queued = false;
   }
 
-  getRealPlayer() {
+  getRealPlayer(): AnimationPlayer {
     return this._player;
   }
 
-  overrideTotalTime(totalTime: number) {
+  overrideTotalTime(totalTime: number): void {
     (this as any).totalTime = totalTime;
   }
 
-  syncPlayerEvents(player: AnimationPlayer) {
+  syncPlayerEvents(player: AnimationPlayer): void {
     const p = this._player as any;
     if (p.triggerCallback) {
       player.onStart(() => p.triggerCallback!('start'));

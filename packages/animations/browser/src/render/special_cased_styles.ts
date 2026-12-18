@@ -47,7 +47,10 @@ export function packageNonAnimatableStyles(
  * `destroy()` is called then all styles will be removed.
  */
 export class SpecialCasedStyles {
-  static initialStylesByElement = /* @__PURE__ */ new WeakMap<any, ɵStyleDataMap>();
+  static initialStylesByElement: WeakMap<any, ɵStyleDataMap> = /* @__PURE__ */ new WeakMap<
+    any,
+    ɵStyleDataMap
+  >();
 
   private _state = SpecialCasedStylesState.Pending;
   private _initialStyles!: ɵStyleDataMap;
@@ -64,7 +67,7 @@ export class SpecialCasedStyles {
     this._initialStyles = initialStyles;
   }
 
-  start() {
+  start(): void {
     if (this._state < SpecialCasedStylesState.Started) {
       if (this._startStyles) {
         setStyles(this._element, this._startStyles, this._initialStyles);
@@ -73,7 +76,7 @@ export class SpecialCasedStyles {
     }
   }
 
-  finish() {
+  finish(): void {
     this.start();
     if (this._state < SpecialCasedStylesState.Finished) {
       setStyles(this._element, this._initialStyles);
@@ -85,7 +88,7 @@ export class SpecialCasedStyles {
     }
   }
 
-  destroy() {
+  destroy(): void {
     this.finish();
     if (this._state < SpecialCasedStylesState.Destroyed) {
       SpecialCasedStyles.initialStylesByElement.delete(this._element);

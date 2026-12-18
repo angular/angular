@@ -620,7 +620,10 @@ export class AnimationAstBuilderContext {
   public currentQuerySelector: string | null = null;
   public currentAnimateTimings: TimingAst | null = null;
   public currentTime: number = 0;
-  public collectedStyles = new Map<string, Map<string, StyleTimeTuple>>();
+  public collectedStyles: Map<string, Map<string, StyleTimeTuple>> = new Map<
+    string,
+    Map<string, StyleTimeTuple>
+  >();
   public options: AnimationOptions | null = null;
   public unsupportedCSSPropertiesFound: Set<string> = new Set<string>();
   constructor(public errors: Error[]) {}

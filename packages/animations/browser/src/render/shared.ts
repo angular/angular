@@ -89,7 +89,7 @@ export function listenOnPlayer(
   eventName: string,
   event: AnimationEvent | undefined,
   callback: (event: any) => any,
-) {
+): void {
   switch (eventName) {
     case 'start':
       player.onStart(() => callback(event && copyAnimationEvent(event, 'start', player)));
@@ -138,7 +138,7 @@ export function makeAnimationEvent(
   return {element, triggerName, fromState, toState, phaseName, totalTime, disabled: !!disabled};
 }
 
-export function getOrSetDefaultValue<T, V>(map: Map<T, V>, key: T, defaultValue: V) {
+export function getOrSetDefaultValue<T, V>(map: Map<T, V>, key: T, defaultValue: V): V {
   let value = map.get(key);
   if (!value) {
     map.set(key, (value = defaultValue));

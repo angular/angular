@@ -54,7 +54,7 @@ export class AnimationRendererFactory implements RendererFactory2 {
     return new AnimationRenderer(this, namespaceId, delegate, this.engine);
   }
 
-  begin() {
+  begin(): void {
     this._cdRecurDepth++;
     if (this.delegate.begin) {
       this.delegate.begin();
@@ -89,7 +89,7 @@ export class AnimationRendererFactory implements RendererFactory2 {
     animationCallbacksBuffer.push([fn, data]);
   }
 
-  end() {
+  end(): void {
     this._cdRecurDepth--;
 
     // this is to prevent animations from running twice when an inner
@@ -113,7 +113,7 @@ export class AnimationRendererFactory implements RendererFactory2 {
    * Used during HMR to clear any cached data about a component.
    * @param componentId ID of the component that is being replaced.
    */
-  protected componentReplaced(componentId: string) {
+  protected componentReplaced(componentId: string): void {
     // Flush the engine since the renderer destruction waits for animations to be done.
     this.engine.flush();
     (this.delegate as {componentReplaced?: (id: string) => void}).componentReplaced?.(componentId);

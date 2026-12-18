@@ -14,7 +14,7 @@ export class ElementInstructionMap {
     return this._map.get(element) || [];
   }
 
-  append(element: any, instructions: AnimationTimelineInstruction[]) {
+  append(element: any, instructions: AnimationTimelineInstruction[]): void {
     let existingInstructions = this._map.get(element);
     if (!existingInstructions) {
       this._map.set(element, (existingInstructions = []));
@@ -26,7 +26,7 @@ export class ElementInstructionMap {
     return this._map.has(element);
   }
 
-  clear() {
+  clear(): void {
     this._map.clear();
   }
 }
