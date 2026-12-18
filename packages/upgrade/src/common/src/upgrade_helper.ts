@@ -126,7 +126,7 @@ export class UpgradeHelper {
     }
   }
 
-  buildController(controllerType: IController, $scope: IScope) {
+  buildController(controllerType: IController, $scope: IScope): any {
     // TODO: Document that we do not pre-assign bindings on the controller instance.
     // Quoted properties below so that this code can be optimized with Closure Compiler.
     const locals = {'$scope': $scope, '$element': this.$element};
@@ -146,7 +146,7 @@ export class UpgradeHelper {
     return this.compileHtml(template);
   }
 
-  onDestroy($scope: IScope, controllerInstance?: any) {
+  onDestroy($scope: IScope, controllerInstance?: any): void {
     if (controllerInstance && isFunction(controllerInstance.$onDestroy)) {
       controllerInstance.$onDestroy();
     }
@@ -253,7 +253,9 @@ export class UpgradeHelper {
     return attachChildrenFn;
   }
 
-  resolveAndBindRequiredControllers(controllerInstance: IControllerInstance | null) {
+  resolveAndBindRequiredControllers(
+    controllerInstance: IControllerInstance | null,
+  ): SingleOrListOrMap<IControllerInstance> | null {
     const directiveRequire = this.getDirectiveRequire();
     const requiredControllers = this.resolveRequire(directiveRequire);
 

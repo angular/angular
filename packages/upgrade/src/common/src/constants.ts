@@ -31,7 +31,7 @@ export const LAZY_MODULE_REF = '$$angularLazyModuleRef';
 export const NG_ZONE_KEY = '$$angularNgZone';
 export const UPGRADE_APP_TYPE_KEY = '$$angularUpgradeAppType';
 
-export const REQUIRE_INJECTOR = '?^^' + INJECTOR_KEY;
+export const REQUIRE_INJECTOR: string = '?^^' + INJECTOR_KEY;
 export const REQUIRE_NG_MODEL = '?ngModel';
 
 export const UPGRADE_MODULE_NAME = '$$UpgradeModule';

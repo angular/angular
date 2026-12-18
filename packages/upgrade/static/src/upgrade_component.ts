@@ -124,7 +124,7 @@ export class UpgradeComponent implements OnInit, OnChanges, DoCheck, OnDestroy {
   }
 
   /** @docs-private */
-  ngOnInit() {
+  ngOnInit(): void {
     // Collect contents and compile template
     const attachChildNodes: ɵangular1.ILinkFn | undefined = this.helper.prepareTransclusion();
     const linkFn = this.helper.compileTemplate();
@@ -216,7 +216,7 @@ export class UpgradeComponent implements OnInit, OnChanges, DoCheck, OnDestroy {
   }
 
   /** @docs-private */
-  ngOnChanges(changes: SimpleChanges) {
+  ngOnChanges(changes: SimpleChanges): void {
     if (!this.bindingDestination) {
       this.pendingChanges = changes;
     } else {
@@ -225,7 +225,7 @@ export class UpgradeComponent implements OnInit, OnChanges, DoCheck, OnDestroy {
   }
 
   /** @docs-private */
-  ngDoCheck() {
+  ngDoCheck(): void {
     const twoWayBoundProperties = this.bindings.twoWayBoundProperties;
     const twoWayBoundLastValues = this.bindings.twoWayBoundLastValues;
     const propertyToOutputMap = this.bindings.propertyToOutputMap;
@@ -245,7 +245,7 @@ export class UpgradeComponent implements OnInit, OnChanges, DoCheck, OnDestroy {
   }
 
   /** @docs-private */
-  ngOnDestroy() {
+  ngOnDestroy(): void {
     if (ɵutil.isFunction(this.unregisterDoCheckWatcher)) {
       this.unregisterDoCheckWatcher();
     }

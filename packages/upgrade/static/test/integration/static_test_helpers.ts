@@ -16,7 +16,7 @@ export function bootstrap(
   Ng2Module: Type<{}>,
   element: Element,
   ng1Module: angular.IModule,
-) {
+): Promise<UpgradeModule> {
   // We bootstrap the Angular module first; then when it is ready (async) we bootstrap the AngularJS
   // module on the bootstrap element (also ensuring that AngularJS errors will fail the test).
   return platform.bootstrapModule(Ng2Module).then((ref) => {
@@ -39,12 +39,12 @@ export function bootstrap(
   });
 }
 
-export function $apply(adapter: UpgradeModule, exp: angular.Ng1Expression) {
+export function $apply(adapter: UpgradeModule, exp: angular.Ng1Expression): void {
   const $rootScope = adapter.$injector.get($ROOT_SCOPE) as angular.IRootScopeService;
   $rootScope.$apply(exp);
 }
 
-export function $digest(adapter: UpgradeModule) {
+export function $digest(adapter: UpgradeModule): void {
   const $rootScope = adapter.$injector.get($ROOT_SCOPE) as angular.IRootScopeService;
   $rootScope.$digest();
 }

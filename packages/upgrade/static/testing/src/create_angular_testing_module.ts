@@ -14,7 +14,7 @@ import {UpgradeAppType} from '../../../src/common/src/util';
 let $injector: angular.IInjectorService | null = null;
 let injector: Injector;
 
-export function $injectorFactory() {
+export function $injectorFactory(): angular.IInjectorService | null {
   return $injector;
 }
 
