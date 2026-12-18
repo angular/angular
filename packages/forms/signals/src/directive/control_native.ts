@@ -11,6 +11,7 @@ import {
   type WritableSignal,
 } from '@angular/core';
 import type {ValidationError} from '../api/rules';
+import type {FieldState} from '../api/types';
 import {createParser} from '../util/parser';
 import {
   bindingUpdated,
@@ -43,12 +44,25 @@ export function nativeControlCreate(
   let updateMode = false;
   const input = parent.nativeFormElement;
 
+  // The value last read from this control, kept until the next update pass. The control already
+  // shows it, possibly as unfinished text (`60.`) that writing the value back would destroy.
+  // An edit is never `undefined`.
+  let ownEditValue: unknown;
+  // The field that edit was made in. Kept after the update pass if the write was skipped, as the
+  // text has to be replaced once the control is bound to another field, even one of equal value.
+  let ownEditState: FieldState<unknown> | undefined;
+
   // TODO: (perf) ok to always create this?
   const parser = createParser(
     // Read from the model value
     () => parent.state().value(),
     // Write to the buffered "control value"
-    (rawValue: unknown) => parent.state().controlValue.set(rawValue),
+    (rawValue: unknown) => {
+      const state = parent.state();
+      ownEditState = state;
+      ownEditValue = rawValue;
+      state.controlValue.set(rawValue);
+    },
     // Our parse function doesn't care about the raw value that gets passed in,
     // It just reads the newly parsed value directly off the input element.
     (_rawValue: unknown) => getNativeControlValue(input, parent.state().value, validityMonitor),
@@ -57,6 +71,8 @@ export function nativeControlCreate(
   parseErrorsSource.set(parser.errors);
   parent.onReset = () => {
     parser.reset();
+    ownEditState = undefined;
+    ownEditValue = undefined;
     const value = parent.state().value();
     bindings['controlValue'] = value;
     setNativeControlValue(input, value);
@@ -133,8 +149,18 @@ export function nativeControlCreate(
     const radioValueChanged =
       input.type === 'radio' && bindingUpdated(bindings, 'radioValue', input.value);
 
-    if (controlValueChanged || radioValueChanged) {
+    const hasEdit = ownEditValue !== undefined;
+    const isOwnEdit = hasEdit && ownEditState === state && Object.is(ownEditValue, controlValue);
+    // With a new edit the state may differ only because the app rebuilt the model in response, so
+    // the text is left alone unless the value changed.
+    const showsOtherField = !hasEdit && ownEditState !== undefined && ownEditState !== state;
+    ownEditValue = undefined;
+
+    if ((controlValueChanged && !isOwnEdit) || radioValueChanged || showsOtherField) {
+      ownEditState = undefined;
       setNativeControlValue(input, controlValue);
+    } else if (hasEdit && !controlValueChanged) {
+      ownEditState = undefined;
     }
 
     updateMode = true;
