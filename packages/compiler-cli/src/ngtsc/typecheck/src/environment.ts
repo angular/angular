@@ -84,7 +84,7 @@ export class Environment extends ReferenceEmitEnvironment {
         fnName,
         body: true,
         fields: {
-          inputs: dir.inputs,
+          inputs: dir.typeCtorInputs,
           // TODO: support queries
         },
         coercedInputFields: dir.coercedInputFields,

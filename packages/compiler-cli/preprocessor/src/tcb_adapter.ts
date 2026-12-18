@@ -464,6 +464,26 @@ function declarationToMetadata(
   const moduleName = isLocal ? null : (decl.ref.typecheckImport?.specifier ?? null);
   const symbolName = isLocal ? decl.name : (decl.ref.typecheckImport?.symbol ?? decl.name);
   const fields = decl.flattenedFields ?? decl.fields ?? [];
+  const inputs = (() => {
+    const inputsList: nga.InputMetadata[] = [];
+    const coercions = new Set<string>();
+    for (const f of fields) {
+      if (f.kind === 'input' && f.input) {
+        inputsList.push(f.input);
+      } else if (f.kind === 'coercion' && f.coercion) {
+        coercions.add(f.coercion);
+      }
+    }
+    for (const i of inputsList) {
+      if (coercions.has(i.name)) {
+        i.isCoerced = true;
+      }
+    }
+    // `content` is the consumer file's text and transform spans index into the declaring
+    // file, so the raw type is only usable when both are the same file and the TCB is
+    // inlined into it.
+    return createInputPropertyMapping(inputsList, isInlinedSameFile ? content : undefined);
+  })();
 
   const meta: TcbDirectiveMetadata = {
     matchSource: MatchSource.Selector,
@@ -489,26 +509,8 @@ function declarationToMetadata(
     preserveWhitespaces: false,
     exportAs: decl.exportAs || null,
     typeParameters: mapTypeParameters(decl.typeParameters) ?? null,
-    inputs: (() => {
-      const inputsList: nga.InputMetadata[] = [];
-      const coercions = new Set<string>();
-      for (const f of fields) {
-        if (f.kind === 'input' && f.input) {
-          inputsList.push(f.input);
-        } else if (f.kind === 'coercion' && f.coercion) {
-          coercions.add(f.coercion);
-        }
-      }
-      for (const i of inputsList) {
-        if (coercions.has(i.name)) {
-          i.isCoerced = true;
-        }
-      }
-      // `content` is the consumer file's text and transform spans index into the declaring
-      // file, so the raw type is only usable when both are the same file and the TCB is
-      // inlined into it.
-      return createInputPropertyMapping(inputsList, isInlinedSameFile ? content : undefined);
-    })(),
+    inputs,
+    typeCtorInputs: inputs,
     outputs: (() => {
       const outputsList: nga.OutputMetadata[] = [];
       for (const f of fields) {

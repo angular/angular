@@ -29,6 +29,7 @@ export interface TypeCheckableDirectiveMeta extends DirectiveMeta, DirectiveType
   ref: Reference<ClassDeclaration>;
   queries: string[];
   inputs: ClassPropertyMapping<InputMapping>;
+  unfilteredInputs?: ClassPropertyMapping<InputMapping>;
   outputs: ClassPropertyMapping;
   isStandalone: boolean;
   hostDirectives: HostDirectiveMeta[] | null;

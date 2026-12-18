@@ -473,6 +473,8 @@ function toDirectiveMetadata(
         : {...input};
   }
 
+  const inputMapping = ClassPropertyMapping.fromMappedObject<TcbInputMapping>(inputs);
+
   return {
     ref: createReference(decl.name),
     name: decl.name,
@@ -487,7 +489,8 @@ function toDirectiveMetadata(
     preserveWhitespaces: decl.preserveWhitespaces ?? false,
     matchSource,
     typeParameters: toTcbTypeParameters(decl.typeParameters ?? DEFAULT_TYPE_PARAMETERS),
-    inputs: ClassPropertyMapping.fromMappedObject<TcbInputMapping>(inputs),
+    inputs: inputMapping,
+    typeCtorInputs: inputMapping,
     outputs: ClassPropertyMapping.fromMappedObject(decl.outputs ?? {}),
     requiresInlineTypeCtor: decl.requiresInlineTypeCtor ?? false,
     ngTemplateGuards: decl.ngTemplateGuards ?? [],
