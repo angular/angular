@@ -8,6 +8,7 @@
 
 import {getHtmlTagDefinition} from '../../src/ml_parser/html_tags';
 import {tokenize, TokenizeOptions, TokenizeResult} from '../../src/ml_parser/lexer';
+import {TagContentType} from '../../src/ml_parser/tags';
 import {Token, TokenType} from '../../src/ml_parser/tokens';
 import {ParseError, ParseLocation, ParseSourceFile, ParseSourceSpan} from '../../src/parse_util';
 
@@ -395,6 +396,34 @@ describe('HtmlLexer', () => {
           [TokenType.TEXT, 'test'],
           [TokenType.TAG_CLOSE, '', 'f'],
           [TokenType.TAG_CLOSE, 'svg', 'title'],
+          [TokenType.EOF],
+        ]);
+      });
+
+      it('should parse an uppercase SVG <title> tag with children', () => {
+        expect(tokenizeAndHumanizeParts(`<SVG:title><f>test</f></SVG:title>`)).toEqual([
+          [TokenType.TAG_OPEN_START, 'SVG', 'title'],
+          [TokenType.TAG_OPEN_END],
+          [TokenType.TAG_OPEN_START, '', 'f'],
+          [TokenType.TAG_OPEN_END],
+          [TokenType.TEXT, 'test'],
+          [TokenType.TAG_CLOSE, '', 'f'],
+          [TokenType.TAG_CLOSE, 'SVG', 'title'],
+          [TokenType.EOF],
+        ]);
+      });
+
+      it('should treat <constructor:title> as escapable raw text instead of hitting Object.prototype', () => {
+        const titleDef = getHtmlTagDefinition('title');
+        expect(titleDef.getContentType('SVG')).toBe(TagContentType.PARSABLE_DATA);
+        expect(titleDef.getContentType('constructor')).toBe(TagContentType.ESCAPABLE_RAW_TEXT);
+        expect(titleDef.getContentType('__proto__')).toBe(TagContentType.ESCAPABLE_RAW_TEXT);
+
+        expect(tokenizeAndHumanizeParts(`<constructor:title><f>test</f></title>`)).toEqual([
+          [TokenType.TAG_OPEN_START, 'constructor', 'title'],
+          [TokenType.TAG_OPEN_END],
+          [TokenType.ESCAPABLE_RAW_TEXT, '<f>test</f>'],
+          [TokenType.TAG_CLOSE, 'constructor', 'title'],
           [TokenType.EOF],
         ]);
       });
