@@ -19,6 +19,7 @@ import {
   InjectionToken,
   Injector,
   input,
+  InputSignal,
   Renderer2,
   ɵRuntimeError as RuntimeError,
   type Signal,
@@ -76,9 +77,9 @@ export interface FormFieldBindingOptions {
  * @category control
  * @publicApi 22.0
  */
-export const FORM_FIELD = new InjectionToken<FormField<unknown>>(
-  typeof ngDevMode !== 'undefined' && ngDevMode ? 'FORM_FIELD' : '',
-);
+export const FORM_FIELD: InjectionToken<FormField<unknown>> = new InjectionToken<
+  FormField<unknown>
+>(typeof ngDevMode !== 'undefined' && ngDevMode ? 'FORM_FIELD' : '');
 
 /**
  * Binds a form `FieldTree` to a UI control that edits it. A UI control can be one of several things:
@@ -118,12 +119,14 @@ export class FormField<T> {
   /**
    * The field to bind to the underlying form control.
    */
-  readonly field = input.required<Field<T>>({alias: 'formField'});
+  readonly field: InputSignal<Field<T>> = input.required<Field<T>>({alias: 'formField'});
 
   /**
    * `FieldState` for the currently bound field.
    */
-  readonly state = computed<FieldState<T>>(() => this.field()());
+  readonly state: Signal<FieldState<T, string | number>> = computed<FieldState<T>>(() =>
+    this.field()(),
+  );
 
   /** @internal */
   readonly renderer = inject(Renderer2);
@@ -134,12 +137,12 @@ export class FormField<T> {
   /**
    * The node injector for the DOM element hosting this field binding.
    */
-  readonly injector = inject(Injector);
+  readonly injector: Injector = inject(Injector);
 
   /**
    * The DOM element hosting this field binding.
    */
-  readonly element = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  readonly element: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
 
   // Compute some helper booleans about the type of element we're sitting on.
   private readonly elementIsNativeFormElement = isNativeFormElement(this.element);
@@ -193,7 +196,7 @@ export class FormField<T> {
   );
 
   /** Errors associated with this form field. */
-  readonly errors = computed(
+  readonly errors: Signal<ValidationError.WithFieldTree[]> = computed(
     () =>
       this.state()
         .errors()
@@ -371,14 +374,6 @@ export class FormField<T> {
   }
 
   /**
-   * The presence of this symbol tells the template type-checker that this directive is a control
-   * directive and should be type-checked as such. We don't use the `ɵngControlCreate` method below
-   * as it's marked internal and removed from the public API. A symbol is used instead to avoid
-   * polluting the public API with the marker.
-   */
-  readonly [ɵNgFieldDirective]!: true;
-
-  /**
    * Internal control directive creation lifecycle hook.
    *
    * The presence of this method tells the compiler to install `ɵɵControlFeature`, which will
@@ -442,4 +437,14 @@ export class FormField<T> {
         return false;
     }
   }
+}
+
+export interface FormField<T> {
+  /**
+   * The presence of this symbol tells the template type-checker that this directive is a control
+   * directive and should be type-checked as such. We don't use the `ɵngControlCreate` method below
+   * as it's marked internal and removed from the public API. A symbol is used instead to avoid
+   * polluting the public API with the marker.
+   */
+  readonly [ɵNgFieldDirective]: true;
 }

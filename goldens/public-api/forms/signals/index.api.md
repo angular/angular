@@ -179,10 +179,9 @@ export interface FormCheckboxControl extends FormUiControl<boolean> {
 
 // @public
 export class FormField<T> {
-    readonly [ɵNgFieldDirective]: true;
     readonly element: HTMLElement;
     readonly errors: Signal<ValidationError.WithFieldTree[]>;
-    readonly field: i0.InputSignal<Field<T>>;
+    readonly field: InputSignal<Field<T>>;
     focus(options?: FocusOptions): void;
     readonly injector: Injector;
     registerAsBinding(bindingOptions?: FormFieldBindingOptions): void;
@@ -192,6 +191,11 @@ export class FormField<T> {
     static ɵdir: i0.ɵɵDirectiveDeclaration<FormField<any>, "[formField]", ["formField"], { "field": { "alias": "formField"; "required": true; "isSignal": true; }; }, {}, never, never, true, never>;
     // (undocumented)
     static ɵfac: i0.ɵɵFactoryDeclaration<FormField<any>, never>;
+}
+
+// @public (undocumented)
+export interface FormField<T> {
+    readonly [ɵNgFieldDirective]: true;
 }
 
 // @public
