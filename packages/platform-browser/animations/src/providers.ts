@@ -46,11 +46,11 @@ export class InjectableAnimationEngine extends AnimationEngine implements OnDest
   }
 }
 
-export function instantiateDefaultStyleNormalizer() {
+export function instantiateDefaultStyleNormalizer(): WebAnimationsStyleNormalizer {
   return new WebAnimationsStyleNormalizer();
 }
 
-export function instantiateRendererFactory() {
+export function instantiateRendererFactory(): AnimationRendererFactory {
   return new AnimationRendererFactory(
     inject(DomRendererFactory2),
     inject(AnimationEngine),

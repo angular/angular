@@ -51,8 +51,8 @@ const SOURCEMAP_URL_REGEXP = /\/\*#\s*sourceMappingURL=([^\s*]+)\s*\*\//;
 const PROTOCOL_REGEXP = /^https?:/;
 
 export const COMPONENT_VARIABLE = '%COMP%';
-export const HOST_ATTR = `_nghost-${COMPONENT_VARIABLE}`;
-export const CONTENT_ATTR = `_ngcontent-${COMPONENT_VARIABLE}`;
+export const HOST_ATTR: '_nghost-%COMP%' = `_nghost-${COMPONENT_VARIABLE}`;
+export const CONTENT_ATTR: '_ngcontent-%COMP%' = `_ngcontent-${COMPONENT_VARIABLE}`;
 
 /**
  * The default value for the `REMOVE_STYLES_ON_COMPONENT_DESTROY` DI token.
@@ -66,12 +66,13 @@ const REMOVE_STYLES_ON_COMPONENT_DESTROY_DEFAULT = true;
  * By default, the value is set to `true`.
  * @publicApi
  */
-export const REMOVE_STYLES_ON_COMPONENT_DESTROY = new InjectionToken<boolean>(
-  typeof ngDevMode !== 'undefined' && ngDevMode ? 'RemoveStylesOnCompDestroy' : '',
-  {
-    factory: () => REMOVE_STYLES_ON_COMPONENT_DESTROY_DEFAULT,
-  },
-);
+export const REMOVE_STYLES_ON_COMPONENT_DESTROY: InjectionToken<boolean> =
+  new InjectionToken<boolean>(
+    typeof ngDevMode !== 'undefined' && ngDevMode ? 'RemoveStylesOnCompDestroy' : '',
+    {
+      factory: () => REMOVE_STYLES_ON_COMPONENT_DESTROY_DEFAULT,
+    },
+  );
 
 /**
  * An injection token that allows an application to configure a prefix to be used for all
@@ -79,7 +80,7 @@ export const REMOVE_STYLES_ON_COMPONENT_DESTROY = new InjectionToken<boolean>(
  *
  * Typically set via {@link provideCssVarNamespacing}.
  */
-export const CSS_VAR_NAMESPACE = new InjectionToken<string>(
+export const CSS_VAR_NAMESPACE: InjectionToken<string> = new InjectionToken<string>(
   typeof ngDevMode !== 'undefined' && ngDevMode ? 'CSS_VAR_NAMESPACE' : '',
 );
 
@@ -288,7 +289,7 @@ export class DomRendererFactory2 implements RendererFactory2, OnDestroy {
     return renderer;
   }
 
-  ngOnDestroy() {
+  ngOnDestroy(): void {
     this.rendererByCompId.clear();
   }
 
@@ -296,7 +297,7 @@ export class DomRendererFactory2 implements RendererFactory2, OnDestroy {
    * Used during HMR to clear any cached data about a component.
    * @param componentId ID of the component that is being replaced.
    */
-  protected componentReplaced(componentId: string) {
+  protected componentReplaced(componentId: string): void {
     this.rendererByCompId.delete(componentId);
   }
 }

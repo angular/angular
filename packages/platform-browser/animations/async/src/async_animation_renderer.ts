@@ -54,10 +54,12 @@ export class AsyncAnimationRendererFactory implements OnDestroy, RendererFactory
     private delegate: RendererFactory2,
     private zone: NgZone,
     private animationType: 'animations' | 'noop',
-    private moduleImpl?: Promise<{
-      ɵcreateEngine: (type: 'animations' | 'noop', doc: Document) => AnimationEngine;
-      ɵAnimationRendererFactory: typeof AnimationRendererFactory;
-    }>,
+    private moduleImpl?:
+      | Promise<{
+          ɵcreateEngine: (type: 'animations' | 'noop', doc: Document) => AnimationEngine;
+          ɵAnimationRendererFactory: typeof AnimationRendererFactory;
+        }>
+      | undefined,
   ) {}
 
   /** @docs-private */
@@ -173,7 +175,7 @@ export class AsyncAnimationRendererFactory implements OnDestroy, RendererFactory
    * Used during HMR to clear any cached data about a component.
    * @param componentId ID of the component that is being replaced.
    */
-  protected componentReplaced(componentId: string) {
+  protected componentReplaced(componentId: string): void {
     // Flush the engine since the renderer destruction waits for animations to be done.
     this._engine?.flush();
     (this.delegate as {componentReplaced?: (id: string) => void}).componentReplaced?.(componentId);
@@ -187,11 +189,11 @@ export class AsyncAnimationRendererFactory implements OnDestroy, RendererFactory
 export class DynamicDelegationRenderer implements Renderer2 {
   // List of callbacks that need to be replayed on the animation renderer once its loaded
   private replay: ((renderer: Renderer2) => void)[] | null = [];
-  readonly ɵtype = AnimationRendererType.Delegated;
+  readonly ɵtype: AnimationRendererType.Delegated = AnimationRendererType.Delegated;
 
   constructor(private delegate: Renderer2) {}
 
-  use(impl: Renderer2) {
+  use(impl: Renderer2): void {
     this.delegate = impl;
 
     if (this.replay !== null) {
@@ -215,7 +217,7 @@ export class DynamicDelegationRenderer implements Renderer2 {
     this.delegate.destroy();
   }
 
-  createElement(name: string, namespace?: string | null) {
+  createElement(name: string, namespace?: string | null): any {
     return this.delegate.createElement(name, namespace);
   }
 
@@ -324,6 +326,7 @@ export class DynamicDelegationRenderer implements Renderer2 {
  *
  * Private token for investigation purposes
  */
-export const ɵASYNC_ANIMATION_LOADING_SCHEDULER_FN = new InjectionToken<<T>(loadFn: () => T) => T>(
-  typeof ngDevMode !== 'undefined' && ngDevMode ? 'async_animation_loading_scheduler_fn' : '',
-);
+export const ɵASYNC_ANIMATION_LOADING_SCHEDULER_FN: InjectionToken<<T>(loadFn: () => T) => T> =
+  new InjectionToken<<T>(loadFn: () => T) => T>(
+    typeof ngDevMode !== 'undefined' && ngDevMode ? 'async_animation_loading_scheduler_fn' : '',
+  );

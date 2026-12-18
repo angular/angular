@@ -6,7 +6,7 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 import {NgIf} from '@angular/common';
-import {Component, Renderer2, signal, ViewEncapsulation} from '@angular/core';
+import {Component, Renderer2, signal, ViewEncapsulation, WritableSignal} from '@angular/core';
 import {ComponentFixture, TestBed} from '@angular/core/testing';
 import {isNode} from '@angular/private/testing';
 import {expect} from '@angular/private/testing/matchers';
@@ -785,7 +785,7 @@ class TestCmp {
   imports: [NgIf, CmpEncapsulationEmulated, CmpEncapsulationNone],
 })
 export class SomeAppForCleanUp {
-  componentOneInstanceHidden = signal(false);
-  componentTwoInstanceHidden = signal(false);
-  showEmulatedComponents = signal(true);
+  componentOneInstanceHidden: WritableSignal<boolean> = signal(false);
+  componentTwoInstanceHidden: WritableSignal<boolean> = signal(false);
+  showEmulatedComponents: WritableSignal<boolean> = signal(true);
 }

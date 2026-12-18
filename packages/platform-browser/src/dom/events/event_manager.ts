@@ -28,9 +28,9 @@ import {DomEventsPlugin} from './dom_events';
  *
  * @publicApi
  */
-export const EVENT_MANAGER_PLUGINS = new InjectionToken<EventManagerPlugin[]>(
-  typeof ngDevMode !== 'undefined' && ngDevMode ? 'EventManagerPlugins' : '',
-);
+export const EVENT_MANAGER_PLUGINS: InjectionToken<EventManagerPlugin[]> = new InjectionToken<
+  EventManagerPlugin[]
+>(typeof ngDevMode !== 'undefined' && ngDevMode ? 'EventManagerPlugins' : '');
 
 /**
  * An injectable service that provides event management for Angular

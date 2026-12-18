@@ -207,7 +207,7 @@ export function provideProtractorTestingSupport(
   ];
 }
 
-export function initDomAdapter() {
+export function initDomAdapter(): void {
   BrowserDomAdapter.makeCurrent();
 }
 
