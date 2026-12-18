@@ -6,6 +6,7 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
+import type {Injector} from '@angular/core';
 import type {FieldNodeOptions} from './structure';
 
 /** A shortCircuit function for reduceChildren that short-circuits if the value is false. */
@@ -25,7 +26,7 @@ export function cast<T>(value: unknown): asserts value is T {}
  * A helper method allowing to get injector regardless of the options type.
  * @param options
  */
-export function getInjectorFromOptions(options: FieldNodeOptions) {
+export function getInjectorFromOptions(options: FieldNodeOptions): Injector {
   if (options.kind === 'root') {
     return options.fieldManager.injector;
   }

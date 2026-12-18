@@ -45,7 +45,7 @@ function _isAndroid(): boolean {
  * the "compositionend" event occurs.
  * @publicApi
  */
-export const COMPOSITION_BUFFER_MODE = new InjectionToken<boolean>(
+export const COMPOSITION_BUFFER_MODE: InjectionToken<boolean> = new InjectionToken<boolean>(
   typeof ngDevMode !== 'undefined' && ngDevMode ? 'CompositionEventMode' : '',
 );
 

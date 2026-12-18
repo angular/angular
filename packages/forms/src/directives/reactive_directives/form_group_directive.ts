@@ -60,7 +60,7 @@ export class FormGroupDirective extends AbstractFormDirective {
    * @description
    * Emits an event when the form submission has been triggered.
    */
-  @Output() override ngSubmit = new EventEmitter();
+  @Output() override ngSubmit: EventEmitter<any> = new EventEmitter();
 
   /**
    * @description

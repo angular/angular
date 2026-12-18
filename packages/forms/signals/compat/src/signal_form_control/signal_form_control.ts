@@ -94,8 +94,9 @@ export class SignalFormControl<T> extends AbstractControl {
   private pendingParentNotifications = 0;
   private readonly onChangeCallbacks: Array<(value?: any, emitModelEvent?: boolean) => void> = [];
   private readonly onDisabledChangeCallbacks: Array<(isDisabled: boolean) => void> = [];
-  override readonly valueChanges = new EventEmitter<T>();
-  override readonly statusChanges = new EventEmitter<FormControlStatus>();
+  override readonly valueChanges: EventEmitter<T> = new EventEmitter<T>();
+  override readonly statusChanges: EventEmitter<FormControlStatus> =
+    new EventEmitter<FormControlStatus>();
   /**
    * The `touched` and `dirty` state already handled for the parent, either propagated or skipped
    * with `onlySelf`. The effects only propagate changes that differ from it.

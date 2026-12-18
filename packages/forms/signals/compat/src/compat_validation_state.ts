@@ -56,13 +56,13 @@ export class CompatValidationState implements ValidationState {
   errorSummary: Signal<ValidationError.WithFieldTree[]> = EMPTY_ARRAY_SIGNAL;
 
   // Those are irrelevant for compat mode, as it has no children
-  rawSyncTreeErrors = EMPTY_ARRAY_SIGNAL;
-  syncErrors = EMPTY_ARRAY_SIGNAL;
-  rawAsyncErrors = EMPTY_ARRAY_SIGNAL;
+  rawSyncTreeErrors: Signal<never[]> = EMPTY_ARRAY_SIGNAL;
+  syncErrors: Signal<never[]> = EMPTY_ARRAY_SIGNAL;
+  rawAsyncErrors: Signal<never[]> = EMPTY_ARRAY_SIGNAL;
 
   // Compat fields can't have validation rules applied to them; however, there are other
   // features that depend on this property, such as `markAsTouched()`.
-  readonly shouldSkipValidation = computed(
+  readonly shouldSkipValidation: Signal<boolean> = computed(
     () => this.node.hidden() || this.node.disabled() || this.node.readonly(),
   );
 

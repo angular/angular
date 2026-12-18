@@ -263,7 +263,7 @@ export class FieldValidationState implements ValidationState {
   /**
    * The combined set of all errors that currently apply to this field.
    */
-  readonly errors = computed(
+  readonly errors: Signal<ValidationError.WithFieldTree[]> = computed(
     () => [
       ...this.parseErrors(),
       ...this.syncErrors(),
@@ -272,7 +272,7 @@ export class FieldValidationState implements ValidationState {
     {equal: shallowArrayEquals},
   );
 
-  readonly errorSummary = computed(
+  readonly errorSummary: Signal<ValidationError.WithFieldTree[]> = computed(
     () => {
       const errors = this.node.structure.reduceChildren(this.errors(), (child, result) => [
         ...result,
@@ -290,7 +290,7 @@ export class FieldValidationState implements ValidationState {
   /**
    * Whether this field has any asynchronous validators still pending.
    */
-  readonly pending = computed(() =>
+  readonly pending: Signal<boolean> = computed(() =>
     this.node.structure.reduceChildren(
       this.asyncErrors().includes('pending'),
       (child, value) => value || child.validationState.pending(),
@@ -345,7 +345,7 @@ export class FieldValidationState implements ValidationState {
    * Note: `!valid()` is *not* the same as `invalid()`. Both `valid()` and `invalid()` can be false
    * if there are currently no errors, but validators are still pending.
    */
-  readonly valid = computed(() => this.status() === 'valid');
+  readonly valid: Signal<boolean> = computed(() => this.status() === 'valid');
 
   /**
    * Whether the field is considered invalid.
@@ -357,13 +357,13 @@ export class FieldValidationState implements ValidationState {
    * Note: `!invalid()` is *not* the same as `valid()`. Both `valid()` and `invalid()` can be false
    * if there are currently no errors, but validators are still pending.
    */
-  readonly invalid = computed(() => this.status() === 'invalid');
+  readonly invalid: Signal<boolean> = computed(() => this.status() === 'invalid');
 
   /**
    * Indicates whether validation should be skipped for this field because it is hidden, disabled,
    * or readonly.
    */
-  readonly shouldSkipValidation = computed(
+  readonly shouldSkipValidation: Signal<boolean> = computed(
     () =>
       this.node.hidden() ||
       this.node.disabled() ||

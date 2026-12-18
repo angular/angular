@@ -33,7 +33,7 @@ export type BaseValidatorConfig<TValue, TPathKind extends PathKind = PathKind.Ro
     };
 
 /** Gets the length or size of the given value. */
-export function getLengthOrSize(value: ValueWithLengthOrSize) {
+export function getLengthOrSize(value: ValueWithLengthOrSize): number {
   const v = value as {length: number; size: number};
   return typeof v.length === 'number' ? v.length : v.size;
 }

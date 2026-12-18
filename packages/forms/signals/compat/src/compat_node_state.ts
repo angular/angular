@@ -36,19 +36,19 @@ export class CompatNodeState extends FieldNodeState {
     });
   }
 
-  override markAsDirty() {
+  override markAsDirty(): void {
     this.control().markAsDirty();
   }
 
-  override markAsTouched() {
+  override markAsTouched(): void {
     this.control().markAsTouched();
   }
 
-  override markAsPristine() {
+  override markAsPristine(): void {
     this.control().markAsPristine();
   }
 
-  override markAsUntouched() {
+  override markAsUntouched(): void {
     this.control().markAsUntouched();
   }
 }

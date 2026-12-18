@@ -44,7 +44,7 @@ import {AsyncValidator, AsyncValidatorFn, Validator, ValidatorFn} from '../valid
 /**
  * Token to provide to turn off the ngModel warning on formControl and formControlName.
  */
-export const NG_MODEL_WITH_FORM_CONTROL_WARNING = new InjectionToken(
+export const NG_MODEL_WITH_FORM_CONTROL_WARNING: InjectionToken<unknown> = new InjectionToken(
   typeof ngDevMode !== 'undefined' && ngDevMode ? 'NgModelWithFormControlWarning' : '',
 );
 
@@ -110,7 +110,7 @@ export class FormControlDirective extends NgControl implements OnChanges, OnDest
   @Input('ngModel') model: any;
 
   /** @deprecated as of v6 */
-  @Output('ngModelChange') update = new EventEmitter();
+  @Output('ngModelChange') update: EventEmitter<any> = new EventEmitter();
 
   /**
    * @description
@@ -142,7 +142,7 @@ export class FormControlDirective extends NgControl implements OnChanges, OnDest
     private _ngModelWarningConfig: string | null,
     @Optional()
     @Inject(CALL_SET_DISABLED_STATE)
-    private callSetDisabledState?: SetDisabledStateOption,
+    private callSetDisabledState?: SetDisabledStateOption | undefined,
     @Optional() renderer?: Renderer2,
     @Optional() injector?: Injector,
   ) {
@@ -181,7 +181,7 @@ export class FormControlDirective extends NgControl implements OnChanges, OnDest
   }
 
   /** @docs-private */
-  ngOnDestroy() {
+  ngOnDestroy(): void {
     if (this.form) {
       cleanUpControl(this.form, this, /* validateControlPresenceOnChange */ false);
     }

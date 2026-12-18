@@ -12,7 +12,7 @@ let boundPathDepth = 0;
  * The depth of the current path when evaluating a logic function.
  * Do not set this directly, it is a context variable managed by `setBoundPathDepthForResolution`.
  */
-export function getBoundPathDepth() {
+export function getBoundPathDepth(): number {
   return boundPathDepth;
 }
 

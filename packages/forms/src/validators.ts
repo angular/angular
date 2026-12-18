@@ -78,9 +78,9 @@ function lengthOrSize(value: unknown): number | null {
  *
  * @publicApi
  */
-export const NG_VALIDATORS = new InjectionToken<ReadonlyArray<Validator | Function>>(
-  typeof ngDevMode !== 'undefined' && ngDevMode ? 'NgValidators' : '',
-);
+export const NG_VALIDATORS: InjectionToken<readonly (Function | Validator)[]> = new InjectionToken<
+  ReadonlyArray<Validator | Function>
+>(typeof ngDevMode !== 'undefined' && ngDevMode ? 'NgValidators' : '');
 
 /**
  * @description
@@ -113,9 +113,10 @@ export const NG_VALIDATORS = new InjectionToken<ReadonlyArray<Validator | Functi
  *
  * @publicApi
  */
-export const NG_ASYNC_VALIDATORS = new InjectionToken<ReadonlyArray<Validator | Function>>(
-  typeof ngDevMode !== 'undefined' && ngDevMode ? 'NgAsyncValidators' : '',
-);
+export const NG_ASYNC_VALIDATORS: InjectionToken<readonly (Function | Validator)[]> =
+  new InjectionToken<ReadonlyArray<Validator | Function>>(
+    typeof ngDevMode !== 'undefined' && ngDevMode ? 'NgAsyncValidators' : '',
+  );
 
 /**
  * A regular expression that matches valid e-mail addresses.

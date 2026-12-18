@@ -35,9 +35,10 @@ export interface ɵFormControlIntegration {
 /**
  * DI token that provides the ɵFormControlIntegration context for FVC/UI controls.
  */
-export const ɵFORM_CONTROL_INTEGRATION = new InjectionToken<ɵFormControlIntegration>(
-  typeof ngDevMode !== 'undefined' && ngDevMode ? 'FORM_CONTROL_INTEGRATION' : '',
-);
+export const ɵFORM_CONTROL_INTEGRATION: InjectionToken<ɵFormControlIntegration> =
+  new InjectionToken<ɵFormControlIntegration>(
+    typeof ngDevMode !== 'undefined' && ngDevMode ? 'FORM_CONTROL_INTEGRATION' : '',
+  );
 
 /**
  * Token to provide to allow SetDisabledState to always be called when a CVA is added, regardless of
@@ -45,7 +46,7 @@ export const ɵFORM_CONTROL_INTEGRATION = new InjectionToken<ɵFormControlIntegr
  *
  * @see {@link FormsModule#withConfig}
  */
-export const CALL_SET_DISABLED_STATE = new InjectionToken(
+export const CALL_SET_DISABLED_STATE: InjectionToken<SetDisabledStateOption> = new InjectionToken(
   typeof ngDevMode === 'undefined' || ngDevMode ? 'CallSetDisabledState' : '',
   {
     factory: () => setDisabledStateDefault,
@@ -316,7 +317,7 @@ function setUpModelChangePipeline(control: FormControl, dir: NgControl): void {
 export function setUpFormContainer(
   control: FormGroup | FormArray,
   dir: AbstractFormGroupDirective | FormArrayName,
-) {
+): void {
   if (control == null && (typeof ngDevMode === 'undefined' || ngDevMode))
     _throwError(dir, 'Cannot find control with');
   setUpValidators(control, dir);
@@ -446,7 +447,7 @@ export function _ngModelWarning(
   type: {_ngModelWarningSentOnce: boolean},
   instance: {_ngModelWarningSent: boolean},
   warningConfig: string | null,
-) {
+): void {
   if (warningConfig === 'never') return;
 
   if (

@@ -61,7 +61,7 @@ const EMAIL_REGEXP =
 export function email<TPathKind extends PathKind = PathKind.Root>(
   path: SchemaPath<string, SchemaPathRules.Supported, TPathKind>,
   config?: BaseValidatorConfig<string, TPathKind>,
-) {
+): void {
   validate(path, (ctx) => {
     if (config?.when && !config.when(ctx)) {
       return undefined;

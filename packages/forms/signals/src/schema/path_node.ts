@@ -82,7 +82,7 @@ export class FieldPathNode {
    * @param other The other schema to merge in the logic from
    * @param predicate A predicate indicating when the merged in logic should be active.
    */
-  mergeIn(other: SchemaImpl, predicate?: Predicate) {
+  mergeIn(other: SchemaImpl, predicate?: Predicate): void {
     const path = other.compile();
     this.builder.mergeIn(path.builder, predicate);
   }
@@ -93,7 +93,7 @@ export class FieldPathNode {
   }
 
   /** Creates a new root path node to be passed in to a schema function. */
-  static newRoot() {
+  static newRoot(): FieldPathNode {
     return new FieldPathNode([], undefined, undefined, undefined);
   }
 }

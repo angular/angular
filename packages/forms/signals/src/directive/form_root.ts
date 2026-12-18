@@ -6,7 +6,7 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {Directive, input, untracked} from '@angular/core';
+import {Directive, input, InputSignal, untracked} from '@angular/core';
 
 import {submit} from '../api/structure';
 import {FieldState, FieldTree} from '../api/types';
@@ -40,7 +40,7 @@ import {FieldNode} from '../field/node';
   },
 })
 export class FormRoot<T> {
-  readonly fieldTree = input.required<FieldTree<T>>({alias: 'formRoot'});
+  readonly fieldTree: InputSignal<FieldTree<T>> = input.required<FieldTree<T>>({alias: 'formRoot'});
 
   protected onSubmit(event: SubmitEvent): void {
     event.preventDefault();

@@ -25,44 +25,44 @@ export class AbstractControlStatus {
     this._cd = cd;
   }
 
-  protected get isTouched() {
+  protected get isTouched(): boolean {
     // track the touched signal
     this._cd?.control?._touched?.();
     return !!this._cd?.control?.touched;
   }
 
-  protected get isUntouched() {
+  protected get isUntouched(): boolean {
     return !!this._cd?.control?.untouched;
   }
 
-  protected get isPristine() {
+  protected get isPristine(): boolean {
     // track the pristine signal
     this._cd?.control?._pristine?.();
     return !!this._cd?.control?.pristine;
   }
 
-  protected get isDirty() {
+  protected get isDirty(): boolean {
     // pristine signal already tracked above
     return !!this._cd?.control?.dirty;
   }
 
-  protected get isValid() {
+  protected get isValid(): boolean {
     // track the status signal
     this._cd?.control?._status?.();
     return !!this._cd?.control?.valid;
   }
 
-  protected get isInvalid() {
+  protected get isInvalid(): boolean {
     // status signal already tracked above
     return !!this._cd?.control?.invalid;
   }
 
-  protected get isPending() {
+  protected get isPending(): boolean {
     // status signal already tracked above
     return !!this._cd?.control?.pending;
   }
 
-  protected get isSubmitted() {
+  protected get isSubmitted(): boolean {
     // track the submitted signal
     (this._cd as Writable<NgForm | FormGroupDirective> | null)?._submitted?.();
     // We check for the `submitted` field from `NgForm` and `FormGroupDirective` classes, but

@@ -234,7 +234,7 @@ export class NgModel extends NgControl implements OnChanges, OnDestroy {
    * Event emitter for producing the `ngModelChange` event after
    * the view model updates.
    */
-  @Output('ngModelChange') update = new EventEmitter();
+  @Output('ngModelChange') update: EventEmitter<any> = new EventEmitter();
 
   constructor(
     @Optional() @Host() parent: ControlContainer,
@@ -244,10 +244,12 @@ export class NgModel extends NgControl implements OnChanges, OnDestroy {
     @Inject(NG_ASYNC_VALIDATORS)
     asyncValidators: (AsyncValidator | AsyncValidatorFn)[],
     @Optional() @Self() @Inject(NG_VALUE_ACCESSOR) valueAccessors: ControlValueAccessor[],
-    @Optional() @Inject(ChangeDetectorRef) private _changeDetectorRef?: ChangeDetectorRef | null,
+    @Optional()
+    @Inject(ChangeDetectorRef)
+    private _changeDetectorRef?: ChangeDetectorRef | null | undefined,
     @Optional()
     @Inject(CALL_SET_DISABLED_STATE)
-    private callSetDisabledState?: SetDisabledStateOption,
+    private callSetDisabledState?: SetDisabledStateOption | undefined,
     @Optional() injector?: Injector,
     @Optional() renderer?: Renderer2,
   ) {
@@ -262,7 +264,7 @@ export class NgModel extends NgControl implements OnChanges, OnDestroy {
   }
 
   /** @docs-private */
-  ngOnChanges(changes: SimpleChanges) {
+  ngOnChanges(changes: SimpleChanges): void {
     if (
       !this._registered &&
       (typeof ngDevMode === 'undefined' || ngDevMode) &&

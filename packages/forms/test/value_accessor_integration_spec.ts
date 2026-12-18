@@ -2007,7 +2007,7 @@ class NgModelRangeForm {
 })
 export class FormControlRadioButtons {
   form!: FormGroup;
-  showRadio = new FormControl('yes');
+  showRadio: FormControl<string | null> = new FormControl('yes');
 }
 
 interface RadioOption {
@@ -2130,32 +2130,32 @@ class CvaWithDisabledStateForm {
   template: '',
 })
 export class MyInput implements ControlValueAccessor {
-  @Output('input') onInput = new EventEmitter();
+  @Output('input') onInput: EventEmitter<any> = new EventEmitter();
   value!: string;
 
   control: AbstractControl | null = null;
 
-  controlDir = inject(NgControl);
+  controlDir: NgControl = inject(NgControl);
 
   constructor() {
     this.controlDir.valueAccessor = this;
   }
 
-  ngOnInit() {
+  ngOnInit(): void {
     this.control = this.controlDir.control;
   }
 
-  writeValue(value: any) {
+  writeValue(value: any): void {
     this.value = `!${value}!`;
   }
 
-  registerOnChange(fn: (value: any) => void) {
+  registerOnChange(fn: (value: any) => void): void {
     this.onInput.subscribe({next: fn});
   }
 
-  registerOnTouched(fn: any) {}
+  registerOnTouched(fn: any): void {}
 
-  dispatchChangeEvent() {
+  dispatchChangeEvent(): void {
     this.onInput.emit(this.value.substring(1, this.value.length - 1));
   }
 }
@@ -2199,17 +2199,17 @@ export class NgModelCustomComp implements ControlValueAccessor {
   @Input('disabled') isDisabled: boolean = false;
   changeFn!: (value: any) => void;
 
-  writeValue(value: any) {
+  writeValue(value: any): void {
     this.model = value;
   }
 
-  registerOnChange(fn: (value: any) => void) {
+  registerOnChange(fn: (value: any) => void): void {
     this.changeFn = fn;
   }
 
-  registerOnTouched() {}
+  registerOnTouched(): void {}
 
-  setDisabledState(isDisabled: boolean) {
+  setDisabledState(isDisabled: boolean): void {
     this.isDisabled = isDisabled;
   }
 }

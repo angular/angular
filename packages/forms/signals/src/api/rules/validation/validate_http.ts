@@ -96,7 +96,7 @@ export interface HttpValidatorOptions<TValue, TResult, TPathKind extends PathKin
 export function validateHttp<TValue, TResult = unknown, TPathKind extends PathKind = PathKind.Root>(
   path: SchemaPath<TValue, SchemaPathRules.Supported, TPathKind>,
   opts: HttpValidatorOptions<TValue, TResult, TPathKind>,
-) {
+): void {
   validateAsync(path, {
     params: opts.request as (
       ctx: FieldContext<TValue, TPathKind>,

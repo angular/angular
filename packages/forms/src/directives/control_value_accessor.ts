@@ -145,13 +145,13 @@ export class BaseControlValueAccessor {
    * element.
    * @docs-private
    */
-  onChange = (_: any) => {};
+  onChange = (_: any): void => {};
 
   /**
    * The registered callback function called when a blur event occurs on the input element.
    * @docs-private
    */
-  onTouched = () => {};
+  onTouched = (): void => {};
 
   constructor(
     private _renderer: Renderer2,
@@ -211,6 +211,7 @@ export class BuiltInControlValueAccessor extends BaseControlValueAccessor {}
  *
  * @publicApi
  */
-export const NG_VALUE_ACCESSOR = new InjectionToken<ReadonlyArray<ControlValueAccessor>>(
-  typeof ngDevMode !== 'undefined' && ngDevMode ? 'NgValueAccessor' : '',
-);
+export const NG_VALUE_ACCESSOR: InjectionToken<readonly ControlValueAccessor[]> =
+  new InjectionToken<ReadonlyArray<ControlValueAccessor>>(
+    typeof ngDevMode !== 'undefined' && ngDevMode ? 'NgValueAccessor' : '',
+  );
