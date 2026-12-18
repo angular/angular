@@ -6,7 +6,17 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {Component, computed, effect, inject, Injector, OnDestroy, signal} from '@angular/core';
+import {
+  Component,
+  computed,
+  effect,
+  inject,
+  Injector,
+  OnDestroy,
+  Signal,
+  signal,
+  WritableSignal,
+} from '@angular/core';
 import {Events, MessageBus} from '../../../protocol';
 import {interval} from 'rxjs';
 
@@ -18,8 +28,8 @@ import {MatProgressSpinnerModule} from '@angular/material/progress-spinner';
 import {Frame} from './application-environment';
 import {BrowserStylesService} from './application-services/browser_styles_service';
 import {MatIconRegistry} from '@angular/material/icon';
-import {SUPPORTED_APIS} from './application-providers/supported_apis';
-import {APP_DATA} from './application-providers/app_data';
+import {SUPPORTED_APIS, SupportedApisSignal} from './application-providers/supported_apis';
+import {APP_DATA, AppDataSignal} from './application-providers/app_data';
 import {Settings} from './application-services/settings';
 import {AngieComponent} from './shared/angie/angie.component';
 
@@ -58,19 +68,19 @@ export const LAST_SUPPORTED_VERSION = 12;
   ],
 })
 export class DevToolsComponent implements OnDestroy {
-  protected readonly supportedApis = inject(SUPPORTED_APIS);
-  protected readonly appData = inject(APP_DATA);
+  protected readonly supportedApis: SupportedApisSignal = inject(SUPPORTED_APIS);
+  protected readonly appData: AppDataSignal = inject(APP_DATA);
   private readonly messageBus = inject<MessageBus<Events>>(MessageBus);
   private readonly frameManager = inject(FrameManager);
   private readonly settings = inject(Settings);
   private readonly injector = inject(Injector);
 
-  readonly angularStatus = signal(AngularStatus.UNKNOWN);
+  readonly angularStatus: WritableSignal<AngularStatus> = signal(AngularStatus.UNKNOWN);
 
-  readonly AngularStatus = AngularStatus;
-  readonly LAST_SUPPORTED_VERSION = LAST_SUPPORTED_VERSION;
+  readonly AngularStatus: typeof AngularStatus = AngularStatus;
+  readonly LAST_SUPPORTED_VERSION: 12 = LAST_SUPPORTED_VERSION;
 
-  readonly supportedVersion = computed(() => {
+  readonly supportedVersion: Signal<boolean> = computed(() => {
     const {majorVersion, ivy} = this.appData();
     // Check that major version is either greater or equal to the last supported version
     // or that the major version is 0 for the (0.0.0-PLACEHOLDER) dev build case.
@@ -107,7 +117,7 @@ export class DevToolsComponent implements OnDestroy {
     });
   }
 
-  inspectFrame(frame: Frame) {
+  inspectFrame(frame: Frame): void {
     this.frameManager.inspectFrame(frame);
   }
 

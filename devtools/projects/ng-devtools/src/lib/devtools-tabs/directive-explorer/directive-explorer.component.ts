@@ -17,13 +17,19 @@ import {
   DestroyRef,
   untracked,
   linkedSignal,
+  WritableSignal,
+  Signal,
+  OutputEmitterRef,
+  InputSignal,
 } from '@angular/core';
 import {
   CdElementData,
   ComponentExplorerView,
   ComponentExplorerViewQuery,
+  ComponentType,
   DevToolsNode,
   DirectivePosition,
+  DirectiveType,
   ElementPosition,
   Events,
   MessageBus,
@@ -111,25 +117,30 @@ const sameDirectives = (a: IndexedNode, b: IndexedNode) => {
   ],
 })
 export class DirectiveExplorerComponent {
-  readonly showCommentNodes = input(false);
-  readonly toggleInspector = output<void>();
+  readonly showCommentNodes: InputSignal<boolean> = input(false);
+  readonly toggleInspector: OutputEmitterRef<void> = output<void>();
 
-  readonly directiveForest = viewChild.required(DirectiveForestComponent);
+  readonly directiveForest: Signal<DirectiveForestComponent> =
+    viewChild.required(DirectiveForestComponent);
 
-  readonly currentSelectedElement = signal<IndexedNode | null>(null);
-  readonly forest = signal<DevToolsNode[]>([]);
-  readonly parents = signal<FlatNode[] | null>(null);
+  readonly currentSelectedElement: WritableSignal<IndexedNode | null> = signal<IndexedNode | null>(
+    null,
+  );
+  readonly forest: WritableSignal<DevToolsNode<DirectiveType, ComponentType>[]> = signal<
+    DevToolsNode[]
+  >([]);
+  readonly parents: WritableSignal<FlatNode[] | null> = signal<FlatNode[] | null>(null);
 
-  readonly signalGraphPaneOpen = signal(false);
-  readonly signalTransitiveDepsPaneOpen = signal(false);
+  readonly signalGraphPaneOpen: WritableSignal<boolean> = signal(false);
+  readonly signalTransitiveDepsPaneOpen: WritableSignal<boolean> = signal(false);
 
-  readonly signalPaneOpen = computed(
+  readonly signalPaneOpen: Signal<boolean> = computed(
     () => this.signalGraphPaneOpen() || this.signalTransitiveDepsPaneOpen(),
   );
 
   // The expanded state is shared between the stacked signal panes,
   // so we reset it only when all of them are closed.
-  readonly signalPaneContExpanded = linkedSignal<boolean, boolean>({
+  readonly signalPaneContExpanded: WritableSignal<boolean> = linkedSignal<boolean, boolean>({
     source: this.signalPaneOpen,
     computation: () => false,
   });
@@ -145,10 +156,13 @@ export class DirectiveExplorerComponent {
   private readonly settings = inject(Settings);
   private readonly platform = inject(Platform);
   private readonly snackBar = inject(MatSnackBar);
-  protected readonly signalGraph = inject(SignalGraphManager);
+  protected readonly signalGraph: SignalGraphManager = inject(SignalGraphManager);
 
-  protected readonly externallySelectedSignalNodeId = signal<{id: string} | null>(null);
-  protected readonly signalTransitiveDepsData = signal<SignalTransitiveDepsEvent | null>(null);
+  protected readonly externallySelectedSignalNodeId: WritableSignal<{
+    id: string;
+  } | null> = signal<{id: string} | null>(null);
+  protected readonly signalTransitiveDepsData: WritableSignal<SignalTransitiveDepsEvent | null> =
+    signal<SignalTransitiveDepsEvent | null>(null);
 
   // Responsible for splitting behavior of the explorer and the props pane.
   protected readonly tabSplitConfig: ResponsiveSplitConfig = {
@@ -164,10 +178,16 @@ export class DirectiveExplorerComponent {
     breakpointDirection: 'horizontal',
   };
 
-  protected readonly forestSplitSize = signal<number>(FOREST_VER_SPLIT_SIZE);
-  protected readonly signalGraphSplitSize = signal<number>(SIGNAL_GRAPH_VER_SPLIT_SIZE);
+  protected readonly forestSplitSize: WritableSignal<number> =
+    signal<number>(FOREST_VER_SPLIT_SIZE);
+  protected readonly signalGraphSplitSize: WritableSignal<number> = signal<number>(
+    SIGNAL_GRAPH_VER_SPLIT_SIZE,
+  );
 
-  protected readonly cdData = linkedSignal<boolean, CdElementData[] | null>({
+  protected readonly cdData: WritableSignal<CdElementData[] | null> = linkedSignal<
+    boolean,
+    CdElementData[] | null
+  >({
     source: this.settings.showCdInExplorer,
     computation: (showCdInExplorer, prev) => {
       // We reset the `cdData` if the feature
@@ -376,7 +396,7 @@ export class DirectiveExplorerComponent {
     }
   }
 
-  showSignalGraph(node: DevtoolsSignalGraphNode | null) {
+  showSignalGraph(node: DevtoolsSignalGraphNode | null): void {
     if (node) {
       // We want to trigger an update each time we intercept an update.
       this.externallySelectedSignalNodeId.set({id: node.id});
@@ -388,12 +408,12 @@ export class DirectiveExplorerComponent {
     this.signalTransitiveDepsPaneOpen.set(false);
   }
 
-  showSignalTransitiveDeps(e: SignalTransitiveDepsEvent) {
+  showSignalTransitiveDeps(e: SignalTransitiveDepsEvent): void {
     this.signalTransitiveDepsData.set(e);
     this.signalTransitiveDepsPaneOpen.set(true);
   }
 
-  onResponsiveSplitDirChange(direction: Direction) {
+  onResponsiveSplitDirChange(direction: Direction): void {
     if (direction === 'vertical') {
       this.forestSplitSize.set(FOREST_VER_SPLIT_SIZE);
       this.signalGraphSplitSize.set(SIGNAL_GRAPH_VER_SPLIT_SIZE);

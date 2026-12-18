@@ -14,6 +14,7 @@ import {
   RendererFactory2,
   signal,
   Service,
+  Signal,
 } from '@angular/core';
 import {DOCUMENT} from '@angular/common';
 import {WINDOW} from '../application-providers/window_provider';
@@ -37,7 +38,7 @@ export class ThemeService {
 
   private matchMediaUnlisten?: () => void;
 
-  currentTheme = computed<ThemeUi>(() => {
+  currentTheme: Signal<ThemeUi> = computed<ThemeUi>(() => {
     const theme = this.settings.theme();
     if (theme === 'system') {
       return this.systemTheme();

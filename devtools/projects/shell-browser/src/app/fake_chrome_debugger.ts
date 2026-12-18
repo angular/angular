@@ -12,8 +12,8 @@
  * In-memory fake implementation of chrome.debugger for stable, reusable tests.
  */
 export class FakeChromeDebugger {
-  attachedTargets = new Set<number>();
-  activeCdpBreakpoints = new Set<string>();
+  attachedTargets: Set<number> = new Set<number>();
+  activeCdpBreakpoints: Set<string> = new Set<string>();
   eventListeners: Array<
     (source: chrome.debugger.Debuggee, method: string, params?: unknown) => void
   > = [];
@@ -42,7 +42,9 @@ export class FakeChromeDebugger {
     }
   }
 
-  readonly sendCommand = jasmine
+  readonly sendCommand: jasmine.Spy<
+    (target: chrome.debugger.Debuggee, method: string, commandParams?: any) => Promise<any>
+  > = jasmine
     .createSpy<
       (target: chrome.debugger.Debuggee, method: string, commandParams?: any) => Promise<any>
     >('sendCommand')
@@ -86,26 +88,26 @@ export class FakeChromeDebugger {
     });
 
   readonly onEvent = {
-    addListener: (fn: any) => this.eventListeners.push(fn),
-    removeListener: (fn: any) => {
+    addListener: (fn: any): number => this.eventListeners.push(fn),
+    removeListener: (fn: any): void => {
       this.eventListeners = this.eventListeners.filter((l) => l !== fn);
     },
   };
 
   readonly onDetach = {
-    addListener: (fn: any) => this.detachListeners.push(fn),
-    removeListener: (fn: any) => {
+    addListener: (fn: any): number => this.detachListeners.push(fn),
+    removeListener: (fn: any): void => {
       this.detachListeners = this.detachListeners.filter((l) => l !== fn);
     },
   };
 
-  emitEvent(source: chrome.debugger.Debuggee, method: string, params?: unknown) {
+  emitEvent(source: chrome.debugger.Debuggee, method: string, params?: unknown): void {
     for (const listener of this.eventListeners) {
       listener(source, method, params);
     }
   }
 
-  emitDetach(source: chrome.debugger.Debuggee) {
+  emitDetach(source: chrome.debugger.Debuggee): void {
     for (const listener of this.detachListeners) {
       listener(source);
     }

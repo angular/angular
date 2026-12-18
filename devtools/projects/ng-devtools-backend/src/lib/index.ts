@@ -14,6 +14,6 @@ import {subscribeToClientEvents} from './client-event-subscribers';
 export const initializeMessageBus = (
   messageBus: MessageBus<Events>,
   config?: DevtoolsBackendConfig,
-) => {
+): void => {
   subscribeToClientEvents(messageBus, config);
 };

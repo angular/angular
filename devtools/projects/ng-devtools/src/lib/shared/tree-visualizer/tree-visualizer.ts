@@ -97,7 +97,7 @@ export class TreeVisualizer<T extends TreeNode = TreeNode> extends GraphRenderer
 
   override root: TreeD3Node<T> | null = null;
 
-  override zoomScale(scale: number) {
+  override zoomScale(scale: number): void {
     if (this.zoomController) {
       this.zoomController.scaleTo(d3.select<HTMLElement, unknown>(this.containerElement), scale);
     }
@@ -119,7 +119,7 @@ export class TreeVisualizer<T extends TreeNode = TreeNode> extends GraphRenderer
   }
 
   /** Adds an outline to the provided node. Using `null`, clears the highlighted node. */
-  override highlightNode(node: T | null) {
+  override highlightNode(node: T | null): void {
     this.highlightedNode = node;
     d3.select(this.containerElement)
       .selectAll<HTMLElement, TreeD3Node<T>>('.node-wrapper .node')

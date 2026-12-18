@@ -6,7 +6,16 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {Component, computed, inject, input, output} from '@angular/core';
+import {
+  Component,
+  computed,
+  inject,
+  input,
+  InputSignal,
+  output,
+  Signal,
+  OutputEmitterRef,
+} from '@angular/core';
 import {MatIcon} from '@angular/material/icon';
 import {MatTooltip} from '@angular/material/tooltip';
 import {MatToolbar} from '@angular/material/toolbar';
@@ -21,22 +30,25 @@ import {ButtonComponent} from '../../../../../shared/button/button.component';
   imports: [MatToolbar, MatTooltip, MatIcon, ButtonComponent],
 })
 export class PropertyViewHeaderComponent {
-  readonly directive = input.required<string>();
-  readonly filterOpened = input.required<boolean>();
-  readonly viewSource = output<void>();
-  readonly logInstance = output<void>();
-  readonly openFilter = output<boolean>();
+  readonly directive: InputSignal<string> = input.required<string>();
+  readonly filterOpened: InputSignal<boolean> = input.required<boolean>();
+  readonly viewSource: OutputEmitterRef<void> = output<void>();
+  readonly logInstance: OutputEmitterRef<void> = output<void>();
+  readonly openFilter: OutputEmitterRef<boolean> = output<boolean>();
 
   private readonly frameManager = inject(FrameManager);
   private readonly platform = inject(Platform);
 
-  readonly disableViewSourceButton = computed(() => {
+  readonly disableViewSourceButton: Signal<boolean> = computed(() => {
     const isTopLevelFrame = this.frameManager.topLevelFrameIsActive();
     const frameHasUniqueUrl = this.frameManager.activeFrameHasUniqueUrl();
     return (this.platform.FIREFOX && !isTopLevelFrame) || !frameHasUniqueUrl;
   });
 
-  protected readonly viewSourceTooltip = computed(() =>
+  protected readonly viewSourceTooltip: Signal<
+    | 'Inspecting source is not supported in Firefox when the inspected frame is not the top-level frame.'
+    | 'Open Source'
+  > = computed(() =>
     this.disableViewSourceButton()
       ? 'Inspecting source is not supported in Firefox when the inspected frame is not the top-level frame.'
       : 'Open Source',

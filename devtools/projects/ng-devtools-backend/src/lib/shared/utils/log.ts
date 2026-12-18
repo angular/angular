@@ -13,7 +13,7 @@ export const DEBUG_LOG_MSG_PREFIX = '[Angular DevTools DEV]';
 
 type LogType = 'log' | 'warn' | 'debug' | 'info' | 'error';
 
-export function setupLogging(devtoolsDevMode: boolean) {
+export function setupLogging(devtoolsDevMode: boolean): void {
   isNgDevtoolsDevMode = devtoolsDevMode;
 }
 
@@ -29,34 +29,47 @@ const debugLogInternal = (logType: LogType, ...data: any[]) =>
 const userLogInternal = (logType: LogType, ...data: any[]) =>
   logInternal(logType, LOG_MSG_PREFIX, true, ...data);
 
+export interface LogFn {
+  (...data: any[]): void;
+  warn: (...data: any[]) => void;
+  debug: (...data: any[]) => void;
+  info: (...data: any[]) => void;
+  error: (...data: any[]) => void;
+  log: (...data: any[]) => void;
+}
+
 /**
  * Log Angular DevTools dev-only messages.
  * Use `log` for user-facing messages.
  */
-export function debugLog(...data: any[]) {
-  debugLogInternal('log', ...data);
-}
-
-debugLog.warn = (...data: any[]) => debugLogInternal('warn', ...data);
-debugLog.debug = (...data: any[]) => debugLogInternal('debug', ...data);
-debugLog.info = (...data: any[]) => debugLogInternal('info', ...data);
-debugLog.error = (...data: any[]) => debugLogInternal('error', ...data);
-
-// For compatibility purposes
-debugLog.log = (...data: any[]) => debugLogInternal('log', ...data);
+export const debugLog: LogFn = Object.assign(
+  (...data: any[]): void => {
+    debugLogInternal('log', ...data);
+  },
+  {
+    warn: (...data: any[]) => debugLogInternal('warn', ...data),
+    debug: (...data: any[]) => debugLogInternal('debug', ...data),
+    info: (...data: any[]) => debugLogInternal('info', ...data),
+    error: (...data: any[]) => debugLogInternal('error', ...data),
+    // For compatibility purposes
+    log: (...data: any[]) => debugLogInternal('log', ...data),
+  },
+);
 
 /**
  * Log Angular DevTools user-facing messages.
  * Use `debugLog` for dev-only messages.
  */
-export function log(...data: any[]) {
-  userLogInternal('log', ...data);
-}
-
-log.warn = (...data: any[]) => userLogInternal('warn', ...data);
-log.debug = (...data: any[]) => userLogInternal('debug', ...data);
-log.info = (...data: any[]) => userLogInternal('info', ...data);
-log.error = (...data: any[]) => userLogInternal('error', ...data);
-
-// For compatibility purposes
-log.log = (...data: any[]) => userLogInternal('log', ...data);
+export const log: LogFn = Object.assign(
+  (...data: any[]): void => {
+    userLogInternal('log', ...data);
+  },
+  {
+    warn: (...data: any[]) => userLogInternal('warn', ...data),
+    debug: (...data: any[]) => userLogInternal('debug', ...data),
+    info: (...data: any[]) => userLogInternal('info', ...data),
+    error: (...data: any[]) => userLogInternal('error', ...data),
+    // For compatibility purposes
+    log: (...data: any[]) => userLogInternal('log', ...data),
+  },
+);

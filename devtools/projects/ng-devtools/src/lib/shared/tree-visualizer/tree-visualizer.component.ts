@@ -14,9 +14,13 @@ import {
   ElementRef,
   inject,
   input,
+  InputSignal,
   output,
+  Signal,
+  OutputEmitterRef,
   signal,
   viewChild,
+  WritableSignal,
 } from '@angular/core';
 import {
   TreeD3Node,
@@ -45,22 +49,27 @@ let instanceIdx = 0;
   styleUrl: 'tree-visualizer.component.scss',
 })
 export class TreeVisualizerComponent<T extends TreeNode = TreeNode> {
-  protected readonly container = viewChild.required<ElementRef>('container');
-  protected readonly group = viewChild.required<ElementRef>('group');
+  protected readonly container: Signal<ElementRef<any>> =
+    viewChild.required<ElementRef>('container');
+  protected readonly group: Signal<ElementRef<any>> = viewChild.required<ElementRef>('group');
 
-  readonly root = input.required<T>();
-  protected readonly nodeEqualityFn = input<TreeNodeEqualityFn<T> | null>(null);
-  protected readonly config = input<Partial<TreeVisualizerConfig<T>>>();
-  protected readonly a11yTitle = input.required<string>();
-  protected readonly a11yTitleId = `tree-vis-host-${++instanceIdx}`;
+  readonly root: InputSignal<T> = input.required<T>();
+  protected readonly nodeEqualityFn: InputSignal<TreeNodeEqualityFn<T> | null> =
+    input<TreeNodeEqualityFn<T> | null>(null);
+  protected readonly config: InputSignal<Partial<TreeVisualizerConfig<T>> | undefined> =
+    input<Partial<TreeVisualizerConfig<T>>>();
+  protected readonly a11yTitle: InputSignal<string> = input.required<string>();
+  protected readonly a11yTitleId: string = `tree-vis-host-${++instanceIdx}`;
 
-  protected readonly ready = output<void>();
-  protected readonly render = output<{initial: boolean}>();
-  protected readonly nodeClick = output<TreeD3Node<T>>();
-  protected readonly nodeMouseout = output<TreeD3Node<T>>();
-  protected readonly nodeMouseover = output<TreeD3Node<T>>();
+  protected readonly ready: OutputEmitterRef<void> = output<void>();
+  protected readonly render: OutputEmitterRef<{
+    initial: boolean;
+  }> = output<{initial: boolean}>();
+  protected readonly nodeClick: OutputEmitterRef<TreeD3Node<T>> = output<TreeD3Node<T>>();
+  protected readonly nodeMouseout: OutputEmitterRef<TreeD3Node<T>> = output<TreeD3Node<T>>();
+  protected readonly nodeMouseover: OutputEmitterRef<TreeD3Node<T>> = output<TreeD3Node<T>>();
 
-  readonly panning = signal(false);
+  readonly panning: WritableSignal<boolean> = signal(false);
   private readonly visualizer = signal<TreeVisualizer<T> | null>(null);
 
   private initialRender: boolean = true;
@@ -94,19 +103,19 @@ export class TreeVisualizerComponent<T extends TreeNode = TreeNode> {
     return this.container().nativeElement;
   }
 
-  snapToRoot(scale?: number) {
+  snapToRoot(scale?: number): void {
     this.visualizer()?.snapToRoot(scale);
   }
 
-  snapToNode(node: T, scale?: number) {
+  snapToNode(node: T, scale?: number): void {
     this.visualizer()?.snapToNode(node, scale);
   }
 
-  highlightNode(node: T | null) {
+  highlightNode(node: T | null): void {
     this.visualizer()?.highlightNode(node);
   }
 
-  getNodeById(id: string) {
+  getNodeById(id: string): TreeD3Node<T> | null | undefined {
     return this.visualizer()?.getInternalNodeById(id);
   }
 

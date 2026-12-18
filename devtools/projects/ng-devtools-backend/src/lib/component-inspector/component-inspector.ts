@@ -105,7 +105,7 @@ export class ComponentInspector {
     }
   }
 
-  unhighlight() {
+  unhighlight(): void {
     this.currentHighlight?.destroy();
     this.currentHighlight = null;
   }

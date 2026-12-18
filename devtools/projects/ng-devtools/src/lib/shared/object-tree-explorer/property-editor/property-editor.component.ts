@@ -16,6 +16,10 @@ import {
   viewChild,
   linkedSignal,
   computed,
+  WritableSignal,
+  Signal,
+  OutputEmitterRef,
+  InputSignal,
 } from '@angular/core';
 import {FormsModule} from '@angular/forms';
 import {Property} from '../object-tree-types';
@@ -50,18 +54,21 @@ const parseValue = (value: EditorResult): EditorResult => {
   },
 })
 export class PropertyEditorComponent {
-  protected readonly inputEl = viewChild<ElementRef<HTMLInputElement>>('inputEl');
+  protected readonly inputEl: Signal<ElementRef<HTMLInputElement> | undefined> =
+    viewChild<ElementRef<HTMLInputElement>>('inputEl');
 
-  protected readonly property = input.required<Property>();
-  protected readonly initialValue = computed(() => this.property().descriptor.value);
+  protected readonly property: InputSignal<Property> = input.required<Property>();
+  protected readonly initialValue: Signal<any> = computed(() => this.property().descriptor.value);
 
-  protected readonly updateValue = output<EditorResult>();
+  protected readonly updateValue: OutputEmitterRef<EditorResult> = output<EditorResult>();
 
-  readState = PropertyEditorState.Read;
-  writeState = PropertyEditorState.Write;
+  readState: PropertyEditorState = PropertyEditorState.Read;
+  writeState: PropertyEditorState = PropertyEditorState.Write;
 
-  readonly valueToSubmit = linkedSignal<EditorResult | undefined>(this.initialValue);
-  readonly currentPropertyState = signal(this.readState);
+  readonly valueToSubmit: WritableSignal<EditorResult | undefined> = linkedSignal<
+    EditorResult | undefined
+  >(this.initialValue);
+  readonly currentPropertyState: WritableSignal<PropertyEditorState> = signal(this.readState);
 
   constructor() {
     effect(() => {
@@ -89,7 +96,7 @@ export class PropertyEditorComponent {
     }
   }
 
-  onFocus() {
+  onFocus(): void {
     // A slight timeout is required for text selection.
     setTimeout(() => {
       this.inputEl()?.nativeElement.select();

@@ -152,7 +152,7 @@ export class SignalsGraphVisualizer {
   }
 
   /** Snaps to the root node – either the template or the first node depending which exists. */
-  snapToRootNode() {
+  snapToRootNode(): void {
     const node =
       this.inputGraph?.nodes.find((n) => isSignalNode(n) && n.kind === 'template') ??
       this.inputGraph?.nodes[0];
@@ -166,14 +166,14 @@ export class SignalsGraphVisualizer {
    * Adds a standard outline to the provided node.
    * Using `null`, clears the highlighted node.
    */
-  highlightNode(nodeId: string | null) {
+  highlightNode(nodeId: string | null): void {
     d3.select(this.svg)
       .select('.output .nodes')
       .selectAll<SVGGElement, string>(`.${NODE_CLASS}`)
       .classed(HIGHLIGHTED_NODE_CLASS, (d) => d === nodeId);
   }
 
-  zoomScale(scale: number) {
+  zoomScale(scale: number): void {
     if (this.zoomController) {
       const svg = d3.select(this.svg);
       this.zoomController.scaleTo(svg, scale);
@@ -187,7 +187,7 @@ export class SignalsGraphVisualizer {
     this.timeouts.clear();
   }
 
-  reset() {
+  reset(): void {
     for (const node of this.graph.nodes()) {
       this.graph.removeNode(node);
     }
@@ -217,7 +217,7 @@ export class SignalsGraphVisualizer {
     this.inputGraph = signalGraph;
   }
 
-  setClusterState(clusterId: string, expanded: boolean) {
+  setClusterState(clusterId: string, expanded: boolean): void {
     if (!this.inputGraph) {
       return;
     }
@@ -233,7 +233,7 @@ export class SignalsGraphVisualizer {
     this.render(this.inputGraph);
   }
 
-  highlightDependencies(node: DevtoolsSignalGraphNode, direction: 'down' | 'up') {
+  highlightDependencies(node: DevtoolsSignalGraphNode, direction: 'down' | 'up'): void {
     if (!this.inputGraph) {
       return;
     }
@@ -279,7 +279,7 @@ export class SignalsGraphVisualizer {
   }
 
   /** Unhighlight the currently highlighted dependencies. */
-  unhighlightDependencies() {
+  unhighlightDependencies(): void {
     const originNode = this.unhighlightNodesAndEdges();
 
     if (originNode) {

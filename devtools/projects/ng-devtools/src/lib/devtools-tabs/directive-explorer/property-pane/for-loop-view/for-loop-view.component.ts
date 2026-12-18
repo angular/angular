@@ -6,7 +6,7 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {Component, computed, input} from '@angular/core';
+import {Component, computed, input, Signal, InputSignal} from '@angular/core';
 import {MatExpansionModule} from '@angular/material/expansion';
 import {ForLoopBlock} from '../../../../../../../protocol';
 import {ObjectTreeExplorerComponent} from '../../../../shared/object-tree-explorer/object-tree-explorer.component';
@@ -21,9 +21,10 @@ import {MatToolbar} from '@angular/material/toolbar';
   imports: [MatExpansionModule, ObjectTreeExplorerComponent, MatToolbar],
 })
 export class ForLoopViewComponent {
-  protected readonly forLoop = input.required<NonNullable<ForLoopBlock>>();
+  protected readonly forLoop: InputSignal<ForLoopBlock> =
+    input.required<NonNullable<ForLoopBlock>>();
 
-  protected readonly collectionNodes = computed<FlatNode[]>(() =>
+  protected readonly collectionNodes: Signal<FlatNode[]> = computed<FlatNode[]>(() =>
     buildForLoopDataTree(this.forLoop().items),
   );
 

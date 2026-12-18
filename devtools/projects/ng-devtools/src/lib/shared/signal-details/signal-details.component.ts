@@ -6,7 +6,17 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {Component, computed, inject, input, output} from '@angular/core';
+import {
+  Component,
+  computed,
+  inject,
+  input,
+  InputSignal,
+  InputSignalWithTransform,
+  output,
+  Signal,
+  OutputEmitterRef,
+} from '@angular/core';
 import {Platform} from '@angular/cdk/platform';
 import {MatIcon} from '@angular/material/icon';
 
@@ -21,10 +31,11 @@ import {
   DevtoolsSignalNode,
   DevtoolsClusterNode,
   DevtoolsSignalGraph,
+  DevtoolsSignalGraphCluster,
 } from '../signal-graph';
 import {MatTooltip} from '@angular/material/tooltip';
 import {IconComponent} from '../icon/icon.component';
-import {SUPPORTED_APIS} from '../../application-providers/supported_apis';
+import {SUPPORTED_APIS, SupportedApisSignal} from '../../application-providers/supported_apis';
 import {SignalTransitiveDepsEvent} from '../../devtools-tabs/directive-explorer/signal-transitive-deps-pane/types';
 
 const TYPE_CLASS_MAP: {[key in DebugSignalGraphNode['kind']]: string} = {
@@ -90,58 +101,79 @@ const DEFAULT_ACTIONS: AvailableActions = {
 })
 export class SignalDetailsComponent {
   private readonly platform = inject(Platform);
-  protected readonly supportsBreakpoints = !this.platform.FIREFOX;
+  protected readonly supportsBreakpoints: boolean = !this.platform.FIREFOX;
 
-  protected readonly supportedApis = inject(SUPPORTED_APIS);
+  protected readonly supportedApis: SupportedApisSignal = inject(SUPPORTED_APIS);
   private readonly messageBus = inject<MessageBus<Events>>(MessageBus);
 
   /** Signal node to show details for. */
-  protected readonly node = input.required<DevtoolsSignalGraphNode>();
+  protected readonly node: InputSignal<DevtoolsSignalGraphNode> =
+    input.required<DevtoolsSignalGraphNode>();
 
   /** Node's host signal graph. */
-  protected readonly graph = input.required<DevtoolsSignalGraph>();
+  protected readonly graph: InputSignal<DevtoolsSignalGraph> =
+    input.required<DevtoolsSignalGraph>();
 
   /** Signal node host element. Required for nested signal values inspection. */
-  protected readonly element = input<ElementPosition>();
+  protected readonly element: InputSignal<ElementPosition | undefined> = input<ElementPosition>();
 
-  protected readonly hasBreakpoint = input<boolean>(false);
+  protected readonly hasBreakpoint: InputSignal<boolean> = input<boolean>(false);
 
   /** Target node of transitive deps signal graph. Required for nested signal values inspection. */
-  protected readonly transitiveDepsNode = input<DebugSignalGraphNode>();
+  protected readonly transitiveDepsNode: InputSignal<DebugSignalGraphNode | undefined> =
+    input<DebugSignalGraphNode>();
 
-  protected readonly availableActions = input<AvailableActions, Partial<AvailableActions>>(
-    DEFAULT_ACTIONS,
-    {
-      transform: (value: Partial<AvailableActions>): AvailableActions => ({
-        ...DEFAULT_ACTIONS,
-        ...value,
-      }),
-    },
-  );
+  protected readonly availableActions: InputSignalWithTransform<
+    AvailableActions,
+    Partial<AvailableActions>
+  > = input<AvailableActions, Partial<AvailableActions>>(DEFAULT_ACTIONS, {
+    transform: (value: Partial<AvailableActions>): AvailableActions => ({
+      ...DEFAULT_ACTIONS,
+      ...value,
+    }),
+  });
 
-  protected readonly gotoSource = output<DevtoolsSignalGraphNode>();
-  protected readonly setBreakpoint = output<DevtoolsSignalGraphNode>();
-  protected readonly removeBreakpoint = output<DevtoolsSignalGraphNode>();
-  protected readonly expandCluster = output<string>();
-  protected readonly highlightDeps = output<{
+  protected readonly gotoSource: OutputEmitterRef<DevtoolsSignalGraphNode> =
+    output<DevtoolsSignalGraphNode>();
+  protected readonly setBreakpoint: OutputEmitterRef<DevtoolsSignalGraphNode> =
+    output<DevtoolsSignalGraphNode>();
+  protected readonly removeBreakpoint: OutputEmitterRef<DevtoolsSignalGraphNode> =
+    output<DevtoolsSignalGraphNode>();
+  protected readonly expandCluster: OutputEmitterRef<string> = output<string>();
+  protected readonly highlightDeps: OutputEmitterRef<{
+    node: DevtoolsSignalGraphNode;
+    direction: 'up' | 'down';
+  }> = output<{
     node: DevtoolsSignalGraphNode;
     direction: 'up' | 'down';
   }>();
-  protected readonly close = output<void>();
+  protected readonly close: OutputEmitterRef<void> = output<void>();
 
-  protected readonly showTransitiveDeps = output<SignalTransitiveDepsEvent>();
+  protected readonly showTransitiveDeps: OutputEmitterRef<SignalTransitiveDepsEvent> =
+    output<SignalTransitiveDepsEvent>();
 
-  protected readonly TYPE_CLASS_MAP = TYPE_CLASS_MAP;
-  protected readonly CLUSTER_TYPE_CLASS_MAP = CLUSTER_TYPE_CLASS_MAP;
+  protected readonly TYPE_CLASS_MAP: {
+    signal: string;
+    computed: string;
+    effect: string;
+    template: string;
+    linkedSignal: string;
+    afterRenderEffectPhase: string;
+    childSignalProp: string;
+    unknown: string;
+  } = TYPE_CLASS_MAP;
+  protected readonly CLUSTER_TYPE_CLASS_MAP: {
+    resource: string;
+  } = CLUSTER_TYPE_CLASS_MAP;
 
-  protected readonly isSignalNode = isSignalNode;
-  protected readonly isClusterNode = isClusterNode;
+  protected readonly isSignalNode: typeof isSignalNode = isSignalNode;
+  protected readonly isClusterNode: typeof isClusterNode = isClusterNode;
 
-  protected readonly actionsVisible = computed(
+  protected readonly actionsVisible: Signal<boolean> = computed(
     () => !!Object.values(this.availableActions()).find((a) => a),
   );
 
-  protected readonly cluster = computed(() => {
+  protected readonly cluster: Signal<DevtoolsSignalGraphCluster | null> = computed(() => {
     const node = this.node();
     if (isSignalNode(node) && node.clusterId) {
       return this.graph().clusters[node.clusterId]!;
@@ -149,42 +181,45 @@ export class SignalDetailsComponent {
     return null;
   });
 
-  protected resourceCluster = computed<ResourceCluster | null>(() => {
-    const node = this.node();
-    if (!isClusterNode(node) || node.clusterType !== 'resource') {
-      return null;
-    }
-
-    const getCompoundNodeVal = this.getCompoundNodeValueHof(node);
-
-    return {
-      status: getCompoundNodeVal('status') || 'idle',
-      isLoading: getCompoundNodeVal('isLoading') || 'false',
-      errored: !!getCompoundNodeVal('error'),
-    };
-  });
-
-  protected readonly previewableNode = computed<DevtoolsSignalNode | null>(() => {
-    const selectedNode = this.node();
-    if (!selectedNode) {
-      return null;
-    }
-
-    let previewableNode: DevtoolsSignalNode;
-
-    if (isClusterNode(selectedNode)) {
-      if (!selectedNode.previewNode) {
+  protected resourceCluster: Signal<ResourceCluster | null> = computed<ResourceCluster | null>(
+    () => {
+      const node = this.node();
+      if (!isClusterNode(node) || node.clusterType !== 'resource') {
         return null;
       }
-      previewableNode = this.graph().nodes[selectedNode.previewNode] as DevtoolsSignalNode;
-    } else {
-      previewableNode = selectedNode;
-    }
 
-    return previewableNode;
-  });
+      const getCompoundNodeVal = this.getCompoundNodeValueHof(node);
 
-  protected readonly fallbackPreview = computed<string>(() => {
+      return {
+        status: getCompoundNodeVal('status') || 'idle',
+        isLoading: getCompoundNodeVal('isLoading') || 'false',
+        errored: !!getCompoundNodeVal('error'),
+      };
+    },
+  );
+
+  protected readonly previewableNode: Signal<DevtoolsSignalNode | null> =
+    computed<DevtoolsSignalNode | null>(() => {
+      const selectedNode = this.node();
+      if (!selectedNode) {
+        return null;
+      }
+
+      let previewableNode: DevtoolsSignalNode;
+
+      if (isClusterNode(selectedNode)) {
+        if (!selectedNode.previewNode) {
+          return null;
+        }
+        previewableNode = this.graph().nodes[selectedNode.previewNode] as DevtoolsSignalNode;
+      } else {
+        previewableNode = selectedNode;
+      }
+
+      return previewableNode;
+    });
+
+  protected readonly fallbackPreview: Signal<string> = computed<string>(() => {
     const node = this.node();
     if (isSignalNode(node)) {
       return String(node.preview.value);
@@ -200,7 +235,7 @@ export class SignalDetailsComponent {
     );
   }
 
-  protected toggleIsBeingWatched() {
+  protected toggleIsBeingWatched(): void {
     const selectedNode = this.node();
     if (!this.isWatchable(selectedNode)) return;
     this.messageBus.emit('toggleWatchSignal', [selectedNode.id]);

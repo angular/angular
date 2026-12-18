@@ -23,11 +23,11 @@ class DevtoolsConfigState {
   private readonly listeners = new Map<keyof DevtoolsConfig, ((v: any) => void)[]>();
 
   /** Returns a snapshot of the current config. */
-  snapshot() {
+  snapshot(): DevtoolsConfig {
     return structuredClone(this.config);
   }
 
-  set(cfg: Partial<DevtoolsConfig>) {
+  set(cfg: Partial<DevtoolsConfig>): void {
     // We save a copy of the current config, since we want to
     // apply the update before notifying the listeners.
     const currCfg = {...this.config};
@@ -83,7 +83,7 @@ class DevtoolsConfigState {
 }
 
 /** Get DevTools backend configuration. */
-export function getConfig() {
+export function getConfig(): DevtoolsConfigState {
   if (!instance) {
     instance = new DevtoolsConfigState();
   }

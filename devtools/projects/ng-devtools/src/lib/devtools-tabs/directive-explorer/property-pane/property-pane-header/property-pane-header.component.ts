@@ -6,7 +6,16 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {Component, input, output, signal, inject} from '@angular/core';
+import {
+  Component,
+  input,
+  output,
+  signal,
+  inject,
+  WritableSignal,
+  OutputEmitterRef,
+  InputSignal,
+} from '@angular/core';
 import {MatExpansionModule} from '@angular/material/expansion';
 import {MatIcon} from '@angular/material/icon';
 
@@ -24,10 +33,11 @@ import {SUPPORTED_APIS} from '../../../../application-providers/supported_apis';
 export class PropertyPaneHeaderComponent {
   private readonly supportedApis = inject(SUPPORTED_APIS);
 
-  protected readonly currentSelectedElement = input.required<IndexedNode>();
-  protected readonly showSignalGraph = output<void>();
+  protected readonly currentSelectedElement: InputSignal<IndexedNode> =
+    input.required<IndexedNode>();
+  protected readonly showSignalGraph: OutputEmitterRef<void> = output<void>();
 
-  protected readonly expanded = signal(false);
+  protected readonly expanded: WritableSignal<boolean> = signal(false);
 
-  protected readonly signalGraphEnabled = () => this.supportedApis().signals;
+  protected readonly signalGraphEnabled = (): boolean => this.supportedApis().signals;
 }

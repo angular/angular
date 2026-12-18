@@ -72,7 +72,7 @@ export class DirectiveForestManager {
   onIndexForest(cb: (output: IndexingOutput) => void) {
     this.indexForestCbs.push(cb);
 
-    return () => {
+    return (): void => {
       const idx = this.indexForestCbs.indexOf(cb);
       if (idx > -1) {
         this.indexForestCbs.splice(idx, 1);

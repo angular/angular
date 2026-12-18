@@ -6,7 +6,17 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {Directive, ElementRef, inject, input, DestroyRef, output, computed} from '@angular/core';
+import {
+  Directive,
+  ElementRef,
+  inject,
+  input,
+  DestroyRef,
+  output,
+  computed,
+  OutputEmitterRef,
+  InputSignal,
+} from '@angular/core';
 import {WINDOW} from '../../application-providers/window_provider';
 import {Debouncer} from '../utils/debouncer';
 import {SplitComponent} from './split.component';
@@ -53,11 +63,12 @@ export class ResponsiveSplitDirective {
   private readonly elementRef = inject(ElementRef);
   private readonly window = inject<typeof globalThis>(WINDOW);
 
-  protected readonly config = input.required<ResponsiveSplitConfig>({
-    alias: 'ngResponsiveSplit',
-  });
+  protected readonly config: InputSignal<ResponsiveSplitConfig> =
+    input.required<ResponsiveSplitConfig>({
+      alias: 'ngResponsiveSplit',
+    });
 
-  protected readonly directionChange = output<Direction>();
+  protected readonly directionChange: OutputEmitterRef<Direction> = output<Direction>();
 
   private readonly parsedBpCondition = computed(() => {
     const cfg = this.config();

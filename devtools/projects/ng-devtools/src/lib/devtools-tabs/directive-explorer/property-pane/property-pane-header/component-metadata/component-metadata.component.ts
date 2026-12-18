@@ -16,6 +16,8 @@ import {
   ɵAcxViewEncapsulation as AcxViewEncapsulation,
   ChangeDetectionStrategy as AngularChangeDetectionStrategy,
   ViewEncapsulation as AngularViewEncapsulation,
+  Signal,
+  InputSignal,
 } from '@angular/core';
 
 import {
@@ -27,6 +29,7 @@ import {
 import {DocsRefButtonComponent} from '../../../../../shared/docs-ref-button/docs-ref-button.component';
 import {ElementPropertyResolver} from '../../../property-resolver/element-property-resolver';
 import {APP_DATA} from '../../../../../application-providers/app_data';
+import {DirectivePropertyResolver} from '../../../property-resolver/directive-property-resolver';
 
 // Legacy `Native` (gone since v11) is no longer required since the minimal supported version is v12.
 const ANGULAR_VIEW_ENCAPSULATION: {[key in AngularViewEncapsulation]: string} = {
@@ -67,9 +70,10 @@ export class ComponentMetadataComponent {
   private readonly nestedProps = inject(ElementPropertyResolver);
   private readonly appData = inject(APP_DATA);
 
-  protected readonly currentSelectedComponent = input.required<ComponentType>();
+  protected readonly currentSelectedComponent: InputSignal<ComponentType> =
+    input.required<ComponentType>();
 
-  protected readonly controller = computed(() => {
+  protected readonly controller: Signal<DirectivePropertyResolver | undefined> = computed(() => {
     const comp = this.currentSelectedComponent();
     if (!comp) {
       return;
@@ -77,7 +81,7 @@ export class ComponentMetadataComponent {
     return this.nestedProps.getDirectiveController(comp.name);
   });
 
-  protected readonly viewEncapsulation = computed(() => {
+  protected readonly viewEncapsulation: Signal<string | undefined> = computed(() => {
     const metadata = this.controller()?.directiveMetadata;
     if (!metadata) return undefined;
 
@@ -94,7 +98,7 @@ export class ComponentMetadataComponent {
     }
   });
 
-  protected readonly changeDetectionStrategy = computed(() => {
+  protected readonly changeDetectionStrategy: Signal<string | undefined> = computed(() => {
     const metadata = this.controller()?.directiveMetadata;
     if (!metadata) return undefined;
 

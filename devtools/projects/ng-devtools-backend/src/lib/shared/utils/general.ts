@@ -26,7 +26,7 @@ export const runOutsideAngular = (f: () => void): void => {
   f();
 };
 
-export const isCustomElement = (node: Node) => {
+export const isCustomElement = (node: Node): boolean => {
   if (typeof customElements === 'undefined') {
     return false;
   }

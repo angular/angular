@@ -9,7 +9,7 @@
 import {ElementProfile} from '../../../../../../../protocol';
 import {FlamegraphNode} from './flamegraph-formatter';
 
-export const SIMPLE_RECORD = [
+export const SIMPLE_RECORD: any[] = [
   {
     children: [
       {
@@ -51,7 +51,7 @@ export const SIMPLE_RECORD = [
     type: 'element' as ElementProfile['type'],
   },
 ];
-export const SIMPLE_FORMATTED_FLAMEGRAPH_RECORD = [
+export const SIMPLE_FORMATTED_FLAMEGRAPH_RECORD: FlamegraphNode[] = [
   {
     value: 7,
     label: '[NgForOf]',
@@ -70,7 +70,7 @@ export const SIMPLE_FORMATTED_FLAMEGRAPH_RECORD = [
     original: SIMPLE_RECORD[0],
   },
 ];
-export const SIMPLE_FORMATTED_TREE_MAP_RECORD = [
+export const SIMPLE_FORMATTED_TREE_MAP_RECORD: any[] = [
   Object({
     id: '[NgForOf]',
     size: 17,

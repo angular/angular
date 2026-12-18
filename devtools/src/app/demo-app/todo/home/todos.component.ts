@@ -15,6 +15,8 @@ import {
   output,
   input,
   ChangeDetectionStrategy,
+  OutputEmitterRef,
+  InputSignal,
 } from '@angular/core';
 
 import {Todo} from './todo';
@@ -55,7 +57,7 @@ export class BaseCaseComponent {
   `,
 })
 export class RecursiveComponent {
-  level = input(5);
+  level: InputSignal<number> = input(5);
 }
 
 @Component({
@@ -93,9 +95,9 @@ export class TodosComponent implements OnInit, OnDestroy {
     },
   ];
 
-  readonly update = output<Todo>();
-  readonly delete = output<Todo>();
-  readonly add = output<Todo>();
+  readonly update: OutputEmitterRef<Todo> = output<Todo>();
+  readonly delete: OutputEmitterRef<Todo> = output<Todo>();
+  readonly add: OutputEmitterRef<Todo> = output<Todo>();
 
   private hashListener!: EventListenerOrEventListenerObject;
   private cdRef = inject(ChangeDetectorRef);

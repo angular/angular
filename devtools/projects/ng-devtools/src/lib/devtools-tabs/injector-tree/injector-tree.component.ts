@@ -13,9 +13,12 @@ import {
   DestroyRef,
   inject,
   input,
+  Signal,
+  InputSignal,
   signal,
   untracked,
   viewChild,
+  WritableSignal,
 } from '@angular/core';
 import {
   ComponentExplorerView,
@@ -90,19 +93,23 @@ export class InjectorTreeComponent {
 
   private readonly messageBus = inject<MessageBus<Events>>(MessageBus);
 
-  protected readonly selectedNode = signal<InjectorTreeD3Node | null>(null);
-  protected readonly injectorProvidersEnabled = signal(false);
-  protected readonly injectorProvidersVisible = computed(
+  protected readonly selectedNode: WritableSignal<InjectorTreeD3Node | null> =
+    signal<InjectorTreeD3Node | null>(null);
+  protected readonly injectorProvidersEnabled: WritableSignal<boolean> = signal(false);
+  protected readonly injectorProvidersVisible: Signal<boolean | null> = computed(
     () => this.injectorProvidersEnabled() && this.selectedNode() && this.providers().length > 0,
   );
 
-  protected readonly providers = input.required<SerializedProviderRecord[]>();
-  protected readonly componentExplorerView = input.required<ComponentExplorerView | null>();
-  protected readonly hidden = input(false);
+  protected readonly providers: InputSignal<SerializedProviderRecord[]> =
+    input.required<SerializedProviderRecord[]>();
+  protected readonly componentExplorerView: InputSignal<ComponentExplorerView | null> =
+    input.required<ComponentExplorerView | null>();
+  protected readonly hidden: InputSignal<boolean> = input(false);
 
-  protected readonly treeNodesEqualityFn = areInjectorTreeNodesEqual;
+  protected readonly treeNodesEqualityFn: typeof areInjectorTreeNodesEqual =
+    areInjectorTreeNodesEqual;
 
-  protected readonly diDebugAPIsAvailable = computed<boolean>(() => {
+  protected readonly diDebugAPIsAvailable: Signal<boolean> = computed<boolean>(() => {
     const view = this.componentExplorerView();
     return !!(view && view.forest.length && view.forest[0].resolutionPath);
   });
@@ -113,12 +120,14 @@ export class InjectorTreeComponent {
   private hideInjectorsWithNoProviders = false;
   private hideFrameworkInjectors = false;
 
-  protected readonly elementInjectorTree = signal<InjectorTreeNode | null>(null, {
-    equal: areInjectorTreesEqual,
-  });
-  protected readonly environmentInjectorTree = signal<InjectorTreeNode | null>(null, {
-    equal: areInjectorTreesEqual,
-  });
+  protected readonly elementInjectorTree: WritableSignal<InjectorTreeNode | null> =
+    signal<InjectorTreeNode | null>(null, {
+      equal: areInjectorTreesEqual,
+    });
+  protected readonly environmentInjectorTree: WritableSignal<InjectorTreeNode | null> =
+    signal<InjectorTreeNode | null>(null, {
+      equal: areInjectorTreesEqual,
+    });
 
   protected readonly responsiveSplitConfig: ResponsiveSplitConfig = {
     defaultDirection: 'vertical',
@@ -126,8 +135,8 @@ export class InjectorTreeComponent {
     breakpointDirection: 'horizontal',
   };
 
-  protected readonly envHierarchySize = signal(0);
-  protected readonly elHierarchySize = signal(0);
+  protected readonly envHierarchySize: WritableSignal<number> = signal(0);
+  protected readonly elHierarchySize: WritableSignal<number> = signal(0);
 
   environmentTreeConfig: Partial<TreeVisualizerConfig<InjectorTreeNode>> = {
     d3NodeModifier: d3InjectorTreeNodeModifier,
@@ -168,7 +177,7 @@ export class InjectorTreeComponent {
     this.refreshVisualizer();
   }
 
-  onTreeRender(tree: InjectorTreeVisualizer, {initial}: {initial: boolean}) {
+  onTreeRender(tree: InjectorTreeVisualizer, {initial}: {initial: boolean}): void {
     if (initial) {
       // Slightly defer the node snapping since the production app
       // needs a bit more time for registering the tree container size.
@@ -191,7 +200,7 @@ export class InjectorTreeComponent {
     }
   }
 
-  onResponsiveSplitDirChange(direction: Direction) {
+  onResponsiveSplitDirChange(direction: Direction): void {
     if (direction === 'vertical') {
       this.envHierarchySize.set(ENV_HIERARCHY_VER_SIZE);
       this.elHierarchySize.set(EL_HIERARCHY_VER_SIZE);

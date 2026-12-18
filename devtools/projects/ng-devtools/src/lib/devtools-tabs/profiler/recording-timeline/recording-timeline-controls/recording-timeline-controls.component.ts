@@ -6,7 +6,7 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {Component, ElementRef, output, viewChild} from '@angular/core';
+import {Component, ElementRef, output, Signal, OutputEmitterRef, viewChild} from '@angular/core';
 import {MatIcon} from '@angular/material/icon';
 import {MatTooltip} from '@angular/material/tooltip';
 
@@ -20,15 +20,16 @@ import {createFilter, Filter} from './filter';
   imports: [ButtonComponent, MatIcon, MatTooltip],
 })
 export class RecordingTimelineControlsComponent {
-  protected readonly filterRef = viewChild<ElementRef>('filter');
-  protected readonly exportProfile = output<void>();
-  protected readonly filter = output<Filter>();
+  protected readonly filterRef: Signal<ElementRef<any> | undefined> =
+    viewChild<ElementRef>('filter');
+  protected readonly exportProfile: OutputEmitterRef<void> = output<void>();
+  protected readonly filter: OutputEmitterRef<Filter> = output<Filter>();
 
-  onFilterInput(value: string) {
+  onFilterInput(value: string): void {
     this.filter.emit(createFilter(value));
   }
 
-  clearFilter() {
+  clearFilter(): void {
     const filterInput = this.filterRef()?.nativeElement;
     filterInput.value = '';
     this.onFilterInput('');

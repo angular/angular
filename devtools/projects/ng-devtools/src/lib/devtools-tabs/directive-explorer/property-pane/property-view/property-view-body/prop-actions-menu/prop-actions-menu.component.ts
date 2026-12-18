@@ -16,8 +16,11 @@ import {
   inject,
   Injector,
   input,
+  InputSignal,
   output,
+  OutputEmitterRef,
   Renderer2,
+  Signal,
   untracked,
   viewChild,
 } from '@angular/core';
@@ -93,16 +96,22 @@ export class PropActionsMenuComponent {
   private readonly renderer = inject(Renderer2);
   private readonly injector = inject(Injector);
 
-  protected readonly ctxMenu = viewChild<Menu<unknown>>('ctxMenu');
-  protected readonly ctxMenuTrigger = viewChild<MenuTrigger<unknown>>('ctxMenuTrigger');
-  protected readonly ctxMenuOverlay = viewChild<CdkConnectedOverlay>('ctxMenuOverlay');
+  protected readonly ctxMenu: Signal<Menu<unknown> | undefined> =
+    viewChild<Menu<unknown>>('ctxMenu');
+  protected readonly ctxMenuTrigger: Signal<MenuTrigger<unknown> | undefined> =
+    viewChild<MenuTrigger<unknown>>('ctxMenuTrigger');
+  protected readonly ctxMenuOverlay: Signal<CdkConnectedOverlay | undefined> =
+    viewChild<CdkConnectedOverlay>('ctxMenuOverlay');
 
-  protected readonly node = input.required<FlatNode>();
-  protected readonly controller = input.required<DirectivePropertyResolver>();
-  protected readonly showSignalGraph = output<DevtoolsSignalGraphNode>();
-  protected readonly showSignalTransitiveDeps = output<SignalTransitiveDepsEvent>();
+  protected readonly node: InputSignal<FlatNode> = input.required<FlatNode>();
+  protected readonly controller: InputSignal<DirectivePropertyResolver> =
+    input.required<DirectivePropertyResolver>();
+  protected readonly showSignalGraph: OutputEmitterRef<DevtoolsSignalGraphNode> =
+    output<DevtoolsSignalGraphNode>();
+  protected readonly showSignalTransitiveDeps: OutputEmitterRef<SignalTransitiveDepsEvent> =
+    output<SignalTransitiveDepsEvent>();
 
-  protected readonly availableActions = computed<AvailableActions>(() => {
+  protected readonly availableActions: Signal<AvailableActions> = computed<AvailableActions>(() => {
     const node = this.node();
     const supportedApis = this.supportedApis();
     const isSignalNode = !!this.getSignalNode(node);
@@ -117,12 +126,12 @@ export class PropActionsMenuComponent {
     };
   });
 
-  protected readonly availableActionsCount = computed(
+  protected readonly availableActionsCount: Signal<number> = computed(
     () => Object.values(this.availableActions()).filter((a) => a).length,
   );
 
-  protected readonly CTX_MENU_POSITIONS = CTX_MENU_POSITIONS;
-  protected readonly CTX_MENU_ITEM_HEIGHT = CTX_MENU_ITEM_HEIGHT;
+  protected readonly CTX_MENU_POSITIONS: ConnectedPosition[] = CTX_MENU_POSITIONS;
+  protected readonly CTX_MENU_ITEM_HEIGHT: 22 = CTX_MENU_ITEM_HEIGHT;
 
   constructor() {
     let preventScrollEffect: AfterRenderRef | undefined;
@@ -163,7 +172,7 @@ export class PropActionsMenuComponent {
     this.ctxMenu()?.close();
   }
 
-  showSigTransitiveDeps(e: Event) {
+  showSigTransitiveDeps(e: Event): void {
     e.stopPropagation();
 
     const signalNode = this.getSignalNode(this.node())!;

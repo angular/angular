@@ -6,7 +6,7 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {Component, computed, input} from '@angular/core';
+import {Component, computed, input, Signal, InputSignal} from '@angular/core';
 import {MatIcon} from '@angular/material/icon';
 import {MatTooltip} from '@angular/material/tooltip';
 
@@ -28,6 +28,6 @@ const URLS: {[key in Docs]: string} = {
   imports: [MatIcon, MatTooltip],
 })
 export class DocsRefButtonComponent {
-  protected readonly docs = input.required<Docs>();
-  protected readonly url = computed(() => URLS[this.docs()]);
+  protected readonly docs: InputSignal<Docs> = input.required<Docs>();
+  protected readonly url: Signal<string> = computed(() => URLS[this.docs()]);
 }

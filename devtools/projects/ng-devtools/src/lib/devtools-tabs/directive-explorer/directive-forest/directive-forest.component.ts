@@ -20,15 +20,21 @@ import {
   ElementRef,
   inject,
   input,
+  InputSignal,
   output,
+  Signal,
+  OutputEmitterRef,
   signal,
   untracked,
   viewChild,
+  WritableSignal,
 } from '@angular/core';
 import {MatSnackBar} from '@angular/material/snack-bar';
 import {
   CdElementData,
+  ComponentType,
   DevToolsNode,
+  DirectiveType,
   ElementPosition,
   Events,
   MessageBus,
@@ -44,7 +50,11 @@ import {
   parentCollapsed,
 } from './directive-forest-utils';
 import {IndexedNode} from './index-forest';
-import {FilterComponent, FilterFn} from '../../../shared/filter/filter.component';
+import {
+  FilterComponent,
+  FilterFn,
+  FilterFnGenerator,
+} from '../../../shared/filter/filter.component';
 import {TreeNodeComponent, NodeTextMatch} from './tree-node/tree-node.component';
 import {directiveForestFilterFnGenerator} from './directive-forest-filter-fn-generator';
 import {Debouncer} from '../../../shared/utils/debouncer';
@@ -77,26 +87,33 @@ export class DirectiveForestComponent {
   private readonly deepLinkInstanceId = inject(DEEP_LINK_INSTANCE_ID);
   private readonly snackBar = inject(MatSnackBar);
 
-  readonly forest = input<DevToolsNode[]>([]);
-  readonly showCommentNodes = input<boolean>(false);
-  readonly currentSelectedElement = input.required<IndexedNode>();
-  readonly cdData = input<CdElementData[]>();
+  readonly forest: InputSignal<DevToolsNode<DirectiveType, ComponentType>[]> = input<
+    DevToolsNode[]
+  >([]);
+  readonly showCommentNodes: InputSignal<boolean> = input<boolean>(false);
+  readonly currentSelectedElement: InputSignal<IndexedNode> = input.required<IndexedNode>();
+  readonly cdData: InputSignal<CdElementData[] | undefined> = input<CdElementData[]>();
 
-  readonly selectNode = output<IndexedNode | null>();
-  readonly selectDomElement = output<IndexedNode>();
-  readonly setParents = output<FlatNode[] | null>();
-  readonly highlightComponent = output<ElementPosition>();
-  readonly removeComponentHighlight = output<void>();
-  readonly toggleInspector = output<void>();
+  readonly selectNode: OutputEmitterRef<IndexedNode | null> = output<IndexedNode | null>();
+  readonly selectDomElement: OutputEmitterRef<IndexedNode> = output<IndexedNode>();
+  readonly setParents: OutputEmitterRef<FlatNode[] | null> = output<FlatNode[] | null>();
+  readonly highlightComponent: OutputEmitterRef<ElementPosition> = output<ElementPosition>();
+  readonly removeComponentHighlight: OutputEmitterRef<void> = output<void>();
+  readonly toggleInspector: OutputEmitterRef<void> = output<void>();
 
-  readonly viewport = viewChild.required<CdkVirtualScrollViewport>(CdkVirtualScrollViewport);
+  readonly viewport: Signal<CdkVirtualScrollViewport> =
+    viewChild.required<CdkVirtualScrollViewport>(CdkVirtualScrollViewport);
 
-  readonly selectedNode = signal<FlatNode | null>(null);
-  readonly highlightIdInTreeFromElement = signal<number | null>(null);
-  readonly matchedNodes = signal<Map<number, NodeTextMatch[]>>(new Map()); // Node index, NodeTextMatch
-  readonly matchesCount = computed(() => this.matchedNodes().size);
-  readonly currentlyMatchedIndex = signal<number>(-1);
-  protected readonly selectedNodeIdx = computed(() => {
+  readonly selectedNode: WritableSignal<FlatNode | null> = signal<FlatNode | null>(null);
+  readonly highlightIdInTreeFromElement: WritableSignal<number | null> = signal<number | null>(
+    null,
+  );
+  readonly matchedNodes: WritableSignal<Map<number, NodeTextMatch[]>> = signal<
+    Map<number, NodeTextMatch[]>
+  >(new Map()); // Node index, NodeTextMatch
+  readonly matchesCount: Signal<number> = computed(() => this.matchedNodes().size);
+  readonly currentlyMatchedIndex: WritableSignal<number> = signal<number>(-1);
+  protected readonly selectedNodeIdx: Signal<number> = computed(() => {
     const node = this.selectedNode();
     if (node) {
       return this.dataSource.data.indexOf(node);
@@ -104,7 +121,9 @@ export class DirectiveForestComponent {
     return -1;
   });
 
-  protected readonly mappedCdData = computed<Map<DevToolsNode, CdElementData>>(() => {
+  protected readonly mappedCdData: Signal<
+    Map<DevToolsNode<DirectiveType, ComponentType>, CdElementData>
+  > = computed<Map<DevToolsNode, CdElementData>>(() => {
     const mapped = new Map<DevToolsNode, CdElementData>();
     const cdData = this.cdData();
     if (!cdData || !cdData.length) {
@@ -136,10 +155,10 @@ export class DirectiveForestComponent {
     return mapped;
   });
 
-  readonly expansionModel = new ExpansionModel<FlatNode>();
-  readonly dataSource = new ComponentDataSource(this.expansionModel);
-  readonly itemHeight = NODE_ITEM_HEIGHT;
-  readonly filterGenerator = directiveForestFilterFnGenerator;
+  readonly expansionModel: ExpansionModel<FlatNode> = new ExpansionModel<FlatNode>();
+  readonly dataSource: ComponentDataSource = new ComponentDataSource(this.expansionModel);
+  readonly itemHeight: 18 = NODE_ITEM_HEIGHT;
+  readonly filterGenerator: FilterFnGenerator = directiveForestFilterFnGenerator;
 
   private parents!: FlatNode[];
   private initialized = false;
@@ -339,7 +358,7 @@ export class DirectiveForestComponent {
     }
   }
 
-  navigateMatchedNode(dir: 'next' | 'prev') {
+  navigateMatchedNode(dir: 'next' | 'prev'): void {
     const dirIdx = dir === 'next' ? 1 : -1;
     const indexesOfMatchedNodes = Array.from(this.matchedNodes());
     const newMatchedIndex =

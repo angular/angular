@@ -6,7 +6,17 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {Component, computed, effect, inject, output, signal} from '@angular/core';
+import {
+  Component,
+  computed,
+  effect,
+  inject,
+  output,
+  Signal,
+  OutputEmitterRef,
+  signal,
+  WritableSignal,
+} from '@angular/core';
 import {MatIcon} from '@angular/material/icon';
 import {MatMenu, MatMenuItem, MatMenuTrigger} from '@angular/material/menu';
 import {MatTabLink, MatTabNav, MatTabNavPanel} from '@angular/material/tabs';
@@ -31,9 +41,9 @@ import {TransferStateComponent} from './transfer-state/transfer-state.component'
 import {TabUpdate} from './tab-update/index';
 import {Settings} from '../application-services/settings';
 import {DEEP_LINK_INSTANCE_ID} from '../application-providers/deep_link';
-import {SUPPORTED_APIS} from '../application-providers/supported_apis';
+import {SUPPORTED_APIS, SupportedApisSignal} from '../application-providers/supported_apis';
 import {ButtonComponent} from '../shared/button/button.component';
-import {APP_DATA} from '../application-providers/app_data';
+import {APP_DATA, AppDataSignal} from '../application-providers/app_data';
 import {SettingsComponent} from './settings/settings.component';
 import {HorizontalScrollerComponent} from '../shared/horizontal-scroller/horizontal-scroller.component';
 
@@ -67,28 +77,32 @@ type Tab = 'Components' | 'Profiler' | 'Router Tree' | 'Injector Tree' | 'Transf
   },
 })
 export class DevToolsTabsComponent {
-  public readonly frameManager = inject(FrameManager);
+  public readonly frameManager: FrameManager = inject(FrameManager);
   private readonly tabUpdate = inject(TabUpdate);
   private readonly settings = inject(Settings);
-  protected readonly messageBus = inject<MessageBus<Events>>(MessageBus);
-  protected readonly applicationEnvironment = inject(ApplicationEnvironment);
-  protected readonly supportedApis = inject(SUPPORTED_APIS);
-  protected readonly appData = inject(APP_DATA);
+  protected readonly messageBus: MessageBus<Events> = inject<MessageBus<Events>>(MessageBus);
+  protected readonly applicationEnvironment: ApplicationEnvironment =
+    inject(ApplicationEnvironment);
+  protected readonly supportedApis: SupportedApisSignal = inject(SUPPORTED_APIS);
+  protected readonly appData: AppDataSignal = inject(APP_DATA);
   private readonly deepLinkInstanceId = inject(DEEP_LINK_INSTANCE_ID);
 
-  readonly frameSelected = output<Frame>();
+  readonly frameSelected: OutputEmitterRef<Frame> = output<Frame>();
 
-  readonly inspectorRunning = signal(false);
+  readonly inspectorRunning: WritableSignal<boolean> = signal(false);
 
-  protected readonly signalGraphEnabled = () => this.supportedApis().signals;
-  protected readonly showCommentNodes = this.settings.showCommentNodes;
-  protected readonly activeTab = this.settings.activeTab;
+  protected readonly signalGraphEnabled = (): boolean => this.supportedApis().signals;
+  protected readonly showCommentNodes: WritableSignal<boolean> = this.settings.showCommentNodes;
+  protected readonly activeTab: WritableSignal<string> = this.settings.activeTab;
 
-  protected readonly componentExplorerView = signal<ComponentExplorerView | null>(null);
-  protected readonly providers = signal<SerializedProviderRecord[]>([]);
-  readonly routes = signal<Route[]>([]);
+  protected readonly componentExplorerView: WritableSignal<ComponentExplorerView | null> =
+    signal<ComponentExplorerView | null>(null);
+  protected readonly providers: WritableSignal<SerializedProviderRecord[]> = signal<
+    SerializedProviderRecord[]
+  >([]);
+  readonly routes: WritableSignal<Route[]> = signal<Route[]>([]);
 
-  protected readonly tabs = computed<Tab[]>(() => {
+  protected readonly tabs: Signal<Tab[]> = computed<Tab[]>(() => {
     const supportedApis = this.supportedApis();
     const tabs: Tab[] = ['Components'];
 
@@ -108,13 +122,13 @@ export class DevToolsTabsComponent {
     return tabs;
   });
 
-  protected readonly profilingNotificationsSupported = Boolean(
+  protected readonly profilingNotificationsSupported: boolean = Boolean(
     (window.chrome?.devtools as any)?.performance?.onProfilingStarted,
   );
-  protected readonly TOP_LEVEL_FRAME_ID = TOP_LEVEL_FRAME_ID;
+  protected readonly TOP_LEVEL_FRAME_ID: 0 = TOP_LEVEL_FRAME_ID;
 
-  protected readonly extensionVersion = signal('dev-build');
-  protected readonly settingsOpened = signal(false);
+  protected readonly extensionVersion: WritableSignal<string> = signal('dev-build');
+  protected readonly settingsOpened: WritableSignal<boolean> = signal(false);
 
   constructor() {
     this.messageBus.on('updateRouterTree', (routes: any[]) => {

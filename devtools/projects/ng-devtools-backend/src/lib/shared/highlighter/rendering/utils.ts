@@ -116,7 +116,7 @@ export function normalizeRect(
   };
 }
 
-export function setCanvasOpacity(ctx: CanvasRenderingContext2D, opacity: number) {
+export function setCanvasOpacity(ctx: CanvasRenderingContext2D, opacity: number): void {
   ctx.globalAlpha = opacity;
 }
 
@@ -130,7 +130,7 @@ export function drawOverlay(
   ctx: CanvasRenderingContext2D,
   template: HighlightTemplate,
   {x, y, width, height}: Rect,
-) {
+): void {
   switch (template.style) {
     default:
     case 'fill':
@@ -173,7 +173,7 @@ export function drawLabels(
   props: HighlightLabelProps<HighlightLabelDefinition>,
   rect: Rect,
   viewport: ViewportData,
-) {
+): void {
   const bgColor = toCSSColor(template.overlayColor, 0.9);
   ctx.font = '11px monospace';
 

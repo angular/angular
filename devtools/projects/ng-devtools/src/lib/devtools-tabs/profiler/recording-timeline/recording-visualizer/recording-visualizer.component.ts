@@ -6,14 +6,14 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {Component, computed, input, linkedSignal} from '@angular/core';
+import {Component, computed, input, InputSignal, linkedSignal, Signal} from '@angular/core';
 import {DecimalPipe} from '@angular/common';
 import {MatIcon} from '@angular/material/icon';
 
 import {ProfilerFrame} from '../../../../../../../protocol';
 
 import {VisualizationMode} from '../shared/visualization-mode';
-import {SelectedEntry} from './recording-visualizer-types';
+import {SelectedDirective, SelectedEntry} from './recording-visualizer-types';
 
 import {ExecutionDetailsComponent} from './execution-details/execution-details.component';
 import {BargraphVisualizerComponent} from './bargraph-visualizer/bargraph-visualizer.component';
@@ -22,6 +22,8 @@ import {FlamegraphVisualizerComponent} from './flamegraph-visualizer/flamegraph-
 import {SplitComponent} from '../../../../shared/split/split.component';
 import {SplitAreaDirective} from '../../../../shared/split/splitArea.directive';
 import {ButtonComponent} from '../../../../shared/button/button.component';
+import {BargraphNode} from '../record-formatter/bargraph-formatter';
+import {FlamegraphNode} from '../record-formatter/flamegraph-formatter';
 
 @Component({
   selector: 'ng-recording-visualizer',
@@ -40,11 +42,11 @@ import {ButtonComponent} from '../../../../shared/button/button.component';
   ],
 })
 export class RecordingVisualizerComponent {
-  readonly visualizationMode = input.required<VisualizationMode>();
-  readonly frame = input.required<ProfilerFrame>();
-  readonly changeDetection = input.required<boolean>();
+  readonly visualizationMode: InputSignal<VisualizationMode> = input.required<VisualizationMode>();
+  readonly frame: InputSignal<ProfilerFrame> = input.required<ProfilerFrame>();
+  readonly changeDetection: InputSignal<boolean> = input.required<boolean>();
 
-  readonly cmpVisualizationModes = VisualizationMode;
+  readonly cmpVisualizationModes: typeof VisualizationMode = VisualizationMode;
 
   // We use this technique in order to:
   // - Close the details (i.e. unset the selected node) when the frame is changed
@@ -63,9 +65,17 @@ export class RecordingVisualizerComponent {
     computation: () => null,
   });
 
-  readonly selectedEntry = computed(() => this.selectedNode()?.entry ?? null);
-  readonly selectedDirectives = computed(() => this.selectedNode()?.selectedDirectives ?? []);
-  readonly parentHierarchy = computed(() => this.selectedNode()?.parentHierarchy ?? []);
+  readonly selectedEntry: Signal<BargraphNode | FlamegraphNode | null> = computed(
+    () => this.selectedNode()?.entry ?? null,
+  );
+  readonly selectedDirectives: Signal<SelectedDirective[]> = computed(
+    () => this.selectedNode()?.selectedDirectives ?? [],
+  );
+  readonly parentHierarchy: Signal<
+    {
+      name: string;
+    }[]
+  > = computed(() => this.selectedNode()?.parentHierarchy ?? []);
 
   selectNode(selected: SelectedEntry | null): void {
     this.selectedNode.set(selected);

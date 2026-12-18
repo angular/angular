@@ -6,7 +6,7 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {Component, input} from '@angular/core';
+import {Component, input, InputSignal} from '@angular/core';
 
 const fib = (n: number): number => {
   if (n === 1 || n === 2) {
@@ -21,9 +21,18 @@ const fib = (n: number): number => {
   styleUrls: ['./heavy.component.scss'],
 })
 export class HeavyComponent {
-  readonly foo = input();
+  readonly foo: InputSignal<unknown> = input();
 
-  state = {
+  state: {
+    nested: {
+      props: {
+        foo: number;
+        bar: number;
+      };
+      readonly foo: number;
+      [key: symbol]: () => number;
+    };
+  } = {
     nested: {
       props: {
         foo: 1,

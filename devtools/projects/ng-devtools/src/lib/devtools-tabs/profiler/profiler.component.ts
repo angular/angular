@@ -6,7 +6,7 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {Component, DestroyRef, inject, signal} from '@angular/core';
+import {Component, DestroyRef, inject, signal, WritableSignal} from '@angular/core';
 import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
 import {MatDialog} from '@angular/material/dialog';
 import {MatIcon} from '@angular/material/icon';
@@ -32,15 +32,15 @@ const PROFILER_VERSION = 1;
   imports: [MatTooltip, MatIcon, RecordingTimelineComponent, ButtonComponent, MatProgressBar],
 })
 export class ProfilerComponent {
-  readonly state = signal<State>('idle');
-  stream = new Subject<ProfilerFrame[]>();
+  readonly state: WritableSignal<State> = signal<State>('idle');
+  stream: Subject<ProfilerFrame[]> = new Subject<ProfilerFrame[]>();
 
   // We collect this buffer so we can have it available for export.
   private buffer: ProfilerFrame[] = [];
 
   private fileApiService = inject(FileApiService);
   private messageBus = inject<MessageBus<Events>>(MessageBus);
-  public dialog = inject(MatDialog);
+  public dialog: MatDialog = inject(MatDialog);
 
   constructor() {
     // `FileApiService` is provided in root and outlives this component, which is destroyed and

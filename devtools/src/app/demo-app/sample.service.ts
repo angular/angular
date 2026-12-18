@@ -6,33 +6,47 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {computed, signal, Service} from '@angular/core';
+import {computed, signal, Service, WritableSignal, Signal} from '@angular/core';
 
 @Service()
 export class SampleService {
   exampleBoolean = true;
   exampleString = 'John';
-  exampleSymbol = Symbol.iterator;
+  exampleSymbol: symbol = Symbol.iterator;
   exampleNumber = 40;
-  exampleBigint = BigInt(40);
+  exampleBigint: bigint = BigInt(40);
   exampleUndefined = undefined;
   exampleNull = null;
 
   exampleObject = {name: 'John', age: 40};
-  exampleArray = [1, 2, [3, 4], {name: 'John', age: 40, skills: ['JavaScript']}];
-  exampleSet = new Set([1, 2, 3, 4, 5]);
-  exampleMap = new Map<unknown, unknown>([
+  exampleArray: (
+    | number
+    | number[]
+    | {
+        name: string;
+        age: number;
+        skills: string[];
+      }
+  )[] = [1, 2, [3, 4], {name: 'John', age: 40, skills: ['JavaScript']}];
+  exampleSet: Set<number> = new Set([1, 2, 3, 4, 5]);
+  exampleMap: Map<unknown, unknown> = new Map<unknown, unknown>([
     ['name', 'John'],
     ['age', 40],
     [{id: 123}, undefined],
   ]);
-  exampleDate = new Date();
+  exampleDate: Date = new Date();
   exampleFunction = () => 'John';
 
-  signalPrimitive = signal(123);
-  computedPrimitive = computed(() => this.signalPrimitive() ** 2);
-  signalObject = signal({name: 'John', age: 40});
-  computedObject = computed(() => {
+  signalPrimitive: WritableSignal<number> = signal(123);
+  computedPrimitive: Signal<number> = computed(() => this.signalPrimitive() ** 2);
+  signalObject: WritableSignal<{
+    name: string;
+    age: number;
+  }> = signal({name: 'John', age: 40});
+  computedObject: Signal<{
+    age: number;
+    name: string;
+  }> = computed(() => {
     const original = this.signalObject();
     return {...original, age: original.age + 1};
   });

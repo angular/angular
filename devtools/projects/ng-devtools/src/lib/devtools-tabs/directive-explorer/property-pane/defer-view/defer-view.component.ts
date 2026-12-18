@@ -6,7 +6,7 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {Component, computed, input} from '@angular/core';
+import {Component, computed, input, Signal, InputSignal} from '@angular/core';
 import {MatToolbar} from '@angular/material/toolbar';
 import {DeferBlock} from '../../../../../../../protocol';
 
@@ -17,9 +17,9 @@ import {DeferBlock} from '../../../../../../../protocol';
   imports: [MatToolbar],
 })
 export class DeferViewComponent {
-  readonly defer = input.required<NonNullable<DeferBlock>>();
+  readonly defer: InputSignal<DeferBlock> = input.required<NonNullable<DeferBlock>>();
 
-  readonly loadingBlockInfo = computed(() => {
+  readonly loadingBlockInfo: Signal<string | null> = computed(() => {
     const loadingBlock = this.defer().blocks.loadingBlock;
     if (!loadingBlock.exists) {
       return null;
@@ -35,7 +35,7 @@ export class DeferViewComponent {
     return info.length ? `(${info.join(', ')})` : null;
   });
 
-  readonly hasDeclaredBlocks = computed(() => {
+  readonly hasDeclaredBlocks: Signal<boolean> = computed(() => {
     const blocks = this.defer().blocks;
     return blocks.hasErrorBlock || blocks.placeholderBlock.exists || blocks.loadingBlock.exists;
   });

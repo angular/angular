@@ -34,39 +34,42 @@ export interface AppDataSignal {
   init: (appData: ConfigurableAppData) => void;
 }
 
-export const APP_DATA = new InjectionToken<AppDataSignal>('APP_DATA', {
-  providedIn: 'root',
-  factory: () => {
-    let isSet = false;
-    const data = signal<AppData | undefined>(undefined);
-    const dataReadonlySignal = data.asReadonly();
+export const APP_DATA: InjectionToken<AppDataSignal> = new InjectionToken<AppDataSignal>(
+  'APP_DATA',
+  {
+    providedIn: 'root',
+    factory: () => {
+      let isSet = false;
+      const data = signal<AppData | undefined>(undefined);
+      const dataReadonlySignal = data.asReadonly();
 
-    const readonlyData = () => {
-      const data = dataReadonlySignal();
-      if (!data) {
-        throw new Error('DevTools APP_DATA is not initialized.');
-      }
-      return data;
-    };
+      const readonlyData = () => {
+        const data = dataReadonlySignal();
+        if (!data) {
+          throw new Error('DevTools APP_DATA is not initialized.');
+        }
+        return data;
+      };
 
-    readonlyData.init = (appData: ConfigurableAppData) => {
-      if (isSet) {
-        throw new Error('App data signal is already set.');
-      }
-      const versions = appData.version ? appData.version.split('.').map((v) => Number(v)) : [];
+      readonlyData.init = (appData: ConfigurableAppData) => {
+        if (isSet) {
+          throw new Error('App data signal is already set.');
+        }
+        const versions = appData.version ? appData.version.split('.').map((v) => Number(v)) : [];
 
-      data.set({
-        devMode: appData.devMode,
-        hydration: appData.hydration,
-        ivy: appData.ivy,
-        fullVersion: appData.version,
-        majorVersion: versions[0] ?? 0,
-        minorVersion: versions[1] ?? 0,
-        patchVersion: versions[2] ?? 0,
-      });
-      isSet = true;
-    };
+        data.set({
+          devMode: appData.devMode,
+          hydration: appData.hydration,
+          ivy: appData.ivy,
+          fullVersion: appData.version,
+          majorVersion: versions[0] ?? 0,
+          minorVersion: versions[1] ?? 0,
+          patchVersion: versions[2] ?? 0,
+        });
+        isSet = true;
+      };
 
-    return readonlyData;
+      return readonlyData;
+    },
   },
-});
+);

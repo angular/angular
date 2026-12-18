@@ -9,6 +9,10 @@
 import {
   Component,
   ɵFramework as Framework,
+  WritableSignal,
+  Signal,
+  OutputEmitterRef,
+  InputSignal,
   computed,
   effect,
   input,
@@ -17,7 +21,7 @@ import {
 } from '@angular/core';
 import {MatExpansionModule} from '@angular/material/expansion';
 
-import {DirectivePosition} from '../../../../../../../../protocol';
+import {DirectivePosition, SerializedInjectedService} from '../../../../../../../../protocol';
 import {
   DirectivePropertyResolver,
   DirectiveTreeData,
@@ -45,32 +49,49 @@ import {SignalTransitiveDepsEvent} from '../../../signal-transitive-deps-pane/ty
   ],
 })
 export class PropertyViewBodyComponent {
-  readonly controller = input.required<DirectivePropertyResolver>();
-  readonly directiveInputControls = input.required<DirectiveTreeData>();
-  readonly directivePropControls = input.required<DirectiveTreeData>();
-  readonly directiveOutputControls = input.required<DirectiveTreeData>();
-  readonly directiveStateControls = input.required<DirectiveTreeData>();
-  readonly filterOpened = input.required<boolean>();
+  readonly controller: InputSignal<DirectivePropertyResolver> =
+    input.required<DirectivePropertyResolver>();
+  readonly directiveInputControls: InputSignal<DirectiveTreeData> =
+    input.required<DirectiveTreeData>();
+  readonly directivePropControls: InputSignal<DirectiveTreeData> =
+    input.required<DirectiveTreeData>();
+  readonly directiveOutputControls: InputSignal<DirectiveTreeData> =
+    input.required<DirectiveTreeData>();
+  readonly directiveStateControls: InputSignal<DirectiveTreeData> =
+    input.required<DirectiveTreeData>();
+  readonly filterOpened: InputSignal<boolean> = input.required<boolean>();
 
-  readonly inspect = output<{node: FlatNode; directivePosition: DirectivePosition}>();
-  readonly showSignalGraph = output<DevtoolsSignalGraphNode>();
-  readonly filterText = signal('');
-  readonly showSignalTransitiveDeps = output<SignalTransitiveDepsEvent>();
+  readonly inspect: OutputEmitterRef<{
+    node: FlatNode;
+    directivePosition: DirectivePosition;
+  }> = output<{node: FlatNode; directivePosition: DirectivePosition}>();
+  readonly showSignalGraph: OutputEmitterRef<DevtoolsSignalGraphNode> =
+    output<DevtoolsSignalGraphNode>();
+  readonly filterText: WritableSignal<string> = signal('');
+  readonly showSignalTransitiveDeps: OutputEmitterRef<SignalTransitiveDepsEvent> =
+    output<SignalTransitiveDepsEvent>();
 
-  protected readonly dependencies = computed(() => {
-    const metadata = this.controller().directiveMetadata;
-    if (!metadata) return [];
-    if (!('dependencies' in metadata)) return [];
+  protected readonly dependencies: Signal<SerializedInjectedService[] | undefined> = computed(
+    () => {
+      const metadata = this.controller().directiveMetadata;
+      if (!metadata) return [];
+      if (!('dependencies' in metadata)) return [];
 
-    return metadata.dependencies?.filter((token) =>
-      token.token.toLowerCase().includes(this.filterText().toLowerCase()),
-    );
-  });
+      return metadata.dependencies?.filter((token) =>
+        token.token.toLowerCase().includes(this.filterText().toLowerCase()),
+      );
+    },
+  );
 
-  protected readonly panels = signal([
+  protected readonly panels: WritableSignal<
     {
-      title: () => 'Inputs',
-      controls: () => this.directiveInputControls(),
+      title: () => string;
+      controls: () => DirectiveTreeData;
+    }[]
+  > = signal([
+    {
+      title: (): string => 'Inputs',
+      controls: (): DirectiveTreeData => this.directiveInputControls(),
     },
     {
       title: () => 'Props',
@@ -87,11 +108,11 @@ export class PropertyViewBodyComponent {
     },
   ]);
 
-  protected readonly panelsEmpty = computed(() => {
+  protected readonly panelsEmpty: Signal<boolean> = computed(() => {
     return this.panels().every((p) => p.controls().dataSource.data.length === 0);
   });
 
-  readonly controlsLoaded = computed(() => {
+  readonly controlsLoaded: Signal<boolean> = computed(() => {
     return (
       !!this.directiveStateControls() &&
       !!this.directiveOutputControls() &&

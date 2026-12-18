@@ -6,7 +6,7 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {Component, input} from '@angular/core';
+import {Component, input, InputSignal} from '@angular/core';
 
 @Component({
   selector: 'app-zippy',
@@ -14,6 +14,6 @@ import {Component, input} from '@angular/core';
   styleUrls: ['./zippy.component.scss'],
 })
 export class ZippyComponent {
-  readonly title = input<string>('title');
+  readonly title: InputSignal<string> = input<string>('title');
   visible = false;
 }

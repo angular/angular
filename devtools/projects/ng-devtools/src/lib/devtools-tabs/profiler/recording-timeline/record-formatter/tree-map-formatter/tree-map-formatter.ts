@@ -19,7 +19,7 @@ export interface TreeMapNode {
 }
 
 export class TreeMapFormatter extends RecordFormatter<TreeMapNode> {
-  cache = new WeakMap();
+  cache: WeakMap<object, any> = new WeakMap();
 
   override formatFrame(record: ProfilerFrame): TreeMapNode {
     if (this.cache.has(record)) {

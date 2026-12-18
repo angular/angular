@@ -16,4 +16,4 @@ if (versionElement) {
   version = (version.match(versionRe) ?? [''])[0] ?? defaultVersion;
 }
 
-export const VERSION = version;
+export const VERSION: string = version;

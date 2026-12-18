@@ -6,7 +6,7 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {Component, computed, inject, input} from '@angular/core';
+import {Component, computed, inject, input, Signal, InputSignal} from '@angular/core';
 import {FlatTreeControl} from '@angular/cdk/tree';
 import {MatTreeFlattener} from '@angular/material/tree';
 import {DataSource} from '@angular/cdk/collections';
@@ -31,40 +31,46 @@ import {FlatNode, Property} from '../../object-tree-explorer/object-tree-types';
 export class SignalValueTreeComponent {
   private readonly messageBus = inject(MessageBus);
 
-  protected readonly node = input.required<DevtoolsSignalNode>();
-  protected readonly locator = input.required<ElementPosition | DebugSignalGraphNode>();
+  protected readonly node: InputSignal<DevtoolsSignalNode> = input.required<DevtoolsSignalNode>();
+  protected readonly locator: InputSignal<DebugSignalGraphNode | ElementPosition> = input.required<
+    ElementPosition | DebugSignalGraphNode
+  >();
 
-  protected readonly treeControl = computed<FlatTreeControl<FlatNode>>(() => {
+  protected readonly treeControl: Signal<FlatTreeControl<FlatNode, FlatNode>> = computed<
+    FlatTreeControl<FlatNode>
+  >(() => {
     return new FlatTreeControl(
       (node) => node.level,
       (node) => node.expandable,
     );
   });
 
-  protected readonly dataSource = computed<DataSource<FlatNode>>(() => {
-    const node = this.node();
+  protected readonly dataSource: Signal<DataSource<FlatNode>> = computed<DataSource<FlatNode>>(
+    () => {
+      const node = this.node();
 
-    return new SignalDataSource(
-      node.preview,
-      new MatTreeFlattener<Property, FlatNode, FlatNode>(
-        (node, level) => ({
-          expandable: node.descriptor.expandable,
-          prop: node,
-          level,
-        }),
-        (node) => node.level,
-        (node) => node.expandable,
-        (prop) => {
-          const descriptor = prop.descriptor;
-          if (descriptor.type === PropType.Object || descriptor.type === PropType.Array) {
-            return arrayifyProps(descriptor.value || {}, prop);
-          }
-          return;
-        },
-      ),
-      this.treeControl(),
-      {locator: this.locator(), signalId: node.id},
-      this.messageBus,
-    );
-  });
+      return new SignalDataSource(
+        node.preview,
+        new MatTreeFlattener<Property, FlatNode, FlatNode>(
+          (node, level) => ({
+            expandable: node.descriptor.expandable,
+            prop: node,
+            level,
+          }),
+          (node) => node.level,
+          (node) => node.expandable,
+          (prop) => {
+            const descriptor = prop.descriptor;
+            if (descriptor.type === PropType.Object || descriptor.type === PropType.Array) {
+              return arrayifyProps(descriptor.value || {}, prop);
+            }
+            return;
+          },
+        ),
+        this.treeControl(),
+        {locator: this.locator(), signalId: node.id},
+        this.messageBus,
+      );
+    },
+  );
 }

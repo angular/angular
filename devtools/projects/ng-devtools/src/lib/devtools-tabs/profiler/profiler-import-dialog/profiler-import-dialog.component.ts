@@ -24,6 +24,7 @@ interface DialogData {
   imports: [MatDialogClose, ButtonComponent],
 })
 export class ProfilerImportDialogComponent {
-  public dialogRef = inject<MatDialogRef<ProfilerImportDialogComponent>>(MatDialogRef);
-  public data = inject<DialogData>(MAT_DIALOG_DATA);
+  public dialogRef: MatDialogRef<ProfilerImportDialogComponent> =
+    inject<MatDialogRef<ProfilerImportDialogComponent>>(MatDialogRef);
+  public data: DialogData = inject<DialogData>(MAT_DIALOG_DATA);
 }

@@ -13,8 +13,11 @@ import {
   ElementRef,
   inject,
   input,
+  InputSignal,
   output,
+  OutputEmitterRef,
   Renderer2,
+  Signal,
   viewChild,
 } from '@angular/core';
 import {DecimalPipe, DOCUMENT} from '@angular/common';
@@ -30,7 +33,12 @@ import {
 } from '../directive-forest-utils';
 import {BlockType} from '../../../../shared/utils/control-flow';
 import {APP_DATA} from '../../../../application-providers/app_data';
-import {CdElementData} from '../../../../../../../protocol';
+import {
+  CdElementData,
+  ForLoopBlock,
+  DeferBlock,
+  ControlFlowBlock,
+} from '../../../../../../../protocol';
 import {ExpansionModel} from '../expansion-model';
 
 const PADDING_LEFT_STEP = 15; // px
@@ -62,32 +70,38 @@ export class TreeNodeComponent {
   private readonly doc = inject(DOCUMENT);
   private readonly appData = inject(APP_DATA);
 
-  protected readonly BlockType = BlockType;
+  protected readonly BlockType: {
+    isDeferBlock(node: ControlFlowBlock | null): node is DeferBlock;
+    isForLoopBlock(node: ControlFlowBlock | null): node is ForLoopBlock;
+  } = BlockType;
 
-  protected readonly nodeName = viewChild.required<ElementRef>('nodeName');
+  protected readonly nodeName: Signal<ElementRef<any>> = viewChild.required<ElementRef>('nodeName');
 
-  protected readonly node = input.required<FlatNode>();
-  protected readonly selectedNode = input.required<FlatNode | null>();
-  protected readonly highlightedId = input.required<number | null>();
-  protected readonly expansionModel = input.required<ExpansionModel<FlatNode>>();
-  protected readonly textMatches = input<NodeTextMatch[]>([]);
-  protected readonly nodeCdData = input<CdElementData>();
+  protected readonly node: InputSignal<FlatNode> = input.required<FlatNode>();
+  protected readonly selectedNode: InputSignal<FlatNode | null> = input.required<FlatNode | null>();
+  protected readonly highlightedId: InputSignal<number | null> = input.required<number | null>();
+  protected readonly expansionModel: InputSignal<ExpansionModel<FlatNode>> =
+    input.required<ExpansionModel<FlatNode>>();
+  protected readonly textMatches: InputSignal<NodeTextMatch[]> = input<NodeTextMatch[]>([]);
+  protected readonly nodeCdData: InputSignal<CdElementData | undefined> = input<CdElementData>();
 
-  protected readonly selectNode = output<FlatNode>();
-  protected readonly selectDomElement = output<FlatNode>();
-  protected readonly highlightNode = output<FlatNode>();
-  protected readonly removeHighlight = output<void>();
+  protected readonly selectNode: OutputEmitterRef<FlatNode> = output<FlatNode>();
+  protected readonly selectDomElement: OutputEmitterRef<FlatNode> = output<FlatNode>();
+  protected readonly highlightNode: OutputEmitterRef<FlatNode> = output<FlatNode>();
+  protected readonly removeHighlight: OutputEmitterRef<void> = output<void>();
 
-  protected readonly paddingLeft = computed(
+  protected readonly paddingLeft: Signal<string> = computed(
     () => (this.node().level + 1) * PADDING_LEFT_STEP + 'px',
   );
-  protected readonly isElement = computed(() => {
+  protected readonly isElement: Signal<boolean | null> = computed(() => {
     const cmp = this.node().original.component;
     return cmp && cmp.isElement;
   });
-  protected readonly directivesArrayString = computed(() => getDirectivesArrayString(this.node()));
+  protected readonly directivesArrayString: Signal<string> = computed(() =>
+    getDirectivesArrayString(this.node()),
+  );
 
-  protected readonly changeDetection = computed(() => {
+  protected readonly changeDetection: Signal<'OnPush' | 'Eager' | undefined> = computed(() => {
     const cd = this.node().changeDetection;
     const majorVer = this.appData().majorVersion;
 
@@ -110,7 +124,7 @@ export class TreeNodeComponent {
 
   private matchedText: HTMLElement | null = null;
 
-  protected readonly FPS_60 = 1000 / 60;
+  protected readonly FPS_60: number = 1000 / 60;
 
   constructor() {
     afterRenderEffect({write: () => this.handleMatchedText()});

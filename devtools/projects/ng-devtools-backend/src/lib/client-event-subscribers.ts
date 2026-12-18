@@ -233,7 +233,10 @@ const navigateRouteCallback = (messageBus: MessageBus<Events>) => (path: string)
  * @param type - The type of the element to view source for  component, provider, or directive.
  * @returns - The element instance of the component, provider, or directive.
  */
-export const viewSourceFromRouter = (constructName: string, type: RoutePropertyType) => {
+export const viewSourceFromRouter = (
+  constructName: string,
+  type: RoutePropertyType,
+): Function | null | undefined => {
   const router: any = getRouterInstance();
 
   if (router === null) {

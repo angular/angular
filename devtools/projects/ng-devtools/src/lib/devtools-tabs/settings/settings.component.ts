@@ -6,10 +6,10 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {Component, inject, output} from '@angular/core';
+import {Component, inject, output, OutputEmitterRef} from '@angular/core';
 import {MatIcon} from '@angular/material/icon';
 import {ButtonComponent} from '../../shared/button/button.component';
-import {SUPPORTED_APIS} from '../../application-providers/supported_apis';
+import {SUPPORTED_APIS, SupportedApisSignal} from '../../application-providers/supported_apis';
 import {Settings} from '../../application-services/settings';
 import {ThemePreference} from '../../application-services/theme_types';
 
@@ -24,10 +24,10 @@ import {ThemePreference} from '../../application-services/theme_types';
   },
 })
 export class SettingsComponent {
-  protected readonly settings = inject(Settings);
-  protected readonly supportedApis = inject(SUPPORTED_APIS);
+  protected readonly settings: Settings = inject(Settings);
+  protected readonly supportedApis: SupportedApisSignal = inject(SUPPORTED_APIS);
 
-  protected readonly close = output<void>();
+  protected readonly close: OutputEmitterRef<void> = output<void>();
 
   protected readonly themeOptions: {value: ThemePreference; label: string}[] = [
     {value: 'system', label: 'System'},
@@ -36,12 +36,12 @@ export class SettingsComponent {
   ];
   private hostClicked = false;
 
-  onThemeChange(e: Event) {
+  onThemeChange(e: Event): void {
     const theme = (e.target as HTMLInputElement).value as ThemePreference;
     this.settings.theme.set(theme);
   }
 
-  onDocClick() {
+  onDocClick(): void {
     if (this.hostClicked) {
       this.hostClicked = false;
     } else {
@@ -49,7 +49,7 @@ export class SettingsComponent {
     }
   }
 
-  onHostClick() {
+  onHostClick(): void {
     this.hostClicked = true;
   }
 }

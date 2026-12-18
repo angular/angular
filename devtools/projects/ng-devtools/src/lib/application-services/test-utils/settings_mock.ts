@@ -13,11 +13,11 @@ import {ThemePreference} from '../theme_types';
 import {RouterTreeView} from '../../devtools-tabs/router-tree/router-tree-view-modes';
 
 export class SettingsMock extends Settings {
-  showCommentNodes = signal(false);
-  performanceTrack = signal(false);
-  theme = signal<ThemePreference>('system');
-  activeTab = signal('Components');
-  routerTreeView = signal<RouterTreeView>(RouterTreeView.Tree);
+  showCommentNodes: WritableSignal<boolean> = signal(false);
+  performanceTrack: WritableSignal<boolean> = signal(false);
+  theme: WritableSignal<ThemePreference> = signal<ThemePreference>('system');
+  activeTab: WritableSignal<string> = signal('Components');
+  routerTreeView: WritableSignal<RouterTreeView> = signal<RouterTreeView>(RouterTreeView.Tree);
 }
 
 export const SETTINGS_MOCK: Provider[] = [

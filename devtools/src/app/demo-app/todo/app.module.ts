@@ -6,7 +6,7 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {inject, NgModule, signal, Service} from '@angular/core';
+import {inject, NgModule, signal, Service, WritableSignal} from '@angular/core';
 import {MatDialogModule} from '@angular/material/dialog';
 import {
   ActivatedRouteSnapshot,
@@ -23,7 +23,7 @@ import {AppTodoComponent} from './app-todo.component';
  */
 @Service()
 export class AllowGuardService {
-  readonly allowGuard = signal<boolean>(false);
+  readonly allowGuard: WritableSignal<boolean> = signal<boolean>(false);
 
   toggle(): void {
     this.allowGuard.update((value) => !value);

@@ -6,7 +6,7 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {Component, signal, computed} from '@angular/core';
+import {Component, signal, computed, WritableSignal, Signal} from '@angular/core';
 
 @Component({
   selector: 'app-cookies',
@@ -25,13 +25,13 @@ import {Component, signal, computed} from '@angular/core';
   `,
 })
 export class CookieRecipe {
-  count = signal(10, {debugName: 'count'});
+  count: WritableSignal<number> = signal(10, {debugName: 'count'});
 
-  butter = computed(() => this.count() * 0.1, {debugName: 'butter'});
-  sugar = computed(() => this.count() * 0.05, {debugName: 'sugar'});
-  flour = computed(() => this.count() * 0.2, {debugName: 'flour'});
+  butter: Signal<number> = computed(() => this.count() * 0.1, {debugName: 'butter'});
+  sugar: Signal<number> = computed(() => this.count() * 0.05, {debugName: 'sugar'});
+  flour: Signal<number> = computed(() => this.count() * 0.2, {debugName: 'flour'});
 
-  update(event: Event) {
+  update(event: Event): void {
     const input = event.target as HTMLInputElement;
     this.count.set(parseInt(input.value));
   }

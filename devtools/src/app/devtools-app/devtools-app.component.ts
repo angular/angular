@@ -6,7 +6,7 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {Component, signal} from '@angular/core';
+import {Component, signal, WritableSignal} from '@angular/core';
 
 import {DevToolsComponent} from '../../../projects/ng-devtools';
 import {SplitAreaDirective} from '../../../projects/ng-devtools/src/lib/shared/split/splitArea.directive';
@@ -18,6 +18,6 @@ import {SplitComponent} from '../../../projects/ng-devtools/src/lib/shared/split
   imports: [DevToolsComponent, SplitAreaDirective, SplitComponent],
 })
 export class AppDevToolsComponent {
-  readonly resizingDevtools = signal(false);
-  readonly iframeLoaded = signal(false);
+  readonly resizingDevtools: WritableSignal<boolean> = signal(false);
+  readonly iframeLoaded: WritableSignal<boolean> = signal(false);
 }

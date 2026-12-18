@@ -283,7 +283,7 @@ function getAreaAbsorptionCapacityPixel(
   }
 }
 
-export function updateAreaSize(unit: 'percent' | 'pixel', item: IAreaAbsorptionCapacity) {
+export function updateAreaSize(unit: 'percent' | 'pixel', item: IAreaAbsorptionCapacity): void {
   if (unit === 'percent') {
     item.areaSnapshot.area.size = item.percentAfterAbsorption;
   } else if (unit === 'pixel') {

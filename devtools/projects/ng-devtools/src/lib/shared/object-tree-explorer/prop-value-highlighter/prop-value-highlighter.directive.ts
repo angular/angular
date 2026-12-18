@@ -6,7 +6,7 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {computed, Directive, input} from '@angular/core';
+import {computed, Directive, input, Signal, InputSignal} from '@angular/core';
 import {Property} from '../object-tree-types';
 import {PropType} from '../../../../../../protocol';
 
@@ -18,9 +18,9 @@ import {PropType} from '../../../../../../protocol';
   },
 })
 export class PropValueHighlighterDirective {
-  protected readonly ngPropValueHighlighter = input.required<Property>();
+  protected readonly ngPropValueHighlighter: InputSignal<Property> = input.required<Property>();
 
-  protected readonly typeClass = computed<string>(() => {
+  protected readonly typeClass: Signal<string> = computed<string>(() => {
     const prop = this.ngPropValueHighlighter();
 
     // Containers and class getters can have types.

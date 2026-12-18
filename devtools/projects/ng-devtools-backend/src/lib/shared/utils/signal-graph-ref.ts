@@ -21,17 +21,17 @@ export class SignalGraphRef<T extends object> {
   }
 
   /** Sets the signal graph. */
-  set(key: T, graph: InternalDebugSignalGraph) {
+  set(key: T, graph: InternalDebugSignalGraph): void {
     this.ref = new WeakMap([[key, graph]]);
   }
 
   /** Checks if the key-bound signal graph exists. */
-  exists(key: T) {
+  exists(key: T): boolean {
     return !!this.ref.get(key);
   }
 
   /** Clears the reference. */
-  clear() {
+  clear(): void {
     this.ref = new WeakMap();
   }
 }

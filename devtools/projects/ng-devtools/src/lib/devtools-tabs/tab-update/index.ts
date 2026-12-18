@@ -6,7 +6,7 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {signal} from '@angular/core';
+import {Signal, signal} from '@angular/core';
 
 // This service is used to notify the CDK virtual scroll parents
 // when the tab has changed. Alternatively, we risk to have broken
@@ -15,7 +15,7 @@ import {signal} from '@angular/core';
 export class TabUpdate {
   private _tabUpdate = signal<string>('');
 
-  tabUpdate = this._tabUpdate.asReadonly();
+  tabUpdate: Signal<string> = this._tabUpdate.asReadonly();
 
   notify(tab: string): void {
     this._tabUpdate.set(tab);

@@ -26,7 +26,7 @@ export class SignalGraphManager {
   element: Signal<ElementPosition | undefined> = signal(undefined);
 
   /* Signal graph of `element`. */
-  readonly graph = this.signalGraph.asReadonly();
+  readonly graph: Signal<DevtoolsSignalGraph | null> = this.signalGraph.asReadonly();
 
   constructor() {
     this.lastesSignalGraphMessageUnlistenFn = this.messageBus.on(
@@ -43,7 +43,7 @@ export class SignalGraphManager {
    * and update the signal graph according to it.
    * @param element
    */
-  listen(element: Signal<ElementPosition | undefined>) {
+  listen(element: Signal<ElementPosition | undefined>): void {
     this.unlisten();
 
     this.element = element;
@@ -66,11 +66,11 @@ export class SignalGraphManager {
   /**
    * Unlisten the currently listened element.
    */
-  unlisten() {
+  unlisten(): void {
     this.unlistenFn?.();
   }
 
-  destroy() {
+  destroy(): void {
     this.unlisten();
     this.lastesSignalGraphMessageUnlistenFn?.();
   }

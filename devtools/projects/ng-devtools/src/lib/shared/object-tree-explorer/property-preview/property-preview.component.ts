@@ -6,7 +6,15 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {Component, computed, input, output} from '@angular/core';
+import {
+  Component,
+  computed,
+  input,
+  InputSignal,
+  output,
+  Signal,
+  OutputEmitterRef,
+} from '@angular/core';
 import {PropType} from '../../../../../../protocol';
 import {FlatNode} from '../object-tree-types';
 import {PropValueHighlighterDirective} from '../prop-value-highlighter/prop-value-highlighter.directive';
@@ -21,10 +29,10 @@ import {PropValueHighlighterDirective} from '../prop-value-highlighter/prop-valu
   imports: [PropValueHighlighterDirective],
 })
 export class PropertyPreviewComponent {
-  readonly node = input.required<FlatNode>();
-  readonly inspect = output<void>();
+  readonly node: InputSignal<FlatNode> = input.required<FlatNode>();
+  readonly inspect: OutputEmitterRef<void> = output<void>();
 
-  readonly isClickableProp = computed(() => {
+  readonly isClickableProp: Signal<boolean> = computed(() => {
     const node = this.node();
     return (
       node.prop.descriptor.type === PropType.Function ||

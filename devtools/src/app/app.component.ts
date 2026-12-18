@@ -16,7 +16,7 @@ import {Router, RouterOutlet} from '@angular/router';
   imports: [RouterOutlet],
 })
 export class AppComponent {
-  readonly router = inject(Router);
+  readonly router: Router = inject(Router);
 }
 
 @Component({

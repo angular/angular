@@ -8,7 +8,8 @@
 
 import createConfig from './esbuild-base.config.mjs';
 
-export default {
+const config: Record<string, unknown> = {
   ...(await createConfig({enableLinker: false, optimize: false})),
   format: 'iife',
 };
+export default config;

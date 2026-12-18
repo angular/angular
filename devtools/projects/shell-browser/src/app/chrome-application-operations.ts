@@ -16,7 +16,7 @@ import {ComponentSignalNodePosition, DirectivePosition, ElementPosition} from '.
 import {stringifyAndEscape} from './comm-utils';
 
 export class ChromeApplicationOperations extends ApplicationOperations {
-  platform = inject(Platform);
+  platform: Platform = inject(Platform);
 
   override viewSource(position: ElementPosition, target: Frame, directiveIndex?: number): void {
     const viewSource = `inspect(inspectedApplication.findConstructorByPosition(${stringifyAndEscape(position)}, ${directiveIndex}))`;

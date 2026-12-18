@@ -13,7 +13,7 @@ import {Observable} from 'rxjs';
 import {arrayifyProps} from './arrayify-props';
 import {FlatNode, Property} from '../../../shared/object-tree-explorer/object-tree-types';
 
-export const getTreeFlattener = () =>
+export const getTreeFlattener = (): MatTreeFlattener<Property, FlatNode> =>
   new MatTreeFlattener(
     (node: Property, level: number): FlatNode => {
       return {
@@ -27,7 +27,7 @@ export const getTreeFlattener = () =>
     (node) => getChildren(node),
   );
 
-export const expandable = (prop: Descriptor) => {
+export const expandable = (prop: Descriptor): boolean => {
   if (!prop) {
     return false;
   }

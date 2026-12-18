@@ -12,10 +12,13 @@ import {
   effect,
   inject,
   input,
+  InputSignal,
   linkedSignal,
+  Signal,
   signal,
   untracked,
   viewChild,
+  WritableSignal,
 } from '@angular/core';
 import {KeyValuePipe} from '@angular/common';
 import {MatIconModule} from '@angular/material/icon';
@@ -68,7 +71,8 @@ const ROUTER_TREE_VIEWS: {[key in RouterTreeView]: string} = {
   ],
 })
 export class RouterTreeComponent {
-  protected readonly filter = viewChild.required<FilterComponent>('filterCmp');
+  protected readonly filter: Signal<FilterComponent> =
+    viewChild.required<FilterComponent>('filterCmp');
 
   private readonly messageBus = inject(MessageBus) as MessageBus<Events>;
   private readonly appOperations = inject(ApplicationOperations);
@@ -76,8 +80,10 @@ export class RouterTreeComponent {
   private readonly snackBar = inject(MatSnackBar);
   private readonly settings = inject(Settings);
 
-  protected selectedRouteId = this.createResettableSignal<string | null>(null);
-  protected selectedRoute = computed<Route | null>(() => {
+  protected selectedRouteId: WritableSignal<string | null> = this.createResettableSignal<
+    string | null
+  >(null);
+  protected selectedRoute: Signal<Route | null> = computed<Route | null>(() => {
     const routeId = this.selectedRouteId();
     const root = this.routes()[0];
     if (!routeId || !root) {
@@ -86,22 +92,29 @@ export class RouterTreeComponent {
     return findRoute(root, (r: Route) => r.id === routeId);
   });
 
-  protected hasStaticOptionRunGuardsAndResolvers = computed(() =>
+  protected hasStaticOptionRunGuardsAndResolvers: Signal<boolean> = computed(() =>
     RUN_GUARDS_AND_RESOLVERS_OPTIONS.includes(
       this.selectedRoute()?.runGuardsAndResolvers as RunGuardsAndResolvers,
     ),
   );
 
-  protected readonly currentSearchMatchIdx = this.createResettableSignal<number>(-1);
-  protected readonly currentSearchMatch = this.createResettableSignal<Route | null>(null);
-  protected readonly searchMatches = this.createResettableSignal<Route[]>([]);
-  protected readonly showFullPath = signal(false);
+  protected readonly currentSearchMatchIdx: WritableSignal<number> =
+    this.createResettableSignal<number>(-1);
+  protected readonly currentSearchMatch: WritableSignal<Route | null> =
+    this.createResettableSignal<Route | null>(null);
+  protected readonly searchMatches: WritableSignal<Route[]> = this.createResettableSignal<Route[]>(
+    [],
+  );
+  protected readonly showFullPath: WritableSignal<boolean> = signal(false);
 
-  protected readonly routes = input.required<Route[]>();
-  protected readonly routerDebugApiSupport = input<boolean>(false);
+  protected readonly routes: InputSignal<Route[]> = input.required<Route[]>();
+  protected readonly routerDebugApiSupport: InputSignal<boolean> = input<boolean>(false);
 
-  protected readonly RouterTreeView = RouterTreeView;
-  protected readonly ROUTER_TREE_VIEWS = ROUTER_TREE_VIEWS;
+  protected readonly RouterTreeView: typeof RouterTreeView = RouterTreeView;
+  protected readonly ROUTER_TREE_VIEWS: {
+    tree: string;
+    table: string;
+  } = ROUTER_TREE_VIEWS;
   private lastFilterFn: FilterFn | null = null;
 
   constructor() {
@@ -181,7 +194,7 @@ export class RouterTreeComponent {
     this.messageBus.emit('navigateRoute', [route.path]);
   }
 
-  navigateMatchedRoute(dir: 'prev' | 'next') {
+  navigateMatchedRoute(dir: 'prev' | 'next'): void {
     const dirIdx = dir === 'next' ? 1 : -1;
     const matches = Array.from(this.searchMatches());
 
@@ -197,7 +210,7 @@ export class RouterTreeComponent {
     this.lastFilterFn = filterFn;
   }
 
-  onViewChange(e: Event) {
+  onViewChange(e: Event): void {
     const value = (e.target as HTMLSelectElement).value as RouterTreeView;
     this.settings.routerTreeView.set(value);
     this.filter().clearFilter();

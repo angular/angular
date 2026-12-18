@@ -6,7 +6,16 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {Component, computed, inject, input, output} from '@angular/core';
+import {
+  Component,
+  computed,
+  inject,
+  input,
+  InputSignal,
+  output,
+  Signal,
+  OutputEmitterRef,
+} from '@angular/core';
 import {NgxFlamegraphModule, FlamegraphColor, RawData} from 'ngx-flamegraph';
 import {ProfilerFrame} from '../../../../../../../../protocol';
 
@@ -27,8 +36,8 @@ import {SelectedDirective, SelectedEntry} from '../recording-visualizer-types';
   imports: [NgxFlamegraphModule],
 })
 export class FlamegraphVisualizerComponent {
-  public themeService = inject(ThemeService);
-  readonly profilerBars = computed(() => {
+  public themeService: ThemeService = inject(ThemeService);
+  readonly profilerBars: Signal<FlamegraphNode[]> = computed(() => {
     return [
       this.formatter.formatFrame(
         this.frame(),
@@ -40,7 +49,7 @@ export class FlamegraphVisualizerComponent {
   view: [number, number] = [235, 200];
 
   private readonly formatter = new FlamegraphFormatter();
-  readonly colors = computed<FlamegraphColor>(() => {
+  readonly colors: Signal<FlamegraphColor> = computed<FlamegraphColor>(() => {
     // Represent `dynamic-blue-02` and `dynamic-orange-01`
     return this.themeService.currentTheme() === 'dark'
       ? {
@@ -55,11 +64,11 @@ export class FlamegraphVisualizerComponent {
         };
   });
 
-  readonly nodeSelect = output<SelectedEntry>();
+  readonly nodeSelect: OutputEmitterRef<SelectedEntry> = output<SelectedEntry>();
 
-  readonly frame = input.required<ProfilerFrame>();
+  readonly frame: InputSignal<ProfilerFrame> = input.required<ProfilerFrame>();
 
-  readonly changeDetection = input.required<boolean>();
+  readonly changeDetection: InputSignal<boolean> = input.required<boolean>();
 
   selectFrame(frame: RawData): void {
     if (frame.label === ROOT_LEVEL_ELEMENT_LABEL) {

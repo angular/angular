@@ -42,8 +42,9 @@ const indexTree = (
   };
 };
 
-export const indexForest = (forest: (DevToolsNode & {hasNativeElement?: boolean})[]) =>
-  forest.map((n, i) => indexTree(n, i));
+export const indexForest = (
+  forest: (DevToolsNode & {hasNativeElement?: boolean})[],
+): IndexedNode[] => forest.map((n, i) => indexTree(n, i));
 
 export const findNodeByPosition = (
   forest: IndexedNode[],
