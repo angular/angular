@@ -9,12 +9,12 @@
 import {JSDOM} from 'jsdom';
 
 /** Whether the link provided is external to the application. */
-export function isExternalLink(href: string | undefined | null) {
+export function isExternalLink(href: string | undefined | null): boolean {
   return href?.startsWith('http') ?? false;
 }
 
 /** Provide the correct target for the anchor tag based on the link provided. */
-export function anchorTarget(href: string | undefined | null) {
+export function anchorTarget(href: string | undefined | null): ' target="_blank"' | '' {
   return isExternalLink(href) ? ` target="_blank"` : '';
 }
 
@@ -23,7 +23,7 @@ export function anchorTarget(href: string | undefined | null) {
  * @param htmlString
  * @returns the first unknown anchor found or undefined if all anchors are valid
  */
-export function hasUnknownAnchors(htmlString: string) {
+export function hasUnknownAnchors(htmlString: string): HTMLAnchorElement | undefined {
   const fragment = JSDOM.fragment(htmlString);
   const anchors = fragment.querySelectorAll('a');
   return Array.from(anchors).find((anchor) => {

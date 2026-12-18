@@ -9,7 +9,7 @@
 import {h} from 'preact';
 import {CodeLineRenderable} from '../entities/renderables.mjs';
 
-export function CodeLine(props: {line: CodeLineRenderable}) {
+export function CodeLine(props: {line: CodeLineRenderable}): h.JSX.Element {
   const line = props.line;
   const className = `line ${line.isDeprecated ? `shiki-deprecated` : ''}`;
 

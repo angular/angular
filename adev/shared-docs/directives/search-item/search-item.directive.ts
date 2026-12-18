@@ -6,7 +6,7 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {Directive, ElementRef, Input, inject, input, signal} from '@angular/core';
+import {Directive, ElementRef, Input, InputSignal, inject, input, signal} from '@angular/core';
 import {Highlightable} from '@angular/cdk/a11y';
 import {SearchResultItem} from '../../interfaces';
 
@@ -21,13 +21,13 @@ export class SearchItem implements Highlightable {
   // We can't migrate them to signals yet
   @Input() disabled = false;
 
-  readonly item = input<SearchResultItem | undefined>();
+  readonly item: InputSignal<SearchResultItem | undefined> = input<SearchResultItem | undefined>();
 
   private readonly elementRef = inject<ElementRef<HTMLLIElement>>(ElementRef);
 
   private _isActive = signal(false);
 
-  protected get isActive() {
+  protected get isActive(): boolean {
     return this._isActive();
   }
 

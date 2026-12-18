@@ -53,7 +53,7 @@ export class AdevDocsRenderer extends Renderer {
     this.context = context as RendererContext;
   }
 
-  defaultRenderer = new Renderer();
+  defaultRenderer: Renderer = new Renderer();
 
   isGuideFile(): boolean {
     return this.context.markdownFilePath?.includes('/content/guide') ?? false;
@@ -85,12 +85,12 @@ export class AdevDocsRenderer extends Renderer {
     return this.context.definedRoutes.includes(route);
   }
 
-  override link = linkRender;
-  override table = tableRender;
-  override list = listRender;
-  override paragraph = paragraphRender;
-  override image = imageRender;
-  override text = textRender;
-  override heading = headingRender;
-  override codespan = codespanRender;
+  override link: typeof linkRender = linkRender;
+  override table: typeof tableRender = tableRender;
+  override list: typeof listRender = listRender;
+  override paragraph: typeof paragraphRender = paragraphRender;
+  override image: typeof imageRender = imageRender;
+  override text: typeof textRender = textRender;
+  override heading: typeof headingRender = headingRender;
+  override codespan: typeof codespanRender = codespanRender;
 }

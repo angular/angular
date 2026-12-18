@@ -23,7 +23,7 @@ const titleRule = /title="([^"]*)"/;
 export const docsStepExtension = {
   name: 'docs-step',
   level: 'block' as const,
-  start(src: string) {
+  start(src: string): number | undefined {
     return src.match(/^\s*<docs-step/m)?.index;
   },
   tokenizer(this: TokenizerThis, src: string): DocsStepToken | undefined {

@@ -11,12 +11,12 @@ import {join} from 'path';
 import {cwd} from 'process';
 
 /** Whether the link provided is external to the application. */
-export function isExternalLink(href: string | undefined | null) {
+export function isExternalLink(href: string | undefined | null): boolean {
   return href?.startsWith('http') ?? false;
 }
 
 /** Provide the correct target for the anchor tag based on the link provided. */
-export function anchorTarget(href: string | undefined | null) {
+export function anchorTarget(href: string | undefined | null): '' | ' target="_blank"' {
   return isExternalLink(href) ? ` target="_blank"` : '';
 }
 

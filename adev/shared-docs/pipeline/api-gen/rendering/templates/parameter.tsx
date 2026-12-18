@@ -13,7 +13,7 @@ import {CodeSymbol} from './code-symbols';
 import {RawHtml} from './raw-html';
 
 /** Component to render a function or method parameter reference doc fragment. */
-export function Parameter(props: {param: ParameterEntryRenderable}) {
+export function Parameter(props: {param: ParameterEntryRenderable}): h.JSX.Element {
   const param = props.param;
 
   return (

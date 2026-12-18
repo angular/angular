@@ -29,7 +29,7 @@ import {CodeTableOfContents} from './code-table-of-contents';
 import {DeprecatedLabel} from './deprecated-label';
 import {RawHtml} from './raw-html';
 
-export function ClassMember(props: {member: MemberEntryRenderable}) {
+export function ClassMember(props: {member: MemberEntryRenderable}): h.JSX.Element {
   const member = props.member;
 
   const renderMethod = (method: MethodEntryRenderable) => {

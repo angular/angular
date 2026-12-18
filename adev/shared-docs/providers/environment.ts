@@ -9,4 +9,6 @@
 import {InjectionToken} from '@angular/core';
 import {Environment} from '../interfaces/index';
 
-export const ENVIRONMENT = new InjectionToken<Environment>('ENVIRONMENT');
+export const ENVIRONMENT: InjectionToken<Environment> = new InjectionToken<Environment>(
+  'ENVIRONMENT',
+);

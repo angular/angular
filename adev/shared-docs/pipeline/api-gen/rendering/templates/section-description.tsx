@@ -17,7 +17,7 @@ const DESCRIPTION_SECTION_NAME = 'Description';
 const EXPORTED_BY_SECTION_NAME = 'Exported by';
 
 /** Component to render the description section. */
-export function SectionDescription(props: {entry: DocEntryRenderable}) {
+export function SectionDescription(props: {entry: DocEntryRenderable}): h.JSX.Element {
   const exportedBy = props.entry.jsdocTags.filter((t) => t.name === 'ngModule');
   if (
     (!props.entry.htmlDescription ||

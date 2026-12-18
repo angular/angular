@@ -22,7 +22,7 @@ export function highlightCode(
   highlighter: HighlighterGeneric<any, any>,
   token: CodeToken,
   context: RendererContext,
-) {
+): void {
   // TODO(josephperrott): Handle mermaid usages i.e. language == mermaidClassName
   if (token.language !== 'none' && token.language !== 'file') {
     // Decode the code content to replace HTML entities to characters

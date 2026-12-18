@@ -24,7 +24,7 @@ const tabGroupRule = /^\s*<docs-tab-group>(.*?)<\/docs-tab-group>/s;
 export const docsTabGroupExtension = {
   name: 'docs-tab-group',
   level: 'block' as const,
-  start(src: string) {
+  start(src: string): number | undefined {
     return src.match(/^\s*<docs-tab-group/)?.index;
   },
   tokenizer(this: TokenizerThis, src: string): DocsTabGroupToken | undefined {
@@ -42,7 +42,7 @@ export const docsTabGroupExtension = {
     }
     return undefined;
   },
-  renderer(this: RendererThis, token: DocsTabGroupToken) {
+  renderer(this: RendererThis, token: DocsTabGroupToken): string {
     const el = JSDOM.fragment(`
     <div class="docs-tab-group" style="display: none;">
       ${this.parser.parse(token.tabTokens)}
@@ -73,7 +73,7 @@ const labelRule = /label="([^"]*)"/;
 export const docsTabExtension = {
   name: 'docs-tab',
   level: 'block' as const,
-  start(src: string) {
+  start(src: string): number | undefined {
     return src.match(/^\s*<docs-tab/)?.index;
   },
   tokenizer(this: TokenizerThis, src: string): DocsTabToken | undefined {
@@ -95,7 +95,7 @@ export const docsTabExtension = {
     }
     return undefined;
   },
-  renderer(this: RendererThis, token: DocsTabToken) {
+  renderer(this: RendererThis, token: DocsTabToken): string {
     const el = JSDOM.fragment(`
     <div class="docs-tab">
       ${this.parser.parse(token.paneTokens)}

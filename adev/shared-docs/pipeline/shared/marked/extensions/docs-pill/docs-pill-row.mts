@@ -20,7 +20,7 @@ const pillRowRule = /^\s*<docs-pill-row>((?:.(?!docs-pill-row))*)<\/docs-pill-ro
 export const docsPillRowExtension = {
   name: 'docs-pill-row',
   level: 'block' as const,
-  start(src: string) {
+  start(src: string): number | undefined {
     return src.match(/^\s*<docs-pill-row/m)?.index;
   },
   tokenizer(this: TokenizerThis, src: string): DocsPillRowToken | undefined {

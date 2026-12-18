@@ -8,7 +8,7 @@
 
 // These kind of comments are used in HTML
 
-export const regionStartMatcher = /^\s*<!--\s*#docregion\s*(.*?)\s*(?:-->)?\s*$/;
-export const regionEndMatcher = /^\s*<!--\s*#enddocregion\s*(.*?)\s*-->\s*$/;
-export const plasterMatcher = /^\s*<!--\s*#docplaster\s*(.*?)\s*-->\s*$/;
+export const regionStartMatcher: RegExp = /^\s*<!--\s*#docregion\s*(.*?)\s*(?:-->)?\s*$/;
+export const regionEndMatcher: RegExp = /^\s*<!--\s*#enddocregion\s*(.*?)\s*-->\s*$/;
+export const plasterMatcher: RegExp = /^\s*<!--\s*#docplaster\s*(.*?)\s*-->\s*$/;
 export const createPlasterComment = (plaster: string) => `<!-- ${plaster} -->`;

@@ -9,7 +9,10 @@
 import {
   InjectionToken,
   Provider,
+  ResourceRef,
+  Resource,
   Service,
+  WritableSignal,
   debounced,
   inject,
   linkedSignal,
@@ -42,24 +45,30 @@ export const provideAlgoliaSearchClient = (config: Environment): Provider => {
 
 @Service()
 export class Search {
-  readonly searchQuery = signal('');
+  readonly searchQuery: WritableSignal<string> = signal('');
 
   private readonly config = inject(ENVIRONMENT);
   private readonly client = inject(ALGOLIA_CLIENT);
 
-  debounceParams = debounced(this.searchQuery, SEARCH_DELAY);
+  debounceParams: Resource<string> = debounced(this.searchQuery, SEARCH_DELAY);
 
-  readonly resultsResource = resource({
+  readonly resultsResource: ResourceRef<SearchResultItem[] | undefined> = resource({
     params: () => this.debounceParams.value() || undefined, // coerces empty string to undefined
     loader: async ({params}) => this.searchWithQuery(params),
   });
 
-  readonly searchResults = linkedSignal<SearchResultItem[] | undefined, SearchResultItem[]>({
+  readonly searchResults: WritableSignal<SearchResultItem[]> = linkedSignal<
+    SearchResultItem[] | undefined,
+    SearchResultItem[]
+  >({
     source: this.resultsResource.value,
     computation: (next, prev) => (!next && this.searchQuery() ? prev?.value : next) ?? [],
   });
 
-  readonly emptyState = linkedSignal<{query: string; pending: boolean}, 'start' | 'no-results'>({
+  readonly emptyState: WritableSignal<'start' | 'no-results'> = linkedSignal<
+    {query: string; pending: boolean},
+    'start' | 'no-results'
+  >({
     source: () => ({
       query: this.searchQuery(),
       pending:

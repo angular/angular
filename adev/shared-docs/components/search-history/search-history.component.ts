@@ -15,6 +15,7 @@ import {
   effect,
   inject,
   Injector,
+  Signal,
   viewChildren,
 } from '@angular/core';
 import {toSignal} from '@angular/core/rxjs-interop';
@@ -36,9 +37,9 @@ import {getRelativeUrl} from '../../utils';
   },
 })
 export class SearchHistoryComponent {
-  protected readonly items = viewChildren(SearchItem);
+  protected readonly items: Signal<readonly SearchItem[]> = viewChildren(SearchItem);
 
-  readonly history = inject(SearchHistory);
+  readonly history: SearchHistory = inject(SearchHistory);
   private readonly injector = inject(Injector);
   private readonly router = inject(Router);
 
@@ -69,7 +70,7 @@ export class SearchHistoryComponent {
     });
   }
 
-  onKeydown(e: KeyboardEvent) {
+  onKeydown(e: KeyboardEvent): void {
     if (e.key === 'Enter') {
       this.navigateToTheActiveItem();
     } else {
@@ -77,12 +78,12 @@ export class SearchHistoryComponent {
     }
   }
 
-  onMouseMove(e: MouseEvent) {
+  onMouseMove(e: MouseEvent): void {
     // Happens before mouseenter
     this.lastMouseCoor = {x: e.clientX, y: e.clientY};
   }
 
-  onMouseEnter(e: MouseEvent, idx: number) {
+  onMouseEnter(e: MouseEvent, idx: number): void {
     // Since `mouseenter` can be called when there isn't a `mousemove`
     // in the case when the key navigation is scrolling items into the view
     // that happen to be under the mouse cursor, we need to perform a mouse
@@ -95,7 +96,7 @@ export class SearchHistoryComponent {
     this.keyManager.setActiveItem(idx);
   }
 
-  navigateToTheActiveItem() {
+  navigateToTheActiveItem(): void {
     const activeItemLink = this.keyManager.activeItem?.item()?.url;
 
     if (activeItemLink) {

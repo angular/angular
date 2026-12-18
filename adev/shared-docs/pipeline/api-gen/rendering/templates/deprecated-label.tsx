@@ -13,7 +13,7 @@ export function DeprecatedLabel(props: {
   entry:
     {deprecated: {version: string | undefined} | undefined} | {deprecationMessage: string | null};
   hideLabel?: true;
-}) {
+}): h.JSX.Element {
   const entry = props.entry;
 
   if ('deprecationMessage' in entry && entry.deprecationMessage !== null) {

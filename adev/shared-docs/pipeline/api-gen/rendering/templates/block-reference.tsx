@@ -13,7 +13,7 @@ import {RawHtml} from './raw-html';
 import {API_REFERENCE_CONTAINER} from '../styling/css-classes.mjs';
 
 /** Component to render a block API reference document. */
-export function BlockReference(entry: BlockEntryRenderable) {
+export function BlockReference(entry: BlockEntryRenderable): h.JSX.Element {
   return (
     <div className={API_REFERENCE_CONTAINER}>
       <HeaderApi entry={entry} hideDescription={true} />

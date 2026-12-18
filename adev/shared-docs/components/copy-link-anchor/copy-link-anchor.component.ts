@@ -7,7 +7,7 @@
  */
 
 import {Clipboard} from '@angular/cdk/clipboard';
-import {Component, inject, input, signal} from '@angular/core';
+import {Component, inject, input, InputSignal, signal, WritableSignal} from '@angular/core';
 import {MatTooltip} from '@angular/material/tooltip';
 import {IconComponent} from '../icon/icon.component';
 
@@ -54,10 +54,10 @@ const CONFIRMATION_DISPLAY_TIME_MS = 1000;
   imports: [IconComponent],
 })
 export class CopyLinkButton {
-  readonly href = input.required<string>();
-  readonly label = input.required<string>();
+  readonly href: InputSignal<string> = input.required<string>();
+  readonly label: InputSignal<string> = input.required<string>();
 
-  protected readonly showCopySuccess = signal(false);
+  protected readonly showCopySuccess: WritableSignal<boolean> = signal(false);
 
   private readonly clipboard = inject(Clipboard);
 

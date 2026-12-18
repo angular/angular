@@ -6,7 +6,17 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {afterNextRender, Component, ElementRef, input, model, viewChild} from '@angular/core';
+import {
+  afterNextRender,
+  Component,
+  ElementRef,
+  input,
+  InputSignal,
+  model,
+  Signal,
+  ModelSignal,
+  viewChild,
+} from '@angular/core';
 import {FormValueControl} from '@angular/forms/signals';
 import {IconComponent} from '../icon/icon.component';
 
@@ -20,14 +30,15 @@ import {IconComponent} from '../icon/icon.component';
   },
 })
 export class TextField implements FormValueControl<string> {
-  readonly input = viewChild.required<ElementRef<HTMLInputElement>>('inputRef');
-  readonly name = input<string>('');
-  readonly value = model<string>('');
-  readonly placeholder = input<string | null>(null);
-  readonly disabled = model<boolean>(false);
-  readonly hideIcon = input<boolean>(false);
-  readonly autofocus = input<boolean>(false);
-  readonly resetLabel = input<string | null>(null);
+  readonly input: Signal<ElementRef<HTMLInputElement>> =
+    viewChild.required<ElementRef<HTMLInputElement>>('inputRef');
+  readonly name: InputSignal<string> = input<string>('');
+  readonly value: ModelSignal<string> = model<string>('');
+  readonly placeholder: InputSignal<string | null> = input<string | null>(null);
+  readonly disabled: ModelSignal<boolean> = model<boolean>(false);
+  readonly hideIcon: InputSignal<boolean> = input<boolean>(false);
+  readonly autofocus: InputSignal<boolean> = input<boolean>(false);
+  readonly resetLabel: InputSignal<string | null> = input<string | null>(null);
 
   constructor() {
     afterNextRender(() => {
@@ -45,11 +56,11 @@ export class TextField implements FormValueControl<string> {
     this.value.set(value);
   }
 
-  clearTextField() {
+  clearTextField(): void {
     this.setValue('');
   }
 
-  focus() {
+  focus(): void {
     this.input().nativeElement.focus();
   }
 }

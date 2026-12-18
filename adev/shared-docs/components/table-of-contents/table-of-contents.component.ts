@@ -7,8 +7,17 @@
  */
 
 import {Location, ViewportScroller} from '@angular/common';
-import {afterNextRender, Component, DestroyRef, inject, input, signal} from '@angular/core';
-import {TableOfContentsLevel} from '../../interfaces/index';
+import {
+  afterNextRender,
+  Component,
+  DestroyRef,
+  inject,
+  input,
+  InputSignal,
+  signal,
+  WritableSignal,
+} from '@angular/core';
+import {TableOfContentsItem, TableOfContentsLevel} from '../../interfaces/index';
 import {TableOfContentsLoader} from '../../services';
 import {IconComponent} from '../icon/icon.component';
 
@@ -20,17 +29,18 @@ import {IconComponent} from '../icon/icon.component';
 })
 export class TableOfContents {
   // Element that contains the content from which the Table of Contents is built
-  readonly contentSourceElement = input.required<HTMLElement>();
-  readonly location = inject(Location);
+  readonly contentSourceElement: InputSignal<HTMLElement> = input.required<HTMLElement>();
+  readonly location: Location = inject(Location);
 
   private readonly tableOfContentsLoader = inject(TableOfContentsLoader);
   private readonly viewportScroller = inject(ViewportScroller);
   private readonly destroyRef = inject(DestroyRef);
 
-  tableOfContentItems = this.tableOfContentsLoader.tableOfContentItems;
+  tableOfContentItems: WritableSignal<TableOfContentsItem[]> =
+    this.tableOfContentsLoader.tableOfContentItems;
 
-  readonly activeItemId = signal<string | null>(null);
-  TableOfContentsLevel = TableOfContentsLevel;
+  readonly activeItemId: WritableSignal<string | null> = signal<string | null>(null);
+  TableOfContentsLevel: typeof TableOfContentsLevel = TableOfContentsLevel;
 
   constructor() {
     afterNextRender({

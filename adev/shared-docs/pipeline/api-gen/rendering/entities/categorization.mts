@@ -153,7 +153,7 @@ export function isDeprecatedEntry<T extends HasJsDocTags>(entry: T): boolean {
   return getTag(entry, 'deprecated', /* every */ true) ? true : false;
 }
 
-export function getDeprecatedEntry<T extends HasJsDocTags>(entry: T) {
+export function getDeprecatedEntry<T extends HasJsDocTags>(entry: T): string | null {
   const comment = entry.jsdocTags.find((tag) => tag.name === 'deprecated')?.comment;
 
   // Dropping the eventual version number in front of the comment.

@@ -16,7 +16,7 @@ import {SectionApi} from './section-api';
 import {SectionUsageNotes} from './section-usage-notes';
 
 /** Component to render a constant API reference document. */
-export function InitializerApiFunction(entry: InitializerApiFunctionRenderable) {
+export function InitializerApiFunction(entry: InitializerApiFunctionRenderable): h.JSX.Element {
   // Use signatures as header if there are multiple signatures.
   const printSignaturesAsHeader =
     entry.callFunction.signatures.length > 1 ||

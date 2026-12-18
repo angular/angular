@@ -6,7 +6,7 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-function oldFuncName(param: boolean) {
+function oldFuncName(param: boolean): false | 'yay!' {
   if (param) {
     return false;
   }

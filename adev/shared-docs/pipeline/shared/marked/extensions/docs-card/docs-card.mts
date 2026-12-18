@@ -37,7 +37,7 @@ const titleInlineRule = /(?:^|\s)titleInline(?=\s|$|=)/;
 export const docsCardExtension = {
   name: 'docs-card',
   level: 'block' as const,
-  start(src: string) {
+  start(src: string): number | undefined {
     return src.match(/^\s*<docs-card\s*/m)?.index;
   },
   tokenizer(this: TokenizerThis, src: string): DocsCardToken | undefined {
@@ -72,7 +72,7 @@ export const docsCardExtension = {
     }
     return undefined;
   },
-  renderer(this: RendererThis, token: DocsCardToken) {
+  renderer(this: RendererThis, token: DocsCardToken): string {
     return token.imgSrc
       ? getCardWithSvgIllustration(this, token)
       : getStandardCard(this.parser.renderer as AdevDocsRenderer, token);

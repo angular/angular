@@ -31,7 +31,7 @@ const tripleTickCodeRule = /^\s*`{3}(\S*)(.*?)[\r\n]+(.*?)\s*`{3}/s;
 export const docsCodeBlockExtension = {
   name: 'docs-code-block',
   level: 'block' as const,
-  start(src: string) {
+  start(src: string): number | undefined {
     return src.match(/(```)/)?.index;
   },
   tokenizer(this: TokenizerThis, src: string): DocsCodeBlock | undefined {
@@ -71,7 +71,7 @@ export const docsCodeBlockExtension = {
     }
     return undefined;
   },
-  renderer(this: RendererThis, token: DocsCodeBlock) {
+  renderer(this: RendererThis, token: DocsCodeBlock): string {
     if (token.language === 'mermaid') {
       return token.code;
     }

@@ -11,9 +11,8 @@ import {DeprecatedLabel} from './deprecated-label';
 
 export function DeprecationWarning(props: {
   entry:
-    | {deprecated: {version: string | undefined} | undefined}
-    | {deprecationMessage: string | null};
-}) {
+    {deprecated: {version: string | undefined} | undefined} | {deprecationMessage: string | null};
+}): false | '' | h.JSX.Element | null {
   const entry = props.entry;
   return (
     'deprecationMessage' in entry &&

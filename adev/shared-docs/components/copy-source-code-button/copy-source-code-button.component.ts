@@ -37,8 +37,8 @@ export class CopySourceCodeButton {
   private readonly clipboard = inject(Clipboard);
   private readonly elementRef = inject(ElementRef);
 
-  protected readonly showCopySuccess = signal(false);
-  protected readonly showCopyFailure = signal(false);
+  protected readonly showCopySuccess: WritableSignal<boolean> = signal(false);
+  protected readonly showCopyFailure: WritableSignal<boolean> = signal(false);
 
   copySourceCode(): void {
     try {

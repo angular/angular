@@ -6,6 +6,6 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-export const shouldReduceMotion = () =>
+export const shouldReduceMotion = (): boolean =>
   typeof window !== 'undefined' &&
   window.matchMedia(`(prefers-reduced-motion: reduce)`).matches === true;

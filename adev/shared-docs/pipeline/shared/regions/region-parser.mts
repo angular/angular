@@ -49,7 +49,14 @@ interface Region {
  * NOTE: We assume that the tag defining the beginning and end of the region will be in different lines in each case.
  * For example, in HTML, we don't expect to have the following code on one line: <!-- docregion name -->content<!--enddocregion name-->
  */
-export const regionParser = (contents: string, fileType: FileType) => {
+export const regionParser = (
+  contents: string,
+  fileType: FileType,
+): {
+  contents: string;
+  regionMap: Record<string, Region>;
+  totalLinesCount: number;
+} => {
   const regionMatcher = REGION_MATCHERS[fileType];
   const openRegions: string[] = [];
   const regionMap: Record<string, Region> = {};

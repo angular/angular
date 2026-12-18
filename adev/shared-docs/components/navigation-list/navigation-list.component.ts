@@ -7,7 +7,15 @@
  */
 
 import {NgTemplateOutlet} from '@angular/common';
-import {Component, inject, input, output} from '@angular/core';
+import {
+  Component,
+  inject,
+  input,
+  InputSignal,
+  output,
+  Signal,
+  OutputEmitterRef,
+} from '@angular/core';
 import {MatTooltip} from '@angular/material/tooltip';
 import {RouterLink, RouterLinkActive} from '@angular/router';
 import {NavigationItem} from '../../interfaces/index';
@@ -30,23 +38,23 @@ import {IconComponent} from '../icon/icon.component';
   styleUrls: ['./navigation-list.component.scss'],
 })
 export class NavigationList {
-  readonly navigationItems = input.required<NavigationItem[]>();
-  readonly preserveOtherCategoryOrder = input.required<boolean>();
-  readonly displayItemsToLevel = input(2);
-  readonly collapsableLevel = input<number | undefined>();
-  readonly expandableLevel = input(2);
-  readonly isDropdownView = input(false);
+  readonly navigationItems: InputSignal<NavigationItem[]> = input.required<NavigationItem[]>();
+  readonly preserveOtherCategoryOrder: InputSignal<boolean> = input.required<boolean>();
+  readonly displayItemsToLevel: InputSignal<number> = input(2);
+  readonly collapsableLevel: InputSignal<number | undefined> = input<number | undefined>();
+  readonly expandableLevel: InputSignal<number> = input(2);
+  readonly isDropdownView: InputSignal<boolean> = input(false);
 
-  readonly linkClicked = output<void>();
+  readonly linkClicked: OutputEmitterRef<void> = output<void>();
 
   protected readonly labelTruncationThreshold = 27;
 
   private readonly navigationState = inject(NavigationState);
   private readonly crossCategoryOrigin = this.navigationState.crossCategoryOrigin;
 
-  readonly activeItem = this.navigationState.activeNavigationItem;
+  readonly activeItem: Signal<NavigationItem | null> = this.navigationState.activeNavigationItem;
 
-  protected readonly isMobile = isMobile;
+  protected readonly isMobile: boolean = isMobile;
 
   toggle(item: NavigationItem): void {
     if (

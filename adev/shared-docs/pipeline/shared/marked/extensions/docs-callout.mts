@@ -38,10 +38,10 @@ const isCriticalRule = /\bcritical\b/;
 export const docsCalloutExtension = {
   name: 'docs-callout',
   level: 'block' as const,
-  start(src: string) {
+  start(src: string): number | undefined {
     return src.match(/^\s*<docs-callout/m)?.index;
   },
-  tokenizer(this: TokenizerThis, src: string) {
+  tokenizer(this: TokenizerThis, src: string): DocsCalloutToken | undefined {
     const match = calloutRule.exec(src);
 
     if (match) {

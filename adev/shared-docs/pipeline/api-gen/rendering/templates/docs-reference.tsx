@@ -13,7 +13,7 @@ import {SectionDescription} from './section-description';
 import {API_REFERENCE_CONTAINER} from '../styling/css-classes.mjs';
 
 /** Component to render a block or element API reference document. */
-export function DocsReference(entry: DocEntryRenderable) {
+export function DocsReference(entry: DocEntryRenderable): h.JSX.Element {
   return (
     <div className={API_REFERENCE_CONTAINER}>
       <HeaderApi entry={entry} />

@@ -11,7 +11,7 @@ import {CliCardRenderable} from '../entities/renderables.mjs';
 import {DeprecatedLabel} from './deprecated-label';
 import {REFERENCE_MEMBER_CARD, REFERENCE_MEMBER_CARD_BODY} from '../styling/css-classes.mjs';
 
-export function CliCard(props: {card: CliCardRenderable}) {
+export function CliCard(props: {card: CliCardRenderable}): h.JSX.Element {
   return (
     <div class={REFERENCE_MEMBER_CARD}>
       <div className={REFERENCE_MEMBER_CARD_BODY}>

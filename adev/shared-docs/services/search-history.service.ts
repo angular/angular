@@ -6,7 +6,7 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {computed, inject, signal, Service} from '@angular/core';
+import {computed, inject, signal, Service, Signal} from '@angular/core';
 import {LOCAL_STORAGE} from '../providers';
 import {SearchResultItem} from '../interfaces';
 
@@ -38,12 +38,15 @@ export class SearchHistory {
     Array.from(this.history().values()).sort((a, b) => b.createdAt - a.createdAt),
   );
 
-  readonly items = computed<{recent: HistoryItem[]; favorite: HistoryItem[]}>(() => ({
+  readonly items: Signal<{
+    recent: HistoryItem[];
+    favorite: HistoryItem[];
+  }> = computed<{recent: HistoryItem[]; favorite: HistoryItem[]}>(() => ({
     recent: this.allItems().filter((v) => !v.isFavorite),
     favorite: this.allItems().filter((v) => v.isFavorite),
   }));
 
-  readonly hasItems = computed(() => this.allItems().length > 0);
+  readonly hasItems: Signal<boolean> = computed(() => this.allItems().length > 0);
 
   constructor() {
     this.loadHistory();

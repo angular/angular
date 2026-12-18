@@ -16,7 +16,7 @@ import {SectionHeading} from './section-heading';
 const API_SECTION_NAME = 'API';
 
 /** Component to render the API section. */
-export function SectionApi(props: {entry: DocEntryRenderable & HasRenderableToc}) {
+export function SectionApi(props: {entry: DocEntryRenderable & HasRenderableToc}): h.JSX.Element {
   return (
     <div className={SECTION_CONTAINER + ' docs-reference-api-section'}>
       <SectionHeading name={API_SECTION_NAME} />

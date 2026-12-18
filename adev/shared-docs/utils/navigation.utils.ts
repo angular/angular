@@ -11,7 +11,7 @@ import {ActivatedRouteSnapshot, Route, Router} from '@angular/router';
 import {NavigationItem} from '../interfaces/index';
 import {DOCS_CONTENT_LOADER} from '../providers/index';
 
-export const flatNavigationData = (tree: NavigationItem[]) => {
+export const flatNavigationData = (tree: NavigationItem[]): NavigationItem[] => {
   const result: NavigationItem[] = [];
 
   const traverse = (node: NavigationItem, level: number) => {
@@ -37,7 +37,7 @@ export const flatNavigationData = (tree: NavigationItem[]) => {
 export const getNavigationItemsTree = (
   tree: NavigationItem[],
   mapFn: (item: NavigationItem) => void,
-) => {
+): NavigationItem[] => {
   const traverse = (node: NavigationItem) => {
     mapFn(node);
     if (node.children) {
@@ -136,7 +136,11 @@ export const getBaseUrlAfterRedirects = (url: string, router: Router): string =>
   return normalizePath(route.toString());
 };
 
-export function handleHrefClickEventWithRouter(e: Event, router: Router, relativeUrl: string) {
+export function handleHrefClickEventWithRouter(
+  e: Event,
+  router: Router,
+  relativeUrl: string,
+): void {
   const pointerEvent = e as PointerEvent;
   if (
     pointerEvent.ctrlKey ||

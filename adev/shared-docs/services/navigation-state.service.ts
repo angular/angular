@@ -6,7 +6,7 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {Service, inject, linkedSignal, signal} from '@angular/core';
+import {Service, WritableSignal, Signal, inject, linkedSignal, signal} from '@angular/core';
 import {Router} from '@angular/router';
 import {NavigationItem} from '../interfaces/index';
 
@@ -19,12 +19,14 @@ export class NavigationState {
   private readonly _isMobileNavVisible = signal<boolean>(false);
   private readonly _level = linkedSignal(() => this._expandedItems().length);
 
-  readonly crossCategoryOrigin = signal<NavigationItem | undefined>(undefined);
-  readonly primaryActiveRouteItem = signal<string | null>(null);
-  activeNavigationItem = this._activeNavigationItem.asReadonly();
-  expandedItems = this._expandedItems.asReadonly();
-  isMobileNavVisible = this._isMobileNavVisible.asReadonly();
-  level = this._level.asReadonly();
+  readonly crossCategoryOrigin: WritableSignal<NavigationItem | undefined> = signal<
+    NavigationItem | undefined
+  >(undefined);
+  readonly primaryActiveRouteItem: WritableSignal<string | null> = signal<string | null>(null);
+  activeNavigationItem: Signal<NavigationItem | null> = this._activeNavigationItem.asReadonly();
+  expandedItems: Signal<NavigationItem[]> = this._expandedItems.asReadonly();
+  isMobileNavVisible: Signal<boolean> = this._isMobileNavVisible.asReadonly();
+  level: Signal<number> = this._level.asReadonly();
 
   async toggleItem(item: NavigationItem): Promise<void> {
     if (!item.children) {

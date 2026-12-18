@@ -9,9 +9,12 @@
 import {isPlatformBrowser} from '@angular/common';
 import {InjectionToken, PLATFORM_ID, inject} from '@angular/core';
 
-export const LOCAL_STORAGE = new InjectionToken<Storage | null>('LOCAL_STORAGE', {
-  factory: () => getStorage(inject(PLATFORM_ID)),
-});
+export const LOCAL_STORAGE: InjectionToken<Storage | null> = new InjectionToken<Storage | null>(
+  'LOCAL_STORAGE',
+  {
+    factory: () => getStorage(inject(PLATFORM_ID)),
+  },
+);
 
 const getStorage = (platformId: Object): Storage | null => {
   // Prerendering: localStorage is undefined for prerender build

@@ -7,7 +7,7 @@
  */
 
 // These type of comments are used in hash comment based languages such as bash and Yaml
-export const regionStartMatcher = /^\s*#\s*#docregion\s*(.*)\s*$/;
-export const regionEndMatcher = /^\s*#\s*#enddocregion\s*(.*)\s*$/;
-export const plasterMatcher = /^\s*#\s*#docplaster\s*(.*)\s*$/;
+export const regionStartMatcher: RegExp = /^\s*#\s*#docregion\s*(.*)\s*$/;
+export const regionEndMatcher: RegExp = /^\s*#\s*#enddocregion\s*(.*)\s*$/;
+export const plasterMatcher: RegExp = /^\s*#\s*#docplaster\s*(.*)\s*$/;
 export const createPlasterComment = (plaster: string) => `# ${plaster}`;

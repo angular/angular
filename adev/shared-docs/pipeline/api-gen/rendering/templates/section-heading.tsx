@@ -11,7 +11,7 @@ import {convertSectionNameToId} from '../transforms/reference-section-id.mjs';
 import {SECTION_HEADING} from '../styling/css-classes.mjs';
 
 /** Component to render the API section. */
-export function SectionHeading(props: {name: string}) {
+export function SectionHeading(props: {name: string}): h.JSX.Element {
   const id = convertSectionNameToId(props.name);
   const label = 'Link to ' + props.name + ' section';
 

@@ -9,4 +9,5 @@
 import {InjectionToken} from '@angular/core';
 import {CodeExamplesMap} from '../interfaces/index';
 
-export const PREVIEWS_COMPONENTS = new InjectionToken<CodeExamplesMap>('PREVIEWS_COMPONENTS');
+export const PREVIEWS_COMPONENTS: InjectionToken<CodeExamplesMap> =
+  new InjectionToken<CodeExamplesMap>('PREVIEWS_COMPONENTS');

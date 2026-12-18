@@ -6,7 +6,7 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {Component, computed, inject} from '@angular/core';
+import {Component, computed, inject, Signal} from '@angular/core';
 import {RouterLink} from '@angular/router';
 import {NavigationItem} from '../../interfaces/index';
 import {NavigationState} from '../../services/index';
@@ -20,7 +20,7 @@ import {NavigationState} from '../../services/index';
 export class Breadcrumb {
   private readonly navigationState = inject(NavigationState);
 
-  readonly breadcrumbItems = computed(() => {
+  readonly breadcrumbItems: Signal<NavigationItem[]> = computed(() => {
     const breadcrumbs: NavigationItem[] = [];
     let activeItem = this.navigationState.activeNavigationItem()?.parent;
 

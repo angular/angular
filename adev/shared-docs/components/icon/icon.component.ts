@@ -7,7 +7,7 @@
  */
 
 import {DOCUMENT} from '@angular/common';
-import {Component, afterNextRender, computed, inject, signal} from '@angular/core';
+import {Component, Signal, afterNextRender, computed, inject, signal} from '@angular/core';
 
 @Component({
   selector: 'docs-icon',
@@ -23,7 +23,9 @@ import {Component, afterNextRender, computed, inject, signal} from '@angular/cor
 export class IconComponent {
   private static isFontLoaded = signal(false);
 
-  protected readonly fontSize = computed(() => (IconComponent.isFontLoaded() ? null : 0));
+  protected readonly fontSize: Signal<0 | null> = computed(() =>
+    IconComponent.isFontLoaded() ? null : 0,
+  );
 
   /** Share the same promise across different instances of the component */
   private static whenFontLoad?: Promise<FontFace[]> | undefined;

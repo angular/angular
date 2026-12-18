@@ -10,7 +10,7 @@ import {Tokens} from 'marked';
 import {AdevDocsRenderer} from '../renderer.mjs';
 import {getSymbolUrl} from '../../linking.mjs';
 
-export function codespanRender(this: AdevDocsRenderer, token: Tokens.Codespan) {
+export function codespanRender(this: AdevDocsRenderer, token: Tokens.Codespan): string {
   const apiLink = getSymbolUrl(token.text, this.context.apiEntries ?? {});
   if (apiLink) {
     const htmlToken: Tokens.HTML = {

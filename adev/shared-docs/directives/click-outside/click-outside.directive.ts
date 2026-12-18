@@ -7,7 +7,15 @@
  */
 
 import {DOCUMENT} from '@angular/common';
-import {Directive, ElementRef, inject, input, output} from '@angular/core';
+import {
+  Directive,
+  ElementRef,
+  inject,
+  input,
+  InputSignal,
+  output,
+  OutputEmitterRef,
+} from '@angular/core';
 
 @Directive({
   selector: '[docsClickOutside]',
@@ -16,8 +24,10 @@ import {Directive, ElementRef, inject, input, output} from '@angular/core';
   },
 })
 export class ClickOutside {
-  readonly ignoredElementsIds = input<string[]>([], {alias: 'docsClickOutsideIgnore'});
-  public readonly clickOutside = output<void>({alias: 'docsClickOutside'});
+  readonly ignoredElementsIds: InputSignal<string[]> = input<string[]>([], {
+    alias: 'docsClickOutsideIgnore',
+  });
+  public readonly clickOutside: OutputEmitterRef<void> = output<void>({alias: 'docsClickOutside'});
 
   private readonly document = inject(DOCUMENT);
   private readonly elementRef = inject(ElementRef<HTMLElement>);

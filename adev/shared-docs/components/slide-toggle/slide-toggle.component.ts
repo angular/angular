@@ -6,7 +6,7 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {Component, input, model} from '@angular/core';
+import {Component, input, InputSignal, model, ModelSignal} from '@angular/core';
 import {FormCheckboxControl} from '@angular/forms/signals';
 
 @Component({
@@ -15,11 +15,11 @@ import {FormCheckboxControl} from '@angular/forms/signals';
   styleUrls: ['./slide-toggle.component.scss'],
 })
 export class SlideToggle implements FormCheckboxControl {
-  readonly buttonId = input.required<string>();
-  readonly label = input.required<string>();
-  readonly disabled = model(false);
+  readonly buttonId: InputSignal<string> = input.required<string>();
+  readonly label: InputSignal<string> = input.required<string>();
+  readonly disabled: ModelSignal<boolean> = model(false);
 
-  readonly checked = model(false);
+  readonly checked: ModelSignal<boolean> = model(false);
 
   // Toggles the checked state of the slide-toggle.
   toggle(): void {

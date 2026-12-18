@@ -13,7 +13,10 @@ import {FileAndContent, FileAndContentRecord} from '../../interfaces/index';
 /**
  * Create a WebContainer's FileSystemTree from a list of files and its contents
  */
-export function getFileSystemTree(files: string[], filesContents: FileAndContentRecord) {
+export function getFileSystemTree(
+  files: string[],
+  filesContents: FileAndContentRecord,
+): FileSystemTree {
   const fileSystemTree: FileSystemTree = {};
 
   for (let filepath of files) {
@@ -81,6 +84,6 @@ function buildFileSystemTree(
   );
 }
 
-export function shouldUseFileInWebContainer(filename: string) {
+export function shouldUseFileInWebContainer(filename: string): boolean {
   return ['.md', '.png', '.jpg'].includes(extname(filename)) === false;
 }

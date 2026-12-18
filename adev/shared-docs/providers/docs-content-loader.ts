@@ -10,7 +10,8 @@ import {InjectionToken, inject} from '@angular/core';
 import {ResolveFn} from '@angular/router';
 import {DocContent, DocsContentLoader} from '../interfaces/index';
 
-export const DOCS_CONTENT_LOADER = new InjectionToken<DocsContentLoader>('DOCS_CONTENT_LOADER');
+export const DOCS_CONTENT_LOADER: InjectionToken<DocsContentLoader> =
+  new InjectionToken<DocsContentLoader>('DOCS_CONTENT_LOADER');
 
 export function contentResolver(contentPath: string): ResolveFn<DocContent | undefined> {
   return () => inject(DOCS_CONTENT_LOADER).getContent(contentPath);

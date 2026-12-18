@@ -28,7 +28,7 @@ export async function generateStackblitzExample(
   exampleDir: string,
   temporaryExampleDir: string,
   stackblitzTemplateDir: string,
-) {
+): Promise<string> {
   const config = await readFile(join(exampleDir, STACKBLITZ_CONFIG_FILENAME), 'utf-8');
   const stackblitzConfig: StackblitzConfig = JSON.parse(config) as StackblitzConfig;
 

@@ -24,7 +24,7 @@ export type FileType =
   | 'json'
   | 'json.annotated';
 
-export function removeEslintComments(input: string, fileType: FileType) {
+export function removeEslintComments(input: string, fileType: FileType): string {
   if (!input || (fileType !== 'ts' && fileType !== 'js' && fileType !== 'html')) {
     return input;
   }
