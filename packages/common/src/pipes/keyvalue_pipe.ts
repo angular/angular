@@ -130,15 +130,19 @@ export class KeyValuePipe implements PipeTransform {
 
     const differChanges: KeyValueChanges<K, V> | null = this.differ.diff(input as any);
     const compareFnChanged = compareFn !== this.compareFn;
+    // The differ does not report a change that only reorders existing keys. Without a `compareFn`
+    // the output follows the input order, so that reorder has to be detected here.
+    const orderChanged = !differChanges && !compareFn && this.hasReorderedKeys(input);
 
-    if (differChanges || compareFnChanged) {
+    if (differChanges || compareFnChanged || orderChanged) {
       this.keyValues = [];
       if (differChanges) {
         differChanges.forEachItem((r: KeyValueChangeRecord<K, V>) => {
           this.keyValues.push(makeKeyValuePair(r.key, r.currentValue!));
         });
       } else if (input instanceof Map) {
-        // Only `compareFn` changed. Rebuild from the input, since the previous result may be sorted.
+        // Only `compareFn` or the key order changed. Rebuild from the input, since the previous
+        // result may be sorted.
         input.forEach((value: V, key: K) => this.keyValues.push(makeKeyValuePair(key, value)));
       } else {
         for (const key of Object.keys(input)) {
@@ -151,6 +155,17 @@ export class KeyValuePipe implements PipeTransform {
       this.compareFn = compareFn;
     }
     return this.keyValues;
+  }
+
+  private hasReorderedKeys(input: {[key: string]: unknown} | ReadonlyMap<unknown, unknown>) {
+    const keys = input instanceof Map ? input.keys() : Object.keys(input);
+    let index = 0;
+    for (const key of keys) {
+      if (!Object.is(this.keyValues[index++]?.key, key)) {
+        return true;
+      }
+    }
+    return false;
   }
 }
 

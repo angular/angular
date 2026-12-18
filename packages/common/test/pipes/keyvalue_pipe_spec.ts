@@ -68,6 +68,20 @@ describe('KeyValuePipe', () => {
         {key: 'a', value: 1},
       ]);
     });
+    it('should follow a new key order when compareFn is null', () => {
+      const pipe = new KeyValuePipe(defaultKeyValueDiffers);
+      pipe.transform({'b': 1, 'a': 2}, null);
+      expect(pipe.transform({'a': 2, 'b': 1}, null)).toEqual([
+        {key: 'a', value: 2},
+        {key: 'b', value: 1},
+      ]);
+    });
+    it('should return the same ref if the key order does not change', () => {
+      const pipe = new KeyValuePipe(defaultKeyValueDiffers);
+      const transform1 = pipe.transform({'b': 1, 'a': 2}, null);
+      const transform2 = pipe.transform({'b': 1, 'a': 2}, null);
+      expect(transform1 === transform2).toEqual(true);
+    });
     it('should reorder when compareFn changes', () => {
       const pipe = new KeyValuePipe(defaultKeyValueDiffers);
       const input = {'b': 1, 'a': 2};
@@ -281,6 +295,41 @@ describe('KeyValuePipe', () => {
         {key: 'b', value: 1},
         {key: 'a', value: 1},
       ]);
+    });
+    it('should follow a new insertion order when compareFn is null', () => {
+      const pipe = new KeyValuePipe(defaultKeyValueDiffers);
+      pipe.transform(
+        new Map([
+          ['b', 2],
+          ['a', 1],
+          ['c', 3],
+        ]),
+        null,
+      );
+      expect(
+        pipe.transform(
+          new Map([
+            ['c', 3],
+            ['a', 1],
+            ['b', 2],
+          ]),
+          null,
+        ),
+      ).toEqual([
+        {key: 'c', value: 3},
+        {key: 'a', value: 1},
+        {key: 'b', value: 2},
+      ]);
+    });
+    it('should return the same ref if the insertion order does not change', () => {
+      const pipe = new KeyValuePipe(defaultKeyValueDiffers);
+      const input = new Map([
+        ['b', 1],
+        ['a', 2],
+      ]);
+      const transform1 = pipe.transform(input, null);
+      const transform2 = pipe.transform(new Map(input), null);
+      expect(transform1 === transform2).toEqual(true);
     });
     it('should reorder when compareFn changes', () => {
       const pipe = new KeyValuePipe(defaultKeyValueDiffers);
