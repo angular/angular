@@ -131,7 +131,7 @@ export function checkSplitTwoWayBinding(
   output: BoundEvent,
   inputs: BoundAttribute[],
   tcb: Context,
-) {
+): boolean {
   const input = inputs.find((input) => input.name === inputName);
   if (input === undefined || input.sourceSpan !== output.sourceSpan) {
     return false;

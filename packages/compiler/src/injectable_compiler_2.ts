@@ -147,7 +147,10 @@ export function compileInjectable(
   };
 }
 
-export function createInjectableType(type: o.Expression, typeArgumentCount: number) {
+export function createInjectableType(
+  type: o.Expression,
+  typeArgumentCount: number,
+): o.ExpressionType {
   return new o.ExpressionType(o.importExpr(Identifiers.InjectableDeclaration, [o.DYNAMIC_TYPE]));
 }
 

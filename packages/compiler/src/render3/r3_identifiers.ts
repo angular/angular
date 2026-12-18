@@ -503,8 +503,17 @@ export class Identifiers {
   };
 
   // type-checking
-  static InputSignalBrandWriteType = {name: 'ɵINPUT_SIGNAL_BRAND_WRITE_TYPE', moduleName: CORE};
-  static UnwrapDirectiveSignalInputs = {name: 'ɵUnwrapDirectiveSignalInputs', moduleName: CORE};
-  static unwrapWritableSignal = {name: 'ɵunwrapWritableSignal', moduleName: CORE};
-  static assertType = {name: 'ɵassertType', moduleName: CORE};
+  static InputSignalBrandWriteType: {name: string; moduleName: string} = {
+    name: 'ɵINPUT_SIGNAL_BRAND_WRITE_TYPE',
+    moduleName: CORE,
+  };
+  static UnwrapDirectiveSignalInputs: {name: string; moduleName: string} = {
+    name: 'ɵUnwrapDirectiveSignalInputs',
+    moduleName: CORE,
+  };
+  static unwrapWritableSignal: {name: string; moduleName: string} = {
+    name: 'ɵunwrapWritableSignal',
+    moduleName: CORE,
+  };
+  static assertType: {name: string; moduleName: string} = {name: 'ɵassertType', moduleName: CORE};
 }

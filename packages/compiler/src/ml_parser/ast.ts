@@ -30,7 +30,7 @@ export type Node =
 export abstract class NodeWithI18n implements BaseNode {
   constructor(
     public sourceSpan: ParseSourceSpan,
-    public i18n?: I18nMeta,
+    public i18n?: I18nMeta | undefined,
   ) {}
   abstract visit(visitor: Visitor, context: any): any;
 }
@@ -108,6 +108,8 @@ export class StartTagComment implements BaseNode {
 }
 
 export class Element extends NodeWithI18n {
+  public endSourceSpan: ParseSourceSpan | null;
+
   constructor(
     public name: string,
     public attrs: Attribute[],
@@ -115,12 +117,13 @@ export class Element extends NodeWithI18n {
     readonly isSelfClosing: boolean,
     sourceSpan: ParseSourceSpan,
     public startSourceSpan: ParseSourceSpan,
-    public endSourceSpan: ParseSourceSpan | null = null,
+    endSourceSpan: ParseSourceSpan | null | undefined = null,
     readonly isVoid: boolean,
     i18n?: I18nMeta,
     public comments: StartTagComment[] = [],
   ) {
     super(sourceSpan, i18n);
+    this.endSourceSpan = endSourceSpan;
   }
   override visit(visitor: Visitor, context: any): any {
     return visitor.visitElement(this, context);
@@ -151,7 +154,7 @@ export class Block extends NodeWithI18n {
     super(sourceSpan, i18n);
   }
 
-  override visit(visitor: Visitor, context: any) {
+  override visit(visitor: Visitor, context: any): any {
     return visitor.visitBlock(this, context);
   }
 }
@@ -246,7 +249,7 @@ export class RecursiveVisitor implements Visitor {
 
   visitBlockParameter(ast: BlockParameter, context: any): any {}
 
-  visitLetDeclaration(decl: LetDeclaration, context: any) {}
+  visitLetDeclaration(decl: LetDeclaration, context: any): void {}
 
   private visitChildren(
     context: any,

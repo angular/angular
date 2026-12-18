@@ -271,7 +271,7 @@ export const SCHEMA: string[] = [
   ':math:semantics^:math:|',
 ];
 
-export const _ATTR_TO_PROP = new Map(
+export const _ATTR_TO_PROP: Map<string, string> = new Map(
   Object.entries({
     'class': 'className',
     'for': 'htmlFor',

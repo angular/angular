@@ -115,11 +115,11 @@ export function extractHmrDependenciesFromOutput<T>(
  * inside functions.
  */
 export abstract class PotentialTopLevelReadsVisitor<T> extends o.RecursiveAstVisitor {
-  readonly allReads = new Set<o.ReadVarExpr | T>();
-  readonly namespaceReads = new Set<string>();
+  readonly allReads: Set<T | o.ReadVarExpr> = new Set<o.ReadVarExpr | T>();
+  readonly namespaceReads: Set<string> = new Set<string>();
 
   // tslint:disable-next-line:no-any
-  override visitExternalExpr(ast: o.ExternalExpr, context: any) {
+  override visitExternalExpr(ast: o.ExternalExpr, context: any): void {
     if (ast.value.moduleName !== null) {
       this.namespaceReads.add(ast.value.moduleName);
     }
@@ -127,13 +127,13 @@ export abstract class PotentialTopLevelReadsVisitor<T> extends o.RecursiveAstVis
   }
 
   // tslint:disable-next-line:no-any
-  override visitReadVarExpr(ast: o.ReadVarExpr, context: any) {
+  override visitReadVarExpr(ast: o.ReadVarExpr, context: any): void {
     this.allReads.add(ast);
     super.visitReadVarExpr(ast, context);
   }
 
   // tslint:disable-next-line:no-any
-  override visitWrappedNodeExpr(ast: o.WrappedNodeExpr<unknown>, context: any) {
+  override visitWrappedNodeExpr(ast: o.WrappedNodeExpr<unknown>, context: any): void {
     this.addWrappedNodeReads(ast.node);
     super.visitWrappedNodeExpr(ast, context);
   }

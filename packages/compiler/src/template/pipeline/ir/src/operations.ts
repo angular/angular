@@ -58,7 +58,7 @@ export class OpList<OpT extends Op<OpT>> {
   /**
    * Debug ID of this `OpList` instance.
    */
-  readonly debugListId = OpList.nextListId++;
+  readonly debugListId: number = OpList.nextListId++;
 
   // OpList uses static head/tail nodes of a special `ListEnd` type.
   // This avoids the need for special casing of the first and last list

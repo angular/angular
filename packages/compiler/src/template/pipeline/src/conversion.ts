@@ -9,7 +9,7 @@
 import * as o from '../../../output/output_ast';
 import * as ir from '../ir';
 
-export const BINARY_OPERATORS = new Map([
+export const BINARY_OPERATORS: Map<string, o.BinaryOperator> = new Map([
   ['&&', o.BinaryOperator.And],
   ['>', o.BinaryOperator.Bigger],
   ['>=', o.BinaryOperator.BiggerEquals],
@@ -43,7 +43,7 @@ export const BINARY_OPERATORS = new Map([
   ['??=', o.BinaryOperator.NullishCoalesceAssignment],
 ]);
 
-export const UNARY_OPERATORS = new Map([
+export const UNARY_OPERATORS: Map<string, o.UnaryOperator> = new Map([
   ['+', o.UnaryOperator.Plus],
   ['-', o.UnaryOperator.Minus],
   ['++', o.UnaryOperator.Increment],

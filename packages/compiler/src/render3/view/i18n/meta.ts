@@ -138,16 +138,16 @@ export class I18nMetaVisitor implements html.Visitor {
     return expansionCase;
   }
 
-  visitBlock(block: html.Block, context: any) {
+  visitBlock(block: html.Block, context: any): html.Block {
     html.visitAll(this, block.children, context);
     return block;
   }
 
-  visitBlockParameter(parameter: html.BlockParameter, context: any) {
+  visitBlockParameter(parameter: html.BlockParameter, context: any): html.BlockParameter {
     return parameter;
   }
 
-  visitLetDeclaration(decl: html.LetDeclaration, context: any) {
+  visitLetDeclaration(decl: html.LetDeclaration, context: any): html.LetDeclaration {
     return decl;
   }
 

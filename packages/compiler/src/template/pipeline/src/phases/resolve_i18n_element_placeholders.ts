@@ -13,7 +13,7 @@ import {ComponentCompilationJob, ViewCompilationUnit} from '../compilation';
 /**
  * Resolve the element placeholders in i18n messages.
  */
-export function resolveI18nElementPlaceholders(job: ComponentCompilationJob) {
+export function resolveI18nElementPlaceholders(job: ComponentCompilationJob): void {
   // Record all of the element and i18n context ops for use later.
   const i18nContexts = new Map<ir.XrefId, ir.I18nContextOp>();
   const elements = new Map<ir.XrefId, ir.ElementStartOp>();
@@ -42,9 +42,7 @@ function resolvePlaceholdersForView(
   i18nContexts: Map<ir.XrefId, ir.I18nContextOp>,
   elements: Map<ir.XrefId, ir.ElementStartOp>,
   pendingStructuralDirective?:
-    | ir.TemplateOp
-    | ir.ConditionalCreateOp
-    | ir.ConditionalBranchCreateOp,
+    ir.TemplateOp | ir.ConditionalCreateOp | ir.ConditionalBranchCreateOp,
 ) {
   // Track the current i18n op and corresponding i18n context op as we step through the creation
   // IR.

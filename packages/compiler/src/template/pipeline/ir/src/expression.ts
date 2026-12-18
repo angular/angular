@@ -96,7 +96,7 @@ abstract class ExpressionBase extends o.Expression {
  * Logical expression representing a lexical read of a variable name.
  */
 export class LexicalReadExpr extends ExpressionBase {
-  override readonly kind = ExpressionKind.LexicalRead;
+  override readonly kind: ExpressionKind.LexicalRead = ExpressionKind.LexicalRead;
 
   constructor(readonly name: string) {
     super();
@@ -126,7 +126,7 @@ export class LexicalReadExpr extends ExpressionBase {
  * Runtime operation to retrieve the value of a local reference.
  */
 export class ReferenceExpr extends ExpressionBase {
-  override readonly kind = ExpressionKind.Reference;
+  override readonly kind: ExpressionKind.Reference = ExpressionKind.Reference;
 
   constructor(
     readonly target: XrefId,
@@ -158,7 +158,7 @@ export class ReferenceExpr extends ExpressionBase {
  * and extract its root DOM nodes.
  */
 export class ForeignContentExpr extends ExpressionBase {
-  override readonly kind = ExpressionKind.ForeignContent;
+  override readonly kind: ExpressionKind.ForeignContent = ExpressionKind.ForeignContent;
 
   constructor(
     readonly childrenViewXref: XrefId,
@@ -197,7 +197,7 @@ export class ForeignContentExpr extends ExpressionBase {
  * Read of a boundary state.
  */
 export class BoundaryStateExpr extends ExpressionBase {
-  override readonly kind = ExpressionKind.BoundaryState;
+  override readonly kind: ExpressionKind.BoundaryState = ExpressionKind.BoundaryState;
   name: string | null = null;
 
   constructor(readonly xref: XrefId) {
@@ -223,13 +223,12 @@ export class BoundaryStateExpr extends ExpressionBase {
   }
 }
 
+export interface StoreLetExpr extends ConsumesVarsTrait, DependsOnSlotContextOpTrait {}
 export class StoreLetExpr
   extends ExpressionBase
   implements ConsumesVarsTrait, DependsOnSlotContextOpTrait
 {
-  override readonly kind = ExpressionKind.StoreLet;
-  readonly [ConsumesVarsTrait] = true;
-  readonly [DependsOnSlotContext] = true;
+  override readonly kind: ExpressionKind.StoreLet = ExpressionKind.StoreLet;
 
   constructor(
     readonly target: XrefId,
@@ -237,6 +236,8 @@ export class StoreLetExpr
     override sourceSpan: ParseSourceSpan,
   ) {
     super();
+    this[ConsumesVarsTrait] = true;
+    (this as {[DependsOnSlotContext]: true})[DependsOnSlotContext] = true;
   }
 
   override visitExpression(): void {}
@@ -264,7 +265,7 @@ export class StoreLetExpr
 }
 
 export class ContextLetReferenceExpr extends ExpressionBase {
-  override readonly kind = ExpressionKind.ContextLetReference;
+  override readonly kind: ExpressionKind.ContextLetReference = ExpressionKind.ContextLetReference;
 
   constructor(
     readonly target: XrefId,
@@ -294,7 +295,7 @@ export class ContextLetReferenceExpr extends ExpressionBase {
  * A reference to the current view context (usually the `ctx` variable in a template function).
  */
 export class ContextExpr extends ExpressionBase {
-  override readonly kind = ExpressionKind.Context;
+  override readonly kind: ExpressionKind.Context = ExpressionKind.Context;
 
   constructor(readonly view: XrefId) {
     super();
@@ -321,7 +322,7 @@ export class ContextExpr extends ExpressionBase {
  * A reference to the current view context inside a track function.
  */
 export class TrackContextExpr extends ExpressionBase {
-  override readonly kind = ExpressionKind.TrackContext;
+  override readonly kind: ExpressionKind.TrackContext = ExpressionKind.TrackContext;
 
   constructor(readonly view: XrefId) {
     super();
@@ -348,7 +349,7 @@ export class TrackContextExpr extends ExpressionBase {
  * Runtime operation to navigate to the next view context in the view hierarchy.
  */
 export class NextContextExpr extends ExpressionBase {
-  override readonly kind = ExpressionKind.NextContext;
+  override readonly kind: ExpressionKind.NextContext = ExpressionKind.NextContext;
 
   steps = 1;
 
@@ -378,7 +379,7 @@ export class NextContextExpr extends ExpressionBase {
  * operation.
  */
 export class GetCurrentViewExpr extends ExpressionBase {
-  override readonly kind = ExpressionKind.GetCurrentView;
+  override readonly kind: ExpressionKind.GetCurrentView = ExpressionKind.GetCurrentView;
 
   constructor() {
     super();
@@ -405,7 +406,7 @@ export class GetCurrentViewExpr extends ExpressionBase {
  * Runtime operation to restore a snapshotted view.
  */
 export class RestoreViewExpr extends ExpressionBase {
-  override readonly kind = ExpressionKind.RestoreView;
+  override readonly kind: ExpressionKind.RestoreView = ExpressionKind.RestoreView;
 
   constructor(public view: XrefId | o.Expression) {
     super();
@@ -451,7 +452,7 @@ export class RestoreViewExpr extends ExpressionBase {
  * Runtime operation to reset the current view context after `RestoreView`.
  */
 export class ResetViewExpr extends ExpressionBase {
-  override readonly kind = ExpressionKind.ResetView;
+  override readonly kind: ExpressionKind.ResetView = ExpressionKind.ResetView;
 
   constructor(public expr: o.Expression) {
     super();
@@ -482,7 +483,7 @@ export class ResetViewExpr extends ExpressionBase {
 }
 
 export class TwoWayBindingSetExpr extends ExpressionBase {
-  override readonly kind = ExpressionKind.TwoWayBindingSet;
+  override readonly kind: ExpressionKind.TwoWayBindingSet = ExpressionKind.TwoWayBindingSet;
 
   constructor(
     public target: o.Expression,
@@ -504,7 +505,10 @@ export class TwoWayBindingSetExpr extends ExpressionBase {
     return false;
   }
 
-  override transformInternalExpressions(transform: ExpressionTransform, flags: VisitorContextFlag) {
+  override transformInternalExpressions(
+    transform: ExpressionTransform,
+    flags: VisitorContextFlag,
+  ): void {
     this.target = transformExpressionsInExpression(this.target, transform, flags);
     this.value = transformExpressionsInExpression(this.value, transform, flags);
   }
@@ -518,7 +522,7 @@ export class TwoWayBindingSetExpr extends ExpressionBase {
  * Read of a variable declared as an `ir.VariableOp` and referenced through its `ir.XrefId`.
  */
 export class ReadVariableExpr extends ExpressionBase {
-  override readonly kind = ExpressionKind.ReadVariable;
+  override readonly kind: ExpressionKind.ReadVariable = ExpressionKind.ReadVariable;
   name: string | null = null;
   constructor(readonly xref: XrefId) {
     super();
@@ -543,13 +547,12 @@ export class ReadVariableExpr extends ExpressionBase {
   }
 }
 
+export interface PureFunctionExpr extends ConsumesVarsTrait, UsesVarOffsetTrait {}
 export class PureFunctionExpr
   extends ExpressionBase
   implements ConsumesVarsTrait, UsesVarOffsetTrait
 {
-  override readonly kind = ExpressionKind.PureFunctionExpr;
-  readonly [ConsumesVarsTrait] = true;
-  readonly [UsesVarOffset] = true;
+  override readonly kind: ExpressionKind.PureFunctionExpr = ExpressionKind.PureFunctionExpr;
 
   varOffset: number | null = null;
 
@@ -575,11 +578,13 @@ export class PureFunctionExpr
 
   constructor(expression: o.Expression | null, args: o.Expression[]) {
     super();
+    this[ConsumesVarsTrait] = true;
+    this[UsesVarOffset] = true;
     this.body = expression;
     this.args = args;
   }
 
-  override visitExpression(visitor: o.ExpressionVisitor, context: any) {
+  override visitExpression(visitor: o.ExpressionVisitor, context: any): void {
     this.body?.visitExpression(visitor, context);
     for (const arg of this.args) {
       arg.visitExpression(visitor, context);
@@ -635,7 +640,8 @@ export class PureFunctionExpr
 }
 
 export class PureFunctionParameterExpr extends ExpressionBase {
-  override readonly kind = ExpressionKind.PureFunctionParameterExpr;
+  override readonly kind: ExpressionKind.PureFunctionParameterExpr =
+    ExpressionKind.PureFunctionParameterExpr;
 
   constructor(public index: number) {
     super();
@@ -658,13 +664,12 @@ export class PureFunctionParameterExpr extends ExpressionBase {
   }
 }
 
+export interface PipeBindingExpr extends ConsumesVarsTrait, UsesVarOffsetTrait {}
 export class PipeBindingExpr
   extends ExpressionBase
   implements ConsumesVarsTrait, UsesVarOffsetTrait
 {
-  override readonly kind = ExpressionKind.PipeBinding;
-  readonly [ConsumesVarsTrait] = true;
-  readonly [UsesVarOffset] = true;
+  override readonly kind: ExpressionKind.PipeBinding = ExpressionKind.PipeBinding;
 
   varOffset: number | null = null;
 
@@ -675,6 +680,8 @@ export class PipeBindingExpr
     readonly args: o.Expression[],
   ) {
     super();
+    this[ConsumesVarsTrait] = true;
+    this[UsesVarOffset] = true;
   }
 
   override visitExpression(visitor: o.ExpressionVisitor, context: any): void {
@@ -700,7 +707,7 @@ export class PipeBindingExpr
     }
   }
 
-  override clone() {
+  override clone(): PipeBindingExpr {
     const r = new PipeBindingExpr(
       this.target,
       this.targetSlot,
@@ -712,13 +719,12 @@ export class PipeBindingExpr
   }
 }
 
+export interface PipeBindingVariadicExpr extends ConsumesVarsTrait, UsesVarOffsetTrait {}
 export class PipeBindingVariadicExpr
   extends ExpressionBase
   implements ConsumesVarsTrait, UsesVarOffsetTrait
 {
-  override readonly kind = ExpressionKind.PipeBindingVariadic;
-  readonly [ConsumesVarsTrait] = true;
-  readonly [UsesVarOffset] = true;
+  override readonly kind: ExpressionKind.PipeBindingVariadic = ExpressionKind.PipeBindingVariadic;
 
   varOffset: number | null = null;
 
@@ -730,6 +736,8 @@ export class PipeBindingVariadicExpr
     public numArgs: number,
   ) {
     super();
+    this[ConsumesVarsTrait] = true;
+    this[UsesVarOffset] = true;
   }
 
   override visitExpression(visitor: o.ExpressionVisitor, context: any): void {
@@ -765,7 +773,7 @@ export class PipeBindingVariadicExpr
 }
 
 export class SafePropertyReadExpr extends ExpressionBase {
-  override readonly kind = ExpressionKind.SafePropertyRead;
+  override readonly kind: ExpressionKind.SafePropertyRead = ExpressionKind.SafePropertyRead;
 
   constructor(
     public receiver: o.Expression,
@@ -775,7 +783,7 @@ export class SafePropertyReadExpr extends ExpressionBase {
   }
 
   // An alias for name, which allows other logic to handle property reads and keyed reads together.
-  get index() {
+  get index(): string {
     return this.name;
   }
 
@@ -804,7 +812,7 @@ export class SafePropertyReadExpr extends ExpressionBase {
 }
 
 export class SafeKeyedReadExpr extends ExpressionBase {
-  override readonly kind = ExpressionKind.SafeKeyedRead;
+  override readonly kind: ExpressionKind.SafeKeyedRead = ExpressionKind.SafeKeyedRead;
 
   constructor(
     public receiver: o.Expression,
@@ -845,7 +853,8 @@ export class SafeKeyedReadExpr extends ExpressionBase {
  * This is used to implement the `$safeNavigationMigration` builtin function.
  */
 export class SafeNavigationMigrationExpr extends ExpressionBase {
-  override readonly kind = ExpressionKind.SafeNavigationMigration;
+  override readonly kind: ExpressionKind.SafeNavigationMigration =
+    ExpressionKind.SafeNavigationMigration;
 
   constructor(public expr: o.Expression) {
     super();
@@ -880,7 +889,7 @@ export class SafeNavigationMigrationExpr extends ExpressionBase {
 }
 
 export class SafeTernaryExpr extends ExpressionBase {
-  override readonly kind = ExpressionKind.SafeTernaryExpr;
+  override readonly kind: ExpressionKind.SafeTernaryExpr = ExpressionKind.SafeTernaryExpr;
 
   constructor(
     public guard: o.Expression,
@@ -916,7 +925,7 @@ export class SafeTernaryExpr extends ExpressionBase {
 }
 
 export class EmptyExpr extends ExpressionBase {
-  override readonly kind = ExpressionKind.EmptyExpr;
+  override readonly kind: ExpressionKind.EmptyExpr = ExpressionKind.EmptyExpr;
 
   override visitExpression(visitor: o.ExpressionVisitor, context: any): any {}
 
@@ -936,7 +945,7 @@ export class EmptyExpr extends ExpressionBase {
 }
 
 export class AssignTemporaryExpr extends ExpressionBase {
-  override readonly kind = ExpressionKind.AssignTemporaryExpr;
+  override readonly kind: ExpressionKind.AssignTemporaryExpr = ExpressionKind.AssignTemporaryExpr;
 
   public name: string | null = null;
 
@@ -974,7 +983,7 @@ export class AssignTemporaryExpr extends ExpressionBase {
 }
 
 export class ReadTemporaryExpr extends ExpressionBase {
-  override readonly kind = ExpressionKind.ReadTemporaryExpr;
+  override readonly kind: ExpressionKind.ReadTemporaryExpr = ExpressionKind.ReadTemporaryExpr;
 
   public name: string | null = null;
 
@@ -1005,7 +1014,7 @@ export class ReadTemporaryExpr extends ExpressionBase {
 }
 
 export class SlotLiteralExpr extends ExpressionBase {
-  override readonly kind = ExpressionKind.SlotLiteralExpr;
+  override readonly kind: ExpressionKind.SlotLiteralExpr = ExpressionKind.SlotLiteralExpr;
 
   constructor(readonly slot: SlotHandle) {
     super();
@@ -1029,7 +1038,7 @@ export class SlotLiteralExpr extends ExpressionBase {
 }
 
 export class ConditionalCaseExpr extends ExpressionBase {
-  override readonly kind = ExpressionKind.ConditionalCase;
+  override readonly kind: ExpressionKind.ConditionalCase = ExpressionKind.ConditionalCase;
 
   /**
    * Create an expression for one branch of a conditional.
@@ -1074,7 +1083,7 @@ export class ConditionalCaseExpr extends ExpressionBase {
 }
 
 export class ConstCollectedExpr extends ExpressionBase {
-  override readonly kind = ExpressionKind.ConstCollected;
+  override readonly kind: ExpressionKind.ConstCollected = ExpressionKind.ConstCollected;
 
   constructor(public expr: o.Expression) {
     super();
@@ -1087,7 +1096,7 @@ export class ConstCollectedExpr extends ExpressionBase {
     this.expr = transform(this.expr, flags);
   }
 
-  override visitExpression(visitor: o.ExpressionVisitor, context: any) {
+  override visitExpression(visitor: o.ExpressionVisitor, context: any): void {
     this.expr.visitExpression(visitor, context);
   }
 
@@ -1107,14 +1116,13 @@ export class ConstCollectedExpr extends ExpressionBase {
   }
 }
 
+export interface ArrowFunctionExpr extends ConsumesVarsTrait, UsesVarOffsetTrait {}
 export class ArrowFunctionExpr
   extends ExpressionBase
   implements ConsumesVarsTrait, UsesVarOffsetTrait
 {
-  override readonly kind = ExpressionKind.ArrowFunction;
-  readonly [ConsumesVarsTrait] = true;
-  readonly [UsesVarOffset] = true;
-  readonly contextName = CONTEXT_NAME;
+  override readonly kind: ExpressionKind.ArrowFunction = ExpressionKind.ArrowFunction;
+  readonly contextName: 'ctx' = CONTEXT_NAME;
   readonly currentViewName = 'view';
 
   varOffset: number | null = null;
@@ -1126,6 +1134,8 @@ export class ArrowFunctionExpr
     readonly body: o.Expression,
   ) {
     super();
+    this[ConsumesVarsTrait] = true;
+    this[UsesVarOffset] = true;
     this.ops = new OpList();
     this.ops.push([createStatementOp(new o.ReturnStatement(body, body.sourceSpan))]);
   }
@@ -1173,7 +1183,7 @@ export class ArrowFunctionExpr
 }
 
 export class InvalidExpr extends ExpressionBase {
-  override readonly kind = ExpressionKind.InvalidExpr;
+  override readonly kind: ExpressionKind.InvalidExpr = ExpressionKind.InvalidExpr;
 
   override visitExpression(visitor: o.ExpressionVisitor, context: any): any {}
 

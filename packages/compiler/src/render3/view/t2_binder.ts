@@ -120,7 +120,19 @@ type DeferBlockScopes = [DeferredBlock, Scope][];
  *  * Dependency class symbols are not eagerly used in a TS file
  *    where a host component (that owns the template) is located
  */
-export function findMatchingDirectivesAndPipes(template: string, directiveSelectors: string[]) {
+export function findMatchingDirectivesAndPipes(
+  template: string,
+  directiveSelectors: string[],
+): {
+  directives: {
+    regular: string[];
+    deferCandidates: string[];
+  };
+  pipes: {
+    regular: string[];
+    deferCandidates: string[];
+  };
+} {
   const matcher = new SelectorMatcher<DirectiveMeta[]>();
   for (const selector of directiveSelectors) {
     // Create a fake directive instance to account for the logic inside

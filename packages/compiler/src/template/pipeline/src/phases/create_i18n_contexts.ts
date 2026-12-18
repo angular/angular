@@ -20,7 +20,7 @@ import {CompilationJob} from '../compilation';
  * context op per nested view, we will collect them up the tree later, to generate a top-level
  * message.)
  */
-export function createI18nContexts(job: CompilationJob) {
+export function createI18nContexts(job: CompilationJob): void {
   // Create i18n context ops for i18n attrs.
   const attrContextByMessage = new Map<i18n.Message, ir.XrefId>();
   for (const unit of job.units) {

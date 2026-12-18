@@ -70,7 +70,9 @@ export function placeholdersToParams(placeholders: Map<string, string[]>): {
 export function formatI18nPlaceholderNamesInMap(
   params: {[name: string]: o.Expression} = {},
   useCamelCase: boolean,
-) {
+): {
+  [key: string]: o.Expression;
+} {
   const _params: {[key: string]: o.Expression} = {};
   if (params && Object.keys(params).length) {
     Object.keys(params).forEach(

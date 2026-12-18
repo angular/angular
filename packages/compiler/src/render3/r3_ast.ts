@@ -54,7 +54,7 @@ export class BoundText implements Node {
   constructor(
     public value: AST,
     public sourceSpan: ParseSourceSpan,
-    public i18n?: I18nMeta,
+    public i18n?: I18nMeta | undefined,
   ) {}
   visit<Result>(visitor: Visitor<Result>): Result {
     return visitor.visitBoundText(this);
@@ -73,8 +73,8 @@ export class TextAttribute implements Node {
     public value: string,
     public sourceSpan: ParseSourceSpan,
     readonly keySpan: ParseSourceSpan | undefined,
-    public valueSpan?: ParseSourceSpan,
-    public i18n?: I18nMeta,
+    public valueSpan?: ParseSourceSpan | undefined,
+    public i18n?: I18nMeta | undefined,
   ) {}
   visit<Result>(visitor: Visitor<Result>): Result {
     return visitor.visitTextAttribute(this);
@@ -130,7 +130,7 @@ export class BoundEvent implements Node {
     readonly keySpan: ParseSourceSpan,
   ) {}
 
-  static fromParsedEvent(event: ParsedEvent) {
+  static fromParsedEvent(event: ParsedEvent): BoundEvent {
     const target: string | null =
       event.type === ParsedEventType.Regular ? event.targetOrPhase : null;
     const phase: string | null =
@@ -170,7 +170,7 @@ export class Element implements Node {
     public startSourceSpan: ParseSourceSpan,
     public endSourceSpan: ParseSourceSpan | null,
     readonly isVoid: boolean,
-    public i18n?: I18nMeta,
+    public i18n?: I18nMeta | undefined,
   ) {}
   visit<Result>(visitor: Visitor<Result>): Result {
     return visitor.visitElement(this);
@@ -292,7 +292,7 @@ export class DeferredBlockPlaceholder extends BlockNode implements Node {
     sourceSpan: ParseSourceSpan,
     startSourceSpan: ParseSourceSpan,
     endSourceSpan: ParseSourceSpan | null,
-    public i18n?: I18nMeta,
+    public i18n?: I18nMeta | undefined,
   ) {
     super(nameSpan, sourceSpan, startSourceSpan, endSourceSpan);
   }
@@ -311,7 +311,7 @@ export class DeferredBlockLoading extends BlockNode implements Node {
     sourceSpan: ParseSourceSpan,
     startSourceSpan: ParseSourceSpan,
     endSourceSpan: ParseSourceSpan | null,
-    public i18n?: I18nMeta,
+    public i18n?: I18nMeta | undefined,
   ) {
     super(nameSpan, sourceSpan, startSourceSpan, endSourceSpan);
   }
@@ -328,7 +328,7 @@ export class DeferredBlockError extends BlockNode implements Node {
     sourceSpan: ParseSourceSpan,
     startSourceSpan: ParseSourceSpan,
     endSourceSpan: ParseSourceSpan | null,
-    public i18n?: I18nMeta,
+    public i18n?: I18nMeta | undefined,
   ) {
     super(nameSpan, sourceSpan, startSourceSpan, endSourceSpan);
   }
@@ -347,7 +347,7 @@ export class ContentBlock extends BlockNode implements Node {
     sourceSpan: ParseSourceSpan,
     startSourceSpan: ParseSourceSpan,
     endSourceSpan: ParseSourceSpan | null,
-    public i18n?: I18nMeta,
+    public i18n?: I18nMeta | undefined,
   ) {
     super(nameSpan, sourceSpan, startSourceSpan, endSourceSpan);
   }
@@ -366,7 +366,7 @@ export class BoundaryBlock extends BlockNode implements Node {
     public mainBlockSpan: ParseSourceSpan,
     startSourceSpan: ParseSourceSpan,
     endSourceSpan: ParseSourceSpan | null,
-    public i18n?: I18nMeta,
+    public i18n?: I18nMeta | undefined,
   ) {
     super(nameSpan, sourceSpan, startSourceSpan, endSourceSpan);
   }
@@ -385,7 +385,7 @@ export class BoundaryErrorBlock extends BlockNode implements Node {
     sourceSpan: ParseSourceSpan,
     startSourceSpan: ParseSourceSpan,
     endSourceSpan: ParseSourceSpan | null,
-    public i18n?: I18nMeta,
+    public i18n?: I18nMeta | undefined,
   ) {
     super(nameSpan, sourceSpan, startSourceSpan, endSourceSpan);
   }
@@ -428,7 +428,7 @@ export class DeferredBlock extends BlockNode implements Node {
     startSourceSpan: ParseSourceSpan,
     endSourceSpan: ParseSourceSpan | null,
     public definedName: string | null,
-    public i18n?: I18nMeta,
+    public i18n?: I18nMeta | undefined,
   ) {
     super(nameSpan, sourceSpan, startSourceSpan, endSourceSpan);
     this.triggers = triggers;
@@ -516,7 +516,7 @@ export class SwitchBlockCaseGroup extends BlockNode implements Node {
     startSourceSpan: ParseSourceSpan,
     endSourceSpan: ParseSourceSpan | null,
     nameSpan: ParseSourceSpan,
-    public i18n?: I18nMeta,
+    public i18n?: I18nMeta | undefined,
   ) {
     super(nameSpan, sourceSpan, startSourceSpan, endSourceSpan);
   }
@@ -556,7 +556,7 @@ export class ForLoopBlock extends BlockNode implements Node {
     startSourceSpan: ParseSourceSpan,
     endSourceSpan: ParseSourceSpan | null,
     nameSpan: ParseSourceSpan,
-    public i18n?: I18nMeta,
+    public i18n?: I18nMeta | undefined,
   ) {
     super(nameSpan, sourceSpan, startSourceSpan, endSourceSpan);
   }
@@ -573,7 +573,7 @@ export class ForLoopBlockEmpty extends BlockNode implements Node {
     startSourceSpan: ParseSourceSpan,
     endSourceSpan: ParseSourceSpan | null,
     nameSpan: ParseSourceSpan,
-    public i18n?: I18nMeta,
+    public i18n?: I18nMeta | undefined,
   ) {
     super(nameSpan, sourceSpan, startSourceSpan, endSourceSpan);
   }
@@ -608,7 +608,7 @@ export class IfBlockBranch extends BlockNode implements Node {
     startSourceSpan: ParseSourceSpan,
     endSourceSpan: ParseSourceSpan | null,
     nameSpan: ParseSourceSpan,
-    public i18n?: I18nMeta,
+    public i18n?: I18nMeta | undefined,
   ) {
     super(nameSpan, sourceSpan, startSourceSpan, endSourceSpan);
   }
@@ -662,7 +662,7 @@ export class Template implements Node {
     public sourceSpan: ParseSourceSpan,
     public startSourceSpan: ParseSourceSpan,
     public endSourceSpan: ParseSourceSpan | null,
-    public i18n?: I18nMeta,
+    public i18n?: I18nMeta | undefined,
   ) {}
   visit<Result>(visitor: Visitor<Result>): Result {
     return visitor.visitTemplate(this);
@@ -680,7 +680,7 @@ export class Content implements Node {
     public sourceSpan: ParseSourceSpan,
     public startSourceSpan: ParseSourceSpan,
     public endSourceSpan: ParseSourceSpan | null,
-    public i18n?: I18nMeta,
+    public i18n?: I18nMeta | undefined,
   ) {}
   visit<Result>(visitor: Visitor<Result>): Result {
     return visitor.visitContent(this);
@@ -693,7 +693,7 @@ export class Variable implements Node {
     public value: string,
     public sourceSpan: ParseSourceSpan,
     readonly keySpan: ParseSourceSpan,
-    public valueSpan?: ParseSourceSpan,
+    public valueSpan?: ParseSourceSpan | undefined,
   ) {}
   visit<Result>(visitor: Visitor<Result>): Result {
     return visitor.visitVariable(this);
@@ -706,7 +706,7 @@ export class Reference implements Node {
     public value: string,
     public sourceSpan: ParseSourceSpan,
     readonly keySpan: ParseSourceSpan,
-    public valueSpan?: ParseSourceSpan,
+    public valueSpan?: ParseSourceSpan | undefined,
   ) {}
   visit<Result>(visitor: Visitor<Result>): Result {
     return visitor.visitReference(this);
@@ -718,7 +718,7 @@ export class Icu implements Node {
     public vars: {[name: string]: BoundText},
     public placeholders: {[name: string]: Text | BoundText},
     public sourceSpan: ParseSourceSpan,
-    public i18n?: I18nMeta,
+    public i18n?: I18nMeta | undefined,
   ) {}
   visit<Result>(visitor: Visitor<Result>): Result {
     return visitor.visitIcu(this);

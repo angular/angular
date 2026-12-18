@@ -12,7 +12,7 @@ import {ComponentCompilationJob} from '../compilation';
 /**
  * Resolve the i18n expression placeholders in i18n messages.
  */
-export function resolveI18nExpressionPlaceholders(job: ComponentCompilationJob) {
+export function resolveI18nExpressionPlaceholders(job: ComponentCompilationJob): void {
   // Record all of the i18n context ops, and the sub-template index for each i18n op.
   const subTemplateIndices = new Map<ir.XrefId, number | null>();
   const i18nContexts = new Map<ir.XrefId, ir.I18nContextOp>();

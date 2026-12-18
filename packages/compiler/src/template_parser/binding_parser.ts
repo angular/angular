@@ -204,7 +204,7 @@ export class BindingParser {
     targetProps: ParsedProperty[],
     targetVars: ParsedVariable[],
     isIvyAst: boolean,
-  ) {
+  ): void {
     const absoluteKeyOffset = sourceSpan.start.offset + TEMPLATE_ATTR_PREFIX.length;
     const bindings = this._parseTemplateBindings(
       tplKey,
@@ -304,7 +304,7 @@ export class BindingParser {
     targetMatchableAttrs: string[][],
     targetProps: ParsedProperty[],
     keySpan: ParseSourceSpan,
-  ) {
+  ): void {
     if (isLegacyAnimationLabel(name)) {
       name = name.substring(1);
       if (keySpan !== undefined) {
@@ -356,7 +356,7 @@ export class BindingParser {
     targetMatchableAttrs: string[][],
     targetProps: ParsedProperty[],
     keySpan: ParseSourceSpan,
-  ) {
+  ): void {
     if (name.length === 0) {
       this._reportError(`Property name is missing in binding`, sourceSpan);
     }
@@ -661,7 +661,7 @@ export class BindingParser {
     targetMatchableAttrs: string[][],
     targetEvents: ParsedEvent[],
     keySpan: ParseSourceSpan,
-  ) {
+  ): void {
     if (name.length === 0) {
       this._reportError(`Event name is missing in binding`, sourceSpan);
     }

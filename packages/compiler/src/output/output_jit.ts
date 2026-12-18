@@ -96,7 +96,7 @@ export class JitEvaluator {
    * @param args The arguments to pass to the function being executed.
    * @returns The return value of the executed function.
    */
-  executeFunction(fn: Function, args: any[]) {
+  executeFunction(fn: Function, args: any[]): any {
     return fn(...args);
   }
 }
@@ -113,7 +113,7 @@ export class JitEmitterVisitor extends AbstractJsEmitterVisitor {
     super();
   }
 
-  createReturnStmt(ctx: EmitterVisitorContext) {
+  createReturnStmt(ctx: EmitterVisitorContext): void {
     const stmt = new o.ReturnStatement(
       new o.LiteralMapExpr(
         this._evalExportedVars.map(

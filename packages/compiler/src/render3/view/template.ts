@@ -20,7 +20,7 @@ import {htmlAstToRender3Ast} from '../r3_template_transform';
 
 import {I18nMetaVisitor} from './i18n/meta';
 
-export const LEADING_TRIVIA_CHARS = [' ', '\n', '\r', '\t'];
+export const LEADING_TRIVIA_CHARS: string[] = [' ', '\n', '\r', '\t'];
 
 /**
  * Options that can be used to modify how a template is parsed by `parseTemplate()`.

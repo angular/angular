@@ -62,7 +62,7 @@ export class WhitespaceVisitor implements html.Visitor {
 
   constructor(
     private readonly preserveSignificantWhitespace: boolean,
-    private readonly originalNodeMap?: Map<html.Node, html.Node>,
+    private readonly originalNodeMap?: Map<html.Node, html.Node> | undefined,
     private readonly requireContext = true,
   ) {}
 
@@ -202,11 +202,11 @@ export class WhitespaceVisitor implements html.Visitor {
     return newBlock;
   }
 
-  visitBlockParameter(parameter: html.BlockParameter, context: any) {
+  visitBlockParameter(parameter: html.BlockParameter, context: any): html.BlockParameter {
     return parameter;
   }
 
-  visitLetDeclaration(decl: html.LetDeclaration, context: any) {
+  visitLetDeclaration(decl: html.LetDeclaration, context: any): html.LetDeclaration {
     return decl;
   }
 

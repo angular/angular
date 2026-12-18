@@ -18,7 +18,7 @@ interface BlockState {
  * Updates i18n expression ops to target the last slot in their owning i18n block, and moves them
  * after the last update instruction that depends on that slot.
  */
-export function assignI18nSlotDependencies(job: CompilationJob) {
+export function assignI18nSlotDependencies(job: CompilationJob): void {
   for (const unit of job.units) {
     // The first update op.
     let updateOp = unit.update.head;

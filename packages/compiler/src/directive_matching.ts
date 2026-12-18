@@ -178,7 +178,7 @@ export class CssSelector {
     return !!this.element;
   }
 
-  setElement(element: string | null = null) {
+  setElement(element: string | null = null): void {
     this.element = element;
   }
 
@@ -190,11 +190,11 @@ export class CssSelector {
     return result.concat(this.attrs);
   }
 
-  addAttribute(name: string, value: string = '') {
+  addAttribute(name: string, value: string = ''): void {
     this.attrs.push(name, (value && value.toLowerCase()) || '');
   }
 
-  addClassName(name: string) {
+  addClassName(name: string): void {
     this.classNames.push(name.toLowerCase());
   }
 
@@ -234,7 +234,7 @@ export class SelectorMatcher<T = any> {
   private _attrValuePartialMap = new Map<string, Map<string, SelectorMatcher<T>>>();
   private _listContexts: SelectorListContext[] = [];
 
-  addSelectables(cssSelectors: CssSelector[], callbackCtxt?: T) {
+  addSelectables(cssSelectors: CssSelector[], callbackCtxt?: T): void {
     let listContext: SelectorListContext = null!;
     if (cssSelectors.length > 1) {
       listContext = new SelectorListContext(cssSelectors);

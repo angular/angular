@@ -9,7 +9,7 @@
 import {ParseSourceFile, ParseLocation, ParseSourceSpan} from '../../../src/parse_util';
 
 /** Gets a fake `ParseSourceSpan` for testing purposes. */
-export function getFakeSpan(fileName = 'test.html') {
+export function getFakeSpan(fileName = 'test.html'): ParseSourceSpan {
   const file = new ParseSourceFile('', fileName);
   const location = new ParseLocation(file, 0, 0, 0);
   return new ParseSourceSpan(location, location);

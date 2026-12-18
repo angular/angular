@@ -8,7 +8,7 @@
 
 import {ShadowCss} from '../../src/shadow_css';
 
-export function shim(css: string, contentAttr: string, hostAttr: string = '') {
+export function shim(css: string, contentAttr: string, hostAttr: string = ''): string {
   const shadowCss = new ShadowCss();
   return shadowCss.shimCssText(css, contentAttr, hostAttr);
 }

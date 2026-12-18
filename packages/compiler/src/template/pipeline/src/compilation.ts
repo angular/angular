@@ -115,7 +115,7 @@ export class ComponentCompilationJob extends CompilationJob {
     return matches.length > 0 ? matches[0] : null;
   }
 
-  override kind = CompilationJobKind.Tmpl;
+  override kind: CompilationJobKind = CompilationJobKind.Tmpl;
 
   override readonly fnSuffix: string = 'Template';
 
@@ -124,7 +124,7 @@ export class ComponentCompilationJob extends CompilationJob {
    */
   override readonly root: ViewCompilationUnit;
 
-  readonly views = new Map<ir.XrefId, ViewCompilationUnit>();
+  readonly views: Map<ir.XrefId, ViewCompilationUnit> = new Map<ir.XrefId, ViewCompilationUnit>();
 
   /**
    * Causes ngContentSelectors to be emitted, for content projection slots in the view. Possibly a
@@ -187,19 +187,19 @@ export abstract class CompilationUnit {
    *
    * Creation operations may internally contain other operations, including update operations.
    */
-  readonly create = new ir.OpList<ir.CreateOp>();
+  readonly create: ir.OpList<ir.CreateOp> = new ir.OpList<ir.CreateOp>();
 
   /**
    * List of update operations for this view.
    */
-  readonly update = new ir.OpList<ir.UpdateOp>();
+  readonly update: ir.OpList<ir.UpdateOp> = new ir.OpList<ir.UpdateOp>();
 
   /**
    * Function definition expressions that can be found in this unit.
    *
    * This is a shortcut so we don't need to traverse all the ops to find functions.
    */
-  readonly functions = new Set<ir.ArrowFunctionExpr>();
+  readonly functions: Set<ir.ArrowFunctionExpr> = new Set<ir.ArrowFunctionExpr>();
 
   /**
    * The enclosing job, which might contain several individual compilation units.
@@ -269,13 +269,13 @@ export class ViewCompilationUnit extends CompilationUnit {
    * Map of declared variables available within this view to the property on the context object
    * which they alias.
    */
-  readonly contextVariables = new Map<string, string | number>();
+  readonly contextVariables: Map<string, string | number> = new Map<string, string | number>();
 
   /**
    * Set of aliases available within this view. An alias is a variable whose provided expression is
    * inlined at every location it is used. It may also depend on context variables, by name.
    */
-  readonly aliases = new Set<ir.AliasVariable>();
+  readonly aliases: Set<ir.AliasVariable> = new Set<ir.AliasVariable>();
 
   /**
    * Number of declaration slots used within this view, or `null` if slots have not yet been
@@ -298,7 +298,7 @@ export class HostBindingCompilationJob extends CompilationJob {
     this.root = new HostBindingCompilationUnit(this);
   }
 
-  override kind = CompilationJobKind.Host;
+  override kind: CompilationJobKind = CompilationJobKind.Host;
 
   override readonly fnSuffix: string = 'HostBindings';
 

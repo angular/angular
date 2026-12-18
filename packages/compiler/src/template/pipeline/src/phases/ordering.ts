@@ -106,7 +106,7 @@ const handledOpKinds = new Set([
  * `ClassMap` instruction must be ordered after a `StyleMap` instruction, in order to have
  * predictable semantics that match TemplateDefinitionBuilder and don't break applications.
  */
-export function orderOps(job: CompilationJob) {
+export function orderOps(job: CompilationJob): void {
   for (const unit of job.units) {
     // First, we pull out ops that need to be ordered. Then, when we encounter an op that shouldn't
     // be reordered, put the ones we've pulled so far back in the correct order. Finally, if we

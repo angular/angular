@@ -105,11 +105,11 @@ import {compileService} from './service_compiler';
 import {getJitChangeDetectionDefaultForVersion, getJitStandaloneDefaultForVersion} from './util';
 
 export class CompilerFacadeImpl implements CompilerFacade {
-  FactoryTarget = FactoryTarget;
-  ResourceLoader = ResourceLoader;
+  FactoryTarget: typeof FactoryTarget = FactoryTarget;
+  ResourceLoader: typeof ResourceLoader = ResourceLoader;
   private elementSchemaRegistry = new DomElementSchemaRegistry();
 
-  constructor(private jitEvaluator = new JitEvaluator()) {}
+  constructor(private jitEvaluator: JitEvaluator = new JitEvaluator()) {}
 
   compilePipe(
     angularCoreEnv: CoreEnvironment,
@@ -396,7 +396,7 @@ export class CompilerFacadeImpl implements CompilerFacade {
     angularCoreEnv: CoreEnvironment,
     sourceMapUrl: string,
     meta: R3FactoryDefMetadataFacade,
-  ) {
+  ): any {
     const factoryRes = compileFactoryFunction({
       name: meta.name,
       type: wrapReference(meta.type),
@@ -416,7 +416,7 @@ export class CompilerFacadeImpl implements CompilerFacade {
     angularCoreEnv: CoreEnvironment,
     sourceMapUrl: string,
     meta: R3DeclareFactoryFacade,
-  ) {
+  ): any {
     const factoryRes = compileFactoryFunction({
       name: meta.type.name,
       type: wrapReference(meta.type),
@@ -1085,7 +1085,7 @@ function convertDeclareInjectorFacadeToMetadata(
   };
 }
 
-export function publishFacade(global: any) {
+export function publishFacade(global: any): void {
   const ng: ExportedCompilerFacade = global.ng || (global.ng = {});
   ng.ɵcompilerFacade = new CompilerFacadeImpl();
 }

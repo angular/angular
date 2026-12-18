@@ -49,7 +49,7 @@ type DirectiveHostNode = t.Element | t.Template;
  */
 export class IndexerVisitor<T = unknown> extends CombinedRecursiveAstVisitor {
   // Identifiers of interest found in the template.
-  readonly identifiers = new Set<TopLevelIdentifier<T>>();
+  readonly identifiers: Set<TopLevelIdentifier<T>> = new Set<TopLevelIdentifier<T>>();
   readonly errors: Error[] = [];
   private currentAstWithSource: {source: string | null; absoluteOffset: number} | null = null;
 
@@ -77,7 +77,7 @@ export class IndexerVisitor<T = unknown> extends CombinedRecursiveAstVisitor {
    *
    * @param element
    */
-  override visitElement(element: t.Element) {
+  override visitElement(element: t.Element): void {
     const elementIdentifier = this.directiveHostToIdentifier(element);
     if (elementIdentifier !== null) {
       this.identifiers.add(elementIdentifier);
@@ -85,7 +85,7 @@ export class IndexerVisitor<T = unknown> extends CombinedRecursiveAstVisitor {
     super.visitElement(element);
   }
 
-  override visitTemplate(template: t.Template) {
+  override visitTemplate(template: t.Template): void {
     const templateIdentifier = this.directiveHostToIdentifier(template);
     if (templateIdentifier !== null) {
       this.identifiers.add(templateIdentifier);
@@ -93,14 +93,14 @@ export class IndexerVisitor<T = unknown> extends CombinedRecursiveAstVisitor {
     super.visitTemplate(template);
   }
 
-  override visitReference(reference: t.Reference) {
+  override visitReference(reference: t.Reference): void {
     const referenceIdentifier = this.targetToIdentifier(reference);
     if (referenceIdentifier !== null) {
       this.identifiers.add(referenceIdentifier);
     }
     super.visitReference(reference);
   }
-  override visitVariable(variable: t.Variable) {
+  override visitVariable(variable: t.Variable): void {
     const variableIdentifier = this.targetToIdentifier(variable);
     if (variableIdentifier !== null) {
       this.identifiers.add(variableIdentifier);
@@ -116,7 +116,7 @@ export class IndexerVisitor<T = unknown> extends CombinedRecursiveAstVisitor {
     super.visitLetDeclaration(decl);
   }
 
-  override visitPropertyRead(ast: PropertyRead) {
+  override visitPropertyRead(ast: PropertyRead): void {
     this.visitIdentifier(ast, IdentifierKind.Property);
     super.visitPropertyRead(ast, null);
   }
