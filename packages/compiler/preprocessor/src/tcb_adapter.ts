@@ -25,6 +25,7 @@ import {
   StaticSourceNode,
   TcbPipeMetadata,
   TcbInputMapping,
+  TcbReferenceKey,
   TcbTypeParameter,
 } from '@angular/compiler';
 
@@ -165,6 +166,7 @@ export function resolveHostDirectives(
   content?: string,
   consumerPath?: string,
   ancestors: Set<string> = new Set<string>(),
+  typeCtorInputs?: Map<TcbReferenceKey, ClassPropertyMapping<TcbInputMapping>>,
 ): TcbDirectiveMetadata[] {
   if (!resolvedHostDirectives || resolvedHostDirectives.length === 0) {
     return [];
@@ -189,6 +191,7 @@ export function resolveHostDirectives(
       content,
       consumerPath,
       ancestors,
+      typeCtorInputs,
     );
     ancestors.delete(hostKey);
     results.push(...chained);
@@ -200,6 +203,10 @@ export function resolveHostDirectives(
       content,
       consumerPath,
     );
+
+    if (hostMeta.isGeneric && typeCtorInputs && !typeCtorInputs.has(hostMeta.ref.key)) {
+      typeCtorInputs.set(hostMeta.ref.key, hostMeta.inputs);
+    }
 
     const mappedInputs = filterInputMappings(hostMeta.inputs, hd.inputs);
     const mappedOutputs = filterOutputMappings(hostMeta.outputs, hd.outputs);
@@ -227,6 +234,7 @@ export function adaptTcbInput(
   tcbMeta: TcbTypeCheckBlockMetadata;
   targetMeta: TcbComponentMetadata;
   hostElement: TmplAstHostElement | null;
+  typeCtorInputs: Map<TcbReferenceKey, ClassPropertyMapping<TcbInputMapping>>;
 } {
   const isStandalone = target.isStandalone ?? target.ownDeclaration.isStandalone ?? false;
   const declarations =
@@ -241,6 +249,7 @@ export function adaptTcbInput(
       : target.declarations;
 
   const matcher = new SelectorMatcher<TcbDirectiveMetadata[]>();
+  const typeCtorInputs = new Map<TcbReferenceKey, ClassPropertyMapping<TcbInputMapping>>();
   for (const decl of declarations) {
     if (decl.declarationType !== 'directive' && decl.declarationType !== 'component') {
       continue;
@@ -253,6 +262,8 @@ export function adaptTcbInput(
         requiresInline,
         content,
         filePath,
+        new Set(),
+        typeCtorInputs,
       );
       matcher.addSelectables(CssSelector.parse(decl.selector), [
         ...hostDirectives,
@@ -268,6 +279,8 @@ export function adaptTcbInput(
         requiresInline,
         content,
         filePath,
+        new Set(),
+        typeCtorInputs,
       )
     : [];
 
@@ -359,7 +372,7 @@ export function adaptTcbInput(
     preserveWhitespaces: target.preserveWhitespaces ?? false,
   };
 
-  return {tcbMeta, targetMeta, hostElement: host};
+  return {tcbMeta, targetMeta, hostElement: host, typeCtorInputs};
 }
 
 function adaptHostElement(target: TcbTargetInput, content?: string): TmplAstHostElement | null {

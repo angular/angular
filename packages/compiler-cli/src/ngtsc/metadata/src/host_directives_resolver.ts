@@ -65,6 +65,7 @@ export class HostDirectivesResolver {
         inputs: ClassPropertyMapping.fromMappedObject(
           this.filterMappings(hostMeta.inputs, current.inputs, resolveInput),
         ),
+        unfilteredInputs: hostMeta.inputs,
         outputs: ClassPropertyMapping.fromMappedObject(
           this.filterMappings(hostMeta.outputs, current.outputs, resolveOutput),
         ),

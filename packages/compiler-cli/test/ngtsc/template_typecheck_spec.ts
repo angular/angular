@@ -6283,6 +6283,74 @@ suppress
           `Argument of type 'string' is not assignable to parameter of type 'number'.`,
         ]);
       });
+
+      describe('generic host directive used by hosts that expose different inputs', () => {
+        function writeItemsApp(typeParam: string, template: string) {
+          env.write(
+            'test.ts',
+            `
+            import {Component, Directive, input, output} from '@angular/core';
+
+            interface Named {
+              name: string;
+            }
+
+            @Directive()
+            export class Items<${typeParam}> {
+              readonly items = input<T[]>();
+              readonly selected = input<T>();
+              readonly picked = output<T>();
+            }
+
+            @Component({
+              selector: 'output-only',
+              template: '',
+              hostDirectives: [{directive: Items, outputs: ['picked']}],
+            })
+            export class OutputOnly {}
+
+            @Component({
+              selector: 'with-items',
+              template: '',
+              hostDirectives: [{directive: Items, inputs: ['items'], outputs: ['picked']}],
+            })
+            export class WithItems {}
+
+            @Component({
+              template: \`${template}\`,
+              imports: [OutputOnly, WithItems],
+            })
+            export class App {
+              users: Named[] = [];
+              noop() {}
+              takesString(value: string) {}
+            }
+          `,
+          );
+        }
+
+        const outputOnly = '<output-only (picked)="noop()" />';
+        const withItems = '<with-items [items]="users" (picked)="takesString($event)" />';
+        const expectedError = `Argument of type 'Named' is not assignable to parameter of type 'string'.`;
+
+        it('should infer the type when the host exposing fewer inputs comes first', () => {
+          writeItemsApp('T', outputOnly + withItems);
+          const messages = env.driveDiagnostics().map((d) => d.messageText);
+          expect(messages).toEqual([expectedError]);
+        });
+
+        it('should infer the type when the host exposing more inputs comes first', () => {
+          writeItemsApp('T', withItems + outputOnly);
+          const messages = env.driveDiagnostics().map((d) => d.messageText);
+          expect(messages).toEqual([expectedError]);
+        });
+
+        it('should infer the type when the directive needs an inline type constructor', () => {
+          writeItemsApp('T extends Named', outputOnly + withItems);
+          const messages = env.driveDiagnostics().map((d) => d.messageText);
+          expect(messages).toEqual([expectedError]);
+        });
+      });
     });
 
     describe('deferred blocks', () => {
