@@ -32,6 +32,7 @@ async function build() {
     bundle: true,
     platform: 'node',
     format: 'cjs',
+    mainFields: ['module', 'main'],
     nodePaths: [path.join(__dirname, 'node_modules')],
     outfile: path.join(__dirname, 'dist/server/server.js'),
     tsconfig: path.join(__dirname, 'server/esbuild-tsconfig.json'),

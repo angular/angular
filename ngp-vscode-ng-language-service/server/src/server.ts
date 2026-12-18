@@ -32,6 +32,10 @@ import {onCompletion, onCompletionResolve} from './handlers/completion';
 import {onReferences} from './handlers/references';
 import {onPrepareRename, onRename} from './handlers/rename';
 import {onSignatureHelp} from './handlers/signature';
+import {onFoldingRanges} from './handlers/folding';
+import {onLinkedEditingRange} from './handlers/linked_editing_range';
+import {onSelectionRanges} from './handlers/selection_range';
+import {onDocumentSymbol} from './handlers/document_symbols';
 import {HandlerContext} from './handlers/utils';
 import * as fs from 'node:fs/promises';
 import * as rpc from 'vscode-jsonrpc/node';
@@ -218,6 +222,10 @@ connection.onInitialize(async (params: InitializeParams) => {
         triggerCharacters: ['(', ','],
         retriggerCharacters: [','],
       },
+      foldingRangeProvider: true,
+      linkedEditingRangeProvider: true,
+      selectionRangeProvider: true,
+      documentSymbolProvider: true,
       diagnosticProvider: {
         interFileDependencies: true,
         workspaceDiagnostics: true,
@@ -254,6 +262,7 @@ function withProject<P extends {textDocument: {uri: string}}, R>(
     return handler(params, {
       languageService: info.project.languageService,
       documents,
+      connection,
     });
   };
 }
@@ -274,6 +283,7 @@ connection.onCompletionResolve(async (item: CompletionItem) => {
       return onCompletionResolve(item, {
         languageService: project.languageService,
         documents,
+        connection,
       });
     }
   }
@@ -284,6 +294,10 @@ connection.onReferences(withProject(onReferences));
 connection.onPrepareRename(withProject(onPrepareRename));
 connection.onRenameRequest(withProject(onRename));
 connection.onSignatureHelp(withProject(onSignatureHelp));
+connection.onFoldingRanges(withProject(onFoldingRanges));
+connection.languages.onLinkedEditingRange(withProject(onLinkedEditingRange));
+connection.onSelectionRanges(withProject(onSelectionRanges));
+connection.onDocumentSymbol(withProject(onDocumentSymbol));
 
 connection.onRequest('textDocument/diagnostic', async (params: DocumentDiagnosticParams) => {
   const uri = params.textDocument.uri;
