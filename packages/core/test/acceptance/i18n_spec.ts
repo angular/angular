@@ -3571,6 +3571,34 @@ describe('runtime i18n', () => {
       await fixture.whenStable();
       expect(span.getAttribute('title')).toBe('second');
     });
+
+    it('should handle an attribute binding in a nested ICU whose outer case is inactive', async () => {
+      @Component({
+        template: `<div i18n>
+          {outer(), select,
+            a {inactive}
+            other {{inner(), plural, =0 {none} other {<span title="{{ title() }}">item</span>}}}
+          }
+        </div>`,
+      })
+      class App {
+        readonly outer = signal('a');
+        readonly inner = signal(1);
+        readonly title = signal('first');
+      }
+
+      const fixture = TestBed.createComponent(App);
+      await fixture.whenStable();
+      expect(fixture.nativeElement.querySelector('span')).toBeNull();
+
+      fixture.componentInstance.title.set('second');
+      await fixture.whenStable();
+      expect(fixture.nativeElement.querySelector('span')).toBeNull();
+
+      fixture.componentInstance.outer.set('b');
+      await fixture.whenStable();
+      expect(fixture.nativeElement.querySelector('span').getAttribute('title')).toBe('second');
+    });
   });
 
   describe('attribute sanitization', () => {
