@@ -125,6 +125,7 @@ export {
   ɵɵgetBoundary,
   ɵɵdefer,
   ɵɵdeferWhen,
+  ɵɵdeferEnableReset,
   ɵɵdeferOnIdle,
   ɵɵdeferOnImmediate,
   ɵɵdeferOnTimer,

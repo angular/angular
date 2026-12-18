@@ -504,6 +504,22 @@ export class TemplateSymbolVisitor extends TmplAstRecursiveVisitor {
     };
     this.addSymbol(symbol);
     this.pushChildren(symbol);
+
+    for (const contextVar of block.contextVariables) {
+      this.processedVariables.add(contextVar);
+      // Show if explicitly aliased (name differs from value) OR if showImplicitForVariables is enabled
+      const isExplicitlyAliased = contextVar.name !== contextVar.value;
+      if (isExplicitlyAliased || this.options.showImplicitForVariables) {
+        const contextSymbol: SharedTemplateDocumentSymbol = {
+          text: `let ${contextVar.name}`,
+          kind: 'local var',
+          spans: [toTextSpan(contextVar.keySpan)],
+          nameSpan: toTextSpan(contextVar.keySpan),
+        };
+        this.addSymbol(contextSymbol);
+      }
+    }
+
     tmplAstVisitAll(this, block.children);
     this.popChildren();
   }

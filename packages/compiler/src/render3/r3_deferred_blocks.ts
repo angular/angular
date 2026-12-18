@@ -18,6 +18,7 @@ import {
   parseOnTrigger,
   parseWhenTrigger,
 } from './r3_deferred_triggers';
+import {LET_PATTERN, parseLetParameters} from './util';
 
 /** Pattern to identify a `prefetch when` trigger. */
 const PREFETCH_WHEN_PATTERN = /^prefetch\s+when\s/;
@@ -48,6 +49,9 @@ const ON_PARAMETER_PATTERN = /^on\s/;
 
 /** Pattern to identify a `name` parameter in a block. */
 const NAME_PARAMETER_PATTERN = /^name\s+/;
+
+/** Pattern to identify an alias without `let`, e.g. `reset = $reset`. */
+const ALIAS_PARAMETER_PATTERN = /^\s*[$A-Z_][0-9A-Z_$]*\s*=/i;
 
 /**
  * Predicate function that determines if a block with
@@ -156,7 +160,7 @@ function parseConnectedBlocks(
               new ParseError(block.startSourceSpan, `@defer block can only have one @error block`),
             );
           } else {
-            error = parseErrorBlock(block, visitor);
+            error = parseErrorBlock(block, visitor, errors);
           }
           break;
       }
@@ -252,9 +256,58 @@ function parseLoadingBlock(ast: html.Block, visitor: html.Visitor): t.DeferredBl
   );
 }
 
-function parseErrorBlock(ast: html.Block, visitor: html.Visitor): t.DeferredBlockError {
-  if (ast.parameters.length > 0) {
-    throw new Error(`@error block cannot have parameters`);
+function parseErrorBlock(
+  ast: html.Block,
+  visitor: html.Visitor,
+  errors: ParseError[],
+): t.DeferredBlockError {
+  const emptySpan = new ParseSourceSpan(ast.startSourceSpan.end, ast.startSourceSpan.end);
+  const contextVariables: t.Variable[] = [
+    new t.Variable('$reset', '$reset', emptySpan, emptySpan, emptySpan),
+  ];
+
+  for (const param of ast.parameters) {
+    const letMatch = param.expression.match(LET_PATTERN);
+
+    if (letMatch === null && !ALIAS_PARAMETER_PATTERN.test(param.expression)) {
+      errors.push(
+        new ParseError(
+          param.sourceSpan,
+          `Unrecognized @error block parameter "${param.expression}"`,
+        ),
+      );
+      continue;
+    }
+
+    const expressionToParse = letMatch !== null ? letMatch[1] : param.expression;
+    const variablesSpan =
+      letMatch !== null
+        ? new ParseSourceSpan(
+            param.sourceSpan.start.moveBy(letMatch[0].length - letMatch[1].length),
+            param.sourceSpan.end,
+          )
+        : param.sourceSpan;
+
+    parseLetParameters(
+      param.sourceSpan,
+      expressionToParse,
+      variablesSpan,
+      contextVariables,
+      errors,
+      (name, variableName, sourceSpan) => {
+        if (variableName !== '$reset') {
+          errors.push(
+            new ParseError(
+              sourceSpan,
+              `Unknown context variable "${variableName}". Only "$reset" is allowed`,
+            ),
+          );
+        } else if (contextVariables.some((v) => v.name === name)) {
+          errors.push(new ParseError(sourceSpan, `Duplicate "let" parameter variable "${name}"`));
+        }
+      },
+      '@error block',
+    );
   }
 
   return new t.DeferredBlockError(
@@ -264,6 +317,7 @@ function parseErrorBlock(ast: html.Block, visitor: html.Visitor): t.DeferredBloc
     ast.startSourceSpan,
     ast.endSourceSpan,
     ast.i18n,
+    contextVariables,
   );
 }
 

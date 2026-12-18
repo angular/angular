@@ -9,6 +9,7 @@
 import {CommonModule, ɵPLATFORM_BROWSER_ID as PLATFORM_BROWSER_ID} from '@angular/common';
 import {isBrowser, timeout} from '@angular/private/testing';
 import {ActivatedRoute, provideRouter, Router, RouterOutlet} from '@angular/router';
+import {of} from 'rxjs';
 import {Console} from '../../src/console';
 import {
   ChangeDetectionStrategy,
@@ -18,6 +19,7 @@ import {
   Component,
   createComponent,
   Directive,
+  effect,
   ElementRef,
   EnvironmentInjector,
   ErrorHandler,
@@ -47,6 +49,8 @@ import {formatRuntimeErrorCode, RuntimeErrorCode} from '../../src/errors';
 import {provideNgReflectAttributes} from '../../src/ng_reflect';
 import {ChainedInjector} from '../../src/render3/chained_injector';
 import {getComponentDef} from '../../src/render3/def_getters';
+import {getControlFlowBlocks} from '../../src/render3/util/control_flow';
+import {DeferBlockData} from '../../src/render3/util/control_flow_types';
 import {getInjectorResolutionPath} from '../../src/render3/util/injector_discovery_utils';
 import {global} from '../../src/util/global';
 import {ComponentFixture, DeferBlockBehavior, DeferBlockState, TestBed} from '../../testing';
@@ -82,9 +86,9 @@ function dynamicImportOf<T>(type: T, timeout = 0): Promise<T> {
 /**
  * Emulates a failed dynamic import promise.
  */
-function failedDynamicImport(): Promise<void> {
+function failedDynamicImport(timeout = 0): Promise<void> {
   return new Promise((_, reject) => {
-    setTimeout(() => reject());
+    setTimeout(() => reject(), timeout);
   });
 }
 
@@ -1280,6 +1284,604 @@ describe('@defer', () => {
       const errorMsg = reportedErrors[0].message;
       expect(errorMsg).toContain('NG0750');
       expect(errorMsg).toContain('Failed to load module X');
+    });
+
+    describe('`$reset`', () => {
+      describe('reset during rendering', () => {
+        @Component({selector: 'auto-retry', template: 'Error', outputs: ['retry']})
+        class AutoRetry {
+          // Emit as soon as Angular subscribes, before the error view is inserted.
+          retry = of(undefined);
+        }
+
+        beforeEach(() => {
+          let attempts = 0;
+          TestBed.configureTestingModule({
+            providers: [
+              {
+                provide: ɵDEFER_BLOCK_DEPENDENCY_INTERCEPTOR,
+                useValue: {
+                  intercept: () => () => (attempts++ === 0 ? [failedDynamicImport()] : []),
+                },
+              },
+            ],
+          });
+        });
+
+        it('should not leave a loading view behind on a synchronous retry', async () => {
+          @Component({
+            imports: [AutoRetry],
+            template: `
+              @defer (on immediate) {
+                Loaded
+              } @loading {
+                Loading
+              } @error {
+                <auto-retry (retry)="$reset()" />
+              }
+            `,
+          })
+          class MyCmp {}
+
+          const fixture = TestBed.createComponent(MyCmp);
+          fixture.autoDetectChanges();
+          await fixture.whenStable();
+          expect(fixture.nativeElement.textContent.trim()).toBe('Loaded');
+        });
+
+        it('should not replace the `@error` block while it is checked', async () => {
+          const hooks: string[] = [];
+
+          @Component({selector: 'retry-when-online', template: ''})
+          class RetryWhenOnline {
+            @Input() retry!: () => void;
+            readonly online = signal(true);
+
+            constructor() {
+              // Effects run while the `@error` view is checked.
+              effect(() => {
+                if (this.online()) {
+                  this.retry();
+                }
+              });
+            }
+
+            ngAfterViewInit() {
+              hooks.push('afterViewInit');
+            }
+
+            ngOnDestroy() {
+              hooks.push('destroy');
+            }
+          }
+
+          @Component({
+            imports: [RetryWhenOnline],
+            template: `
+              @defer (on immediate) {
+                Loaded
+              } @loading {
+                Loading
+              } @error {
+                <retry-when-online [retry]="$reset" />
+              }
+            `,
+          })
+          class MyCmp {}
+
+          const fixture = TestBed.createComponent(MyCmp);
+          fixture.autoDetectChanges();
+          await fixture.whenStable();
+          expect(fixture.nativeElement.textContent.trim()).toBe('Loaded');
+          expect(hooks).toEqual(['afterViewInit', 'destroy']);
+        });
+      });
+
+      it('should load the dependencies again when `$reset` is called', async () => {
+        @Component({selector: 'nested-cmp', template: 'Loaded!'})
+        class NestedCmp {}
+
+        @Component({
+          imports: [NestedCmp],
+          template: `
+            @defer (on immediate) {
+              <nested-cmp />
+            } @loading {
+              Loading...
+            } @error {
+              Failed!
+              <button (click)="$reset()">Try again</button>
+            }
+          `,
+        })
+        class MyCmp {}
+
+        let loadCount = 0;
+        const deferDepsInterceptor = {
+          intercept() {
+            return () => [loadCount++ === 0 ? failedDynamicImport() : dynamicImportOf(NestedCmp)];
+          },
+        };
+
+        TestBed.configureTestingModule({
+          providers: [
+            {provide: ɵDEFER_BLOCK_DEPENDENCY_INTERCEPTOR, useValue: deferDepsInterceptor},
+          ],
+        });
+
+        clearDirectiveDefs(MyCmp);
+
+        const fixture = TestBed.createComponent(MyCmp);
+        fixture.autoDetectChanges();
+        await fixture.whenStable();
+        expect(fixture.nativeElement.textContent).toContain('Failed!');
+        expect(loadCount).toBe(1);
+
+        fixture.nativeElement.querySelector('button').click();
+        expect(fixture.nativeElement.textContent).toContain('Loading...');
+
+        await fixture.whenStable();
+        expect(fixture.nativeElement.textContent).toContain('Loaded!');
+        expect(loadCount).toBe(2);
+      });
+
+      it('should register the dependencies once when only some of them failed to load', async () => {
+        let serviceCount = 0;
+        let directiveCount = 0;
+
+        @Injectable()
+        class Service {
+          constructor() {
+            serviceCount++;
+          }
+        }
+
+        @NgModule({providers: [Service]})
+        class ServiceModule {}
+
+        @Component({selector: 'nested-cmp', imports: [ServiceModule], template: 'Loaded!'})
+        class NestedCmp {
+          service = inject(Service);
+        }
+
+        @Directive({selector: '[nestedDir]'})
+        class NestedDir {
+          constructor() {
+            directiveCount++;
+          }
+        }
+
+        @Pipe({name: 'nested'})
+        class NestedPipe implements PipeTransform {
+          transform(value: string) {
+            return `${value} piped`;
+          }
+        }
+
+        @Component({
+          imports: [NestedCmp, NestedDir, NestedPipe],
+          template: `
+            @defer (on immediate) {
+              <nested-cmp nestedDir />
+              {{ 'Text' | nested }}
+            } @error {
+              <button (click)="$reset()">Try again</button>
+            }
+          `,
+        })
+        class MyCmp {}
+
+        let loadCount = 0;
+        const deferDepsInterceptor = {
+          intercept() {
+            return () => {
+              // Only the pipe fails the first time.
+              const pipe = loadCount++ === 0 ? failedDynamicImport() : dynamicImportOf(NestedPipe);
+              return [dynamicImportOf(NestedCmp), dynamicImportOf(NestedDir), pipe];
+            };
+          },
+        };
+
+        TestBed.configureTestingModule({
+          providers: [
+            {provide: ɵDEFER_BLOCK_DEPENDENCY_INTERCEPTOR, useValue: deferDepsInterceptor},
+          ],
+        });
+
+        clearDirectiveDefs(MyCmp);
+        // JIT keeps pipes eager too, so clear them as well.
+        getComponentDef(MyCmp)!.pipeDefs = null;
+
+        const fixture = TestBed.createComponent(MyCmp);
+        fixture.autoDetectChanges();
+        await fixture.whenStable();
+        expect(fixture.nativeElement.querySelector('nested-cmp')).toBeNull();
+
+        fixture.nativeElement.querySelector('button').click();
+        await fixture.whenStable();
+
+        expect(fixture.nativeElement.textContent).toContain('Loaded!');
+        expect(fixture.nativeElement.textContent).toContain('Text piped');
+        expect(loadCount).toBe(2);
+        expect(directiveCount).toBe(1);
+        expect(serviceCount).toBe(1);
+      });
+
+      it('should reset each instance of a block on its own', async () => {
+        @Component({selector: 'nested-cmp', template: 'Loaded!'})
+        class NestedCmp {}
+
+        @Component({
+          imports: [NestedCmp],
+          template: `
+            @for (item of items; track item) {
+              @defer (on immediate) {
+                <nested-cmp />
+              } @loading {
+                <span class="loading"></span>
+              } @error {
+                <button [id]="'reset-' + item" (click)="$reset()"></button>
+              }
+            }
+          `,
+        })
+        class MyCmp {
+          items = [1, 2, 3];
+        }
+
+        let loadCount = 0;
+        const deferDepsInterceptor = {
+          intercept() {
+            return () => [loadCount++ === 0 ? failedDynamicImport() : dynamicImportOf(NestedCmp)];
+          },
+        };
+
+        TestBed.configureTestingModule({
+          providers: [
+            {provide: ɵDEFER_BLOCK_DEPENDENCY_INTERCEPTOR, useValue: deferDepsInterceptor},
+          ],
+        });
+
+        clearDirectiveDefs(MyCmp);
+
+        const fixture = TestBed.createComponent(MyCmp);
+        fixture.autoDetectChanges();
+        const count = (selector: string) => fixture.nativeElement.querySelectorAll(selector).length;
+        const reset = (item: number) =>
+          fixture.nativeElement.querySelector(`#reset-${item}`).click();
+
+        await fixture.whenStable();
+        // All instances share the failed load.
+        expect(count('button')).toBe(3);
+        expect(loadCount).toBe(1);
+
+        reset(1);
+        expect(count('.loading')).toBe(1);
+        expect(loadCount).toBe(2);
+
+        // An instance reset while the dependencies load waits for the same load.
+        reset(2);
+        expect(count('.loading')).toBe(2);
+        expect(loadCount).toBe(2);
+
+        await fixture.whenStable();
+        expect(count('nested-cmp')).toBe(2);
+        expect(count('button')).toBe(1);
+
+        // Once the dependencies are loaded, an instance reset renders its main content right away.
+        reset(3);
+        expect(count('nested-cmp')).toBe(3);
+        expect(count('button')).toBe(0);
+        expect(loadCount).toBe(2);
+      });
+
+      it('should apply `after` and `minimum` of the `@loading` block when loading again', async () => {
+        @Component({selector: 'nested-cmp', template: 'Loaded'})
+        class NestedCmp {}
+
+        @Component({
+          imports: [NestedCmp],
+          template: `
+            @defer (on immediate) {
+              <nested-cmp />
+            } @loading (after 100ms; minimum 200ms) {
+              Loading
+            } @error {
+              <button (click)="$reset()">Failed</button>
+            }
+          `,
+        })
+        class MyCmp {}
+
+        let loadCount = 0;
+        const deferDepsInterceptor = {
+          intercept() {
+            return () => [
+              loadCount++ === 0 ? failedDynamicImport() : dynamicImportOf(NestedCmp, 150),
+            ];
+          },
+        };
+
+        TestBed.configureTestingModule({
+          providers: [
+            {provide: ɵDEFER_BLOCK_DEPENDENCY_INTERCEPTOR, useValue: deferDepsInterceptor},
+          ],
+        });
+
+        clearDirectiveDefs(MyCmp);
+
+        const fixture = TestBed.createComponent(MyCmp);
+        fixture.autoDetectChanges();
+        await fixture.whenStable();
+        expect(fixture.nativeElement.textContent.trim()).toBe('Failed');
+
+        await verifyTimeline(
+          fixture,
+          [0, () => fixture.nativeElement.querySelector('button').click()],
+          // `after 100ms` keeps the `@error` block until `@loading` is shown.
+          [50, 'Failed'],
+          [130, 'Loading'],
+          // The dependencies load at 150ms, but `minimum 200ms` keeps `@loading` until 300ms.
+          [250, 'Loading'],
+          [350, 'Loaded'],
+        );
+        expect(loadCount).toBe(2);
+      });
+
+      it('should apply `after` and `minimum` of the `@loading` block when loading fails again', async () => {
+        @Component({selector: 'nested-cmp', template: 'Loaded'})
+        class NestedCmp {}
+
+        @Component({
+          imports: [NestedCmp],
+          template: `
+            @defer (on immediate) {
+              <nested-cmp />
+            } @loading (after 100ms; minimum 200ms) {
+              Loading
+            } @error {
+              <button (click)="$reset()">Failed</button>
+            }
+          `,
+        })
+        class MyCmp {}
+
+        let loadCount = 0;
+        const deferDepsInterceptor = {
+          intercept() {
+            return () => {
+              const attempt = loadCount++;
+              if (attempt === 0) {
+                return [failedDynamicImport()];
+              }
+              return [attempt === 1 ? failedDynamicImport(150) : dynamicImportOf(NestedCmp, 150)];
+            };
+          },
+        };
+
+        TestBed.configureTestingModule({
+          providers: [
+            {provide: ɵDEFER_BLOCK_DEPENDENCY_INTERCEPTOR, useValue: deferDepsInterceptor},
+          ],
+        });
+
+        clearDirectiveDefs(MyCmp);
+
+        const fixture = TestBed.createComponent(MyCmp);
+        fixture.autoDetectChanges();
+        await fixture.whenStable();
+        expect(fixture.nativeElement.textContent.trim()).toBe('Failed');
+
+        const reset = () => fixture.nativeElement.querySelector('button').click();
+        await verifyTimeline(
+          fixture,
+          [0, reset],
+          [50, 'Failed'],
+          [200, 'Loading'],
+          // Loading fails again at 150ms, but `minimum 200ms` keeps `@loading` until 300ms.
+          [350, 'Failed'],
+          [350, reset],
+          [400, 'Failed'],
+          [550, 'Loading'],
+          [700, 'Loaded'],
+        );
+        expect(loadCount).toBe(3);
+      });
+
+      it('should keep the `@error` block while loading again without a `@loading` block', async () => {
+        @Component({selector: 'nested-cmp', template: 'Loaded!'})
+        class NestedCmp {}
+
+        @Component({
+          imports: [NestedCmp],
+          template: `
+            @defer (on immediate) {
+              <nested-cmp />
+            } @error {
+              Failed!
+              <button (click)="$reset()">Try again</button>
+            }
+          `,
+        })
+        class MyCmp {}
+
+        let loadCount = 0;
+        const deferDepsInterceptor = {
+          intercept() {
+            return () => [loadCount++ === 0 ? failedDynamicImport() : dynamicImportOf(NestedCmp)];
+          },
+        };
+
+        TestBed.configureTestingModule({
+          providers: [
+            {provide: ɵDEFER_BLOCK_DEPENDENCY_INTERCEPTOR, useValue: deferDepsInterceptor},
+          ],
+        });
+
+        clearDirectiveDefs(MyCmp);
+
+        const fixture = TestBed.createComponent(MyCmp);
+        fixture.autoDetectChanges();
+        await fixture.whenStable();
+        const button = fixture.nativeElement.querySelector('button');
+
+        button.click();
+        expect(fixture.nativeElement.textContent).toContain('Failed!');
+        expect(loadCount).toBe(2);
+
+        // Calling `$reset` again while the dependencies load doesn't load them again.
+        button.click();
+        expect(loadCount).toBe(2);
+
+        await fixture.whenStable();
+        expect(fixture.nativeElement.textContent).toContain('Loaded!');
+        expect(fixture.nativeElement.textContent).not.toContain('Failed!');
+      });
+
+      it('should load the dependencies again after they fail to load again', async () => {
+        @Component({selector: 'nested-cmp', template: 'Loaded!'})
+        class NestedCmp {}
+
+        @Component({
+          imports: [NestedCmp],
+          template: `
+            @defer (on immediate) {
+              <nested-cmp />
+            } @error {
+              Failed!
+              <button (click)="$reset()">Try again</button>
+            }
+          `,
+        })
+        class MyCmp {}
+
+        let loadCount = 0;
+        const deferDepsInterceptor = {
+          intercept() {
+            return () => [loadCount++ < 2 ? failedDynamicImport() : dynamicImportOf(NestedCmp)];
+          },
+        };
+
+        TestBed.configureTestingModule({
+          providers: [
+            {provide: ɵDEFER_BLOCK_DEPENDENCY_INTERCEPTOR, useValue: deferDepsInterceptor},
+          ],
+        });
+
+        clearDirectiveDefs(MyCmp);
+
+        const fixture = TestBed.createComponent(MyCmp);
+        fixture.autoDetectChanges();
+        const reset = () => fixture.nativeElement.querySelector('button').click();
+        await fixture.whenStable();
+
+        reset();
+        await fixture.whenStable();
+        expect(fixture.nativeElement.textContent).toContain('Failed!');
+        expect(loadCount).toBe(2);
+
+        reset();
+        await fixture.whenStable();
+        expect(fixture.nativeElement.textContent).toContain('Loaded!');
+        expect(fixture.nativeElement.textContent).not.toContain('Failed!');
+        expect(loadCount).toBe(3);
+      });
+
+      it('should ignore the `when` trigger while loading again', async () => {
+        @Component({selector: 'nested-cmp', template: 'Loaded'})
+        class NestedCmp {}
+
+        @Component({
+          imports: [NestedCmp],
+          template: `
+            @defer (when show()) {
+              <nested-cmp />
+            } @placeholder {
+              Placeholder
+            } @error {
+              <button (click)="$reset()">Failed</button>
+            }
+          `,
+        })
+        class MyCmp {
+          show = signal(false);
+        }
+
+        let loadCount = 0;
+        const deferDepsInterceptor = {
+          intercept() {
+            return () => [
+              loadCount++ === 0 ? failedDynamicImport() : dynamicImportOf(NestedCmp, 100),
+            ];
+          },
+        };
+
+        TestBed.configureTestingModule({
+          providers: [
+            {provide: ɵDEFER_BLOCK_DEPENDENCY_INTERCEPTOR, useValue: deferDepsInterceptor},
+          ],
+        });
+
+        clearDirectiveDefs(MyCmp);
+
+        const fixture = TestBed.createComponent(MyCmp);
+        fixture.autoDetectChanges();
+        const text = () => fixture.nativeElement.textContent.trim();
+        const state = () =>
+          (getControlFlowBlocks(fixture.nativeElement)[0] as DeferBlockData).state;
+
+        await fixture.whenStable();
+        fixture.componentInstance.show.set(true);
+        await fixture.whenStable();
+        expect(text()).toBe('Failed');
+
+        fixture.nativeElement.querySelector('button').click();
+
+        // Without a `@loading` block, `@error` stays until the dependencies load,
+        // even if the condition changes in the meantime.
+        fixture.componentInstance.show.set(false);
+        await timeout(20);
+        expect(text()).toBe('Failed');
+        expect(state()).toBe('error');
+
+        fixture.componentInstance.show.set(true);
+        await timeout(20);
+        expect(text()).toBe('Failed');
+
+        await fixture.whenStable();
+        expect(text()).toBe('Loaded');
+        expect(loadCount).toBe(2);
+      });
+
+      it('should keep the error state when `$reset` is called in manual mode', async () => {
+        @Component({
+          template: `
+            @defer (on immediate) {
+              Loaded!
+            } @error {
+              Failed!
+              <button (click)="$reset()">Try again</button>
+            }
+          `,
+        })
+        class MyCmp {}
+
+        TestBed.configureTestingModule({deferBlockBehavior: DeferBlockBehavior.Manual});
+
+        const fixture = TestBed.createComponent(MyCmp);
+        fixture.autoDetectChanges();
+        await fixture.whenStable();
+        const [block] = await fixture.getDeferBlocks();
+        await block.render(DeferBlockState.Error);
+
+        fixture.nativeElement.querySelector('button').click();
+        await fixture.whenStable();
+
+        // Nothing is triggered in manual mode, so the block stays in the error state.
+        expect(fixture.nativeElement.textContent).toContain('Failed!');
+        const [blockData] = getControlFlowBlocks(fixture.nativeElement) as DeferBlockData[];
+        expect(blockData.state).toBe('error');
+      });
     });
 
     it('should not render `@error` block if loaded component has errors', async () => {
