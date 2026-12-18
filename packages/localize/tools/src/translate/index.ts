@@ -93,7 +93,7 @@ export function translateFiles({
   missingTranslation,
   duplicateTranslation,
   sourceLocale,
-}: TranslateFilesOptions) {
+}: TranslateFilesOptions): void {
   const fs = getFileSystem();
   const translationLoader = new TranslationLoader(
     fs,

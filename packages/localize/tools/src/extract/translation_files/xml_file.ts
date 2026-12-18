@@ -16,7 +16,7 @@ export class XmlFile {
   private indent = '';
   private elements: string[] = [];
   private preservingWhitespace = false;
-  toString() {
+  toString(): string {
     return this.output;
   }
 

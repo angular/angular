@@ -88,7 +88,7 @@ export function extractTranslations({
   duplicateMessageHandling,
   formatOptions = {},
   fileSystem: fs,
-}: ExtractTranslationsOptions) {
+}: ExtractTranslationsOptions): void {
   const basePath = fs.resolve(rootPath);
   const extractor = new MessageExtractor(fs, logger, {basePath, useSourceMaps});
 

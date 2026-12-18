@@ -32,7 +32,7 @@ export function migrateFiles({
   translationFilePaths,
   mappingFilePath,
   logger,
-}: MigrateFilesOptions) {
+}: MigrateFilesOptions): void {
   const fs = getFileSystem();
   const absoluteMappingPath = fs.resolve(rootPath, mappingFilePath);
   const mapping = JSON.parse(fs.readFile(absoluteMappingPath)) as MigrationMapping;

@@ -16,7 +16,7 @@ import {MockFileSystemNative} from '@angular/compiler-cli/src/ngtsc/file_system/
  * test coverage.
  */
 let counter = 0;
-export function runInNativeFileSystem(label: string, callback: () => void) {
+export function runInNativeFileSystem(label: string, callback: () => void): void {
   describe(`<<FileSystem: Native>>/${label}`, () => {
     beforeEach(() => setFileSystem(new MockFileSystemNative()));
     afterEach(() => setFileSystem(new InvalidFileSystem()));

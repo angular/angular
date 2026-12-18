@@ -61,7 +61,7 @@ declare const $localize: LocalizeFn & {TRANSLATIONS: Record<MessageId, ParsedTra
  * @see {@link /api/localize/init/$localize $localize} for tagging messages as needing to be translated.
  * @publicApi
  */
-export function loadTranslations(translations: Record<MessageId, TargetMessage>) {
+export function loadTranslations(translations: Record<MessageId, TargetMessage>): void {
   // Ensure the translate function exists
   if (!$localize.translate) {
     $localize.translate = translate;
@@ -88,7 +88,7 @@ export function loadTranslations(translations: Record<MessageId, TargetMessage>)
  *
  * @publicApi
  */
-export function clearTranslations() {
+export function clearTranslations(): void {
   $localize.translate = undefined;
   $localize.TRANSLATIONS = Object.create(null);
 }
