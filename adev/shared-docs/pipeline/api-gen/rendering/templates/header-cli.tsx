@@ -16,7 +16,7 @@ import {
 } from '../styling/css-classes.mjs';
 
 /** Component to render a header of the CLI page. */
-export function HeaderCli(props: {command: CliCommandRenderable}) {
+export function HeaderCli(props: {command: CliCommandRenderable}): h.JSX.Element {
   const command = props.command;
 
   return (

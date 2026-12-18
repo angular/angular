@@ -38,7 +38,7 @@ const preferRule = /\b(prefer|avoid)\b/;
 export const docsCodeExtension = {
   name: 'docs-code',
   level: 'block' as const,
-  start(src: string) {
+  start(src: string): number | undefined {
     return src.match(/^<docs-code\s/)?.index;
   },
   tokenizer(this: TokenizerThis, src: string): DocsCodeToken | undefined {
@@ -88,7 +88,7 @@ export const docsCodeExtension = {
     }
     return undefined;
   },
-  renderer(this: RendererThis, token: DocsCodeToken) {
+  renderer(this: RendererThis, token: DocsCodeToken): string {
     return formatCode(token, (this.parser.renderer as AdevDocsRenderer).context);
   },
 };

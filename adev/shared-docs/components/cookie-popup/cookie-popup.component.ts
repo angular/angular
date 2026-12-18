@@ -6,7 +6,7 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {Component, inject, signal} from '@angular/core';
+import {Component, inject, signal, WritableSignal} from '@angular/core';
 import {LOCAL_STORAGE} from '../../providers/index';
 import {setCookieConsent} from '../../utils';
 
@@ -26,7 +26,7 @@ export class CookiePopup {
   private readonly localStorage = inject(LOCAL_STORAGE);
 
   /** Whether the user has accepted the cookie disclaimer. */
-  readonly hasAccepted = signal(false);
+  readonly hasAccepted: WritableSignal<boolean> = signal(false);
 
   constructor() {
     // Needs to be in a try/catch, because some browsers will

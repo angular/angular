@@ -15,8 +15,12 @@ import {
   inject,
   Injector,
   output,
+  Signal,
+  ResourceRef,
+  OutputEmitterRef,
   viewChild,
   viewChildren,
+  WritableSignal,
 } from '@angular/core';
 
 import {ClickOutside, SearchItem} from '../../directives';
@@ -25,7 +29,7 @@ import {Search, SearchHistory} from '../../services';
 
 import {ActiveDescendantKeyManager} from '@angular/cdk/a11y';
 import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
-import {form, FormField} from '@angular/forms/signals';
+import {FieldTree, form, FormField} from '@angular/forms/signals';
 import {Router, RouterLink} from '@angular/router';
 import {fromEvent} from 'rxjs';
 import {RelativeLink} from '../../pipes';
@@ -33,6 +37,7 @@ import {AlgoliaIcon} from '../algolia-icon/algolia-icon.component';
 import {SearchHistoryComponent} from '../search-history/search-history.component';
 import {TextField} from '../text-field/text-field.component';
 import {getRelativeUrl} from '../../utils';
+import {SearchResultItem} from '../../interfaces';
 
 @Component({
   selector: 'docs-search-dialog',
@@ -50,11 +55,12 @@ import {getRelativeUrl} from '../../utils';
   styleUrls: ['./search-dialog.component.scss'],
 })
 export class SearchDialog {
-  readonly onClose = output();
-  readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('searchDialog');
-  readonly items = viewChildren(SearchItem);
+  readonly onClose: OutputEmitterRef<void> = output();
+  readonly dialog: Signal<ElementRef<HTMLDialogElement>> =
+    viewChild.required<ElementRef<HTMLDialogElement>>('searchDialog');
+  readonly items: Signal<readonly SearchItem[]> = viewChildren(SearchItem);
 
-  readonly history = inject(SearchHistory);
+  readonly history: SearchHistory = inject(SearchHistory);
   private readonly search = inject(Search);
 
   private readonly router = inject(Router);
@@ -65,11 +71,12 @@ export class SearchDialog {
     this.injector,
   ).withWrap();
 
-  readonly resultsResource = this.search.resultsResource;
-  readonly searchResults = this.search.searchResults;
-  readonly emptyState = this.search.emptyState;
+  readonly resultsResource: ResourceRef<SearchResultItem[] | undefined> =
+    this.search.resultsResource;
+  readonly searchResults: WritableSignal<SearchResultItem[]> = this.search.searchResults;
+  readonly emptyState: WritableSignal<'start' | 'no-results'> = this.search.emptyState;
 
-  searchForm = form(this.search.searchQuery);
+  searchForm: FieldTree<string> = form(this.search.searchQuery);
 
   constructor() {
     inject(DestroyRef).onDestroy(() => this.keyManager.destroy());
@@ -110,7 +117,7 @@ export class SearchDialog {
       });
   }
 
-  closeSearchDialog() {
+  closeSearchDialog(): void {
     this.dialog().nativeElement.close();
     this.onClose.emit();
   }

@@ -20,7 +20,7 @@ const workflowRule = /^<docs-workflow>(.*?)<\/docs-workflow>/s;
 export const docsWorkflowExtension = {
   name: 'docs-workflow',
   level: 'block' as const,
-  start(src: string) {
+  start(src: string): number | undefined {
     return src.match(/^\s*<docs-workflow/m)?.index;
   },
   tokenizer(this: TokenizerThis, src: string): DocsWorkflowToken | undefined {

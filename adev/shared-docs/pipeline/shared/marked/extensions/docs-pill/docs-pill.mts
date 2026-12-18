@@ -30,7 +30,7 @@ const targetRule = /target="([^"]*)"/;
 export const docsPillExtension = {
   name: 'docs-pill',
   level: 'inline' as const,
-  start(src: string) {
+  start(src: string): number {
     return src.indexOf('<docs-pill ');
   },
   tokenizer(this: TokenizerThis, src: string): DocsPillToken | undefined {

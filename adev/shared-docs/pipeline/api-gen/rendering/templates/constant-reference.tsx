@@ -16,7 +16,7 @@ import {API_REFERENCE_CONTAINER} from '../styling/css-classes.mjs';
 import {DeprecationWarning} from './deprecation-warning';
 
 /** Component to render a constant API reference document. */
-export function ConstantReference(entry: ConstantEntryRenderable) {
+export function ConstantReference(entry: ConstantEntryRenderable): h.JSX.Element {
   return (
     <div className={API_REFERENCE_CONTAINER}>
       <HeaderApi entry={entry} />

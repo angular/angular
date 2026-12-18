@@ -8,7 +8,7 @@
 
 import {Renderer, Token, Tokens} from 'marked';
 
-export function paragraphRender(this: Renderer, {tokens}: Tokens.Paragraph) {
+export function paragraphRender(this: Renderer, {tokens}: Tokens.Paragraph): string {
   let html = '';
   let inlineTokens: Token[] = [];
 

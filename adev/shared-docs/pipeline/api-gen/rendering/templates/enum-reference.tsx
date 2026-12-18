@@ -16,7 +16,7 @@ import {ClassMember} from './class-member';
 import {DeprecationWarning} from './deprecation-warning';
 
 /** Component to render a enum API reference document. */
-export function EnumReference(entry: EnumEntryRenderable) {
+export function EnumReference(entry: EnumEntryRenderable): h.JSX.Element {
   return (
     <div className={API_REFERENCE_CONTAINER}>
       <HeaderApi entry={entry} />

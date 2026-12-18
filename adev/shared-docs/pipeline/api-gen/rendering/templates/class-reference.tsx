@@ -33,7 +33,7 @@ import {getSymbolsAsApiEntries} from '../symbol-context.mjs';
 /** Component to render a class API reference document. */
 export function ClassReference(
   entry: ClassEntryRenderable | InterfaceEntryRenderable | PipeEntryRenderable,
-) {
+): h.JSX.Element {
   return (
     <div className={API_REFERENCE_CONTAINER}>
       <HeaderApi entry={entry} />

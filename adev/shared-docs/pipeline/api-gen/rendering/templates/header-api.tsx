@@ -22,7 +22,7 @@ export function HeaderApi(props: {
   entry: DocEntryRenderable | PipeEntryRenderable;
   showFullDescription?: boolean;
   hideDescription?: boolean;
-}) {
+}): h.JSX.Element {
   const entry = props.entry;
 
   // TODO: This link point to the main branch.

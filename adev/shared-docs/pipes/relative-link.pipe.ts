@@ -13,5 +13,5 @@ import {getRelativeUrl} from '../utils/index';
   name: 'relativeLink',
 })
 export class RelativeLink implements PipeTransform {
-  transform = getRelativeUrl;
+  transform: typeof getRelativeUrl = getRelativeUrl;
 }

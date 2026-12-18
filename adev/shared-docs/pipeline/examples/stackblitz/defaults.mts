@@ -13,7 +13,7 @@ export const EXAMPLE_CONFIG_FILENAME = 'example-config.json';
 export const STACKBLITZ_CONFIG_FILENAME = 'stackblitz.json';
 
 /** Default file paths to be excluded from stackblitz examples. */
-export const EXCLUDE_FILES_FOR_STACKBLITZ = [
+export const EXCLUDE_FILES_FOR_STACKBLITZ: string[] = [
   STACKBLITZ_CONFIG_FILENAME,
   BUILD_BAZEL_FILENAME,
   EXAMPLE_CONFIG_FILENAME,

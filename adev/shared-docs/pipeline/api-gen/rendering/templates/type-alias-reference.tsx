@@ -17,7 +17,7 @@ import {DeprecationWarning} from './deprecation-warning';
 import {ClassMemberList} from './class-member-list';
 
 /** Component to render a type alias API reference document. */
-export function TypeAliasReference(entry: TypeAliasEntryRenderable) {
+export function TypeAliasReference(entry: TypeAliasEntryRenderable): h.JSX.Element {
   return (
     <div className={API_REFERENCE_CONTAINER}>
       <HeaderApi entry={entry} />

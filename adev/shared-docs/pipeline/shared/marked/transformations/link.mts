@@ -10,7 +10,7 @@ import {Tokens} from 'marked';
 import {anchorTarget} from '../helpers.mjs';
 import {AdevDocsRenderer} from '../renderer.mjs';
 
-export function linkRender(this: AdevDocsRenderer, {href, title, tokens}: Tokens.Link) {
+export function linkRender(this: AdevDocsRenderer, {href, title, tokens}: Tokens.Link): string {
   // We have render-time check that we don't create absolute links (which are rendered as external links)
   // in our guides
   if (

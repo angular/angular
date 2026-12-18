@@ -6,7 +6,7 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-function newName(param: boolean) {
+function newName(param: boolean): boolean {
   if (param) {
     return false;
   }

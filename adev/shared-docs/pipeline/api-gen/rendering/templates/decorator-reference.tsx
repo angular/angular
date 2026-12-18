@@ -27,7 +27,7 @@ export const signatureCard = (
   name: string,
   member: PropertyEntryRenderable,
   opts: {id: string},
-) => {
+): h.JSX.Element => {
   return (
     <div id={opts.id} class={REFERENCE_MEMBER_CARD}>
       <header class={REFERENCE_MEMBER_CARD_HEADER}>
@@ -48,7 +48,7 @@ export const signatureCard = (
 };
 
 /** Component to render a decorator API reference document. */
-export function DecoratorReference(entry: DecoratorEntryRenderable) {
+export function DecoratorReference(entry: DecoratorEntryRenderable): h.JSX.Element {
   return (
     <div className={API_REFERENCE_CONTAINER}>
       <HeaderApi entry={entry} />

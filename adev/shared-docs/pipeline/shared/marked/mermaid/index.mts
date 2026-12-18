@@ -38,7 +38,7 @@ function getMermaidScriptTagData() {
 }
 
 /** Replace the code block content with the mermaid generated SVG element string in place. */
-export async function processMermaidCodeBlock(token: DocsCodeToken) {
+export async function processMermaidCodeBlock(token: DocsCodeToken): Promise<void> {
   /**
    * The diagram source code contents. Marked reuses the token object, causing the need for
    * extracting the value before async actions occur in the function.

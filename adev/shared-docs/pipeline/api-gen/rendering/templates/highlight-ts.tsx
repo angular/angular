@@ -13,7 +13,7 @@ import {getHighlighterInstance} from '../shiki/shiki.mjs';
 import {getSymbolsAsApiEntries} from '../symbol-context.mjs';
 
 /** Component to render a header of the CLI page. */
-export function HighlightTypeScript(props: {code: string}) {
+export function HighlightTypeScript(props: {code: string}): h.JSX.Element {
   const result = codeToHtml(getHighlighterInstance(), props.code, {
     language: 'typescript',
     apiEntries: getSymbolsAsApiEntries(),

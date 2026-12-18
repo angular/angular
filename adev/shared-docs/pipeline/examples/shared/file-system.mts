@@ -24,7 +24,7 @@ const knownTemplateFilesForRename = [
  * Recursively copy folder and contents to the destigation, creating the destination folder
  * if necessary.
  **/
-export async function copyFolder(source: string, destination: string) {
+export async function copyFolder(source: string, destination: string): Promise<void> {
   if (!existsSync(destination)) {
     await mkdir(destination, {recursive: true});
   }

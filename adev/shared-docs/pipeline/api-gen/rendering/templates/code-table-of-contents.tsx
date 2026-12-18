@@ -15,7 +15,7 @@ export function CodeTableOfContents(props: {
   entry: HasRenderableToc;
   hideCopyButton?: boolean;
   embedded?: boolean;
-}) {
+}): h.JSX.Element {
   let html: string;
   // Prefer the formatted code if available
   if (props.entry.formattedCode) {

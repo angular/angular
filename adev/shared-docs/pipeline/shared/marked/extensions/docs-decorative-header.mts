@@ -31,7 +31,7 @@ const gradientBackgroundRule = /gradientBackground="([^"]*)"/;
 export const docsDecorativeHeaderExtension = {
   name: 'docs-decorative-header',
   level: 'block' as const,
-  start(src: string) {
+  start(src: string): number | undefined {
     return src.match(/^\s*<docs-decorative-header\s*/m)?.index;
   },
   tokenizer(this: TokenizerThis, src: string): DocsDecorativeHeaderToken | undefined {
@@ -57,7 +57,7 @@ export const docsDecorativeHeaderExtension = {
     }
     return undefined;
   },
-  renderer(this: RendererThis, token: DocsDecorativeHeaderToken) {
+  renderer(this: RendererThis, token: DocsDecorativeHeaderToken): string {
     return token.gradientBackground
       ? getGradientDecorativeHeader(this, token)
       : getStandardDecorativeHeader(this, token);

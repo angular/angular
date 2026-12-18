@@ -27,7 +27,7 @@ export async function generateZipExample(
   exampleDir: string,
   workingDir: string,
   templateDir: string,
-) {
+): Promise<Uint8Array<ArrayBufferLike>> {
   const config = await readFile(join(exampleDir, CONFIG_FILENAME), 'utf-8');
   const stackblitzConfig: ZipConfig = JSON.parse(config) as ZipConfig;
 

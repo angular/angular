@@ -14,9 +14,13 @@ import {
   Component,
   computed,
   input,
+  InputSignal,
   model,
+  Signal,
+  ModelSignal,
   signal,
   viewChild,
+  WritableSignal,
 } from '@angular/core';
 import {FormValueControl} from '@angular/forms/signals';
 
@@ -34,19 +38,19 @@ export interface SelectOption {
   imports: [Combobox, ComboboxPopup, ComboboxWidget, Listbox, Option, OverlayModule],
 })
 export class Select implements FormValueControl<string | null> {
-  readonly value = model<string | null>(null);
+  readonly value: ModelSignal<string | null> = model<string | null>(null);
 
-  readonly id = input.required<string>({alias: 'selectId'});
-  readonly name = input.required<string>();
-  readonly options = input.required<SelectOption[]>();
+  readonly id: InputSignal<string> = input.required<string>({alias: 'selectId'});
+  readonly name: InputSignal<string> = input.required<string>();
+  readonly options: InputSignal<SelectOption[]> = input.required<SelectOption[]>();
 
-  readonly listbox = viewChild(Listbox);
-  readonly combobox = viewChild(Combobox);
+  readonly listbox: Signal<Listbox<any> | undefined> = viewChild(Listbox);
+  readonly combobox: Signal<Combobox | undefined> = viewChild(Combobox);
 
-  readonly searchString = signal('');
+  readonly searchString: WritableSignal<string> = signal('');
 
-  readonly popupExpanded = signal(false);
-  readonly filteredOptions = computed(() => {
+  readonly popupExpanded: WritableSignal<boolean> = signal(false);
+  readonly filteredOptions: Signal<SelectOption[]> = computed(() => {
     const search = this.searchString().toLowerCase();
     if (!search) {
       return this.options();
@@ -54,7 +58,7 @@ export class Select implements FormValueControl<string | null> {
     return this.options().filter((option) => option.label.toLowerCase().includes(search));
   });
 
-  readonly displayValue = computed(() => {
+  readonly displayValue: Signal<string> = computed(() => {
     const currentValue = this.value();
     if (currentValue === null) {
       return '';
@@ -63,7 +67,7 @@ export class Select implements FormValueControl<string | null> {
     return option ? option.label : '';
   });
 
-  readonly selectedValues = signal<SelectOptionValue[]>([]);
+  readonly selectedValues: WritableSignal<string[]> = signal<SelectOptionValue[]>([]);
 
   constructor() {
     afterRenderEffect(() => {
@@ -71,7 +75,7 @@ export class Select implements FormValueControl<string | null> {
     });
   }
 
-  onCommit() {
+  onCommit(): void {
     const values = this.selectedValues();
     if (values.length) {
       this.value.set(values[0]);
@@ -80,7 +84,7 @@ export class Select implements FormValueControl<string | null> {
   }
 
   /** Dismisses the dialog overlay on Escape key. */
-  onSearchEscape(event: Event) {
+  onSearchEscape(event: Event): void {
     this.popupExpanded.set(false);
     this.combobox()?.element.focus();
   }

@@ -27,7 +27,7 @@ const iconImgSrcRule = /iconImgSrc="([^"]*)"/;
 export const docsNavCardExtension = {
   name: 'docs-nav-card',
   level: 'block' as const,
-  start(src: string) {
+  start(src: string): number | undefined {
     return src.match(/^\s*<docs-nav-card\s*/m)?.index;
   },
   tokenizer(this: TokenizerThis, src: string): DocsNavCardToken | undefined {
@@ -94,7 +94,7 @@ const navLinkRule = /^[^<]*<docs-nav-link\s([^>]*)>((?:.(?!\/docs-nav-link))*)<\
 export const docsNavLinkExtension = {
   name: 'docs-nav-link',
   level: 'block' as const,
-  start(src: string) {
+  start(src: string): void {
     src.match(/^\s*<docs-nav-link/m)?.index;
   },
   tokenizer(this: TokenizerThis, src: string): DocsNavLinkToken | undefined {

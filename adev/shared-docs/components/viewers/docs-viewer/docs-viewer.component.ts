@@ -19,7 +19,9 @@ import {
   inject,
   Injector,
   input,
+  InputSignal,
   output,
+  OutputEmitterRef,
   PendingTasks,
   PLATFORM_ID,
   Type,
@@ -61,9 +63,9 @@ const GITHUB_CONTENT_URL = 'https://github.com/angular/angular/blob/{{BUILD_SCM_
   },
 })
 export class DocViewer {
-  readonly docContent = input<string | undefined>();
-  readonly hasToc = input(false);
-  readonly contentLoaded = output<void>();
+  readonly docContent: InputSignal<string | undefined> = input<string | undefined>();
+  readonly hasToc: InputSignal<boolean> = input(false);
+  readonly contentLoaded: OutputEmitterRef<void> = output<void>();
 
   private readonly destroyRef = inject(DestroyRef);
   private readonly document = inject(DOCUMENT);

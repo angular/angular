@@ -16,7 +16,7 @@ import {RawHtml} from './raw-html';
 import {SectionHeading} from './section-heading';
 
 /** Component to render a CLI command reference document. */
-export function CliCommandReference(entry: CliCommandRenderable) {
+export function CliCommandReference(entry: CliCommandRenderable): h.JSX.Element {
   return (
     <div className="docs-cli">
       <div className="docs-reference-cli-content">

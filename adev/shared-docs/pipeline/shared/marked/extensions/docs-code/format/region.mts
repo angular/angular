@@ -13,7 +13,7 @@ import {CodeToken} from './index.mjs';
 /**
  * Updates the provided token to include the extracted region as the visible lines for the token.
  */
-export function extractRegions(token: CodeToken) {
+export function extractRegions(token: CodeToken): void {
   const fileType: FileType | undefined = token.path?.split('.').pop() as FileType;
   const parsedRegions = regionParser(token.code, fileType);
   // The code in the token is always replaced with the version of the code with region markers removed.

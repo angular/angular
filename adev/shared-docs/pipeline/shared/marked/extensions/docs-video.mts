@@ -24,7 +24,7 @@ const validYTUrlPrefix = 'https://www.youtube.com/embed/';
 export const docsVideoExtension = {
   name: 'docs-video',
   level: 'block' as const,
-  start(src: string) {
+  start(src: string): number | undefined {
     return src.match(/^\s*<docs-video/m)?.index;
   },
   tokenizer(this: TokenizerThis, src: string): DocsVideoToken | undefined {

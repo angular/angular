@@ -7,7 +7,7 @@
  */
 
 import {DOCUMENT} from '@angular/common';
-import {inject, signal, DestroyRef, Service} from '@angular/core';
+import {inject, signal, DestroyRef, Service, WritableSignal} from '@angular/core';
 
 import {TableOfContentsItem, TableOfContentsLevel} from '../interfaces/index';
 
@@ -26,7 +26,9 @@ export class TableOfContentsLoader {
   // error.
   readonly toleranceThreshold = 40;
 
-  readonly tableOfContentItems = signal([] as TableOfContentsItem[]);
+  readonly tableOfContentItems: WritableSignal<TableOfContentsItem[]> = signal(
+    [] as TableOfContentsItem[],
+  );
 
   private readonly document = inject(DOCUMENT);
 

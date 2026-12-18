@@ -15,7 +15,7 @@ const symbolRegex = /([a-zA-Z_$][a-zA-Z_$0-9\.]*)/;
  * Component that generates a code block with a link to a Symbol if it's known,
  * else generates a string code block
  */
-export function CodeSymbol(props: {code: string}) {
+export function CodeSymbol(props: {code: string}): h.JSX.Element {
   return (
     <code>
       {props.code.split(symbolRegex).map((rawSymbol, index) => {

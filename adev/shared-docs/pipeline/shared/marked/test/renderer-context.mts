@@ -28,6 +28,6 @@ export const rendererContext: RendererContext = {
   disableAutoLinking: false,
 };
 
-export async function setHighlighter() {
+export async function setHighlighter(): Promise<void> {
   rendererContext.highlighter = await initHighlighter();
 }

@@ -24,7 +24,7 @@ export function ClassMethodInfo(props: {
   entry: FunctionSignatureMetadataRenderable;
   hideUsageNotes?: boolean;
   hideDescription?: boolean;
-}) {
+}): h.JSX.Element {
   const entry = props.entry;
 
   return (

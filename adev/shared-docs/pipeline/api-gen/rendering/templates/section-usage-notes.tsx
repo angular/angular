@@ -15,7 +15,7 @@ import {SectionHeading} from './section-heading';
 const USAGE_NOTES_SECTION_NAME = 'Usage Notes';
 
 /** Component to render the usage notes section. */
-export function SectionUsageNotes(props: {entry: DocEntryRenderable}) {
+export function SectionUsageNotes(props: {entry: DocEntryRenderable}): h.JSX.Element {
   if (!props.entry.htmlUsageNotes) {
     return <></>;
   }

@@ -6,8 +6,11 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {InjectionToken, signal} from '@angular/core';
+import {InjectionToken, signal, WritableSignal} from '@angular/core';
 
-export const IS_SEARCH_DIALOG_OPEN = new InjectionToken('', {
-  factory: () => signal(false),
-});
+export const IS_SEARCH_DIALOG_OPEN: InjectionToken<WritableSignal<boolean>> = new InjectionToken(
+  '',
+  {
+    factory: () => signal(false),
+  },
+);

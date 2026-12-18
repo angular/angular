@@ -8,7 +8,7 @@
 
 import {Renderer, Tokens} from 'marked';
 
-export function listRender(this: Renderer, {items, ordered, start}: Tokens.List) {
+export function listRender(this: Renderer, {items, ordered, start}: Tokens.List): string {
   if (ordered) {
     const startAttribute = start !== 1 && start !== '' ? ` start="${start}"` : '';
     return `

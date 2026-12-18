@@ -20,7 +20,7 @@ const imageRule = /^!\[([^\]]*)\]\(([^)\s]+)(?:\s+\{([^}]+)\})?(?:\s+['"]([^'"]+
 export const docsImageExtension = {
   name: 'docs-image',
   level: 'inline' as const,
-  start(src: string) {
+  start(src: string): number | undefined {
     return src.match(/!\[/)?.index;
   },
   tokenizer(this: TokenizerThis, src: string): DocsImage | undefined {

@@ -13,9 +13,12 @@ import {
   ElementRef,
   inject,
   input,
+  InputSignal,
   linkedSignal,
   Renderer2,
+  Signal,
   viewChildren,
+  WritableSignal,
 } from '@angular/core';
 
 let idCounter = 0;
@@ -37,9 +40,22 @@ export class TabGroup {
   private readonly _renderer = inject(Renderer2);
   private readonly _tabpanels = viewChildren<ElementRef<HTMLDivElement>>('tabpanel');
 
-  readonly tabs = input<{label: string; panel: HTMLElement}[]>();
+  readonly tabs: InputSignal<
+    | {
+        label: string;
+        panel: HTMLElement;
+      }[]
+    | undefined
+  > = input<{label: string; panel: HTMLElement}[]>();
 
-  readonly computedTabs = computed(() => {
+  readonly computedTabs: Signal<
+    {
+      tabId: string;
+      tabPanelId: string;
+      label: string;
+      panel: HTMLElement;
+    }[]
+  > = computed(() => {
     return (
       this.tabs()?.map((tab) => {
         const id = idCounter++;
@@ -54,7 +70,7 @@ export class TabGroup {
     );
   });
 
-  readonly selectedTab = linkedSignal(() => this.computedTabs()[0]?.tabId);
+  readonly selectedTab: WritableSignal<string> = linkedSignal(() => this.computedTabs()[0]?.tabId);
 
   constructor() {
     afterRenderEffect(() => {

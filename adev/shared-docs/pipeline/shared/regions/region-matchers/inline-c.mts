@@ -7,7 +7,7 @@
  */
 
 // This comment type is used in C like languages such as JS, TS, etc
-export const regionStartMatcher = /^\s*\/\/\s*#docregion\s*(.*)\s*$/;
-export const regionEndMatcher = /^\s*\/\/\s*#enddocregion\s*(.*)\s*$/;
-export const plasterMatcher = /^\s*\/\/\s*#docplaster\s*(.*)\s*$/;
+export const regionStartMatcher: RegExp = /^\s*\/\/\s*#docregion\s*(.*)\s*$/;
+export const regionEndMatcher: RegExp = /^\s*\/\/\s*#enddocregion\s*(.*)\s*$/;
+export const plasterMatcher: RegExp = /^\s*\/\/\s*#docplaster\s*(.*)\s*$/;
 export const createPlasterComment = (plaster: string) => `/* ${plaster} */`;

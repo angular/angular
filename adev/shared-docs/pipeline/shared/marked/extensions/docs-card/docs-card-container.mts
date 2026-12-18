@@ -28,7 +28,7 @@ const headerImgSrcRule = /headerImgSrc="([^"]*)"/;
 export const docsCardContainerExtension = {
   name: 'docs-card-container',
   level: 'block' as const,
-  start(src: string) {
+  start(src: string): number | undefined {
     return src.match(/^\s*<docs-card-container/m)?.index;
   },
   tokenizer(this: TokenizerThis, src: string): DocsCardContainerToken | undefined {
@@ -61,7 +61,7 @@ export const docsCardContainerExtension = {
     }
     return undefined;
   },
-  renderer(this: RendererThis, token: DocsCardContainerToken) {
+  renderer(this: RendererThis, token: DocsCardContainerToken): string {
     return token.header.text
       ? getContainerWithHeader(this, token)
       : getStandardContainer(this, token);

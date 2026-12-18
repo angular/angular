@@ -16,8 +16,11 @@ import {
   inject,
   Injector,
   input,
+  Signal,
+  InputSignal,
   signal,
   Type,
+  WritableSignal,
 } from '@angular/core';
 import {MatTab, MatTabGroup} from '@angular/material/tabs';
 import {MatTooltip} from '@angular/material/tooltip';
@@ -25,6 +28,7 @@ import {ExampleMetadata, Snippet} from '../../../interfaces/index';
 import {EXAMPLE_VIEWER_CONTENT_LOADER} from '../../../providers/index';
 import {CopySourceCodeButton} from '../../copy-source-code-button/copy-source-code-button.component';
 import {IconComponent} from '../../icon/icon.component';
+import {SafeHtml} from '@angular/platform-browser';
 
 const CODE_LINE_NUMBER_CLASS_NAME = 'shiki-ln-number';
 const CODE_LINE_CLASS_NAME = 'line';
@@ -46,9 +50,12 @@ const HIDDEN_CLASS_NAME = 'hidden';
   styleUrls: ['./example-viewer.component.scss'],
 })
 export class ExampleViewer {
-  readonly exampleMetadata = input<ExampleMetadata | null>(null, {alias: 'metadata'});
-  readonly githubUrl = input<string | null>(null);
-  readonly stackblitzUrl = input<string | null>(null);
+  readonly exampleMetadata: InputSignal<ExampleMetadata | null> = input<ExampleMetadata | null>(
+    null,
+    {alias: 'metadata'},
+  );
+  readonly githubUrl: InputSignal<string | null> = input<string | null>(null);
+  readonly stackblitzUrl: InputSignal<string | null> = input<string | null>(null);
 
   private readonly clipboard = inject(Clipboard);
   private readonly document = inject(DOCUMENT);
@@ -66,12 +73,20 @@ export class ExampleViewer {
 
   exampleComponent?: Type<unknown>;
 
-  readonly expandable = signal<boolean>(false);
-  readonly expanded = signal<boolean>(false);
-  readonly snippetCode = signal<Snippet | undefined>(undefined);
-  readonly selectedTabIndex = signal<number>(0);
-  readonly showCode = signal<boolean>(true);
-  readonly tabs = computed(() =>
+  readonly expandable: WritableSignal<boolean> = signal<boolean>(false);
+  readonly expanded: WritableSignal<boolean> = signal<boolean>(false);
+  readonly snippetCode: WritableSignal<Snippet | undefined> = signal<Snippet | undefined>(
+    undefined,
+  );
+  readonly selectedTabIndex: WritableSignal<number> = signal<number>(0);
+  readonly showCode: WritableSignal<boolean> = signal<boolean>(true);
+  readonly tabs: Signal<
+    | {
+        name: string;
+        code: SafeHtml;
+      }[]
+    | undefined
+  > = computed(() =>
     this.exampleMetadata()?.files.map((file) => ({
       name:
         file.title ?? (this.shouldDisplayFullName() ? file.name : this.getFileExtension(file.name)),

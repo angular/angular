@@ -14,7 +14,7 @@ import {HighlighterGeneric} from 'shiki';
  * TODO: Consider removing this singleton pattern if we find a better alternative.
  */
 let highlighter: HighlighterGeneric<any, any>;
-export function setHighlighterInstance(instance: HighlighterGeneric<any, any>) {
+export function setHighlighterInstance(instance: HighlighterGeneric<any, any>): void {
   highlighter = instance;
 }
 export function getHighlighterInstance(): HighlighterGeneric<any, any> {

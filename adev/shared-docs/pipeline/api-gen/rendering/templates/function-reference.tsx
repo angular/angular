@@ -39,7 +39,7 @@ export const signatureCard = (
     hideHeader?: boolean;
     hideDescription?: boolean;
   },
-) => {
+): h.JSX.Element => {
   return (
     <div id={opts.id} class={REFERENCE_MEMBER_CARD}>
       {!opts.hideHeader && (
@@ -75,7 +75,7 @@ export const signatureCard = (
 };
 
 /** Component to render a function API reference document. */
-export function FunctionReference(entry: FunctionEntryRenderable) {
+export function FunctionReference(entry: FunctionEntryRenderable): h.JSX.Element {
   const printSignaturesAsHeader = entry.signatures.length > 1;
   const hideSignatureCardDescription = !printSignaturesAsHeader;
 

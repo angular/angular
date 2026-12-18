@@ -99,7 +99,7 @@ export class FakeWebContainer extends WebContainer {
     return '/fake-workdir';
   }
 
-  override teardown() {}
+  override teardown(): void {}
 
   override fs: FakeFileSystemAPI = new FakeFileSystemAPI();
 
@@ -215,7 +215,7 @@ export async function timeout(ms?: number): Promise<void> {
  * });
  * ```
  */
-export function useAutoTick() {
+export function useAutoTick(): void {
   beforeEach(() => {
     jasmine.clock().install();
     jasmine.clock().autoTick();

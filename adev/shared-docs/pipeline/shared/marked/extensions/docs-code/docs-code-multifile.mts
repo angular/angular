@@ -35,7 +35,7 @@ const hideCodeRule = /hideCode/;
 export const docsCodeMultifileExtension = {
   name: 'docs-code-multifile',
   level: 'block' as const,
-  start(src: string) {
+  start(src: string): number | undefined {
     return src.match(/^\s*<docs-code-multifile/)?.index;
   },
   tokenizer(this: TokenizerThis, src: string): DocsCodeMultifileToken | undefined {
@@ -61,7 +61,7 @@ export const docsCodeMultifileExtension = {
     }
     return undefined;
   },
-  renderer(this: RendererThis, token: DocsCodeMultifileToken) {
+  renderer(this: RendererThis, token: DocsCodeMultifileToken): string {
     const el = JSDOM.fragment(`
     <div class="docs-code-multifile" style="display: none">
     ${this.parser.parse(token.paneTokens)}

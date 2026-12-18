@@ -43,7 +43,7 @@ export const checkFilesInDirectory = async (
   fs: FileSystemAPI,
   filterFromRootPredicate: ((path: string) => boolean) | null,
   files: FileAndContent[] = [],
-) => {
+): Promise<FileAndContent[]> => {
   const entries = (await fs.readdir(dir, {withFileTypes: true})) ?? [];
 
   for (const entry of entries) {

@@ -6,7 +6,15 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {Component, inject, input, linkedSignal} from '@angular/core';
+import {
+  Component,
+  inject,
+  input,
+  InputSignalWithTransform,
+  InputSignal,
+  linkedSignal,
+  WritableSignal,
+} from '@angular/core';
 import {ExternalLink} from '../../directives';
 import {LOCAL_STORAGE} from '../../providers';
 import {IconComponent} from '../icon/icon.component';
@@ -28,16 +36,18 @@ export class TopLevelBannerComponent {
    * separately for different events or instances. Without a unique ID,
    * closing one banner could inadvertently hide other banners for different events.
    */
-  readonly id = input.required<string>();
+  readonly id: InputSignal<string> = input.required<string>();
   // Optional URL link that the banner should navigate to when clicked.
-  readonly link = input<string>();
+  readonly link: InputSignal<string | undefined> = input<string>();
   // Text content to be displayed in the banner.
-  readonly text = input.required<string>();
+  readonly text: InputSignal<string> = input.required<string>();
   // Optional expiry date. Setting the default expiry as a future date so we
   // don't have to deal with undefined signal values.
-  readonly expiry = input(new Date('3000-01-01'), {transform: parseDate});
+  readonly expiry: InputSignalWithTransform<Date, string | Date> = input(new Date('3000-01-01'), {
+    transform: parseDate,
+  });
   // Whether the user has closed the banner or the survey has expired.
-  readonly hasClosed = linkedSignal(() => {
+  readonly hasClosed: WritableSignal<boolean> = linkedSignal(() => {
     const expired = Date.now() > this.expiry().getTime();
 
     // Needs to be in a try/catch, because some browsers will
