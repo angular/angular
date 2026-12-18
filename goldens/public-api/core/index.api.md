@@ -465,6 +465,13 @@ export function createEnvironmentInjector(providers: Array<Provider | Environmen
 export function createNgModule<T>(ngModule: Type<T>, parentInjector?: Injector): NgModuleRef<T>;
 
 // @public
+export function createNgZone(options?: {
+    enableLongStackTrace?: boolean;
+    shouldCoalesceEventChangeDetection?: boolean;
+    shouldCoalesceRunChangeDetection?: boolean;
+}): NgZone;
+
+// @public
 export function createPlatform(injector: Injector): PlatformRef;
 
 // @public
@@ -1312,7 +1319,7 @@ export abstract class NgModuleRef<T> {
 
 // @public
 export class NgZone {
-    constructor(options: {
+    constructor(options?: {
         enableLongStackTrace?: boolean;
         shouldCoalesceEventChangeDetection?: boolean;
         shouldCoalesceRunChangeDetection?: boolean;
@@ -1333,6 +1340,10 @@ export class NgZone {
     runGuarded<T>(fn: (...args: any[]) => T, applyThis?: any, applyArgs?: any[]): T;
     runOutsideAngular<T>(fn: (...args: any[]) => T): T;
     runTask<T>(fn: (...args: any[]) => T, applyThis?: any, applyArgs?: any[], name?: string): T;
+    // (undocumented)
+    static ɵisNgZone: boolean;
+    // (undocumented)
+    static ɵprov: _angular_core.ɵɵInjectableDeclaration<NgZone>;
 }
 
 // @public

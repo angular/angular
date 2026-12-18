@@ -11,7 +11,7 @@ import {
   ANIMATION_MODULE_TYPE,
   EnvironmentProviders,
   makeEnvironmentProviders,
-  NgZone,
+  ɵINTERNAL_NG_ZONE,
   RendererFactory2,
   ɵperformanceMarkFeature as performanceMarkFeature,
   inject,
@@ -66,7 +66,7 @@ export function provideAnimationsAsync(
         return new AsyncAnimationRendererFactory(
           inject(DOCUMENT),
           inject(DomRendererFactory2),
-          inject(NgZone),
+          inject(ɵINTERNAL_NG_ZONE),
           type,
         );
       },

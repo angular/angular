@@ -13,7 +13,8 @@ import {
   Inject,
   Injectable,
   InjectionToken,
-  NgZone,
+  type NgZone,
+  ɵINTERNAL_NG_ZONE,
   OnDestroy,
   Renderer2,
   RendererFactory2,
@@ -174,7 +175,7 @@ export class DomRendererFactory2 implements RendererFactory2, OnDestroy {
     @Inject(APP_ID) private readonly appId: string,
     @Inject(REMOVE_STYLES_ON_COMPONENT_DESTROY) private removeStylesOnCompDestroy: boolean,
     @Inject(DOCUMENT) private readonly doc: Document,
-    readonly ngZone: NgZone,
+    @Inject(ɵINTERNAL_NG_ZONE) readonly ngZone: NgZone | null,
     @Inject(CSP_NONCE) private readonly nonce: string | null = null,
     @Inject(TracingService)
     @Optional()
@@ -313,7 +314,7 @@ class DefaultDomRenderer2 implements Renderer2 {
   constructor(
     private readonly eventManager: EventManager,
     private readonly doc: Document,
-    protected readonly ngZone: NgZone,
+    protected readonly ngZone: NgZone | null,
     private readonly tracingService: TracingService<TracingSnapshot> | null,
     private readonly cssVarNamespace: string = '',
   ) {}
@@ -532,7 +533,7 @@ class DefaultDomRenderer2 implements Renderer2 {
       // Run the event handler inside the ngZone because event handlers are not patched
       // by Zone on the server. This is required only for tests.
       const allowDefaultBehavior =
-        typeof ngServerMode !== 'undefined' && ngServerMode
+        typeof ngServerMode !== 'undefined' && ngServerMode && this.ngZone !== null
           ? this.ngZone.runGuarded(() => eventHandler(event))
           : eventHandler(event);
       if (allowDefaultBehavior === false) {
@@ -575,7 +576,7 @@ class ShadowDomRenderer extends DefaultDomRenderer2 {
     private readonly hostEl: Element,
     component: RendererType2,
     doc: Document,
-    ngZone: NgZone,
+    ngZone: NgZone | null,
     nonce: string | null,
     tracingService: TracingService<TracingSnapshot> | null,
     cssVarNamespace: string,
@@ -666,7 +667,7 @@ class NoneEncapsulationDomRenderer extends DefaultDomRenderer2 {
     component: RendererType2,
     private removeStylesOnCompDestroy: boolean,
     doc: Document,
-    ngZone: NgZone,
+    ngZone: NgZone | null,
     tracingService: TracingService<TracingSnapshot> | null,
     cssVarNamespace: string,
     compId?: string,
@@ -709,7 +710,7 @@ class EmulatedEncapsulationDomRenderer2 extends NoneEncapsulationDomRenderer {
     appId: string,
     removeStylesOnCompDestroy: boolean,
     doc: Document,
-    ngZone: NgZone,
+    ngZone: NgZone | null,
     tracingService: TracingService<TracingSnapshot> | null,
     cssVarNamespace: string,
   ) {

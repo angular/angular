@@ -22,7 +22,9 @@ import {RuntimeError, RuntimeErrorCode} from '../../errors';
 import {PendingTasksInternal} from '../../pending_tasks_internal';
 import {performanceMarkFeature} from '../../util/performance';
 import {NgZone} from '../../zone';
-import {InternalNgZoneOptions} from '../../zone/ng_zone';
+import {InternalNgZoneOptions, NoopNgZone} from '../../zone/ng_zone';
+import {INTERNAL_NG_ZONE} from '../../zone/ng_zone_token';
+import {ZoneJsNgZone} from '../../zone/zone_js_ng_zone';
 
 import {INTERNAL_APPLICATION_ERROR_HANDLER} from '../../error_handler';
 import {OnDestroy} from '../lifecycle_hooks';
@@ -90,10 +92,17 @@ export function internalProvideZoneChangeDetection({
   scheduleInRootZone?: boolean;
 }): StaticProvider[] {
   ngZoneFactory ??= () =>
-    new NgZone({...getNgZoneOptions(), scheduleInRootZone} as InternalNgZoneOptions);
+    new ZoneJsNgZone({...getNgZoneOptions(), scheduleInRootZone} as InternalNgZoneOptions);
   return [
     {provide: ZONELESS_ENABLED, useValue: false},
-    {provide: NgZone, useFactory: ngZoneFactory},
+    {
+      provide: NgZone,
+      useFactory: () => (inject(ZONELESS_ENABLED) ? new NoopNgZone() : ngZoneFactory!()),
+    },
+    {
+      provide: INTERNAL_NG_ZONE,
+      useFactory: () => (inject(ZONELESS_ENABLED) ? null : inject(NgZone)),
+    },
     {
       provide: ENVIRONMENT_INITIALIZER,
       multi: true,
@@ -160,7 +169,7 @@ export function provideZoneChangeDetection(options?: NgZoneOptions): Environment
       if (ngZoneOptions.shouldCoalesceEventChangeDetection) {
         performanceMarkFeature('NgZone_CoalesceEvent');
       }
-      return new NgZone(ngZoneOptions);
+      return new ZoneJsNgZone(ngZoneOptions);
     },
     scheduleInRootZone,
   });

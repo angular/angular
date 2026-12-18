@@ -12,7 +12,9 @@ import {
   inject,
   Injectable,
   InjectionToken,
-  NgZone,
+  ɵINTERNAL_NG_ZONE,
+  ɵrunInAngular as runInAngular,
+  ɵrunOutsideAngular as runOutsideAngular,
   OnDestroy,
   untracked,
   ɵIS_HYDRATION_DOM_REUSE_ENABLED as IS_HYDRATION_DOM_REUSE_ENABLED,
@@ -48,7 +50,7 @@ export class RouterScroller implements OnDestroy {
   private isHydrating = inject(IS_HYDRATION_DOM_REUSE_ENABLED, {optional: true}) ?? false;
 
   private readonly urlSerializer = inject(UrlSerializer);
-  private readonly zone = inject(NgZone);
+  private readonly zone = inject(ɵINTERNAL_NG_ZONE);
   readonly viewportScroller = inject(ViewportScroller);
   private readonly transitions = inject(NavigationTransitions);
 
@@ -131,7 +133,7 @@ export class RouterScroller implements OnDestroy {
   ): void {
     if (this.isHydrating) return;
     const scroll = untracked(this.transitions.currentNavigation)?.extras.scroll;
-    this.zone.runOutsideAngular(async () => {
+    runOutsideAngular(this.zone, async () => {
       // The scroll event needs to be delayed until after change detection. Otherwise, we may
       // attempt to restore the scroll position before the router outlet has fully rendered the
       // component by executing its update block of the template function.
@@ -146,7 +148,7 @@ export class RouterScroller implements OnDestroy {
           requestAnimationFrame(resolve);
         }
       });
-      this.zone.run(() => {
+      runInAngular(this.zone, () => {
         this.transitions.events.next(
           new Scroll(
             routerEvent,

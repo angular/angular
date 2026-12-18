@@ -14,7 +14,8 @@ import {formatRuntimeError, RuntimeError, RuntimeErrorCode} from '../errors';
 import {ImagePerformanceWarning} from '../image_performance_warning';
 import {Type} from '../interface/type';
 import {PLATFORM_DESTROY_LISTENERS} from './platform_destroy_listeners';
-import {NgZone} from '../zone/ng_zone';
+import type {NgZone} from '../zone/ng_zone';
+import {INTERNAL_NG_ZONE} from '../zone/ng_zone_token';
 
 import {ApplicationInitStatus} from '../application/application_init';
 import {ApplicationRef, remove} from '../application/application_ref';
@@ -81,8 +82,8 @@ export function bootstrap<M>(
   const envInjector = isApplicationBootstrapConfig(config)
     ? config.r3Injector
     : config.moduleRef.injector;
-  const ngZone = envInjector.get(NgZone);
-  return ngZone.run(() => {
+  const ngZone = envInjector.get(INTERNAL_NG_ZONE, null);
+  const runBootstrap = () => {
     if (isApplicationBootstrapConfig(config)) {
       config.r3Injector.resolveInjectorInitializers();
     } else {
@@ -101,12 +102,14 @@ export function bootstrap<M>(
       }
     }
 
-    let onErrorSubscription: Subscription;
-    ngZone.runOutsideAngular(() => {
-      onErrorSubscription = ngZone.onError.subscribe({
-        next: exceptionHandler,
+    let onErrorSubscription: Subscription | undefined;
+    if (ngZone !== null) {
+      ngZone.runOutsideAngular(() => {
+        onErrorSubscription = ngZone.onError.subscribe({
+          next: exceptionHandler,
+        });
       });
-    });
+    }
 
     // If the whole platform is destroyed, invoke the `destroy` method
     // for all bootstrapped applications as well.
@@ -116,7 +119,7 @@ export function bootstrap<M>(
       onPlatformDestroyListeners.add(destroyListener);
 
       envInjector.onDestroy(() => {
-        onErrorSubscription.unsubscribe();
+        onErrorSubscription?.unsubscribe();
         onPlatformDestroyListeners.delete(destroyListener);
       });
     } else {
@@ -126,7 +129,7 @@ export function bootstrap<M>(
 
       config.moduleRef.onDestroy(() => {
         remove(config.allPlatformModules, config.moduleRef);
-        onErrorSubscription.unsubscribe();
+        onErrorSubscription?.unsubscribe();
         onPlatformDestroyListeners.delete(destroyListener);
       });
     }
@@ -183,7 +186,8 @@ export function bootstrap<M>(
         })
         .finally(() => void pendingTasks.remove(taskId));
     });
-  });
+  };
+  return ngZone !== null ? ngZone.run(runBootstrap) : runBootstrap();
 }
 
 /**
@@ -222,28 +226,29 @@ function _moduleDoBootstrap(
 
 function _callAndReportToErrorHandler(
   errorHandler: (e: unknown) => void,
-  ngZone: NgZone,
+  ngZone: NgZone | null,
   envInjector: EnvironmentInjector,
   callback: () => any,
 ): any {
+  const reportError = (e: any) => {
+    if (!envInjector.destroyed) {
+      if (ngZone !== null) {
+        ngZone.runOutsideAngular(() => errorHandler(e));
+      } else {
+        errorHandler(e);
+      }
+    }
+    // rethrow as the exception handler might not do it
+    throw e;
+  };
   try {
     const result = callback();
     if (isPromise(result)) {
-      return result.catch((e: any) => {
-        if (!envInjector.destroyed) {
-          ngZone.runOutsideAngular(() => errorHandler(e));
-        }
-        // rethrow as the exception handler might not do it
-        throw e;
-      });
+      return result.catch(reportError);
     }
 
     return result;
   } catch (e) {
-    if (!envInjector.destroyed) {
-      ngZone.runOutsideAngular(() => errorHandler(e));
-    }
-    // rethrow as the exception handler might not do it
-    throw e;
+    return reportError(e);
   }
 }

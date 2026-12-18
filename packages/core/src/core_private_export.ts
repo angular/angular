@@ -47,6 +47,11 @@ export {
   PROVIDED_NG_ZONE as ɵPROVIDED_NG_ZONE,
 } from './change_detection/scheduling/ng_zone_scheduling';
 export {
+  INTERNAL_NG_ZONE as ɵINTERNAL_NG_ZONE,
+  runInAngular as ɵrunInAngular,
+  runOutsideAngular as ɵrunOutsideAngular,
+} from './zone/ng_zone_token';
+export {
   ChangeDetectionScheduler as ɵChangeDetectionScheduler,
   NotificationSource as ɵNotificationSource,
   PROVIDED_ZONELESS as ɵPROVIDED_ZONELESS,

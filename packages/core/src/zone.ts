@@ -8,3 +8,4 @@
 
 // Public API for Zone
 export {NgZone, NoopNgZone as ɵNoopNgZone} from './zone/ng_zone';
+export {createNgZone} from './zone/zone_js_ng_zone';

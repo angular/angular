@@ -11,7 +11,8 @@ import {
   ɵformatRuntimeError as formatRuntimeError,
   inject,
   InjectionToken,
-  NgZone,
+  ɵINTERNAL_NG_ZONE,
+  ɵrunOutsideAngular as runOutsideAngular,
   ɵRuntimeError as RuntimeError,
   Service,
 } from '@angular/core';
@@ -77,7 +78,7 @@ export class FetchBackend implements HttpBackend {
   // see https://github.com/angular/angular/issues/57527.
   private readonly fetchImpl =
     inject(FetchFactory, {optional: true})?.fetch ?? ((...args) => globalThis.fetch(...args));
-  private readonly ngZone = inject(NgZone);
+  private readonly ngZone = inject(ɵINTERNAL_NG_ZONE);
   private readonly destroyRef = inject(DestroyRef);
   private readonly maxResponseSize = inject(HTTP_FETCH_MAX_RESPONSE_SIZE);
 
@@ -132,7 +133,7 @@ export class FetchBackend implements HttpBackend {
       if (request.timeout) {
         // TODO: Replace with AbortSignal.any([aborter.signal, AbortSignal.timeout(request.timeout)])
         // when AbortSignal.any support is Baseline widely available (NET nov. 2026)
-        timeoutId = this.ngZone.runOutsideAngular(() =>
+        timeoutId = runOutsideAngular(this.ngZone, () =>
           setTimeout(() => {
             if (!aborter.signal.aborted) {
               aborter.abort(new DOMException('signal timed out', 'TimeoutError'));
@@ -164,7 +165,7 @@ export class FetchBackend implements HttpBackend {
       // Run fetch outside of Angular zone.
       // This is due to Node.js fetch implementation (Undici) which uses a number of setTimeouts to check if
       // the response should eventually timeout which causes extra CD cycles every 500ms
-      const fetchPromise = this.ngZone.runOutsideAngular(() =>
+      const fetchPromise = runOutsideAngular(this.ngZone, () =>
         this.fetchImpl(request.urlWithParams, {signal, ...init}),
       );
 
@@ -239,7 +240,7 @@ export class FetchBackend implements HttpBackend {
       // Perform response processing outside of Angular zone to
       // ensure no excessive change detection runs are executed
       // Here calling the async ReadableStreamDefaultReader.read() is responsible for triggering CD
-      await this.ngZone.runOutsideAngular(async () => {
+      await runOutsideAngular(this.ngZone, async () => {
         while (true) {
           // Prevent reading chunks if the app is destroyed. Otherwise, we risk doing
           // unnecessary work or triggering side effects after teardown.

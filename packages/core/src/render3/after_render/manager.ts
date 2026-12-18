@@ -15,7 +15,7 @@ import {inject} from '../../di/injector_compatibility';
 import {ɵɵdefineInjectable} from '../../di/interface/defs';
 import {ErrorHandler} from '../../error_handler';
 import {type DestroyRef} from '../../linker/destroy_ref';
-import {NgZone} from '../../zone';
+import {INTERNAL_NG_ZONE} from '../../zone/ng_zone_token';
 import {AFTER_RENDER_SEQUENCES_TO_ADD, FLAGS, LView, LViewFlags} from '../interfaces/view';
 import {profiler} from '../profiler';
 import {ProfilerEvent} from '../../../primitives/devtools';
@@ -46,7 +46,7 @@ export const AFTER_RENDER_PHASES: AfterRenderPhase[] = /* @__PURE__ **/ (() =>
   ] as const)();
 
 export class AfterRenderImpl {
-  private readonly ngZone = inject(NgZone);
+  private readonly ngZone = inject(INTERNAL_NG_ZONE);
   private readonly scheduler = inject(ChangeDetectionScheduler);
   private readonly errorHandler = inject(ErrorHandler, {optional: true});
 
@@ -83,13 +83,14 @@ export class AfterRenderImpl {
         }
 
         try {
-          sequence.pipelinedValue = this.ngZone.runOutsideAngular(() =>
+          const runHook = () =>
             this.maybeTrace(() => {
               const hookFn = sequence.hooks[phase]!;
               const value = hookFn(sequence.pipelinedValue);
               return value;
-            }, sequence.snapshot),
-          );
+            }, sequence.snapshot);
+          sequence.pipelinedValue =
+            this.ngZone !== null ? this.ngZone.runOutsideAngular(runHook) : runHook();
         } catch (err) {
           sequence.erroredOrDestroyed = true;
           this.errorHandler?.handleError(err);

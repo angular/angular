@@ -6,7 +6,14 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 import {AnimationTriggerMetadata} from '../../../src/animations';
-import type {NgZone, Renderer2, RendererFactory2, RendererType2} from '@angular/core';
+import {
+  type NgZone,
+  type Renderer2,
+  type RendererFactory2,
+  type RendererType2,
+  ɵrunInAngular as runInAngular,
+  ɵrunOutsideAngular as runOutsideAngular,
+} from '@angular/core';
 
 import {AnimationEngine} from './animation_engine_next';
 import {AnimationRenderer, BaseAnimationRenderer} from './renderer';
@@ -27,7 +34,7 @@ export class AnimationRendererFactory implements RendererFactory2 {
   constructor(
     private delegate: RendererFactory2,
     private engine: AnimationEngine,
-    private _zone: NgZone,
+    private _zone: NgZone | null,
   ) {
     engine.onRemovalComplete = (element: any, delegate: Renderer2 | null) => {
       delegate?.removeChild(null, element);
@@ -70,14 +77,14 @@ export class AnimationRendererFactory implements RendererFactory2 {
   /** @internal */
   scheduleListenerCallback(count: number, fn: (e: any) => any, data: any) {
     if (count >= 0 && count < this._microtaskId) {
-      this._zone.run(() => fn(data));
+      runInAngular(this._zone, () => fn(data));
       return;
     }
 
     const animationCallbacksBuffer = this._animationCallbacksBuffer;
     if (animationCallbacksBuffer.length == 0) {
       queueMicrotask(() => {
-        this._zone.run(() => {
+        runInAngular(this._zone, () => {
           animationCallbacksBuffer.forEach((tuple) => {
             const [fn, data] = tuple;
             fn(data);
@@ -95,7 +102,7 @@ export class AnimationRendererFactory implements RendererFactory2 {
     // this is to prevent animations from running twice when an inner
     // component does CD when a parent component instead has inserted it
     if (this._cdRecurDepth == 0) {
-      this._zone.runOutsideAngular(() => {
+      runOutsideAngular(this._zone, () => {
         this._scheduleCountTask();
         this.engine.flush(this._microtaskId);
       });

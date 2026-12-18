@@ -10,7 +10,8 @@ import {
   Inject,
   Injectable,
   InjectionToken,
-  NgZone,
+  type NgZone,
+  ɵINTERNAL_NG_ZONE,
   ɵRuntimeError as RuntimeError,
   type ListenerOptions,
 } from '@angular/core';
@@ -48,7 +49,7 @@ export class EventManager {
    */
   constructor(
     @Inject(EVENT_MANAGER_PLUGINS) plugins: EventManagerPlugin[],
-    private _zone: NgZone,
+    @Inject(ɵINTERNAL_NG_ZONE) private _zone: NgZone | null,
   ) {
     plugins.forEach((plugin) => {
       plugin.manager = this;
@@ -87,7 +88,7 @@ export class EventManager {
   /**
    * Retrieves the compilation zone in which event listeners are registered.
    */
-  getZone(): NgZone {
+  getZone(): NgZone | null {
     return this._zone;
   }
 

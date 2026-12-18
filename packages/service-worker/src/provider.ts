@@ -13,7 +13,8 @@ import {
   InjectionToken,
   Injector,
   makeEnvironmentProviders,
-  NgZone,
+  ɵINTERNAL_NG_ZONE,
+  ɵrunOutsideAngular as runOutsideAngular,
   provideAppInitializer,
   ɵRuntimeError as RuntimeError,
   ɵformatRuntimeError as formatRuntimeError,
@@ -41,13 +42,13 @@ export function ngswAppInitializer(): void {
   }
 
   const script = inject(SCRIPT);
-  const ngZone = inject(NgZone);
+  const ngZone = inject(ɵINTERNAL_NG_ZONE);
   const appRef = inject(ApplicationRef);
 
   // Set up the `controllerchange` event listener outside of
   // the Angular zone to avoid unnecessary change detections,
   // as this event has no impact on view updates.
-  ngZone.runOutsideAngular(() => {
+  runOutsideAngular(ngZone, () => {
     // Wait for service worker controller changes, and fire an INITIALIZE action when a new SW
     // becomes active. This allows the SW to initialize itself even if there is no application
     // traffic.
@@ -63,7 +64,7 @@ export function ngswAppInitializer(): void {
 
   // Run outside the Angular zone to avoid preventing the app from stabilizing (especially
   // given that some registration strategies wait for the app to stabilize).
-  ngZone.runOutsideAngular(() => {
+  runOutsideAngular(ngZone, () => {
     let readyToRegister: Promise<void>;
 
     const {registrationStrategy} = options;

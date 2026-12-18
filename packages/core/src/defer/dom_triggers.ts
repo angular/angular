@@ -21,7 +21,7 @@ import {
   walkUpViews,
 } from '../render3/util/view_utils';
 import {assertElement, assertEqual} from '../util/assert';
-import {NgZone} from '../zone';
+import {INTERNAL_NG_ZONE, runInAngular, runOutsideAngular} from '../zone/ng_zone_token';
 import {storeTriggerCleanupFn} from './cleanup';
 import {onViewport, createIntersectionObserver} from '../../primitives/defer/src/triggers';
 import {
@@ -46,11 +46,11 @@ export function onViewportWrapper(
   injector: Injector,
   wrapperOptions?: IntersectionObserverInit,
 ) {
-  const ngZone = injector.get(NgZone);
+  const ngZone = injector.get(INTERNAL_NG_ZONE);
   return onViewport(
     trigger,
-    () => ngZone.run(callback),
-    (options) => ngZone.runOutsideAngular(() => createIntersectionObserver(options)),
+    () => runInAngular(ngZone, callback),
+    (options) => runOutsideAngular(ngZone, () => createIntersectionObserver(options)),
     wrapperOptions,
   );
 }
@@ -140,7 +140,7 @@ export function registerDomTrigger<O>(
   }
 
   const injector = initialLView[INJECTOR];
-  const zone = injector.get(NgZone);
+  const zone = injector.get(INTERNAL_NG_ZONE);
   let poll: AfterRenderRef;
   function pollDomTrigger() {
     // If the initial view was destroyed, we don't need to do anything.
@@ -183,7 +183,7 @@ export function registerDomTrigger<O>(
       () => {
         // `pollDomTrigger` runs outside the zone (because of `afterNextRender`) and registers its
         // listeners outside the zone, so we jump back into the zone prior to running the callback.
-        zone.run(() => {
+        runInAngular(zone, () => {
           if (initialLView !== triggerLView) {
             removeLViewOnDestroy(triggerLView, cleanup);
           }

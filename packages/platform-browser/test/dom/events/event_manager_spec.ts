@@ -7,7 +7,7 @@
  */
 
 import {ɵgetDOM as getDOM} from '@angular/common';
-import {NgZone} from '@angular/core';
+import {createNgZone, NgZone} from '@angular/core';
 import {DomEventsPlugin} from '../../../src/dom/events/dom_events';
 import {EventManager} from '../../../src/dom/events/event_manager';
 import {EventManagerPlugin} from '../../../src/dom/events/event_manager_plugin';
@@ -27,7 +27,7 @@ import type {} from 'zone.js';
   describe('EventManager', () => {
     beforeEach(() => {
       doc = getDOM().supportsDOMEvents ? document : getDOM().createHtmlDocument();
-      zone = new NgZone({});
+      zone = createNgZone({});
       runInInjectionContext(() => {
         domEventPlugin = new DomEventsPlugin(doc);
       });
@@ -302,7 +302,7 @@ import type {} from 'zone.js';
     // that the Zone unpatched event setting applies to the event manager.
     it('should run unpatchedEvents handler outside of ngZone', () => () => {
       const element = el('<div><div></div></div>');
-      const zone = new NgZone({enableLongStackTrace: true});
+      const zone = createNgZone({enableLongStackTrace: true});
       const manager = new EventManager([domEventPlugin], zone);
       let timeoutId: NodeJS.Timeout | null = null;
 
@@ -331,7 +331,7 @@ import type {} from 'zone.js';
 
     it('should only trigger one Change detection when bubbling with shouldCoalesceEventChangeDetection = true', (done: DoneFn) => {
       doc = getDOM().supportsDOMEvents ? document : getDOM().createHtmlDocument();
-      zone = new NgZone({shouldCoalesceEventChangeDetection: true});
+      zone = createNgZone({shouldCoalesceEventChangeDetection: true});
       runInInjectionContext(() => {
         domEventPlugin = new DomEventsPlugin(doc);
       });
@@ -369,7 +369,7 @@ import type {} from 'zone.js';
 
     it('should only trigger one Change detection when bubbling with shouldCoalesceRunChangeDetection = true', (done: DoneFn) => {
       doc = getDOM().supportsDOMEvents ? document : getDOM().createHtmlDocument();
-      zone = new NgZone({shouldCoalesceRunChangeDetection: true});
+      zone = createNgZone({shouldCoalesceRunChangeDetection: true});
       runInInjectionContext(() => {
         domEventPlugin = new DomEventsPlugin(doc);
       });
@@ -407,7 +407,7 @@ import type {} from 'zone.js';
 
     it('should not drain micro tasks queue too early with shouldCoalesceEventChangeDetection=true', (done: DoneFn) => {
       doc = getDOM().supportsDOMEvents ? document : getDOM().createHtmlDocument();
-      zone = new NgZone({shouldCoalesceEventChangeDetection: true});
+      zone = createNgZone({shouldCoalesceEventChangeDetection: true});
       runInInjectionContext(() => {
         domEventPlugin = new DomEventsPlugin(doc);
       });
@@ -455,7 +455,7 @@ import type {} from 'zone.js';
 
     it('should not drain micro tasks queue too early with shouldCoalesceRunChangeDetection=true', (done: DoneFn) => {
       doc = getDOM().supportsDOMEvents ? document : getDOM().createHtmlDocument();
-      zone = new NgZone({shouldCoalesceRunChangeDetection: true});
+      zone = createNgZone({shouldCoalesceRunChangeDetection: true});
       runInInjectionContext(() => {
         domEventPlugin = new DomEventsPlugin(doc);
       });

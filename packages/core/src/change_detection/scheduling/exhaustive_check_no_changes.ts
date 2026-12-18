@@ -10,7 +10,7 @@ import {ApplicationRef} from '../../application/application_ref';
 import {ChangeDetectionSchedulerImpl} from './zoneless_scheduling_impl';
 import {inject} from '../../di/injector_compatibility';
 import {provideEnvironmentInitializer} from '../../di/provider_collection';
-import {NgZone} from '../../zone/ng_zone';
+import {INTERNAL_NG_ZONE} from '../../zone/ng_zone_token';
 
 import {ErrorHandler} from '../../error_handler';
 import {checkNoChangesInternal} from '../../render3/instructions/change_detection';
@@ -20,10 +20,10 @@ export function exhaustiveCheckNoChangesInterval(interval: number) {
     const applicationRef = inject(ApplicationRef);
     const errorHandler = inject(ErrorHandler);
     const scheduler = inject(ChangeDetectionSchedulerImpl);
-    const ngZone = inject(NgZone);
+    const ngZone = inject(INTERNAL_NG_ZONE);
 
     function scheduleCheckNoChanges() {
-      ngZone.runOutsideAngular(() => {
+      const schedule = () => {
         setTimeout(() => {
           if (applicationRef.destroyed) {
             return;
@@ -43,7 +43,12 @@ export function exhaustiveCheckNoChangesInterval(interval: number) {
 
           scheduleCheckNoChanges();
         }, interval);
-      });
+      };
+      if (ngZone !== null) {
+        ngZone.runOutsideAngular(schedule);
+      } else {
+        schedule();
+      }
     }
     scheduleCheckNoChanges();
   });

@@ -416,7 +416,9 @@ describe('bootstrap', () => {
         withBody('<my-app></my-app>', async () => {
           const TestModule = createComponentAndModule();
 
-          const ngModuleRef = await platformBrowser().bootstrapModule(TestModule);
+          const ngModuleRef = await platformBrowser().bootstrapModule(TestModule, {
+            applicationProviders: [provideZoneChangeDetection()],
+          });
           const ngZone = ngModuleRef.injector.get(NgZone);
 
           expect(ngZone.onError.observers.length).toBe(1);
