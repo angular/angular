@@ -199,7 +199,7 @@ export function getAngularDecorators(
   decorators: Decorator[],
   names: readonly string[],
   isCore: boolean,
-) {
+): Decorator[] {
   return decorators.filter((decorator) => {
     const name = isCore ? decorator.name : decorator.import?.name;
     if (name === undefined || !names.includes(name)) {

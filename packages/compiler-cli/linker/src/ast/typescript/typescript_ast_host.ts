@@ -32,7 +32,7 @@ export class TypeScriptAstHost implements AstHost<ts.Expression> {
     }
   }
 
-  isStringLiteral = ts.isStringLiteral;
+  isStringLiteral: typeof ts.isStringLiteral = ts.isStringLiteral;
 
   parseStringLiteral(str: ts.Expression): string {
     assert(str, this.isStringLiteral, 'a string literal');
@@ -43,7 +43,7 @@ export class TypeScriptAstHost implements AstHost<ts.Expression> {
     return node.kind === ts.SyntaxKind.NullKeyword;
   }
 
-  isNumericLiteral = ts.isNumericLiteral;
+  isNumericLiteral: typeof ts.isNumericLiteral = ts.isNumericLiteral;
 
   parseNumericLiteral(num: ts.Expression): number {
     assert(num, this.isNumericLiteral, 'a numeric literal');
@@ -64,7 +64,7 @@ export class TypeScriptAstHost implements AstHost<ts.Expression> {
     }
   }
 
-  isArrayLiteral = ts.isArrayLiteralExpression;
+  isArrayLiteral: typeof ts.isArrayLiteralExpression = ts.isArrayLiteralExpression;
 
   parseArrayLiteral(array: ts.Expression): ts.Expression[] {
     assert(array, this.isArrayLiteral, 'an array literal');
@@ -75,7 +75,7 @@ export class TypeScriptAstHost implements AstHost<ts.Expression> {
     });
   }
 
-  isObjectLiteral = ts.isObjectLiteralExpression;
+  isObjectLiteral: typeof ts.isObjectLiteralExpression = ts.isObjectLiteralExpression;
 
   parseObjectLiteral(obj: ts.Expression): Map<string, ts.Expression> {
     assert(obj, this.isObjectLiteral, 'an object literal');
@@ -130,7 +130,7 @@ export class TypeScriptAstHost implements AstHost<ts.Expression> {
     });
   }
 
-  isCallExpression = ts.isCallExpression;
+  isCallExpression: typeof ts.isCallExpression = ts.isCallExpression;
 
   parseCallee(call: ts.Expression): ts.Expression {
     assert(call, ts.isCallExpression, 'a call expression');

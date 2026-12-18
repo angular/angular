@@ -39,38 +39,38 @@ export class DelegatingCompilerHost implements Omit<
   RequiredDelegations<ExtendedTsCompilerHost>,
   'getSourceFile' | 'fileExists'
 > {
-  createHash;
-  directoryExists;
-  fileNameToModuleName;
-  getCancellationToken;
-  getCanonicalFileName;
-  getCurrentDirectory;
-  getDefaultLibFileName;
-  getDefaultLibLocation;
-  getDirectories;
-  getEnvironmentVariable;
-  getModifiedResourceFiles;
-  getNewLine;
-  getParsedCommandLine;
-  getSourceFileByPath;
-  readDirectory;
-  readFile;
-  readResource;
-  transformResource;
-  realpath;
-  resolveModuleNames;
-  resolveTypeReferenceDirectives;
-  resourceNameToFileName;
-  trace;
-  useCaseSensitiveFileNames;
-  writeFile;
-  getModuleResolutionCache;
-  hasInvalidatedResolutions;
-  resolveModuleNameLiterals;
-  resolveTypeReferenceDirectiveReferences;
+  createHash: ExtendedTsCompilerHost['createHash'];
+  directoryExists: ExtendedTsCompilerHost['directoryExists'];
+  fileNameToModuleName: ExtendedTsCompilerHost['fileNameToModuleName'];
+  getCancellationToken: ExtendedTsCompilerHost['getCancellationToken'];
+  getCanonicalFileName: ExtendedTsCompilerHost['getCanonicalFileName'];
+  getCurrentDirectory: ExtendedTsCompilerHost['getCurrentDirectory'];
+  getDefaultLibFileName: ExtendedTsCompilerHost['getDefaultLibFileName'];
+  getDefaultLibLocation: ExtendedTsCompilerHost['getDefaultLibLocation'];
+  getDirectories: ExtendedTsCompilerHost['getDirectories'];
+  getEnvironmentVariable: ExtendedTsCompilerHost['getEnvironmentVariable'];
+  getModifiedResourceFiles: ExtendedTsCompilerHost['getModifiedResourceFiles'];
+  getNewLine: ExtendedTsCompilerHost['getNewLine'];
+  getParsedCommandLine: ExtendedTsCompilerHost['getParsedCommandLine'];
+  getSourceFileByPath: ExtendedTsCompilerHost['getSourceFileByPath'];
+  readDirectory: ExtendedTsCompilerHost['readDirectory'];
+  readFile: ExtendedTsCompilerHost['readFile'];
+  readResource: ExtendedTsCompilerHost['readResource'];
+  transformResource: ExtendedTsCompilerHost['transformResource'];
+  realpath: ExtendedTsCompilerHost['realpath'];
+  resolveModuleNames: ExtendedTsCompilerHost['resolveModuleNames'];
+  resolveTypeReferenceDirectives: ExtendedTsCompilerHost['resolveTypeReferenceDirectives'];
+  resourceNameToFileName: ExtendedTsCompilerHost['resourceNameToFileName'];
+  trace: ExtendedTsCompilerHost['trace'];
+  useCaseSensitiveFileNames: ExtendedTsCompilerHost['useCaseSensitiveFileNames'];
+  writeFile: ExtendedTsCompilerHost['writeFile'];
+  getModuleResolutionCache: ExtendedTsCompilerHost['getModuleResolutionCache'];
+  hasInvalidatedResolutions: ExtendedTsCompilerHost['hasInvalidatedResolutions'];
+  resolveModuleNameLiterals: ExtendedTsCompilerHost['resolveModuleNameLiterals'];
+  resolveTypeReferenceDirectiveReferences: ExtendedTsCompilerHost['resolveTypeReferenceDirectiveReferences'];
 
   // jsDocParsingMode is not a method like the other elements above
-  get jsDocParsingMode() {
+  get jsDocParsingMode(): ts.JSDocParsingMode | undefined {
     return this.delegate.jsDocParsingMode;
   }
   set jsDocParsingMode(mode) {

@@ -215,7 +215,11 @@ export function watchMode(
   project: string,
   options: api.CompilerOptions,
   consoleError: (s: string) => void,
-) {
+): {
+  close: () => void;
+  ready: (cb: () => void) => void;
+  firstCompileResult: ReadonlyArray<ts.Diagnostic>;
+} {
   return performWatchCompilation(
     createPerformWatchHost(
       project,

@@ -50,7 +50,7 @@ export class BabelAstFactory implements AstFactory<
     }
   }
 
-  createArrayLiteral = t.arrayExpression;
+  createArrayLiteral: typeof t.arrayExpression = t.arrayExpression;
 
   createAssignment(
     target: t.Expression,
@@ -93,7 +93,7 @@ export class BabelAstFactory implements AstFactory<
     }
   }
 
-  createBlock = t.blockStatement;
+  createBlock: typeof t.blockStatement = t.blockStatement;
 
   createCallChain(
     callee: t.Expression,
@@ -120,7 +120,7 @@ export class BabelAstFactory implements AstFactory<
     return call;
   }
 
-  createConditional = t.conditionalExpression;
+  createConditional: typeof t.conditionalExpression = t.conditionalExpression;
 
   createElementAccess(expression: t.Expression, element: t.Expression): t.Expression {
     return t.memberExpression(expression, element, /* computed */ true);
@@ -139,7 +139,7 @@ export class BabelAstFactory implements AstFactory<
     );
   }
 
-  createExpressionStatement = t.expressionStatement;
+  createExpressionStatement: typeof t.expressionStatement = t.expressionStatement;
 
   createSpreadElement(expression: t.Expression): t.SpreadElement {
     return t.spreadElement(expression);
@@ -191,9 +191,9 @@ export class BabelAstFactory implements AstFactory<
     return this.attachReturnType(fn, returnType);
   }
 
-  createIdentifier = t.identifier;
+  createIdentifier: typeof t.identifier = t.identifier;
 
-  createIfStatement = t.ifStatement;
+  createIfStatement: typeof t.ifStatement = t.ifStatement;
 
   createDynamicImport(url: string | t.Expression): t.Expression {
     return t.importExpression(typeof url === 'string' ? t.stringLiteral(url) : url);
@@ -241,7 +241,7 @@ export class BabelAstFactory implements AstFactory<
     );
   }
 
-  createParenthesizedExpression = t.parenthesizedExpression;
+  createParenthesizedExpression: typeof t.parenthesizedExpression = t.parenthesizedExpression;
 
   createPropertyAccess(expression: t.Expression, propertyName: string): t.Expression {
     return t.memberExpression(expression, t.identifier(propertyName), /* computed */ false);
@@ -278,7 +278,7 @@ export class BabelAstFactory implements AstFactory<
     return t.templateLiteral(elements, template.expressions);
   }
 
-  createThrowStatement = t.throwStatement;
+  createThrowStatement: typeof t.throwStatement = t.throwStatement;
 
   createTypeOfExpression(expression: t.Expression): t.Expression {
     return t.unaryExpression('typeof', expression);

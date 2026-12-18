@@ -17,7 +17,7 @@ import {isNgpTestMode, normalizeNgpOutputFile} from '../../../src/ngtsc/testing'
  * @param fs The mock file-system where the files can be found.
  * @param emittedFiles The list of type declaration files to check.
  */
-export function checkTypeDeclarations(fs: FileSystem, emittedFiles: AbsoluteFsPath[]) {
+export function checkTypeDeclarations(fs: FileSystem, emittedFiles: AbsoluteFsPath[]): void {
   const emittedDeclarationFiles = emittedFiles.filter((file) => file.endsWith('.d.ts'));
   if (!emittedDeclarationFiles.length) {
     throw new Error('No type declarations emitted.');
@@ -67,6 +67,9 @@ export function checkTypeDeclarations(fs: FileSystem, emittedFiles: AbsoluteFsPa
  * @param file The path of the original type declaration file.
  * @returns The path of the reference type declaration file.
  */
-export function getReferenceFileForTypeDeclaration(fs: FileSystem, file: AbsoluteFsPath) {
+export function getReferenceFileForTypeDeclaration(
+  fs: FileSystem,
+  file: AbsoluteFsPath,
+): AbsoluteFsPath {
   return fs.join(fs.dirname(file), fs.basename(file, 'd.ts') + '.ref.d.ts');
 }

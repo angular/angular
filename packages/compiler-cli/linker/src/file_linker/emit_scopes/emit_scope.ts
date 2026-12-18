@@ -22,7 +22,7 @@ import {Translator} from '../translator';
  * This implementation will emit the definition and the constant statements separately.
  */
 export class EmitScope<TStatement, TExpression, TType> {
-  readonly constantPool = new ConstantPool();
+  readonly constantPool: ConstantPool = new ConstantPool();
 
   constructor(
     protected readonly ngImport: TExpression,

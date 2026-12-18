@@ -16,7 +16,10 @@ import * as path from 'path';
  * through the manifest because the runfiles are not symlinked and cannot be searched
  * within the real filesystem.
  */
-export function getAngularPackagesFromRunfiles() {
+export function getAngularPackagesFromRunfiles(): {
+  name: string;
+  pkgPath: string;
+}[] {
   // Path to the Bazel runfiles manifest if present. This file is present if runfiles are
   // not symlinked into the runfiles directory.
   const runfilesManifestPath = process.env['RUNFILES_MANIFEST_FILE'];
@@ -42,6 +45,6 @@ export function getAngularPackagesFromRunfiles() {
 }
 
 /** Resolves a file or directory from the Bazel runfiles. */
-export function resolveFromRunfiles(manifestPath: string) {
+export function resolveFromRunfiles(manifestPath: string): string {
   return path.resolve(process.env['JS_BINARY__RUNFILES']!, manifestPath);
 }

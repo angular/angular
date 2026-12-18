@@ -6,7 +6,7 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {TemplateTypeChecker} from './type_checker.js';
+import {TcbResult, TemplateTypeChecker} from './type_checker.js';
 import {HybridCompiler} from '../../src/hybrid_compiler.js';
 import {TsGoFacade} from './facade.js';
 import {getHover} from './hover.js';
@@ -71,7 +71,10 @@ export class LanguageService {
     );
   }
 
-  async getTcb(filePath: string, position: {line: number; character: number}) {
+  async getTcb(
+    filePath: string,
+    position: {line: number; character: number},
+  ): Promise<TcbResult | null> {
     await this.hybridCompiler.ensureReady();
     return this.templateTypeChecker.getTcb(filePath, position);
   }

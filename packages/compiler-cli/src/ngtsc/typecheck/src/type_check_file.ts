@@ -40,11 +40,11 @@ export class TypeCheckFile extends Environment {
   private nextTcbId = 1;
   private tcbStatements: string[] = [];
   private sourceContent: string = '';
-  get hasCopiedSource() {
+  get hasCopiedSource(): boolean {
     return this.copiedSourceOriginPath !== undefined;
   }
 
-  setCopiedSourceOrigin(sourceFile: ts.SourceFile) {
+  setCopiedSourceOrigin(sourceFile: ts.SourceFile): void {
     const originPath = absoluteFromSourceFile(sourceFile);
     if (this.copiedSourceOriginPath === originPath) {
       return;
@@ -58,7 +58,7 @@ export class TypeCheckFile extends Environment {
     );
   }
 
-  setSourceContent(text: string) {
+  setSourceContent(text: string): void {
     this.sourceContent = text;
   }
 

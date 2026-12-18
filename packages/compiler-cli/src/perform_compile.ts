@@ -76,7 +76,10 @@ export function readConfiguration(
   project: string,
   existingOptions?: api.CompilerOptions,
   host: ConfigurationHost = getFileSystem(),
-  extendedConfigCache = new Map<string, ts.ExtendedConfigCacheEntry>(),
+  extendedConfigCache: Map<string, ts.ExtendedConfigCacheEntry> = new Map<
+    string,
+    ts.ExtendedConfigCacheEntry
+  >(),
 ): ParsedConfiguration {
   try {
     const fs = getFileSystem();

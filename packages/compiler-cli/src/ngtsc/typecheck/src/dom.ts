@@ -24,7 +24,7 @@ import {makeTemplateDiagnostic} from '../diagnostics';
 
 import {TypeCheckSourceResolver} from './tcb_util';
 
-export const REGISTRY = new DomElementSchemaRegistry();
+export const REGISTRY: DomElementSchemaRegistry = new DomElementSchemaRegistry();
 const REMOVE_XHTML_REGEX = /^:xhtml:/;
 
 /**

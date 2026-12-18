@@ -164,7 +164,7 @@ export function resolveHostDirectives(
   requiresInline: boolean = false,
   content?: string,
   consumerPath?: string,
-  ancestors = new Set<string>(),
+  ancestors: Set<string> = new Set<string>(),
 ): TcbDirectiveMetadata[] {
   if (!resolvedHostDirectives || resolvedHostDirectives.length === 0) {
     return [];

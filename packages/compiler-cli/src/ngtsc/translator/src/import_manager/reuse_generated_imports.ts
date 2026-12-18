@@ -63,7 +63,7 @@ export function captureGeneratedImport(
   request: ImportRequest<ts.SourceFile>,
   tracker: ReuseGeneratedImportsTracker,
   referenceNode: ts.Identifier | [ts.Identifier, ts.Identifier],
-) {
+): void {
   tracker.directReuseCache.set(hashImportRequest(request), referenceNode);
 
   if (request.exportSymbolName === null && !Array.isArray(referenceNode)) {

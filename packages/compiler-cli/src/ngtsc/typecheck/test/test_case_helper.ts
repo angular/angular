@@ -55,7 +55,7 @@ export interface TestCase {
  * Diagnoses the given test case, by constructing the test TypeScript file
  * and running the type checker on it.
  */
-export function typeCheckDiagnose(c: TestCase, compilerOptions?: ts.CompilerOptions) {
+export function typeCheckDiagnose(c: TestCase, compilerOptions?: ts.CompilerOptions): void {
   const inputs = c.inputs ?? {};
   const outputs = c.outputs ?? {};
 

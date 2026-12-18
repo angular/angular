@@ -8,7 +8,14 @@
 
 import ts from 'typescript';
 
-import {EntryType, FunctionEntry, FunctionSignatureMetadata, ParameterEntry} from './entities';
+import {
+  EntryType,
+  FunctionEntry,
+  FunctionSignatureMetadata,
+  JsDocTagEntry,
+  GenericEntry,
+  ParameterEntry,
+} from './entities';
 import {extractGenerics} from './generics_extractor';
 import {extractJsDocDescription, extractJsDocTags, extractRawJsDoc} from './jsdoc_extractor';
 import {extractResolvedTypeString} from './type_extractor';
@@ -161,7 +168,22 @@ function filterSignatureDeclarations(signatures: readonly ts.Signature[]) {
   return result;
 }
 
-export function extractCallSignatures(name: string, typeChecker: ts.TypeChecker, type: ts.Type) {
+export function extractCallSignatures(
+  name: string,
+  typeChecker: ts.TypeChecker,
+  type: ts.Type,
+): {
+  name: string;
+  entryType: EntryType;
+  description: string;
+  generics: GenericEntry[];
+  isNewType: boolean;
+  jsdocTags: JsDocTagEntry[];
+  params: ParameterEntry[];
+  rawComment: string;
+  returnType: string;
+  returnDescription: string | undefined;
+}[] {
   return filterSignatureDeclarations(type.getCallSignatures()).map(({decl, signature}) => {
     const jsdocTags = extractJsDocTags(decl);
     return {

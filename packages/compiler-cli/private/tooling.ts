@@ -26,7 +26,11 @@ export const GLOBAL_DEFS_FOR_TERSER = {
   ngI18nClosureMode: false,
 };
 
-export const GLOBAL_DEFS_FOR_TERSER_WITH_AOT = {
+export const GLOBAL_DEFS_FOR_TERSER_WITH_AOT: {
+  ngDevMode: boolean;
+  ngI18nClosureMode: boolean;
+  ngJitMode: boolean;
+} = {
   ...GLOBAL_DEFS_FOR_TERSER,
   ngJitMode: false,
 };

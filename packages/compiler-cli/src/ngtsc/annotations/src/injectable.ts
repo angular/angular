@@ -90,7 +90,7 @@ export class InjectableDecoratorHandler implements DecoratorHandler<
     private errorOnDuplicateProv = true,
   ) {}
 
-  readonly precedence = HandlerPrecedence.SHARED;
+  readonly precedence: HandlerPrecedence.SHARED = HandlerPrecedence.SHARED;
   readonly name = 'InjectableDecoratorHandler';
 
   detect(

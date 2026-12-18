@@ -63,7 +63,7 @@ export class TestFileManager {
     return this.cursorOffset;
   }
 
-  setCursorOffset(offset: number | undefined) {
+  setCursorOffset(offset: number | undefined): void {
     this.cursorOffset = offset;
   }
 
@@ -71,7 +71,7 @@ export class TestFileManager {
     delete this.virtualFiles[this.normalize(filePath)];
   }
 
-  async cleanup() {
+  async cleanup(): Promise<void> {
     for (const f of this.files) {
       await fs.rm(f, {force: true});
       await this.removeEmptyParents(path.dirname(f));

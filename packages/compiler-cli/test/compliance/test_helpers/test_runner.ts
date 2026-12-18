@@ -55,7 +55,7 @@ export function runTests(
     skipMappingChecks?: boolean;
     checkErrorsOnly?: boolean;
   } = {},
-) {
+): void {
   describe(`compliance tests (${type})`, () => {
     let counter = 0;
     for (const test of getAllComplianceTests()) {

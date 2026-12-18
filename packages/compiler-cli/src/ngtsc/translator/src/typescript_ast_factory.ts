@@ -101,9 +101,12 @@ export class TypeScriptAstFactory implements AstFactory<ts.Statement, ts.Express
 
   constructor(private annotateForClosureCompiler: boolean) {}
 
-  attachComments = attachComments;
+  attachComments: typeof attachComments = attachComments;
 
-  createArrayLiteral = ts.factory.createArrayLiteralExpression;
+  createArrayLiteral: (
+    elements?: readonly ts.Expression[],
+    multiLine?: boolean,
+  ) => ts.ArrayLiteralExpression = ts.factory.createArrayLiteralExpression;
 
   createAssignment(
     target: ts.Expression,
@@ -178,7 +181,10 @@ export class TypeScriptAstFactory implements AstFactory<ts.Statement, ts.Express
     );
   }
 
-  createElementAccess = ts.factory.createElementAccessExpression;
+  createElementAccess: (
+    expression: ts.Expression,
+    index: number | ts.Expression,
+  ) => ts.ElementAccessExpression = ts.factory.createElementAccessExpression;
 
   createElementAccessChain(
     expression: ts.Expression,
@@ -192,9 +198,10 @@ export class TypeScriptAstFactory implements AstFactory<ts.Statement, ts.Express
     );
   }
 
-  createExpressionStatement = ts.factory.createExpressionStatement;
+  createExpressionStatement: (expression: ts.Expression) => ts.ExpressionStatement =
+    ts.factory.createExpressionStatement;
 
-  createDynamicImport(url: string | ts.Expression) {
+  createDynamicImport(url: string | ts.Expression): ts.CallExpression {
     return ts.factory.createCallExpression(
       ts.factory.createToken(ts.SyntaxKind.ImportKeyword) as ts.ImportExpression,
       /* type */ undefined,
@@ -271,7 +278,7 @@ export class TypeScriptAstFactory implements AstFactory<ts.Statement, ts.Express
     );
   }
 
-  createIdentifier = ts.factory.createIdentifier;
+  createIdentifier: (text: string) => ts.Identifier = ts.factory.createIdentifier;
 
   createIfStatement(
     condition: ts.Expression,
@@ -320,9 +327,13 @@ export class TypeScriptAstFactory implements AstFactory<ts.Statement, ts.Express
     );
   }
 
-  createParenthesizedExpression = ts.factory.createParenthesizedExpression;
+  createParenthesizedExpression: (expression: ts.Expression) => ts.ParenthesizedExpression =
+    ts.factory.createParenthesizedExpression;
 
-  createPropertyAccess = ts.factory.createPropertyAccessExpression;
+  createPropertyAccess: (
+    expression: ts.Expression,
+    name: string | ts.MemberName,
+  ) => ts.PropertyAccessExpression = ts.factory.createPropertyAccessExpression;
 
   createPropertyAccessChain(
     expression: ts.Expression,
@@ -336,7 +347,8 @@ export class TypeScriptAstFactory implements AstFactory<ts.Statement, ts.Express
     );
   }
 
-  createSpreadElement = ts.factory.createSpreadElement;
+  createSpreadElement: (expression: ts.Expression) => ts.SpreadElement =
+    ts.factory.createSpreadElement;
 
   createReturnStatement(expression: ts.Expression | null): ts.Statement {
     return ts.factory.createReturnStatement(expression ?? undefined);
@@ -390,11 +402,14 @@ export class TypeScriptAstFactory implements AstFactory<ts.Statement, ts.Express
     return templateLiteral;
   }
 
-  createThrowStatement = ts.factory.createThrowStatement;
+  createThrowStatement: (expression: ts.Expression) => ts.ThrowStatement =
+    ts.factory.createThrowStatement;
 
-  createTypeOfExpression = ts.factory.createTypeOfExpression;
+  createTypeOfExpression: (expression: ts.Expression) => ts.TypeOfExpression =
+    ts.factory.createTypeOfExpression;
 
-  createVoidExpression = ts.factory.createVoidExpression;
+  createVoidExpression: (expression: ts.Expression) => ts.VoidExpression =
+    ts.factory.createVoidExpression;
 
   createUnaryExpression(
     operator: UnaryOperator,

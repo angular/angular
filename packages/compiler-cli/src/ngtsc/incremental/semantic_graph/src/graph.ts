@@ -50,7 +50,10 @@ class OpaqueSymbol extends SemanticSymbol {
  * The semantic dependency graph of a single compilation.
  */
 export class SemanticDepGraph {
-  readonly files = new Map<AbsoluteFsPath, Map<string, SemanticSymbol>>();
+  readonly files: Map<AbsoluteFsPath, Map<string, SemanticSymbol>> = new Map<
+    AbsoluteFsPath,
+    Map<string, SemanticSymbol>
+  >();
 
   // Note: the explicit type annotation is used to work around a CI failure on Windows:
   // error TS2742: The inferred type of 'symbolByDecl' cannot be named without a reference to

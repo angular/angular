@@ -297,7 +297,7 @@ export class NgModuleDecoratorHandler implements DecoratorHandler<
     private readonly emitDeclarationOnly: boolean,
   ) {}
 
-  readonly precedence = HandlerPrecedence.PRIMARY;
+  readonly precedence: HandlerPrecedence.PRIMARY = HandlerPrecedence.PRIMARY;
   readonly name = 'NgModuleDecoratorHandler';
 
   detect(

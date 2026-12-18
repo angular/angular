@@ -1710,6 +1710,20 @@ export function createNgpBoundTemplate(
   };
 }
 
+export interface NgpTestCompiler {
+  getOptionDiagnostics(): ts.Diagnostic[];
+  getDiagnosticsForFile(file: ts.SourceFile): ts.Diagnostic[];
+  getComponentsWithTemplateFile(templateFilePath: string): ReadonlySet<DeclarationNode>;
+  getComponentsWithStyleFile(styleFilePath: string): ReadonlySet<DeclarationNode>;
+  getDirectiveResources(decl: DeclarationNode): {
+    template: {path: AbsoluteFsPath; expression: ts.Expression} | null;
+    styles: Set<{path: AbsoluteFsPath; expression: ts.Expression}>;
+    hostBindings: Set<unknown>;
+  } | null;
+  getResourceDependencies(file: ts.SourceFile): string[];
+  applyResourceChange(): any;
+}
+
 /**
  * Creates an NGP-backed compiler instance for `NgCompiler` core unit tests (`compiler_spec.ts`).
  */
@@ -1718,7 +1732,7 @@ export function createNgpTestCompiler(
   inputFiles: readonly string[],
   options: CompilerOptions,
   program: ts.Program,
-) {
+): NgpTestCompiler {
   let currentResult!: NgpCompilationResult;
   const metadataByFile = new Map<
     AbsoluteFsPath,

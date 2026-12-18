@@ -21,7 +21,13 @@ import {
  * The list of known control flow directives present in the `CommonModule`,
  * and their corresponding imports.
  */
-export const KNOWN_CONTROL_FLOW_DIRECTIVES = new Map([
+export const KNOWN_CONTROL_FLOW_DIRECTIVES: Map<
+  string,
+  {
+    directive: string;
+    builtIn: string;
+  }
+> = new Map([
   ['ngIf', {directive: 'NgIf', builtIn: '@if'}],
   ['ngFor', {directive: 'NgFor', builtIn: '@for'}],
   ['ngSwitchCase', {directive: 'NgSwitchCase', builtIn: '@switch with @case'}],

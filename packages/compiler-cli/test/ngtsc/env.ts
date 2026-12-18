@@ -134,13 +134,13 @@ export class NgtscTestEnvironment {
     return env;
   }
 
-  assertExists(fileName: string) {
+  assertExists(fileName: string): void {
     if (!this.fs.exists(this.fs.resolve(this.outDir, fileName))) {
       throw new Error(`Expected ${fileName} to be emitted (outDir: ${this.outDir})`);
     }
   }
 
-  assertDoesNotExist(fileName: string) {
+  assertDoesNotExist(fileName: string): void {
     if (this.fs.exists(this.fs.resolve(this.outDir, fileName))) {
       throw new Error(`Did not expect ${fileName} to be emitted (outDir: ${this.outDir})`);
     }
@@ -218,7 +218,7 @@ export class NgtscTestEnvironment {
    * Older versions of the CLI do not provide the `CompilerHost.getModifiedResourceFiles()` method.
    * This results in the `changedResources` set being `null`.
    */
-  simulateLegacyCLICompilerHost() {
+  simulateLegacyCLICompilerHost(): void {
     this.changedResources = null;
   }
 
@@ -235,7 +235,7 @@ export class NgtscTestEnvironment {
     return writtenFiles;
   }
 
-  write(fileName: string, content: string) {
+  write(fileName: string, content: string): void {
     const absFilePath = this.fs.resolve(this.basePath, fileName);
     if (this.multiCompileHostExt !== null) {
       this.multiCompileHostExt.invalidate(absFilePath);

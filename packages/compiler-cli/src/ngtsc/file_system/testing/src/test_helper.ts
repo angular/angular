@@ -105,7 +105,7 @@ runInEachFileSystem.windows = (callback: (os: string) => void) =>
   runInFileSystem(FS_WINDOWS, callback, true);
 
 let mockFileSystemLocked = false;
-export function lockMockFileSystem() {
+export function lockMockFileSystem(): void {
   mockFileSystemLocked = true;
 }
 

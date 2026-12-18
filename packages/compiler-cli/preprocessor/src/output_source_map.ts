@@ -125,8 +125,8 @@ export class OutputSourceMapBuilder {
   appendLeft(
     position: number,
     text: string,
-    snippets = this.printer.takePendingSnippets(),
-    fallbackOffset = position,
+    snippets: PrintedSnippet[] = this.printer.takePendingSnippets(),
+    fallbackOffset: number = position,
   ): void {
     this.s.appendLeft(position, text);
     this.record(position, 'left', text, snippets, fallbackOffset);
@@ -135,8 +135,8 @@ export class OutputSourceMapBuilder {
   appendRight(
     position: number,
     text: string,
-    snippets = this.printer.takePendingSnippets(),
-    fallbackOffset = position,
+    snippets: PrintedSnippet[] = this.printer.takePendingSnippets(),
+    fallbackOffset: number = position,
   ): void {
     this.s.appendRight(position, text);
     this.record(position, 'right', text, snippets, fallbackOffset);

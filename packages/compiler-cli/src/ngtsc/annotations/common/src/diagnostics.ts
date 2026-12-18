@@ -205,7 +205,7 @@ export function validateHostDirectives(
   origin: ts.Expression,
   hostDirectives: HostDirectiveMeta[],
   metaReader: MetadataReader,
-) {
+): ts.DiagnosticWithLocation[] {
   const diagnostics: ts.DiagnosticWithLocation[] = [];
 
   for (const current of hostDirectives) {

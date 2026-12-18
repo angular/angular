@@ -55,7 +55,7 @@ const DEPRECATED_DIAGNOSTICS: string[] = [
   ExtendedTemplateDiagnosticName.UNINVOKED_FUNCTION_IN_TEXT_INTERPOLATION,
 ];
 
-export const SUPPORTED_DIAGNOSTIC_NAMES = new Set<string>([
+export const SUPPORTED_DIAGNOSTIC_NAMES: Set<string> = new Set<string>([
   ExtendedTemplateDiagnosticName.CONTROL_FLOW_PREVENTING_CONTENT_PROJECTION,
   ExtendedTemplateDiagnosticName.UNUSED_STANDALONE_IMPORTS,
   ...ALL_DIAGNOSTIC_FACTORIES.map((factory) => factory.name),

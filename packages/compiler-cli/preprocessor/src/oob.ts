@@ -89,11 +89,11 @@ export class OutOfBandDiagnosticRecorderImpl implements OutOfBandDiagnosticRecor
     message: string,
     span: AbsoluteSourceSpan,
     code: number = GENERIC_TEMPLATE_ERROR_CODE,
-  ) {
+  ): void {
     this.pushDiagnostic(id, message, span, OutOfBandDiagnosticCategory.Error, code);
   }
 
-  missingReferenceTarget(id: TypeCheckId, ref: TmplAstReference) {
+  missingReferenceTarget(id: TypeCheckId, ref: TmplAstReference): void {
     this.pushDiagnostic(
       id,
       `No directive found with exportAs '${ref.value.trim()}'.`,
@@ -103,7 +103,7 @@ export class OutOfBandDiagnosticRecorderImpl implements OutOfBandDiagnosticRecor
     );
   }
 
-  missingPipe(id: TypeCheckId, ast: BindingPipe) {
+  missingPipe(id: TypeCheckId, ast: BindingPipe): void {
     if (this.recordedPipes.has(ast)) {
       return;
     }
@@ -123,7 +123,7 @@ export class OutOfBandDiagnosticRecorderImpl implements OutOfBandDiagnosticRecor
     ast: BindingPipe,
     currentBlockName: string | null = null,
     declaredBlocks: string[] | null = null,
-  ) {
+  ): void {
     if (this.recordedPipes.has(ast)) {
       return;
     }
@@ -158,7 +158,7 @@ export class OutOfBandDiagnosticRecorderImpl implements OutOfBandDiagnosticRecor
     dirMeta?: TcbDirectiveMetadata,
     currentBlockName: string | null = null,
     declaredBlocks: string[] | null = null,
-  ) {
+  ): void {
     const elementName =
       element instanceof TmplAstElement ? element.name : (element.tagName ?? 'ng-template');
     const kind = dirMeta?.isComponent ? 'Component' : 'Directive';
@@ -192,7 +192,11 @@ export class OutOfBandDiagnosticRecorderImpl implements OutOfBandDiagnosticRecor
     );
   }
 
-  duplicateTemplateVar(id: TypeCheckId, variable: TmplAstVariable, firstDecl: TmplAstVariable) {
+  duplicateTemplateVar(
+    id: TypeCheckId,
+    variable: TmplAstVariable,
+    firstDecl: TmplAstVariable,
+  ): void {
     this.pushDiagnostic(
       id,
       `Cannot redeclare variable '${variable.name}' as it was previously declared elsewhere for the same template.`,
@@ -209,7 +213,7 @@ export class OutOfBandDiagnosticRecorderImpl implements OutOfBandDiagnosticRecor
     );
   }
 
-  suboptimalTypeInference(id: TypeCheckId, variables: TmplAstVariable[]) {
+  suboptimalTypeInference(id: TypeCheckId, variables: TmplAstVariable[]): void {
     let diagnosticVar: TmplAstVariable | null = null;
     for (const variable of variables) {
       if (diagnosticVar === null || variable.value === '' || variable.value === '$implicit') {
@@ -241,7 +245,7 @@ export class OutOfBandDiagnosticRecorderImpl implements OutOfBandDiagnosticRecor
     output: TmplAstBoundEvent,
     inputConsumer: Pick<TcbDirectiveMetadata, 'name' | 'isComponent' | 'ref'>,
     outputConsumer: Pick<TcbDirectiveMetadata, 'name' | 'isComponent' | 'ref'> | TmplAstElement,
-  ) {
+  ): void {
     const relatedInformation: DiagnosticRelatedInformation[] = [];
 
     if (inputConsumer.ref.nodeNameSpan && inputConsumer.ref.nodeFilePath) {
@@ -290,7 +294,7 @@ export class OutOfBandDiagnosticRecorderImpl implements OutOfBandDiagnosticRecor
     directiveName: string,
     isComponent: boolean,
     inputAliases: string[],
-  ) {
+  ): void {
     const aliasString = inputAliases.map((n) => `'${n}'`).join(', ');
     const type = isComponent ? 'component' : 'directive';
 
@@ -303,7 +307,11 @@ export class OutOfBandDiagnosticRecorderImpl implements OutOfBandDiagnosticRecor
     );
   }
 
-  illegalForLoopTrackAccess(id: TypeCheckId, block: TmplAstForLoopBlock, access: PropertyRead) {
+  illegalForLoopTrackAccess(
+    id: TypeCheckId,
+    block: TmplAstForLoopBlock,
+    access: PropertyRead,
+  ): void {
     const messageVars = [
       block.item,
       ...(block.contextVariables || []).filter((v) => v.value === '$index'),
@@ -326,7 +334,7 @@ export class OutOfBandDiagnosticRecorderImpl implements OutOfBandDiagnosticRecor
       | TmplAstHoverDeferredTrigger
       | TmplAstInteractionDeferredTrigger
       | TmplAstViewportDeferredTrigger,
-  ) {
+  ): void {
     if (trigger.reference === null) {
       this.pushDiagnostic(
         id,
@@ -362,7 +370,7 @@ export class OutOfBandDiagnosticRecorderImpl implements OutOfBandDiagnosticRecor
       | TmplAstForLoopBlockEmpty
       | TmplAstBoundaryBlock,
     preservesWhitespaces: boolean,
-  ) {
+  ): void {
     const blockName = controlFlowNode?.nameSpan?.toString().trim() || 'block';
     let msg =
       `Node matches the "${selector}" slot of the "${componentName}" component, but will not be projected into the specific slot because the surrounding ${blockName} has more than one node at its root. To project the node in the right slot, you can:\n\n` +
@@ -384,7 +392,7 @@ export class OutOfBandDiagnosticRecorderImpl implements OutOfBandDiagnosticRecor
     );
   }
 
-  illegalWriteToLetDeclaration(id: TypeCheckId, node: AST, target: TmplAstLetDeclaration) {
+  illegalWriteToLetDeclaration(id: TypeCheckId, node: AST, target: TmplAstLetDeclaration): void {
     this.pushDiagnostic(
       id,
       `Cannot assign to @let declaration '${target.name}'.`,
@@ -394,7 +402,11 @@ export class OutOfBandDiagnosticRecorderImpl implements OutOfBandDiagnosticRecor
     );
   }
 
-  letUsedBeforeDefinition(id: TypeCheckId, node: PropertyRead, target: TmplAstLetDeclaration) {
+  letUsedBeforeDefinition(
+    id: TypeCheckId,
+    node: PropertyRead,
+    target: TmplAstLetDeclaration,
+  ): void {
     this.pushDiagnostic(
       id,
       `Cannot read @let declaration '${target.name}' before it has been defined.`,
@@ -404,7 +416,7 @@ export class OutOfBandDiagnosticRecorderImpl implements OutOfBandDiagnosticRecor
     );
   }
 
-  conflictingDeclaration(id: TypeCheckId, decl: TmplAstLetDeclaration) {
+  conflictingDeclaration(id: TypeCheckId, decl: TmplAstLetDeclaration): void {
     this.pushDiagnostic(
       id,
       `Cannot declare @let called '${decl.name}' as there is another symbol in the template with the same name.`,
@@ -420,7 +432,7 @@ export class OutOfBandDiagnosticRecorderImpl implements OutOfBandDiagnosticRecor
       | TmplAstHoverDeferredTrigger
       | TmplAstInteractionDeferredTrigger
       | TmplAstViewportDeferredTrigger,
-  ) {
+  ): void {
     this.pushDiagnostic(
       id,
       'Trigger with no target can only be placed on an @defer that has a @placeholder block',
@@ -436,7 +448,7 @@ export class OutOfBandDiagnosticRecorderImpl implements OutOfBandDiagnosticRecor
       | TmplAstHoverDeferredTrigger
       | TmplAstInteractionDeferredTrigger
       | TmplAstViewportDeferredTrigger,
-  ) {
+  ): void {
     this.pushDiagnostic(
       id,
       'Trigger with no target can only be placed on an @defer that has a ' +
@@ -447,7 +459,10 @@ export class OutOfBandDiagnosticRecorderImpl implements OutOfBandDiagnosticRecor
     );
   }
 
-  formFieldUnsupportedBinding(id: TypeCheckId, node: TmplAstBoundAttribute | TmplAstTextAttribute) {
+  formFieldUnsupportedBinding(
+    id: TypeCheckId,
+    node: TmplAstBoundAttribute | TmplAstTextAttribute,
+  ): void {
     let message: string;
 
     if (node instanceof TmplAstBoundAttribute) {
@@ -478,7 +493,11 @@ export class OutOfBandDiagnosticRecorderImpl implements OutOfBandDiagnosticRecor
     );
   }
 
-  multipleMatchingComponents(id: TypeCheckId, element: TmplAstElement, componentNames: string[]) {
+  multipleMatchingComponents(
+    id: TypeCheckId,
+    element: TmplAstElement,
+    componentNames: string[],
+  ): void {
     const names = componentNames.map((n: string) => `'${n}'`).join(', ');
     this.pushDiagnostic(
       id,

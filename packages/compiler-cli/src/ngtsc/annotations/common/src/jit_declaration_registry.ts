@@ -13,5 +13,5 @@ import {ClassDeclaration} from '../../../reflection';
  * marked for JIT compilation and are skipping compilation by trait handlers.
  */
 export class JitDeclarationRegistry {
-  jitDeclarations = new Set<ClassDeclaration>();
+  jitDeclarations: Set<ClassDeclaration> = new Set<ClassDeclaration>();
 }

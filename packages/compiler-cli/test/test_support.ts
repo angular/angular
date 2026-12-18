@@ -118,7 +118,7 @@ function createTestSupportFor(basePath: string) {
   }
 }
 
-export function setupBazelTo(tmpDirPath: string) {
+export function setupBazelTo(tmpDirPath: string): void {
   const nodeModulesPath = path.join(tmpDirPath, 'node_modules');
   const angularDirectory = path.join(nodeModulesPath, '@angular');
 
@@ -154,14 +154,17 @@ export function setup(): TestSupport {
   return createTestSupportFor(tmpDirPath);
 }
 
-export function expectNoDiagnostics(options: ng.CompilerOptions, diags: readonly ts.Diagnostic[]) {
+export function expectNoDiagnostics(
+  options: ng.CompilerOptions,
+  diags: readonly ts.Diagnostic[],
+): void {
   const errorDiags = diags.filter((d) => d.category !== ts.DiagnosticCategory.Message);
   if (errorDiags.length) {
     throw new Error(`Expected no diagnostics: ${ng.formatDiagnostics(errorDiags)}`);
   }
 }
 
-export function expectNoDiagnosticsInProgram(options: ng.CompilerOptions, p: ng.Program) {
+export function expectNoDiagnosticsInProgram(options: ng.CompilerOptions, p: ng.Program): void {
   expectNoDiagnostics(options, [
     ...p.getNgStructuralDiagnostics(),
     ...p.getTsSemanticDiagnostics(),
