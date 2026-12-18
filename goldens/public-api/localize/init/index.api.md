@@ -5,10 +5,6 @@
 ```ts
 
 // @public
-const $localize_2: LocalizeFn;
-export { $localize_2 as $localize }
-
-// @public
 export interface LocalizeFn {
     // (undocumented)
     (messageParts: TemplateStringsArray, ...expressions: readonly any[]): string;
