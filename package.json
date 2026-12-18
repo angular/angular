@@ -148,7 +148,7 @@
     "cldrjs": "0.5.5",
     "conventional-changelog": "^8.0.0",
     "cypress": "16.6.0",
-    "firebase-tools": "^15.0.0",
+    "firebase-tools": "^16.0.0",
     "get-tsconfig": "^4.10.1",
     "husky": "9.1.7",
     "karma-coverage": "^2.2.1",
