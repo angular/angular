@@ -13,7 +13,10 @@ import {PerfLogEvent, PerfLogFeatures, WebDriverExtension} from '../web_driver_e
 
 @Injectable()
 export class FirefoxDriverExtension extends WebDriverExtension {
-  static PROVIDERS = [{provide: FirefoxDriverExtension, deps: [WebDriverAdapter]}];
+  static PROVIDERS: {
+    provide: typeof FirefoxDriverExtension;
+    deps: (typeof WebDriverAdapter)[];
+  }[] = [{provide: FirefoxDriverExtension, deps: [WebDriverAdapter]}];
 
   private _profilerStarted: boolean;
 
@@ -22,7 +25,7 @@ export class FirefoxDriverExtension extends WebDriverExtension {
     this._profilerStarted = false;
   }
 
-  override gc() {
+  override gc(): Promise<any> {
     return this._driver.executeScript('window.forceGC()');
   }
 

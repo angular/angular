@@ -6,7 +6,7 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {Inject, Injectable, InjectionToken} from '@angular/core';
+import {Inject, Injectable, InjectionToken, StaticProvider} from '@angular/core';
 
 import {MeasureValues} from '../measure_values';
 import {Reporter} from '../reporter';
@@ -19,13 +19,13 @@ import {COLUMN_WIDTH, defaultColumnWidth, TextReporterBase} from './text_reporte
  */
 @Injectable()
 export class ConsoleReporter extends Reporter {
-  static PRINT = new InjectionToken('ConsoleReporter.print');
-  static PROVIDERS = [
+  static PRINT: InjectionToken<unknown> = new InjectionToken('ConsoleReporter.print');
+  static PROVIDERS: StaticProvider[] = [
     {provide: ConsoleReporter, deps: [COLUMN_WIDTH, SampleDescription, ConsoleReporter.PRINT]},
     {provide: COLUMN_WIDTH, useValue: defaultColumnWidth},
     {
       provide: ConsoleReporter.PRINT,
-      useValue: function (v: any) {
+      useValue: function (v: any): void {
         // tslint:disable-next-line:no-console
         console.log(v);
       },

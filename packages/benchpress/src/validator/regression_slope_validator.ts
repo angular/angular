@@ -6,7 +6,7 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {Inject, Injectable, InjectionToken} from '@angular/core';
+import {Inject, Injectable, InjectionToken, StaticProvider} from '@angular/core';
 
 import {MeasureValues} from '../measure_values';
 import {Statistic} from '../statistic';
@@ -18,9 +18,11 @@ import {Validator} from '../validator';
  */
 @Injectable()
 export class RegressionSlopeValidator extends Validator {
-  static SAMPLE_SIZE = new InjectionToken('RegressionSlopeValidator.sampleSize');
-  static METRIC = new InjectionToken('RegressionSlopeValidator.metric');
-  static PROVIDERS = [
+  static SAMPLE_SIZE: InjectionToken<unknown> = new InjectionToken(
+    'RegressionSlopeValidator.sampleSize',
+  );
+  static METRIC: InjectionToken<unknown> = new InjectionToken('RegressionSlopeValidator.metric');
+  static PROVIDERS: StaticProvider[] = [
     {
       provide: RegressionSlopeValidator,
       deps: [RegressionSlopeValidator.SAMPLE_SIZE, RegressionSlopeValidator.METRIC],

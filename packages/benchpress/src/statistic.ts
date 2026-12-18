@@ -7,17 +7,17 @@
  */
 
 export class Statistic {
-  static calculateCoefficientOfVariation(sample: number[], mean: number) {
+  static calculateCoefficientOfVariation(sample: number[], mean: number): number {
     return (Statistic.calculateStandardDeviation(sample, mean) / mean) * 100;
   }
 
-  static calculateMean(samples: number[]) {
+  static calculateMean(samples: number[]): number {
     let total = 0;
     samples.forEach((x) => (total += x));
     return total / samples.length;
   }
 
-  static calculateStandardDeviation(samples: number[], mean: number) {
+  static calculateStandardDeviation(samples: number[], mean: number): number {
     let deviation = 0;
     samples.forEach((x) => (deviation += Math.pow(x - mean, 2)));
     deviation = deviation / samples.length;
@@ -30,7 +30,7 @@ export class Statistic {
     xMean: number,
     yValues: number[],
     yMean: number,
-  ) {
+  ): number {
     // See https://en.wikipedia.org/wiki/Simple_linear_regression
     let dividendSum = 0;
     let divisorSum = 0;

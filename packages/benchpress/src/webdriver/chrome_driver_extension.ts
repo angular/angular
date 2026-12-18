@@ -58,7 +58,7 @@ export class ChromeDriverExtension extends WebDriverExtension {
     return parseInt(v, 10);
   }
 
-  override gc() {
+  override gc(): Promise<any> {
     return this.driver.executeScript('window.gc()');
   }
 

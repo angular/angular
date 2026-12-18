@@ -9,11 +9,11 @@
 import {MeasureValues} from '../measure_values';
 import {Statistic} from '../statistic';
 
-export function formatNum(n: number) {
+export function formatNum(n: number): string {
   return n.toFixed(2);
 }
 
-export function sortedProps(obj: {[key: string]: any}) {
+export function sortedProps(obj: {[key: string]: any}): string[] {
   return Object.keys(obj).sort();
 }
 

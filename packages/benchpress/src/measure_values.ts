@@ -13,7 +13,13 @@ export class MeasureValues {
     public values: {[key: string]: any},
   ) {}
 
-  toJson() {
+  toJson(): {
+    timeStamp: string;
+    runIndex: number;
+    values: {
+      [key: string]: any;
+    };
+  } {
     return {
       'timeStamp': this.timeStamp.toJSON(),
       'runIndex': this.runIndex,

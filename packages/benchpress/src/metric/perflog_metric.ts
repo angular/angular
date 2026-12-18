@@ -6,7 +6,7 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {Inject, Injectable, InjectionToken} from '@angular/core';
+import {Inject, Injectable, InjectionToken, StaticProvider} from '@angular/core';
 
 import {Options} from '../common_options';
 import {Metric} from '../metric';
@@ -17,9 +17,11 @@ import {PerfLogEvent, PerfLogFeatures, WebDriverExtension} from '../web_driver_e
  */
 @Injectable()
 export class PerflogMetric extends Metric {
-  static SET_TIMEOUT = new InjectionToken('PerflogMetric.setTimeout');
-  static IGNORE_NAVIGATION = new InjectionToken('PerflogMetric.ignoreNavigation');
-  static PROVIDERS = [
+  static SET_TIMEOUT: InjectionToken<unknown> = new InjectionToken('PerflogMetric.setTimeout');
+  static IGNORE_NAVIGATION: InjectionToken<unknown> = new InjectionToken(
+    'PerflogMetric.ignoreNavigation',
+  );
+  static PROVIDERS: StaticProvider[] = [
     {
       provide: PerflogMetric,
       deps: [
