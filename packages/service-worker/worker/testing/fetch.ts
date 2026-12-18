@@ -57,7 +57,7 @@ export class MockBody implements Body {
 }
 
 export class MockHeaders implements Headers {
-  map = new Map<string, string>();
+  map: Map<string, string> = new Map<string, string>();
 
   constructor(headers?: HeadersInit) {
     if (headers === undefined) {
@@ -73,7 +73,7 @@ export class MockHeaders implements Headers {
     }
   }
 
-  [Symbol.iterator]() {
+  [Symbol.iterator](): MapIterator<[string, string]> {
     return this.map[Symbol.iterator]();
   }
 
@@ -85,7 +85,7 @@ export class MockHeaders implements Headers {
     this.map.delete(name.toLowerCase());
   }
 
-  entries() {
+  entries(): MapIterator<[string, string]> {
     return this.map.entries();
   }
 
@@ -101,7 +101,7 @@ export class MockHeaders implements Headers {
     return this.map.has(name.toLowerCase());
   }
 
-  keys() {
+  keys(): MapIterator<string> {
     return this.map.keys();
   }
 
@@ -109,7 +109,7 @@ export class MockHeaders implements Headers {
     this.map.set(name.toLowerCase(), value);
   }
 
-  values() {
+  values(): MapIterator<string> {
     return this.map.values();
   }
 

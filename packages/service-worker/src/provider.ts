@@ -25,7 +25,7 @@ import {SwPush} from './push';
 import {SwUpdate} from './update';
 import {RuntimeErrorCode} from './errors';
 
-export const SCRIPT = new InjectionToken<string>(
+export const SCRIPT: InjectionToken<string> = new InjectionToken<string>(
   typeof ngDevMode !== 'undefined' && ngDevMode ? 'NGSW_REGISTER_SCRIPT' : '',
 );
 

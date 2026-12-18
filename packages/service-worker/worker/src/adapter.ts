@@ -44,7 +44,7 @@ export class Adapter<T extends CacheStorage = CacheStorage> {
   /**
    * Wrapper around the `Response` constructor.
    */
-  newResponse(body: any, init?: ResponseInit) {
+  newResponse(body: any, init?: ResponseInit): Response {
     return new Response(body, init);
   }
 
