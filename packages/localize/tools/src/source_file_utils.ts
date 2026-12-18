@@ -53,7 +53,7 @@ export function isNamedIdentifier(
  * @param identifier The identifier to check.
  * @publicApi used by CLI
  */
-export function isGlobalIdentifier(identifier: NodePath<t.Identifier>) {
+export function isGlobalIdentifier(identifier: NodePath<t.Identifier>): boolean {
   return !identifier.scope || !identifier.scope.hasBinding(identifier.node.name);
 }
 

@@ -30,7 +30,7 @@ export class BaseVisitor implements Visitor {
   visitComment(_comment: Comment, _context: any): any {}
   visitExpansion(_expansion: Expansion, _context: any): any {}
   visitExpansionCase(_expansionCase: ExpansionCase, _context: any): any {}
-  visitBlock(_block: Block, _context: any) {}
-  visitBlockParameter(_parameter: BlockParameter, _context: any) {}
-  visitLetDeclaration(_decl: LetDeclaration, _context: any) {}
+  visitBlock(_block: Block, _context: any): void {}
+  visitBlockParameter(_parameter: BlockParameter, _context: any): void {}
+  visitLetDeclaration(_decl: LetDeclaration, _context: any): void {}
 }

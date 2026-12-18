@@ -19,7 +19,7 @@ export class TranslationLoader {
     private fs: ReadonlyFileSystem,
     private translationParsers: TranslationParser<any>[],
     private duplicateTranslation: DiagnosticHandlingStrategy,
-    /** @deprecated */ private diagnostics?: Diagnostics,
+    /** @deprecated */ private diagnostics?: Diagnostics | undefined,
   ) {}
 
   /**

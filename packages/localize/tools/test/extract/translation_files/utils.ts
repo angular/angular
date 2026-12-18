@@ -8,7 +8,7 @@
 
 import {FormatOptions} from '../../../src/extract/translation_files/format_options';
 
-export function toAttributes(options: FormatOptions) {
+export function toAttributes(options: FormatOptions): string {
   let result = '';
   for (const option in options) {
     result += ` ${option}="${options[option]}"`;

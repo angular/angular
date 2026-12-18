@@ -19,21 +19,21 @@ export type DiagnosticHandlingStrategy = 'error' | 'warning' | 'ignore';
  */
 export class Diagnostics {
   readonly messages: {type: 'warning' | 'error'; message: string}[] = [];
-  get hasErrors() {
+  get hasErrors(): boolean {
     return this.messages.some((m) => m.type === 'error');
   }
-  add(type: DiagnosticHandlingStrategy, message: string) {
+  add(type: DiagnosticHandlingStrategy, message: string): void {
     if (type !== 'ignore') {
       this.messages.push({type, message});
     }
   }
-  warn(message: string) {
+  warn(message: string): void {
     this.messages.push({type: 'warning', message});
   }
-  error(message: string) {
+  error(message: string): void {
     this.messages.push({type: 'error', message});
   }
-  merge(other: Diagnostics) {
+  merge(other: Diagnostics): void {
     this.messages.push(...other.messages);
   }
   formatDiagnostics(message: string): string {

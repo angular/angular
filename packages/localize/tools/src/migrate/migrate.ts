@@ -12,7 +12,7 @@ export type MigrationMapping = {
 };
 
 /** Migrates the legacy message IDs within a single file. */
-export function migrateFile(sourceCode: string, mapping: MigrationMapping) {
+export function migrateFile(sourceCode: string, mapping: MigrationMapping): string {
   const legacyIds = Object.keys(mapping);
 
   for (const legacyId of legacyIds) {

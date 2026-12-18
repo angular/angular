@@ -16,7 +16,11 @@ export type ValidOptions = ValidOption[];
  * @param validOptions An array of valid options and their allowed values.
  * @param options The options to be validated.
  */
-export function validateOptions(name: string, validOptions: ValidOptions, options: FormatOptions) {
+export function validateOptions(
+  name: string,
+  validOptions: ValidOptions,
+  options: FormatOptions,
+): void {
   const validOptionsMap = new Map<ValidOption[0], ValidOption[1]>(validOptions);
   for (const option in options) {
     if (!validOptionsMap.has(option)) {
