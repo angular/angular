@@ -424,6 +424,42 @@ describe('jit: true Angular member and constructor parameter decorator downlevel
       ),
     ).toEqual([]);
   });
+
+  it('reports NG1050 when a jit: true component combines @Input with input()', async () => {
+    for (const optimize of [true, false]) {
+      const outputs = await compileFiles(
+        {
+          '/test.ts': `
+            import {Component, Input, input} from '@angular/core';
+
+            @Component({
+              selector: 'bad-jit-cmp',
+              template: '',
+              jit: true,
+            })
+            export class BadJitCmp {
+              @Input() label = input<string>();
+            }
+          `,
+        },
+        {optimize},
+      );
+
+      const diagFile = outputs.get('/tsconfig.ngdiag.json');
+      expect(diagFile).withContext(`optimize=${optimize}`).toBeDefined();
+      const parsed = JSON.parse(diagFile!) as {
+        diagnostics: Array<{code: number; messageText: string}>;
+      };
+      expect(parsed.diagnostics.map((d) => ({code: d.code, messageText: d.messageText})))
+        .withContext(`optimize=${optimize}`)
+        .toEqual([
+          {
+            code: 1050,
+            messageText: 'Using @Input with a signal input is not allowed.',
+          },
+        ]);
+    }
+  });
 });
 
 function makeTsconfig(
