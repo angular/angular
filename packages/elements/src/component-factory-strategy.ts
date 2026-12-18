@@ -48,7 +48,7 @@ const DESTROY_DELAY = 10;
 export class ComponentNgElementStrategyFactory implements NgElementStrategyFactory {
   componentMirror: ComponentMirror<any>;
 
-  inputMap = new Map<string, string>();
+  inputMap: Map<string, string> = new Map<string, string>();
 
   constructor(private component: Type<any>) {
     this.componentMirror = reflectComponentType(component)!;
@@ -57,7 +57,7 @@ export class ComponentNgElementStrategyFactory implements NgElementStrategyFacto
     }
   }
 
-  create(injector: Injector) {
+  create(injector: Injector): ComponentNgElementStrategy {
     return new ComponentNgElementStrategy(this.component, injector, this.inputMap);
   }
 }
@@ -71,7 +71,9 @@ export class ComponentNgElementStrategy implements NgElementStrategy {
   private eventEmitters = new ReplaySubject<Observable<NgElementStrategyEvent>[]>(1);
 
   /** Merged stream of the component's output events. */
-  readonly events = this.eventEmitters.pipe(switchMap((emitters) => merge(...emitters)));
+  readonly events: Observable<NgElementStrategyEvent> = this.eventEmitters.pipe(
+    switchMap((emitters) => merge(...emitters)),
+  );
 
   /** Reference to the component that was created on connect. */
   private componentRef: ComponentRef<any> | null = null;
@@ -113,7 +115,7 @@ export class ComponentNgElementStrategy implements NgElementStrategy {
    * Initializes a new component if one has not yet been created and cancels any scheduled
    * destruction.
    */
-  connect(element: HTMLElement) {
+  connect(element: HTMLElement): void {
     this.runInZone(() => {
       // If the element is marked to be destroyed, cancel the task since the component was
       // reconnected
@@ -133,7 +135,7 @@ export class ComponentNgElementStrategy implements NgElementStrategy {
    * Schedules the component to be destroyed after some small delay in case the element is just
    * being moved across the DOM.
    */
-  disconnect() {
+  disconnect(): void {
     this.runInZone(() => {
       // Return if there is no componentRef or the component is already scheduled for destruction
       if (this.componentRef === null || this.scheduledDestroyFn !== null) {
@@ -197,7 +199,7 @@ export class ComponentNgElementStrategy implements NgElementStrategy {
    * Creates a new component through the component factory with the provided element host and
    * sets up its initial inputs, listens for outputs changes, and runs an initial change detection.
    */
-  protected initializeComponent(element: HTMLElement) {
+  protected initializeComponent(element: HTMLElement): void {
     const childInjector = Injector.create({providers: [], parent: this.injector});
     const projectableNodes = extractProjectableNodes(
       element,
