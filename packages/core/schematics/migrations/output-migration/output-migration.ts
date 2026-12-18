@@ -97,6 +97,7 @@ export class OutputMigration extends TsurgeFunnelMigration<
     let problematicDeclarationCount = 0;
 
     const filesWithOutputDeclarations = new Set<ts.SourceFile>();
+    const migratedOutputDeclarations = new Set<ts.PropertyDeclaration>();
 
     const checker = program.getTypeChecker();
     const reflector = new TypeScriptReflectionHost(checker);
@@ -157,6 +158,7 @@ export class OutputMigration extends TsurgeFunnelMigration<
 
               if (aliasOptionValue == undefined || typeof aliasOptionValue === 'string') {
                 filesWithOutputDeclarations.add(node.getSourceFile());
+                migratedOutputDeclarations.add(node);
                 addOutputReplacement(
                   outputFieldReplacements,
                   outputDef.id,
@@ -311,7 +313,12 @@ export class OutputMigration extends TsurgeFunnelMigration<
     }
 
     // calculate import replacements but do so only for files that have output declarations
-    const importReplacements = calculateImportReplacements(info, filesWithOutputDeclarations);
+    const importReplacements = calculateImportReplacements(
+      info,
+      filesWithOutputDeclarations,
+      migratedOutputDeclarations,
+      checker,
+    );
 
     return confirmAsSerializable({
       problematicDeclarationCount,
