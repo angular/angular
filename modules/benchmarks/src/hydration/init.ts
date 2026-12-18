@@ -29,7 +29,7 @@ export function syncUrlParamsToForm(): {cols: string; rows: string} {
   return {cols, rows};
 }
 
-export function init(appRef: ApplicationRef, insertSsrContent = true) {
+export function init(appRef: ApplicationRef, insertSsrContent = true): void {
   let tableComponentRef: ComponentRef<TableComponent>;
   const injector = appRef.injector;
   const environmentInjector = injector.get(EnvironmentInjector);

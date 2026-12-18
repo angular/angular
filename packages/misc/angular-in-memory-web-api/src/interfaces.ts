@@ -186,7 +186,7 @@ export interface PassThruBackend {
   handle(req: any): Observable<any>;
 }
 
-export function removeTrailingSlash(path: string) {
+export function removeTrailingSlash(path: string): string {
   return path.replace(/\/$/, '');
 }
 

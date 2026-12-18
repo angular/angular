@@ -84,7 +84,7 @@ export class HeroInMemDataOverrideService extends HeroInMemDataService {
     return utils.parseRequestUrl(newUrl);
   }
 
-  responseInterceptor(resOptions: ResponseOptions, reqInfo: RequestInfo) {
+  responseInterceptor(resOptions: ResponseOptions, reqInfo: RequestInfo): ResponseOptions {
     if (resOptions.headers) {
       resOptions.headers = resOptions.headers.set('x-test', 'test-header');
     }

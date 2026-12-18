@@ -109,7 +109,7 @@ export class HttpClientBackendService extends BackendService implements HttpBack
     return resOptions$.pipe(map((opts) => new HttpResponse<any>(opts)));
   }
 
-  protected override createPassThruBackend() {
+  protected override createPassThruBackend(): HttpXhrBackend {
     try {
       return runInInjectionContext(this.injector, () => new HttpXhrBackend(this.xhrFactory));
     } catch (ex: any) {
