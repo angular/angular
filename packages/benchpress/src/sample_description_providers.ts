@@ -11,12 +11,13 @@
 // from `@angular/core` whenever scripts like the benchmark compare script
 // attempt to just use the `JsonReport` type.
 
+import type {StaticProvider} from '@angular/core';
 import {Options} from './common_options';
 import {Metric} from './metric';
 import {SampleDescription} from './sample_description';
 import {Validator} from './validator';
 
-export const sampleDescriptionProviders = [
+export const sampleDescriptionProviders: StaticProvider[] = [
   {
     provide: SampleDescription,
     useFactory: (
@@ -27,7 +28,7 @@ export const sampleDescriptionProviders = [
       validator: Validator,
       defaultDesc: {[key: string]: string},
       userDesc: {[key: string]: string},
-    ) =>
+    ): SampleDescription =>
       new SampleDescription(
         id,
         [{'forceGc': forceGc, 'userAgent': userAgent}, validator.describe(), defaultDesc, userDesc],

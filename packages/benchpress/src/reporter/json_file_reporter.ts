@@ -6,7 +6,7 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {Inject, Injectable, InjectionToken} from '@angular/core';
+import {Inject, Injectable, InjectionToken, StaticProvider} from '@angular/core';
 
 import {Options} from '../common_options';
 import {MeasureValues} from '../measure_values';
@@ -22,8 +22,8 @@ import {formatStats, sortedProps} from './util';
  */
 @Injectable()
 export class JsonFileReporter extends Reporter {
-  static PATH = new InjectionToken('JsonFileReporter.path');
-  static PROVIDERS = [
+  static PATH: InjectionToken<unknown> = new InjectionToken('JsonFileReporter.path');
+  static PROVIDERS: StaticProvider[] = [
     {
       provide: JsonFileReporter,
       deps: [

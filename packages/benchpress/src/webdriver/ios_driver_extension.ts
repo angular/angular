@@ -13,7 +13,10 @@ import {PerfLogEvent, PerfLogFeatures, WebDriverExtension} from '../web_driver_e
 
 @Injectable()
 export class IOsDriverExtension extends WebDriverExtension {
-  static PROVIDERS = [{provide: IOsDriverExtension, deps: [WebDriverAdapter]}];
+  static PROVIDERS: {
+    provide: typeof IOsDriverExtension;
+    deps: (typeof WebDriverAdapter)[];
+  }[] = [{provide: IOsDriverExtension, deps: [WebDriverAdapter]}];
 
   constructor(private _driver: WebDriverAdapter) {
     super();
@@ -36,7 +39,7 @@ export class IOsDriverExtension extends WebDriverExtension {
   }
 
   // See https://github.com/WebKit/webkit/tree/master/Source/WebInspectorUI/Versions
-  override readPerfLog() {
+  override readPerfLog(): Promise<PerfLogEvent[]> {
     // TODO(tbosch): Bug in IOsDriver: Need to execute at least one command
     // so that the browser logs can be read out!
     return this._driver

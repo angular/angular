@@ -6,7 +6,7 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {Inject, Injectable, InjectionToken} from '@angular/core';
+import {Inject, Injectable, InjectionToken, StaticProvider} from '@angular/core';
 
 import {MeasureValues} from '../measure_values';
 import {Validator} from '../validator';
@@ -16,8 +16,8 @@ import {Validator} from '../validator';
  */
 @Injectable()
 export class SizeValidator extends Validator {
-  static SAMPLE_SIZE = new InjectionToken('SizeValidator.sampleSize');
-  static PROVIDERS = [
+  static SAMPLE_SIZE: InjectionToken<unknown> = new InjectionToken('SizeValidator.sampleSize');
+  static PROVIDERS: StaticProvider[] = [
     {provide: SizeValidator, deps: [SizeValidator.SAMPLE_SIZE]},
     {provide: SizeValidator.SAMPLE_SIZE, useValue: 10},
   ];

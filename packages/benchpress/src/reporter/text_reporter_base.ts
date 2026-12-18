@@ -13,7 +13,9 @@ import {SampleDescription} from '../sample_description';
 
 import {formatNum, formatStats, sortedProps} from './util';
 
-export const COLUMN_WIDTH = new InjectionToken<number>('TextReporterBase.columnWidth');
+export const COLUMN_WIDTH: InjectionToken<number> = new InjectionToken<number>(
+  'TextReporterBase.columnWidth',
+);
 export const defaultColumnWidth = 18;
 
 export class TextReporterBase {

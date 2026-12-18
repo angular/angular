@@ -25,7 +25,15 @@ export class SampleDescription {
     });
   }
 
-  toJson() {
+  toJson(): {
+    id: string;
+    description: {
+      [key: string]: any;
+    };
+    metrics: {
+      [key: string]: any;
+    };
+  } {
     return {'id': this.id, 'description': this.description, 'metrics': this.metrics};
   }
 }
