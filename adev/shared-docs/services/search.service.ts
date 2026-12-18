@@ -76,47 +76,47 @@ export class Search {
   private getUniqueSearchResultItems(items: SearchResult[]): SearchResult[] {
     const uniqueUrls = new Set<string>();
     const matchedPageUrls = new Set<string>();
-
-    const isUnmatchedLevelHit = (item: SearchResult): boolean =>
-      item.type.startsWith('lvl') &&
-      item._snippetResult.hierarchy?.[item.type as 'lvl1']?.matchLevel === 'none';
+    const fallbackByPage = new Map<string, SearchResult>();
+    const results: SearchResult[] = [];
 
     for (const item of items) {
-      if (
-        typeof item.url === 'string' &&
-        item.url &&
-        !(item.type === 'content' && !item._snippetResult.content) &&
-        !isUnmatchedLevelHit(item)
-      ) {
-        matchedPageUrls.add(getBaseUrl(item.url));
-      }
-    }
-
-    return items.filter((item) => {
       if (!item.url || typeof item.url !== 'string' || uniqueUrls.has(item.url)) {
-        return false;
+        continue;
       }
 
       if (item.type === 'content' && !item._snippetResult.content) {
-        return false;
+        continue;
       }
+
+      const baseUrl = getBaseUrl(item.url);
+      const isUnmatchedLevelHit =
+        item.type.startsWith('lvl') &&
+        item._snippetResult.hierarchy?.[item.type as 'lvl1']?.matchLevel === 'none';
 
       // Drop child lvl* hits whose own heading did not match when another hit
       // for the same page already matched directly (e.g. a lvl1 match returning
       // all of its lvl2/lvl3 children). If no direct match for that page is
       // present in the results, keep at most one hit for the page rather than
       // discarding it completely.
-      if (isUnmatchedLevelHit(item)) {
-        const baseUrl = getBaseUrl(item.url);
-        if (matchedPageUrls.has(baseUrl)) {
-          return false;
+      if (isUnmatchedLevelHit) {
+        if (matchedPageUrls.has(baseUrl) || fallbackByPage.has(baseUrl)) {
+          continue;
         }
+        fallbackByPage.set(baseUrl, item);
+      } else {
         matchedPageUrls.add(baseUrl);
+        const fallback = fallbackByPage.get(baseUrl);
+        if (fallback) {
+          results.splice(results.indexOf(fallback), 1);
+          fallbackByPage.delete(baseUrl);
+        }
+        uniqueUrls.add(item.url);
       }
 
-      uniqueUrls.add(item.url);
-      return true;
-    });
+      results.push(item);
+    }
+
+    return results;
   }
 
   private parseResult(response: SearchResponses<unknown>): SearchResultItem[] | undefined {

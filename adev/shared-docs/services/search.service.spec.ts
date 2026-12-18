@@ -280,4 +280,54 @@ describe('Search', () => {
 
     expect(results?.map((r) => r.id)).toEqual(['2-lvl1']);
   });
+
+  it('should replace an earlier unmatched lvl hit when a direct match has the same URL', async () => {
+    const hits: SearchResult[] = [
+      {
+        objectID: '1-unmatched-lvl2',
+        url: 'https://angular.dev/guide/aria/overview#installation',
+        type: 'lvl2',
+        content: null,
+        hierarchy: {
+          lvl0: 'Docs',
+          lvl1: 'Angular Aria',
+          lvl2: 'Installation',
+          lvl3: null,
+          lvl4: null,
+          lvl5: null,
+          lvl6: null,
+        },
+        _snippetResult: {
+          hierarchy: {
+            lvl1: {value: 'Angular <ɵ>Aria</ɵ>', matchLevel: 'full'},
+            lvl2: {value: 'Installation', matchLevel: 'none'},
+          },
+        },
+      },
+      {
+        objectID: '2-content',
+        url: 'https://angular.dev/guide/aria/overview#installation',
+        type: 'content',
+        content: 'Install Angular Aria',
+        hierarchy: {
+          lvl0: 'Docs',
+          lvl1: 'Angular Aria',
+          lvl2: 'Installation',
+          lvl3: null,
+          lvl4: null,
+          lvl5: null,
+          lvl6: null,
+        },
+        _snippetResult: {
+          content: {value: 'Install Angular <ɵ>Aria</ɵ>', matchLevel: 'full'},
+        },
+      },
+    ];
+
+    searchSpy.and.returnValue(Promise.resolve({results: [{hits}]}));
+
+    const results = await service.searchWithQuery('aria');
+
+    expect(results?.map((r) => r.id)).toEqual(['2-content']);
+  });
 });
