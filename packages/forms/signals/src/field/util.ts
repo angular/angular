@@ -22,13 +22,13 @@ export function shortCircuitTrue(value: boolean): boolean {
 export function cast<T>(value: unknown): asserts value is T {}
 
 /**
- * A helper method allowing to get injector regardless of the options type.
- * @param options
+ * Gets the injector for a compat subscription while the form is still alive.
  */
 export function getInjectorFromOptions(options: FieldNodeOptions) {
   if (options.kind === 'root') {
-    return options.fieldManager.injector;
+    return options.fieldManager.isDestroyed ? undefined : options.fieldManager.injector;
   }
 
-  return options.parent.structure.root.structure.injector;
+  const root = options.parent.structure.root.structure;
+  return root.fieldManager.isDestroyed ? undefined : root.injector;
 }
