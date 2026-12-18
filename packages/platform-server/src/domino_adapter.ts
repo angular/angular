@@ -15,7 +15,7 @@ import {RuntimeErrorCode} from './errors';
 // g3-only import domino from 'domino';
 import domino from '../third_party/domino/bundled-domino'; // 3p-only
 
-export function setDomTypes() {
+export function setDomTypes(): void {
   // Make all Domino types available in the global env.
   // NB: Any changes here should also be done in `packages/platform-server/init/src/shims.ts`.
   Object.assign(globalThis, domino.impl);
@@ -24,7 +24,7 @@ export function setDomTypes() {
 /**
  * Parses a document string to a Document object.
  */
-export function parseDocument(html: string, url = '/') {
+export function parseDocument(html: string, url = '/'): Document {
   let window = domino.createWindow(html, url);
   let doc = window.document;
   return doc;
@@ -41,7 +41,7 @@ export function serializeDocument(doc: Document): string {
  * DOM Adapter for the server platform based on https://github.com/fgnass/domino.
  */
 export class DominoAdapter extends BrowserDomAdapter {
-  static override makeCurrent() {
+  static override makeCurrent(): void {
     setDomTypes();
     setRootDomAdapter(new DominoAdapter());
   }
@@ -102,7 +102,7 @@ export class DominoAdapter extends BrowserDomAdapter {
     return '';
   }
 
-  override dispatchEvent(el: Node, evt: any) {
+  override dispatchEvent(el: Node, evt: any): void {
     el.dispatchEvent(evt);
 
     // Dispatch the event to the window also.

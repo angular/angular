@@ -17,6 +17,7 @@ import {
   ɵHydrationStatus as HydrationStatus,
   ɵreadHydrationInfo as readHydrationInfo,
   ɵSSR_CONTENT_INTEGRITY_MARKER as SSR_CONTENT_INTEGRITY_MARKER,
+  ErrorDetails,
 } from '@angular/core';
 import {
   bootstrapApplication,
@@ -49,8 +50,8 @@ export const TRANSFER_STATE_TOKEN_ID = '__nghData__';
  * Represents the <script> tag added by the build process to inject
  * event dispatch (JSAction) logic.
  */
-export const EVENT_DISPATCH_SCRIPT = `<script type="text/javascript" id="${EVENT_DISPATCH_SCRIPT_ID}"></script>`;
-export const DEFAULT_DOCUMENT = `<html><head></head><body>${EVENT_DISPATCH_SCRIPT}<app></app></body></html>`;
+export const EVENT_DISPATCH_SCRIPT: string = `<script type="text/javascript" id="${EVENT_DISPATCH_SCRIPT_ID}"></script>`;
+export const DEFAULT_DOCUMENT: string = `<html><head></head><body>${EVENT_DISPATCH_SCRIPT}<app></app></body></html>`;
 
 export function getComponentRef<T>(appRef: ApplicationRef): ComponentRef<T> {
   return appRef.components[0];
@@ -71,7 +72,7 @@ export function stripExcessiveSpaces(html: string): string {
 export function verifyClientAndSSRContentsMatch(
   ssrContents: string,
   clientAppRootElement: HTMLElement,
-) {
+): void {
   const clientContents = stripSsrIntegrityMarker(
     stripTransferDataScript(stripUtilAttributes(clientAppRootElement.outerHTML, false)),
   );
@@ -106,7 +107,10 @@ export function isSsrContentsIntegrityMarker(el: Node): boolean {
  * with a special monkey-patched flag (which is added in dev mode
  * only). It skips any nodes with the skip hydration attribute.
  */
-export function verifyAllNodesClaimedForHydration(el: HTMLElement, exceptions: HTMLElement[] = []) {
+export function verifyAllNodesClaimedForHydration(
+  el: HTMLElement,
+  exceptions: HTMLElement[] = [],
+): void {
   if (
     (el.nodeType === Node.ELEMENT_NODE && el.hasAttribute(SKIP_HYDRATION_ATTR_NAME_LOWER_CASE)) ||
     exceptions.includes(el) ||
@@ -125,7 +129,7 @@ export function verifyAllNodesClaimedForHydration(el: HTMLElement, exceptions: H
 export function verifyAllChildNodesClaimedForHydration(
   el: HTMLElement,
   exceptions: HTMLElement[] = [],
-) {
+): void {
   let current = el.firstChild;
   while (current) {
     verifyAllNodesClaimedForHydration(current as HTMLElement, exceptions);
@@ -133,13 +137,13 @@ export function verifyAllChildNodesClaimedForHydration(
   }
 }
 
-export function verifyNodeWasHydrated(el: HTMLElement) {
+export function verifyNodeWasHydrated(el: HTMLElement): void {
   if (readHydrationInfo(el)?.status !== HydrationStatus.Hydrated) {
     fail('Hydration error: the node is *not* hydrated: ' + el.outerHTML);
   }
 }
 
-export function verifyNodeWasNotHydrated(el: HTMLElement) {
+export function verifyNodeWasNotHydrated(el: HTMLElement): void {
   if (readHydrationInfo(el)?.status === HydrationStatus.Hydrated) {
     fail('Hydration error: the node is hydrated and should not be: ' + el.outerHTML);
   }
@@ -151,7 +155,7 @@ export function verifyNodeWasNotHydrated(el: HTMLElement) {
  * This helper function is needed to verify that the non-destructive
  * hydration feature can be turned off.
  */
-export function verifyNoNodesWereClaimedForHydration(el: HTMLElement) {
+export function verifyNoNodesWereClaimedForHydration(el: HTMLElement): void {
   if (readHydrationInfo(el)?.status === HydrationStatus.Hydrated) {
     fail(
       'Unexpected state: the following node was hydrated, when the test ' +
@@ -173,7 +177,7 @@ export function verifyNodeHasSkipHydrationMarker(element: HTMLElement): void {
 /**
  * Verifies whether a console has a log entry that contains a given message.
  */
-export function verifyHasLog(appRef: ApplicationRef, message: string) {
+export function verifyHasLog(appRef: ApplicationRef, message: string): void {
   const console = appRef.injector.get(Console) as DebugConsole;
   const context =
     `Expected '${message}' to be present in the log, but it was not found. ` +
@@ -186,7 +190,7 @@ export function verifyHasLog(appRef: ApplicationRef, message: string) {
 /**
  * Verifies that there is no message with a particular content in a console.
  */
-export function verifyHasNoLog(appRef: ApplicationRef, message: string) {
+export function verifyHasNoLog(appRef: ApplicationRef, message: string): void {
   const console = appRef.injector.get(Console) as DebugConsole;
   const context =
     `Expected '${message}' to be present in the log, but it was not found. ` +
@@ -206,7 +210,10 @@ export function getHydrationInfoFromTransferState(input: string): string | undef
   return input.match(/<script.*application\/json[^>]+>(.*?)<\/script>/)?.[1];
 }
 
-export function withNoopErrorHandler() {
+export function withNoopErrorHandler(): {
+  provide: typeof ErrorHandler;
+  useClass: typeof ErrorHandler;
+}[] {
   class NoopErrorHandler extends ErrorHandler {
     override handleError(error: any): void {
       // noop
@@ -223,15 +230,18 @@ export function withNoopErrorHandler() {
 @Injectable()
 export class DebugConsole extends Console {
   logs: string[] = [];
-  override log(message: string) {
+  override log(message: string): void {
     this.logs.push(message);
   }
-  override warn(message: string) {
+  override warn(message: string): void {
     this.logs.push(message);
   }
 }
 
-export function withDebugConsole() {
+export function withDebugConsole(): {
+  provide: typeof Console;
+  useClass: typeof DebugConsole;
+}[] {
   return [{provide: Console, useClass: DebugConsole}];
 }
 
@@ -279,7 +289,7 @@ export async function ssr(
 /**
  * Verifies that there are no messages in a console.
  */
-export function verifyEmptyConsole(appRef: ApplicationRef) {
+export function verifyEmptyConsole(appRef: ApplicationRef): void {
   const console = appRef.injector.get(Console) as DebugConsole;
   const logs = console.logs.filter(
     (msg) => !msg.startsWith('Angular is running in development mode'),
@@ -290,13 +300,13 @@ export function verifyEmptyConsole(appRef: ApplicationRef) {
 /**
  * Clears the Debug console
  */
-export function clearConsole(appRef: ApplicationRef) {
+export function clearConsole(appRef: ApplicationRef): void {
   const console = appRef.injector.get(Console) as DebugConsole;
   console.logs = [];
 }
 
 // Clears all the counts in ngDevMode
-export function resetNgDevModeCounters() {
+export function resetNgDevModeCounters(): void {
   if (typeof ngDevMode === 'object') {
     // Reset all ngDevMode counters.
     for (const metric of Object.keys(ngDevMode!)) {
