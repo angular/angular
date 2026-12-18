@@ -99,7 +99,7 @@ export function setTIcu(tView: TView, index: number, tIcu: TIcu): void {
  *
  * See `TNode.insertBeforeIndex`
  */
-export function setTNodeInsertBeforeIndex(tNode: TNode, index: number) {
+export function setTNodeInsertBeforeIndex(tNode: TNode, index: number): void {
   ngDevMode && assertTNode(tNode);
   let insertBeforeIndex = tNode.insertBeforeIndex;
   if (insertBeforeIndex === null) {
@@ -137,7 +137,7 @@ export function createTNodePlaceholder(
  * should update all bindings regardless of the mask. In such a case the we store negative numbers
  * for cases which have just been switched. This function removes the negative flag.
  */
-export function getCurrentICUCaseIndex(tIcu: TIcu, lView: LView) {
+export function getCurrentICUCaseIndex(tIcu: TIcu, lView: LView): number | null {
   const currentCase: number | null = lView[tIcu.currentCaseLViewIndex];
   return currentCase === null ? currentCase : currentCase < 0 ? ~currentCase : currentCase;
 }
@@ -154,7 +154,11 @@ export function getInstructionFromIcuCreateOpCode(mergedCode: number): number {
   return mergedCode & IcuCreateOpCode.MASK_INSTRUCTION;
 }
 
-export function icuCreateOpCode(opCode: IcuCreateOpCode, parentIdx: number, refIdx: number) {
+export function icuCreateOpCode(
+  opCode: IcuCreateOpCode,
+  parentIdx: number,
+  refIdx: number,
+): number {
   ngDevMode && assertGreaterThanOrEqual(parentIdx, 0, 'Missing parent index');
   ngDevMode && assertGreaterThan(refIdx, 0, 'Missing ref index');
 

@@ -22,7 +22,7 @@ export const THROW_ON_UNKNOWN_ELEMENTS_DEFAULT = false;
 export const THROW_ON_UNKNOWN_PROPERTIES_DEFAULT = false;
 
 /** Whether defer blocks should use manual triggering or play through normally. */
-export const DEFER_BLOCK_DEFAULT_BEHAVIOR = DeferBlockBehavior.Playthrough;
+export const DEFER_BLOCK_DEFAULT_BEHAVIOR: DeferBlockBehavior = DeferBlockBehavior.Playthrough;
 
 /** Whether animations are enabled or disabled. */
 export const ANIMATIONS_ENABLED_DEFAULT = false;
@@ -33,19 +33,23 @@ export const ANIMATIONS_ENABLED_DEFAULT = false;
  * @publicApi
  */
 export class TestComponentRenderer {
-  insertRootElement(rootElementId: string, tagName?: string) {}
-  removeAllRootElements?() {}
+  insertRootElement(rootElementId: string, tagName?: string): void {}
+  removeAllRootElements?(): void {}
 }
 
 /**
  * @publicApi
  */
-export const ComponentFixtureAutoDetect = new InjectionToken<boolean>('ComponentFixtureAutoDetect');
+export const ComponentFixtureAutoDetect: InjectionToken<boolean> = new InjectionToken<boolean>(
+  'ComponentFixtureAutoDetect',
+);
 
 /**
  * @publicApi
  */
-export const ComponentFixtureNoNgZone = new InjectionToken<boolean>('ComponentFixtureNoNgZone');
+export const ComponentFixtureNoNgZone: InjectionToken<boolean> = new InjectionToken<boolean>(
+  'ComponentFixtureNoNgZone',
+);
 
 /**
  * @publicApi

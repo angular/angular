@@ -54,7 +54,7 @@ export class Compiler {
   /**
    * Clears the cache for the given component/ngModule.
    */
-  clearCacheFor(type: Type<any>) {}
+  clearCacheFor(type: Type<any>): void {}
 
   /**
    * Returns the id for a given NgModule, if one is defined and known to the compiler.
@@ -80,9 +80,9 @@ export type CompilerOptions = {
  *
  * @publicApi
  */
-export const COMPILER_OPTIONS = new InjectionToken<CompilerOptions[]>(
-  typeof ngDevMode !== 'undefined' && ngDevMode ? 'compilerOptions' : '',
-);
+export const COMPILER_OPTIONS: InjectionToken<CompilerOptions[]> = new InjectionToken<
+  CompilerOptions[]
+>(typeof ngDevMode !== 'undefined' && ngDevMode ? 'compilerOptions' : '');
 
 /**
  * A factory for creating a Compiler

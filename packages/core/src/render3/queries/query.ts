@@ -532,7 +532,7 @@ export function createTQuery(tView: TView, metadata: TQueryMetadata, nodeIndex: 
   tView.queries.track(new TQuery_(metadata, nodeIndex));
 }
 
-export function saveContentQueryAndDirectiveIndex(tView: TView, directiveIndex: number) {
+export function saveContentQueryAndDirectiveIndex(tView: TView, directiveIndex: number): void {
   const tViewContentQueries = tView.contentQueries || (tView.contentQueries = []);
   const lastSavedDirectiveIndex = tViewContentQueries.length
     ? tViewContentQueries[tViewContentQueries.length - 1]

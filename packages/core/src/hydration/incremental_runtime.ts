@@ -44,7 +44,7 @@ interface IncrementalHydrationBootstrapState {
   document: Document;
 }
 
-export const INCREMENTAL_HYDRATION_BOOTSTRAP =
+export const INCREMENTAL_HYDRATION_BOOTSTRAP: InjectionToken<IncrementalHydrationBootstrapState> =
   new InjectionToken<IncrementalHydrationBootstrapState>(
     typeof ngDevMode === 'undefined' || ngDevMode ? 'INCREMENTAL_HYDRATION_BOOTSTRAP' : '',
   );

@@ -29,7 +29,7 @@ import {getComponentLViewByIndex, isCreationMode} from '../util/view_utils';
 
 import {executeTemplate} from './shared';
 
-export function renderComponent(hostLView: LView, componentHostIdx: number) {
+export function renderComponent(hostLView: LView, componentHostIdx: number): void {
   ngDevMode && assertEqual(isCreationMode(hostLView), true, 'Should be run in creation mode');
   const componentView = getComponentLViewByIndex(componentHostIdx, hostLView);
   const componentTView = componentView[TVIEW];
@@ -77,7 +77,7 @@ export function renderComponent(hostLView: LView, componentHostIdx: number) {
  * @param tView The `TView` that contains the blueprint for syncing
  * @param lView The view to sync
  */
-export function syncViewWithBlueprint(tView: TView, lView: LView) {
+export function syncViewWithBlueprint(tView: TView, lView: LView): void {
   for (let i = lView.length; i < tView.blueprint.length; i++) {
     lView.push(tView.blueprint[i]);
   }

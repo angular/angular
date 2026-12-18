@@ -46,7 +46,7 @@ function getDependencyTypeForError(type: Type<any>) {
   return 'type';
 }
 
-export function verifyStandaloneImport(depType: Type<unknown>, importingType: Type<unknown>) {
+export function verifyStandaloneImport(depType: Type<unknown>, importingType: Type<unknown>): void {
   if (isForwardRef(depType)) {
     depType = resolveForwardRef(depType);
     if (!depType) {

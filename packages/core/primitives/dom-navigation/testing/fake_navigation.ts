@@ -474,7 +474,7 @@ export class FakeNavigation implements Navigation {
     return this.disposed;
   }
 
-  abortOngoingNavigation(eventToAbort: InternalFakeNavigateEvent, reason?: Error) {
+  abortOngoingNavigation(eventToAbort: InternalFakeNavigateEvent, reason?: Error): void {
     if (this.navigateEvent !== eventToAbort) {
       return;
     }
@@ -862,7 +862,7 @@ export class FakeNavigationHistoryEntry implements NavigationHistoryEntry {
    * internal
    * https://html.spec.whatwg.org/multipage/nav-history-apis.html#dom-navigationhistoryentry-ondispose
    */
-  dispose() {
+  dispose(): void {
     const disposeEvent = new Event('dispose');
     this.dispatchEvent(disposeEvent);
     // release current listeners

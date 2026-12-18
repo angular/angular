@@ -26,7 +26,7 @@ export function setJSActionAttributes(
   nativeElement: Element,
   eventTypes: string[],
   parentDeferBlockId: string | null = null,
-) {
+): void {
   // jsaction attributes specifically should be applied to elements and not comment nodes.
   // Comment nodes also have no setAttribute function. So this avoids errors.
   if (eventTypes.length === 0 || nativeElement.nodeType !== Node.ELEMENT_NODE) {
@@ -49,7 +49,11 @@ export function setJSActionAttributes(
   }
 }
 
-export const sharedStashFunction = (rEl: RElement, eventType: string, listenerFn: Function) => {
+export const sharedStashFunction = (
+  rEl: RElement,
+  eventType: string,
+  listenerFn: Function,
+): void => {
   const el = rEl as unknown as Element;
   const eventListenerMap = el.__jsaction_fns ?? new Map();
   const eventListeners = eventListenerMap.get(eventType) ?? [];
@@ -58,7 +62,7 @@ export const sharedStashFunction = (rEl: RElement, eventType: string, listenerFn
   el.__jsaction_fns = eventListenerMap;
 };
 
-export const sharedMapFunction = (rEl: RElement, jsActionMap: Map<string, Set<Element>>) => {
+export const sharedMapFunction = (rEl: RElement, jsActionMap: Map<string, Set<Element>>): void => {
   const el = rEl as unknown as Element;
   let blockName = el.getAttribute(DEFER_BLOCK_SSR_ID_ATTRIBUTE) ?? '';
   const blockSet = jsActionMap.get(blockName) ?? new Set<Element>();
@@ -71,7 +75,7 @@ export const sharedMapFunction = (rEl: RElement, jsActionMap: Map<string, Set<El
 export function removeListenersFromBlocks(
   blockNames: string[],
   jsActionMap: Map<string, Set<Element>>,
-) {
+): void {
   if (blockNames.length > 0) {
     let blockList: Element[] = [];
     for (let blockName of blockNames) {
@@ -84,7 +88,7 @@ export function removeListenersFromBlocks(
   }
 }
 
-export const removeListeners = (el: Element) => {
+export const removeListeners = (el: Element): void => {
   el.removeAttribute(Attribute.JSACTION);
   el.removeAttribute(DEFER_BLOCK_SSR_ID_ATTRIBUTE);
   el.__jsaction_fns = undefined;
@@ -94,12 +98,13 @@ export interface EventContractDetails {
   instance?: EventContract;
 }
 
-export const JSACTION_EVENT_CONTRACT = new InjectionToken<EventContractDetails>(
-  typeof ngDevMode !== 'undefined' && ngDevMode ? 'EVENT_CONTRACT_DETAILS' : '',
-  {
-    factory: () => ({}),
-  },
-);
+export const JSACTION_EVENT_CONTRACT: InjectionToken<EventContractDetails> =
+  new InjectionToken<EventContractDetails>(
+    typeof ngDevMode !== 'undefined' && ngDevMode ? 'EVENT_CONTRACT_DETAILS' : '',
+    {
+      factory: () => ({}),
+    },
+  );
 
 // Tracks (event, element) pairs already dispatched by a real DOM listener
 // post-hydration. Keyed per element so that jsaction can still replay the same
@@ -120,7 +125,7 @@ export function markEventHandledForElement(event: Event, element: Element): void
   elements.add(element);
 }
 
-export function invokeListeners(event: Event, currentTarget: Element | null) {
+export function invokeListeners(event: Event, currentTarget: Element | null): void {
   const handlerFns = currentTarget?.__jsaction_fns?.get(event.type);
   if (!handlerFns || !currentTarget?.isConnected) {
     return;
@@ -158,7 +163,7 @@ const stashEventListeners = new Map<string, StashEventListener>();
  */
 export function setStashFn(appId: string, fn: StashEventListener) {
   stashEventListeners.set(appId, fn);
-  return () => stashEventListeners.delete(appId);
+  return (): boolean => stashEventListeners.delete(appId);
 }
 
 /**

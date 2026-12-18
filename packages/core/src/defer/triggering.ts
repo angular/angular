@@ -77,7 +77,7 @@ import {promiseWithResolvers} from '../util/promise_with_resolvers';
  */
 export function scheduleDelayedTrigger(
   scheduleFn: (callback: VoidFunction, injector: Injector) => VoidFunction,
-) {
+): void {
   const lView = getLView();
   const tNode = getCurrentTNode()!;
 
@@ -105,7 +105,7 @@ export function scheduleDelayedTrigger(
  */
 export function scheduleDelayedPrefetching(
   scheduleFn: (callback: VoidFunction, injector: Injector) => VoidFunction,
-) {
+): void {
   if (typeof ngServerMode !== 'undefined' && ngServerMode) return;
 
   const lView = getLView();
@@ -132,7 +132,7 @@ export function scheduleDelayedHydrating(
   scheduleFn: (callback: VoidFunction, injector: Injector) => VoidFunction,
   lView: LView,
   tNode: TNode,
-) {
+): void {
   if (typeof ngServerMode !== 'undefined' && ngServerMode) return;
 
   // Only trigger the scheduled trigger on the browser
@@ -156,7 +156,7 @@ export function scheduleDelayedHydrating(
  * @param lView LView of a host view.
  * @param tNode TNode that represents a defer block.
  */
-export function triggerPrefetching(tDetails: TDeferBlockDetails, lView: LView, tNode: TNode) {
+export function triggerPrefetching(tDetails: TDeferBlockDetails, lView: LView, tNode: TNode): void {
   triggerResourceLoading(tDetails, lView, tNode);
 }
 
@@ -317,7 +317,7 @@ export function triggerResourceLoading(
  * If the block is already in a loading, completed or an error state -
  * no additional actions are taken.
  */
-export function triggerDeferBlock(triggerType: TriggerType, lView: LView, tNode: TNode) {
+export function triggerDeferBlock(triggerType: TriggerType, lView: LView, tNode: TNode): void {
   const tView = lView[TVIEW];
   const lContainer = lView[tNode.index];
   ngDevMode && assertLContainer(lContainer);
@@ -375,7 +375,7 @@ export async function triggerHydrationFromBlockName(
   injector: Injector,
   blockName: string,
   replayQueuedEventsFn?: Function,
-) {
+): Promise<void> {
   const dehydratedBlockRegistry = injector.get(DEHYDRATED_BLOCK_REGISTRY);
   const blocksBeingHydrated = dehydratedBlockRegistry.hydrating;
 
@@ -675,7 +675,7 @@ export function processAndInitTriggers(
   injector: Injector,
   blockData: Map<string, BlockSummary>,
   nodes: Map<string, Comment>,
-) {
+): void {
   const idleElements: ElementTrigger[] = [];
   const timerElements: ElementTrigger[] = [];
   const viewportElements: ElementTrigger[] = [];

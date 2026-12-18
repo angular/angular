@@ -12,7 +12,7 @@ import {InjectionToken} from '../di/injection_token';
  * Internal token that specifies whether DOM reuse logic
  * during hydration is enabled.
  */
-export const IS_HYDRATION_DOM_REUSE_ENABLED = new InjectionToken<boolean>(
+export const IS_HYDRATION_DOM_REUSE_ENABLED: InjectionToken<boolean> = new InjectionToken<boolean>(
   typeof ngDevMode === 'undefined' || ngDevMode ? 'IS_HYDRATION_DOM_REUSE_ENABLED' : '',
 );
 
@@ -24,7 +24,7 @@ export const PRESERVE_HOST_CONTENT_DEFAULT = false;
  * Internal token that indicates whether host element content should be
  * retained during the bootstrap.
  */
-export const PRESERVE_HOST_CONTENT = new InjectionToken<boolean>(
+export const PRESERVE_HOST_CONTENT: InjectionToken<boolean> = new InjectionToken<boolean>(
   typeof ngDevMode === 'undefined' || ngDevMode ? 'PRESERVE_HOST_CONTENT' : '',
   {
     factory: () => PRESERVE_HOST_CONTENT_DEFAULT,
@@ -35,7 +35,7 @@ export const PRESERVE_HOST_CONTENT = new InjectionToken<boolean>(
  * Internal token that indicates whether hydration support for i18n
  * is enabled.
  */
-export const IS_I18N_HYDRATION_ENABLED = new InjectionToken<boolean>(
+export const IS_I18N_HYDRATION_ENABLED: InjectionToken<boolean> = new InjectionToken<boolean>(
   typeof ngDevMode === 'undefined' || ngDevMode ? 'IS_I18N_HYDRATION_ENABLED' : '',
 );
 
@@ -43,7 +43,7 @@ export const IS_I18N_HYDRATION_ENABLED = new InjectionToken<boolean>(
  * Internal token that indicates whether event replay support for SSR
  * is enabled.
  */
-export const IS_EVENT_REPLAY_ENABLED = new InjectionToken<boolean>(
+export const IS_EVENT_REPLAY_ENABLED: InjectionToken<boolean> = new InjectionToken<boolean>(
   typeof ngDevMode === 'undefined' || ngDevMode ? 'IS_EVENT_REPLAY_ENABLED' : '',
 );
 
@@ -57,34 +57,38 @@ export type EventReplayQueue = {
   currentTarget: Element;
 }[];
 
-export const EVENT_REPLAY_QUEUE = new InjectionToken<EventReplayQueue>(
-  typeof ngDevMode !== 'undefined' && ngDevMode ? 'EVENT_REPLAY_QUEUE' : '',
-  {
-    factory: () => [],
-  },
-);
+export const EVENT_REPLAY_QUEUE: InjectionToken<EventReplayQueue> =
+  new InjectionToken<EventReplayQueue>(
+    typeof ngDevMode !== 'undefined' && ngDevMode ? 'EVENT_REPLAY_QUEUE' : '',
+    {
+      factory: () => [],
+    },
+  );
 
 /**
  * Internal token that indicates whether incremental hydration support
  * is enabled.
  */
-export const IS_INCREMENTAL_HYDRATION_ENABLED = new InjectionToken<boolean>(
-  typeof ngDevMode === 'undefined' || ngDevMode ? 'IS_INCREMENTAL_HYDRATION_ENABLED' : '',
-);
+export const IS_INCREMENTAL_HYDRATION_ENABLED: InjectionToken<boolean> =
+  new InjectionToken<boolean>(
+    typeof ngDevMode === 'undefined' || ngDevMode ? 'IS_INCREMENTAL_HYDRATION_ENABLED' : '',
+  );
 
 /**
  * A map of DOM elements with `jsaction` attributes grouped by action names.
  */
-export const JSACTION_BLOCK_ELEMENT_MAP = new InjectionToken<Map<string, Set<Element>>>(
-  typeof ngDevMode !== 'undefined' && ngDevMode ? 'JSACTION_BLOCK_ELEMENT_MAP' : '',
-  {
-    factory: () => new Map<string, Set<Element>>(),
-  },
-);
+export const JSACTION_BLOCK_ELEMENT_MAP: InjectionToken<Map<string, Set<Element>>> =
+  new InjectionToken<Map<string, Set<Element>>>(
+    typeof ngDevMode !== 'undefined' && ngDevMode ? 'JSACTION_BLOCK_ELEMENT_MAP' : '',
+    {
+      factory: () => new Map<string, Set<Element>>(),
+    },
+  );
 
 /**
  * Internal token that indicates whether the initial navigation is blocking in the application.
  */
-export const IS_ENABLED_BLOCKING_INITIAL_NAVIGATION = new InjectionToken<boolean>(
-  typeof ngDevMode === 'undefined' || ngDevMode ? 'IS_ENABLED_BLOCKING_INITIAL_NAVIGATION' : '',
-);
+export const IS_ENABLED_BLOCKING_INITIAL_NAVIGATION: InjectionToken<boolean> =
+  new InjectionToken<boolean>(
+    typeof ngDevMode === 'undefined' || ngDevMode ? 'IS_ENABLED_BLOCKING_INITIAL_NAVIGATION' : '',
+  );

@@ -6,7 +6,7 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import type {OnDestroy} from '../core';
+import type {OnDestroy, ɵɵInjectableDeclaration} from '../core';
 import {Injector, ɵɵdefineInjectable} from '../di';
 import {arrayInsert2, arraySplice} from '../util/array_utils';
 import {NgZone} from '../zone';
@@ -16,7 +16,7 @@ import {NgZone} from '../zone';
  * Invoking the returned function schedules a trigger.
  */
 export function onTimer(delay: number) {
-  return (callback: VoidFunction, injector: Injector) =>
+  return (callback: VoidFunction, injector: Injector): (() => void) =>
     scheduleTimerTrigger(delay, callback, injector);
 }
 
@@ -27,7 +27,11 @@ export function onTimer(delay: number) {
  * @param callback A function to be invoked after a timeout.
  * @param injector injector for the app.
  */
-export function scheduleTimerTrigger(delay: number, callback: VoidFunction, injector: Injector) {
+export function scheduleTimerTrigger(
+  delay: number,
+  callback: VoidFunction,
+  injector: Injector,
+): () => void {
   const scheduler = injector.get(TimerScheduler);
   const ngZone = injector.get(NgZone);
   const cleanupFn = () => scheduler.remove(callback);
@@ -63,13 +67,13 @@ export class TimerScheduler implements OnDestroy {
   // as the shape of the `current` list.
   deferred: Array<number | VoidFunction> = [];
 
-  add(delay: number, callback: VoidFunction, ngZone: NgZone) {
+  add(delay: number, callback: VoidFunction, ngZone: NgZone): void {
     const target = this.executingCallbacks ? this.deferred : this.current;
     this.addToQueue(target, Date.now() + delay, callback);
     this.scheduleTimer(ngZone);
   }
 
-  remove(callback: VoidFunction) {
+  remove(callback: VoidFunction): void {
     const {current, deferred} = this;
     const callbackIndex = this.removeFromQueue(current, callback);
     if (callbackIndex === -1) {
@@ -215,16 +219,17 @@ export class TimerScheduler implements OnDestroy {
     }
   }
 
-  ngOnDestroy() {
+  ngOnDestroy(): void {
     this.clearTimeout();
     this.current.length = 0;
     this.deferred.length = 0;
   }
 
   /** @nocollapse */
-  static ɵprov = /** @pureOrBreakMyCode */ /* @__PURE__ */ ɵɵdefineInjectable({
-    token: TimerScheduler,
-    providedIn: 'root',
-    factory: () => new TimerScheduler(),
-  });
+  static ɵprov: ɵɵInjectableDeclaration<TimerScheduler> =
+    /** @pureOrBreakMyCode */ /* @__PURE__ */ ɵɵdefineInjectable({
+      token: TimerScheduler,
+      providedIn: 'root',
+      factory: () => new TimerScheduler(),
+    });
 }

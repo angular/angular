@@ -43,7 +43,7 @@ import type {
  */
 export function ɵɵHostDirectivesFeature(
   rawHostDirectives: HostDirectiveConfig[] | (() => HostDirectiveConfig[]),
-) {
+): DirectiveDefFeature {
   const feature: DirectiveDefFeature = (definition: DirectiveDef<unknown>) => {
     const isEager = Array.isArray(rawHostDirectives);
 

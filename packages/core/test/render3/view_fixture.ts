@@ -43,7 +43,7 @@ export class ViewFixture {
   /**
    * Clean up the `LFrame` stack between tests.
    */
-  static cleanUp() {
+  static cleanUp(): void {
     while (!specOnlyIsInstructionStateEmpty()) {
       leaveView();
     }
@@ -191,7 +191,7 @@ export class ViewFixture {
    *
    * @param updateFn An update block function to invoke.
    */
-  update(updateFn?: () => void) {
+  update(updateFn?: () => void): void {
     updateFn ||= this.updateFn;
     if (!updateFn) {
       throw new Error(
@@ -207,15 +207,15 @@ export class ViewFixture {
    * If you use `ViewFixture` and `enter()`, please add `afterEach(ViewFixture.cleanup);` to ensure
    * that he global `LFrame` stack gets cleaned up between the tests.
    */
-  enterView() {
+  enterView(): void {
     enterView(this.lView);
   }
 
-  leaveView() {
+  leaveView(): void {
     leaveView();
   }
 
-  apply(fn: () => void) {
+  apply(fn: () => void): void {
     this.enterView();
     try {
       fn();

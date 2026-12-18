@@ -28,7 +28,7 @@ import {InjectionToken} from '../di/injection_token';
  *
  * @publicApi
  */
-export const REQUEST = new InjectionToken<Request | null>(
+export const REQUEST: InjectionToken<Request | null> = new InjectionToken<Request | null>(
   typeof ngDevMode === 'undefined' || ngDevMode ? 'REQUEST' : '',
   {
     providedIn: 'platform',
@@ -65,13 +65,14 @@ export type ResponseInit = {
  * @publicApi
  * @see [Accessing Request and Response via DI](guide/ssr#accessing-request-and-response-via-di)
  */
-export const RESPONSE_INIT = new InjectionToken<ResponseInit | null>(
-  typeof ngDevMode === 'undefined' || ngDevMode ? 'RESPONSE_INIT' : '',
-  {
-    providedIn: 'platform',
-    factory: () => null,
-  },
-);
+export const RESPONSE_INIT: InjectionToken<ResponseInit | null> =
+  new InjectionToken<ResponseInit | null>(
+    typeof ngDevMode === 'undefined' || ngDevMode ? 'RESPONSE_INIT' : '',
+    {
+      providedIn: 'platform',
+      factory: () => null,
+    },
+  );
 
 /**
  * Injection token for additional request context.
@@ -84,7 +85,7 @@ export const RESPONSE_INIT = new InjectionToken<ResponseInit | null>(
  * @publicApi
  * @see [Accessing Request and Response via DI](guide/ssr#accessing-request-and-response-via-di)
  */
-export const REQUEST_CONTEXT = new InjectionToken<unknown>(
+export const REQUEST_CONTEXT: InjectionToken<unknown> = new InjectionToken<unknown>(
   typeof ngDevMode === 'undefined' || ngDevMode ? 'REQUEST_CONTEXT' : '',
   {
     providedIn: 'platform',

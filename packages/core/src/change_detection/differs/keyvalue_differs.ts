@@ -8,6 +8,7 @@
 
 import {inject, StaticProvider, ɵɵdefineInjectable} from '../../di';
 import {RuntimeError, RuntimeErrorCode} from '../../errors';
+import {ɵɵInjectableDeclaration} from '../../r3_symbols';
 
 import {DefaultKeyValueDifferFactory} from './default_keyvalue_differ';
 
@@ -110,7 +111,7 @@ export interface KeyValueDifferFactory {
   create<K, V>(): KeyValueDiffer<K, V>;
 }
 
-export function defaultKeyValueDiffersFactory() {
+export function defaultKeyValueDiffersFactory(): KeyValueDiffers {
   return new KeyValueDiffers([new DefaultKeyValueDifferFactory()]);
 }
 
@@ -121,11 +122,12 @@ export function defaultKeyValueDiffersFactory() {
  */
 export class KeyValueDiffers {
   /** @nocollapse */
-  static ɵprov = /** @pureOrBreakMyCode */ /* @__PURE__ */ ɵɵdefineInjectable({
-    token: KeyValueDiffers,
-    providedIn: 'root',
-    factory: defaultKeyValueDiffersFactory,
-  });
+  static ɵprov: ɵɵInjectableDeclaration<KeyValueDiffers> =
+    /** @pureOrBreakMyCode */ /* @__PURE__ */ ɵɵdefineInjectable({
+      token: KeyValueDiffers,
+      providedIn: 'root',
+      factory: defaultKeyValueDiffersFactory,
+    });
 
   private readonly factories: KeyValueDifferFactory[];
 

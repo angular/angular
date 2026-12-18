@@ -41,7 +41,7 @@ import {getInsertInFrontOfRNodeWithI18n, processI18nInsertBefore} from '../node_
  *     reverse order. (If `TNode` would have `previous` this would not be necessary.)
  * @param newTNode A TNode to add to the `previousTNodes` list.
  */
-export function addTNodeAndUpdateInsertBeforeIndex(previousTNodes: TNode[], newTNode: TNode) {
+export function addTNodeAndUpdateInsertBeforeIndex(previousTNodes: TNode[], newTNode: TNode): void {
   // Start with Rule1
   ngDevMode &&
     assertEqual(newTNode.insertBeforeIndex, null, 'We expect that insertBeforeIndex is not set');

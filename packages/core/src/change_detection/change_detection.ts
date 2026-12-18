@@ -49,6 +49,6 @@ const keyValDiff: KeyValueDifferFactory[] = [new DefaultKeyValueDifferFactory()]
  */
 const iterableDiff: IterableDifferFactory[] = [new DefaultIterableDifferFactory()];
 
-export const defaultIterableDiffers = new IterableDiffers(iterableDiff);
+export const defaultIterableDiffers: IterableDiffers = new IterableDiffers(iterableDiff);
 
-export const defaultKeyValueDiffers = new KeyValueDiffers(keyValDiff);
+export const defaultKeyValueDiffers: KeyValueDiffers = new KeyValueDiffers(keyValDiff);

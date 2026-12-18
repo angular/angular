@@ -315,7 +315,7 @@ export class ChangeDetectionSchedulerImpl implements ChangeDetectionScheduler, O
     }
   }
 
-  ngOnDestroy() {
+  ngOnDestroy(): void {
     this.subscriptions.unsubscribe();
     this.cleanup();
   }

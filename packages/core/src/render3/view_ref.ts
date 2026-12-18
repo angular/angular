@@ -73,7 +73,7 @@ export class ViewRef<T> implements EmbeddedViewRef<T>, ChangeDetectorRef {
      *
      * This may be different from `_lView` if the `_cdRefInjectingView` is an embedded view.
      */
-    private _cdRefInjectingView?: LView,
+    private _cdRefInjectingView?: LView<unknown> | undefined,
   ) {}
 
   get context(): T {
@@ -125,7 +125,7 @@ export class ViewRef<T> implements EmbeddedViewRef<T>, ChangeDetectorRef {
     destroyLView(this._lView[TVIEW], this._lView);
   }
 
-  onDestroy(callback: Function) {
+  onDestroy(callback: Function): void {
     storeLViewOnDestroy(this._lView, callback as () => void);
   }
 
@@ -339,7 +339,7 @@ export class ViewRef<T> implements EmbeddedViewRef<T>, ChangeDetectorRef {
     }
   }
 
-  attachToViewContainerRef() {
+  attachToViewContainerRef(): void {
     if (this._appRef) {
       throw new RuntimeError(
         RuntimeErrorCode.VIEW_ALREADY_ATTACHED,
@@ -349,7 +349,7 @@ export class ViewRef<T> implements EmbeddedViewRef<T>, ChangeDetectorRef {
     this._attachedToViewContainer = true;
   }
 
-  detachFromAppRef() {
+  detachFromAppRef(): void {
     this._appRef = null;
     const isRoot = isRootView(this._lView);
     const declarationContainer = this._lView[DECLARATION_LCONTAINER];
@@ -359,7 +359,7 @@ export class ViewRef<T> implements EmbeddedViewRef<T>, ChangeDetectorRef {
     detachViewFromDOM(this._lView[TVIEW], this._lView);
   }
 
-  attachToAppRef(appRef: ApplicationRef) {
+  attachToAppRef(appRef: ApplicationRef): void {
     if (this._attachedToViewContainer) {
       throw new RuntimeError(
         RuntimeErrorCode.VIEW_ALREADY_ATTACHED,

@@ -27,7 +27,7 @@ export interface DeferBlockDetails extends DehydratedDeferBlock {
  * @param lView lView with defer blocks
  * @param deferBlocks defer block aggregator array
  */
-export function getDeferBlocks(lView: LView, deferBlocks: DeferBlockDetails[]) {
+export function getDeferBlocks(lView: LView, deferBlocks: DeferBlockDetails[]): void {
   const tView = lView[TVIEW];
   for (let i = HEADER_OFFSET; i < tView.bindingStartIndex; i++) {
     if (isLContainer(lView[i])) {

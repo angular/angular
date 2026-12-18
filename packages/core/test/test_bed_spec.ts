@@ -71,7 +71,7 @@ const NAME = new InjectionToken<string>('name');
 class SimpleService {
   static ngOnDestroyCalls: number = 0;
   id: number = 1;
-  ngOnDestroy() {
+  ngOnDestroy(): void {
     SimpleService.ngOnDestroyCalls++;
   }
 }

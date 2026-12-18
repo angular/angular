@@ -135,7 +135,7 @@ export class PlatformRef {
    * Destroys the current Angular platform and all Angular applications on the page.
    * Destroys all modules and listeners registered with the platform.
    */
-  destroy() {
+  destroy(): void {
     if (this._destroyed) {
       throw new RuntimeError(
         RuntimeErrorCode.PLATFORM_ALREADY_DESTROYED,
@@ -157,7 +157,7 @@ export class PlatformRef {
   /**
    * Indicates whether this instance was destroyed.
    */
-  get destroyed() {
+  get destroyed(): boolean {
     return this._destroyed;
   }
 }

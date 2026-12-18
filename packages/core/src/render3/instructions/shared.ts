@@ -93,7 +93,7 @@ export function executeTemplate<T>(
   templateFn: ComponentTemplate<T>,
   rf: RenderFlags,
   context: T,
-) {
+): void {
   const prevSelectedIndex = getSelectedIndex();
   const isUpdatePhase = rf & RenderFlags.Update;
   try {
@@ -122,7 +122,11 @@ export function executeTemplate<T>(
 /**
  * Creates directive instances.
  */
-export function createDirectivesInstances(tView: TView, lView: LView, tNode: TDirectiveHostNode) {
+export function createDirectivesInstances(
+  tView: TView,
+  lView: LView,
+  tNode: TDirectiveHostNode,
+): void {
   instantiateAllDirectives(tView, lView, tNode);
   if ((tNode.flags & TNodeFlags.hasHostBindings) === TNodeFlags.hasHostBindings) {
     invokeDirectivesHostBindings(tView, lView, tNode);
@@ -194,7 +198,7 @@ export function locateHostElement(
  *
  * @param rootElement the app root HTML Element
  */
-export function applyRootElementTransform(rootElement: HTMLElement) {
+export function applyRootElementTransform(rootElement: HTMLElement): void {
   _applyRootElementTransformImpl(rootElement as HTMLElement);
 }
 
@@ -214,7 +218,7 @@ let _applyRootElementTransformImpl: typeof applyRootElementTransformImpl = () =>
  *
  * @param rootElement the app root HTML Element
  */
-export function applyRootElementTransformImpl(rootElement: HTMLElement) {
+export function applyRootElementTransformImpl(rootElement: HTMLElement): void {
   if (hasSkipHydrationAttrOnRElement(rootElement)) {
     // Handle a situation when the `ngSkipHydration` attribute is applied
     // to the root node of an application. In this case, we should clear
@@ -228,7 +232,7 @@ export function applyRootElementTransformImpl(rootElement: HTMLElement) {
 /**
  * Sets the implementation for the `applyRootElementTransform` function.
  */
-export function enableApplyRootElementTransformImpl() {
+export function enableApplyRootElementTransformImpl(): void {
   _applyRootElementTransformImpl = applyRootElementTransformImpl;
 }
 
@@ -293,7 +297,7 @@ export function setDomProperty<T>(
   value: T,
   renderer: Renderer,
   sanitizer: SanitizerFn | null | undefined,
-) {
+): void {
   if (tNode.type & TNodeType.AnyRNode) {
     const element = getNativeByTNode(tNode, lView) as RElement | RComment;
 
@@ -393,7 +397,7 @@ export function setNgReflectProperties(
   tNode: TNode,
   publicName: string,
   value: any,
-) {
+): void {
   const environment = lView[ENVIRONMENT];
   if (!environment.ngReflect || !(tNode.type & (TNodeType.AnyRNode | TNodeType.Container))) {
     return;
@@ -423,7 +427,11 @@ export function setNgReflectProperties(
 /**
  * Instantiate all the directives that were previously resolved on the current node.
  */
-export function instantiateAllDirectives(tView: TView, lView: LView, tNode: TDirectiveHostNode) {
+export function instantiateAllDirectives(
+  tView: TView,
+  lView: LView,
+  tNode: TDirectiveHostNode,
+): void {
   const start = tNode.directiveStart;
   const end = tNode.directiveEnd;
 
@@ -459,7 +467,7 @@ export function instantiateAllDirectives(tView: TView, lView: LView, tNode: TDir
   }
 }
 
-export function invokeDirectivesHostBindings(tView: TView, lView: LView, tNode: TNode) {
+export function invokeDirectivesHostBindings(tView: TView, lView: LView, tNode: TNode): void {
   const start = tNode.directiveStart;
   const end = tNode.directiveEnd;
   const elementIndex = tNode.index;
@@ -486,7 +494,7 @@ export function invokeDirectivesHostBindings(tView: TView, lView: LView, tNode: 
  * @param def `DirectiveDef` which may contain the `hostBindings` function.
  * @param directive Instance of directive.
  */
-export function invokeHostBindingsInCreationMode(def: DirectiveDef<any>, directive: any) {
+export function invokeHostBindingsInCreationMode(def: DirectiveDef<any>, directive: any): void {
   if (def.hostBindings !== null) {
     def.hostBindings!(RenderFlags.Create, directive);
   }
@@ -543,7 +551,7 @@ export function elementAttributeInternal(
   value: any,
   sanitizer: SanitizerFn | null | undefined,
   namespace: string | null | undefined,
-) {
+): void {
   if (ngDevMode) {
     assertNotSame(value, NO_CHANGE as any, 'Incoming value should never be NO_CHANGE.');
     assertTNodeType(
@@ -605,7 +613,7 @@ export function elementLikeStartShared(
     name: string,
     index: number,
   ) => RNode,
-) {
+): TElementContainerNode | TElementNode {
   const adjustedIndex = HEADER_OFFSET + index;
   const tView = lView[TVIEW];
   const native = locateOrCreateNativeNode(tView, lView, tNode, name, index);
@@ -683,7 +691,7 @@ export function storePropertyBindingMetadata(
   propertyName: string,
   bindingIndex: number,
   ...interpolationParts: string[]
-) {
+): void {
   // Binding meta-data are stored only the first time a given property instruction is processed.
   // Since we don't have a concept of the "first update pass" we need to check for presence of the
   // binding meta-data to decide if one should be stored (or if was stored already).

@@ -26,7 +26,7 @@ import {
  * Calculates a data slot index for defer block info (either static or
  * instance-specific), given an index of a defer instruction.
  */
-export function getDeferBlockDataIndex(deferBlockIndex: number) {
+export function getDeferBlockDataIndex(deferBlockIndex: number): number {
   // Instance state is located at the *next* position
   // after the defer block slot in an LView or TView.data.
   return deferBlockIndex + 1;
@@ -45,7 +45,7 @@ export function setLDeferBlockDetails(
   lView: LView,
   deferBlockIndex: number,
   lDetails: LDeferBlockDetails,
-) {
+): void {
   const tView = lView[TVIEW];
   const slotIndex = getDeferBlockDataIndex(deferBlockIndex);
   ngDevMode && assertIndexInDeclRange(tView, slotIndex);
@@ -64,7 +64,7 @@ export function setTDeferBlockDetails(
   tView: TView,
   deferBlockIndex: number,
   deferBlockConfig: TDeferBlockDetails,
-) {
+): void {
   const slotIndex = getDeferBlockDataIndex(deferBlockIndex);
   ngDevMode && assertIndexInDeclRange(tView, slotIndex);
   tView.data[slotIndex] = deferBlockConfig;
@@ -145,7 +145,7 @@ export function getPrimaryBlockTNode(tView: TView, tDetails: TDeferBlockDetails)
  * Always run this function (in dev mode) before rendering a defer
  * block in completed state.
  */
-export function assertDeferredDependenciesLoaded(tDetails: TDeferBlockDetails) {
+export function assertDeferredDependenciesLoaded(tDetails: TDeferBlockDetails): void {
   assertEqual(
     tDetails.loadingState,
     DeferDependenciesLoadingState.COMPLETE,
@@ -188,7 +188,11 @@ export function isDeferBlock(tView: TView, tNode: TNode): boolean {
  * @param tNode TNode on which the trigger is declared.
  * @param textRepresentation Text representation of the trigger to be used for debugging purposes.
  */
-export function trackTriggerForDebugging(tView: TView, tNode: TNode, textRepresentation: string) {
+export function trackTriggerForDebugging(
+  tView: TView,
+  tNode: TNode,
+  textRepresentation: string,
+): void {
   const tDetails = getTDeferBlockDetails(tView, tNode);
   tDetails.debug ??= {};
   tDetails.debug.triggers ??= new Set();

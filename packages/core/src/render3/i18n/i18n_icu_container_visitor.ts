@@ -65,7 +65,10 @@ export function icuContainerIteratorNext(state: IcuIteratorState): RNode | null 
   }
 }
 
-export function loadIcuContainerVisitor() {
+export function loadIcuContainerVisitor(): (
+  tIcuContainerNode: TIcuContainerNode,
+  lView: LView,
+) => IcuIterator {
   const _state: IcuIteratorState = {
     stack: [],
     index: -1,

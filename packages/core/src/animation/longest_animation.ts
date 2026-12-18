@@ -168,4 +168,4 @@ function determineLongestAnimationFromElementAnimations(
 }
 
 /** Tracks the IDs of LViews with leaving animations. */
-export const allLeavingAnimations = new Set<number>();
+export const allLeavingAnimations: Set<number> = new Set<number>();

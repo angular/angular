@@ -148,9 +148,11 @@ import {isPromise, isSubscribable} from '../util/lang';
  *
  * @publicApi
  */
-export const APP_INITIALIZER = new InjectionToken<
-  ReadonlyArray<() => Observable<unknown> | Promise<unknown> | void>
->(ngDevMode ? 'Application Initializer' : '');
+export const APP_INITIALIZER: InjectionToken<
+  readonly (() => Observable<unknown> | Promise<unknown> | void)[]
+> = new InjectionToken<ReadonlyArray<() => Observable<unknown> | Promise<unknown> | void>>(
+  ngDevMode ? 'Application Initializer' : '',
+);
 
 /**
  * @description

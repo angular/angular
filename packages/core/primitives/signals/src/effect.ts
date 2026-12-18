@@ -42,7 +42,7 @@ export const BASE_EFFECT_NODE: Omit<BaseEffectNode, 'fn' | 'destroy' | 'cleanup'
     kind: 'effect',
   }))();
 
-export function runEffect(node: BaseEffectNode) {
+export function runEffect(node: BaseEffectNode): void {
   node.dirty = false;
   if (node.version > 0 && !consumerPollProducersForChange(node)) {
     return;

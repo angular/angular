@@ -20,7 +20,7 @@ export interface AnimationQueue {
 /**
  * A [DI token](api/core/InjectionToken) for the queue of all animations.
  */
-export const ANIMATION_QUEUE = new InjectionToken<AnimationQueue>(
+export const ANIMATION_QUEUE: InjectionToken<AnimationQueue> = new InjectionToken<AnimationQueue>(
   typeof ngDevMode !== 'undefined' && ngDevMode ? 'AnimationQueue' : '',
   {
     factory: () => {
@@ -42,7 +42,7 @@ export function addToAnimationQueue(
   injector: Injector,
   animationFns: VoidFunction | VoidFunction[],
   animationData?: AnimationLViewData,
-) {
+): void {
   if (Array.isArray(animationFns)) {
     for (const animateFn of animationFns) {
       animationQueue.queue.add(animateFn);
@@ -64,7 +64,7 @@ export function addToAnimationQueue(
 export function removeAnimationsFromQueue(
   animationQueue: AnimationQueue,
   animationFns: VoidFunction | VoidFunction[],
-) {
+): void {
   if (Array.isArray(animationFns)) {
     for (const animateFn of animationFns) {
       animationQueue.queue.delete(animateFn);
@@ -74,7 +74,10 @@ export function removeAnimationsFromQueue(
   }
 }
 
-export function removeFromAnimationQueue(injector: Injector, animationData: AnimationLViewData) {
+export function removeFromAnimationQueue(
+  injector: Injector,
+  animationData: AnimationLViewData,
+): void {
   const animationQueue = injector.get(ANIMATION_QUEUE);
   if (animationData.detachedLeaveAnimationFns) {
     for (const animationFn of animationData.detachedLeaveAnimationFns) {
@@ -84,7 +87,7 @@ export function removeFromAnimationQueue(injector: Injector, animationData: Anim
   }
 }
 
-export function scheduleAnimationQueue(injector: Injector) {
+export function scheduleAnimationQueue(injector: Injector): void {
   const animationQueue = injector.get(ANIMATION_QUEUE);
   // We only want to schedule the animation queue if it hasn't already been scheduled.
   if (!animationQueue.isScheduled) {
@@ -102,7 +105,7 @@ export function scheduleAnimationQueue(injector: Injector) {
   }
 }
 
-export function initializeAnimationQueueScheduler(injector: Injector) {
+export function initializeAnimationQueueScheduler(injector: Injector): void {
   const animationQueue = injector.get(ANIMATION_QUEUE);
   animationQueue.scheduler = scheduleAnimationQueue;
   animationQueue.scheduler(injector);
@@ -111,7 +114,7 @@ export function initializeAnimationQueueScheduler(injector: Injector) {
 export function queueEnterAnimations(
   injector: Injector,
   enterAnimations: Map<number, EnterNodeAnimations>,
-) {
+): void {
   const queue = injector.get(ANIMATION_QUEUE);
 
   for (const [_, nodeAnimations] of enterAnimations) {

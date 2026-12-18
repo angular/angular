@@ -53,7 +53,7 @@ export function executeViewQueryFn<T>(
   }
 }
 
-export function executeContentQueries(tView: TView, tNode: TNode, lView: LView) {
+export function executeContentQueries(tView: TView, tNode: TNode, lView: LView): void {
   if (isContentQueryHost(tNode)) {
     const prevConsumer = setActiveConsumer(null);
     try {

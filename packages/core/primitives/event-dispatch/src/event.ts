@@ -13,7 +13,7 @@ import {KeyCode} from './key_code';
 /**
  * Gets a browser event type, if it would differ from the JSAction event type.
  */
-export function getBrowserEventType(eventType: string) {
+export function getBrowserEventType(eventType: string): string {
   // Mouseenter and mouseleave events are not handled directly because they
   // are not available everywhere. In browsers where they are available, they
   // don't bubble and aren't visible at the container boundary. Instead, we
@@ -82,7 +82,7 @@ export function addEventListener(
  * @param info The information needed to deregister the handler, as returned by
  *     addEventListener(), above.
  */
-export function removeEventListener(element: Element, info: EventHandlerInfo) {
+export function removeEventListener(element: Element, info: EventHandlerInfo): void {
   if (element.removeEventListener) {
     // It's worth noting that some browser releases have been inconsistent on this, and unless
     // you have specific reasons otherwise, it's probably wise to use the same values used for
@@ -100,7 +100,7 @@ export function removeEventListener(element: Element, info: EventHandlerInfo) {
  * Cancels propagation of an event.
  * @param e The event to cancel propagation for.
  */
-export function stopPropagation(e: Event) {
+export function stopPropagation(e: Event): void {
   e.stopPropagation ? e.stopPropagation() : (e.cancelBubble = true);
 }
 
@@ -108,7 +108,7 @@ export function stopPropagation(e: Event) {
  * Prevents the default action of an event.
  * @param e The event to prevent the default action for.
  */
-export function preventDefault(e: Event) {
+export function preventDefault(e: Event): void {
   e.preventDefault ? e.preventDefault() : (e.returnValue = false);
 }
 
@@ -685,7 +685,7 @@ const NATIVE_HTML_CONTROLS: {[key: string]: boolean} = {
 
 /** Exported for testing. */
 export const testing = {
-  setIsMac(value: boolean) {
+  setIsMac(value: boolean): void {
     isMac = value;
   },
 };

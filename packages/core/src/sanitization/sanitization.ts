@@ -241,7 +241,7 @@ export function ɵɵtrustConstantResourceUrl(url: TemplateStringsArray): Trusted
  * `packages/compiler/src/schema/dom_security_schema.ts`.
  * If tag and prop names don't match URL or Resource URL schema, no sanitizer is required.
  */
-export function getUrlSanitizer(tag: string, prop: string) {
+export function getUrlSanitizer(tag: string, prop: string): typeof ɵɵsanitizeUrl | null {
   switch (getSecurityContext(tag, prop)) {
     case SecurityContext.RESOURCE_URL:
       return ɵɵsanitizeResourceUrl;
@@ -267,11 +267,11 @@ export function getUrlSanitizer(tag: string, prop: string) {
  *
  * @codeGenApi
  */
-export function ɵɵsanitizeUrlOrResourceUrl(unsafeUrl: any, tag: string, prop: string) {
+export function ɵɵsanitizeUrlOrResourceUrl(unsafeUrl: any, tag: string, prop: string): any {
   return getUrlSanitizer(tag, prop)?.(unsafeUrl) ?? unsafeUrl;
 }
 
-export function validateAgainstEventProperties(name: string) {
+export function validateAgainstEventProperties(name: string): void {
   if (name.startsWith(':')) {
     const errorMessage = `Invalid property name '${name}'. Property names cannot start with a colon.`;
     throw new RuntimeError(RuntimeErrorCode.INVALID_EVENT_BINDING, errorMessage);

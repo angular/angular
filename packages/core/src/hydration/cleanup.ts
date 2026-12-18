@@ -31,7 +31,7 @@ import {getLNodeForHydration} from './utils';
  * both in internal data structure, as well as removing
  * corresponding DOM nodes that belong to that dehydrated view.
  */
-export function removeDehydratedViews(lContainer: LContainer) {
+export function removeDehydratedViews(lContainer: LContainer): void {
   const views = lContainer[DEHYDRATED_VIEWS] ?? [];
   const parentLView = lContainer[PARENT];
   const renderer = parentLView[RENDERER];
@@ -54,7 +54,7 @@ export function removeDehydratedViews(lContainer: LContainer) {
   lContainer[DEHYDRATED_VIEWS] = retainedViews;
 }
 
-export function removeDehydratedViewList(deferBlock: DehydratedDeferBlock) {
+export function removeDehydratedViewList(deferBlock: DehydratedDeferBlock): void {
   const {lContainer} = deferBlock;
   const dehydratedViews = lContainer[DEHYDRATED_VIEWS];
   if (dehydratedViews === null) return;
@@ -88,7 +88,7 @@ function removeDehydratedView(dehydratedView: DehydratedContainerView, renderer:
  * Walks over all views within this LContainer invokes dehydrated views
  * cleanup function for each one.
  */
-export function cleanupLContainer(lContainer: LContainer) {
+export function cleanupLContainer(lContainer: LContainer): void {
   removeDehydratedViews(lContainer);
 
   // The host could be an LView if this container is on a component node.
@@ -108,7 +108,7 @@ export function cleanupLContainer(lContainer: LContainer) {
  * Walks over `LContainer`s and components registered within
  * this LView and invokes dehydrated views cleanup function for each one.
  */
-export function cleanupLView(lView: LView) {
+export function cleanupLView(lView: LView): void {
   cleanupI18nHydrationData(lView);
 
   const tView = lView[TVIEW];
@@ -127,7 +127,7 @@ export function cleanupLView(lView: LView) {
  * Walks over all views registered within the ApplicationRef and removes
  * all dehydrated views from all `LContainer`s along the way.
  */
-export function cleanupDehydratedViews(appRef: ApplicationRef) {
+export function cleanupDehydratedViews(appRef: ApplicationRef): void {
   const viewRefs = appRef._views;
   for (const viewRef of viewRefs) {
     const lNode = getLNodeForHydration(viewRef);

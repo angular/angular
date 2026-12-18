@@ -45,35 +45,35 @@ export class DefaultKeyValueDiffer<K, V> implements KeyValueDiffer<K, V>, KeyVal
     );
   }
 
-  forEachItem(fn: (r: KeyValueChangeRecord<K, V>) => void) {
+  forEachItem(fn: (r: KeyValueChangeRecord<K, V>) => void): void {
     let record: KeyValueChangeRecord_<K, V> | null;
     for (record = this._mapHead; record !== null; record = record._next) {
       fn(record);
     }
   }
 
-  forEachPreviousItem(fn: (r: KeyValueChangeRecord<K, V>) => void) {
+  forEachPreviousItem(fn: (r: KeyValueChangeRecord<K, V>) => void): void {
     let record: KeyValueChangeRecord_<K, V> | null;
     for (record = this._previousMapHead; record !== null; record = record._nextPrevious) {
       fn(record);
     }
   }
 
-  forEachChangedItem(fn: (r: KeyValueChangeRecord<K, V>) => void) {
+  forEachChangedItem(fn: (r: KeyValueChangeRecord<K, V>) => void): void {
     let record: KeyValueChangeRecord_<K, V> | null;
     for (record = this._changesHead; record !== null; record = record._nextChanged) {
       fn(record);
     }
   }
 
-  forEachAddedItem(fn: (r: KeyValueChangeRecord<K, V>) => void) {
+  forEachAddedItem(fn: (r: KeyValueChangeRecord<K, V>) => void): void {
     let record: KeyValueChangeRecord_<K, V> | null;
     for (record = this._additionsHead; record !== null; record = record._nextAdded) {
       fn(record);
     }
   }
 
-  forEachRemovedItem(fn: (r: KeyValueChangeRecord<K, V>) => void) {
+  forEachRemovedItem(fn: (r: KeyValueChangeRecord<K, V>) => void): void {
     let record: KeyValueChangeRecord_<K, V> | null;
     for (record = this._removalsHead; record !== null; record = record._nextRemoved) {
       fn(record);

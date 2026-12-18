@@ -65,18 +65,27 @@ import {
  *
  */
 class DIDebugData {
-  resolverToTokenToDependencies = new WeakMap<
+  resolverToTokenToDependencies: WeakMap<
+    Injector | LView<unknown>,
+    WeakMap<AbstractType<unknown> | Type<unknown>, InjectedService[]>
+  > = new WeakMap<
     Injector | LView,
     WeakMap<Type<unknown> | AbstractType<unknown>, InjectedService[]>
   >();
-  resolverToProviders = new WeakMap<Injector | TNode, ProviderRecord[]>();
-  resolverToEffects = new WeakMap<
-    Injector | LView,
-    (EffectRefImpl | AfterRenderPhaseEffectNode)[]
+  resolverToProviders: WeakMap<Injector | TNode, ProviderRecord[]> = new WeakMap<
+    Injector | TNode,
+    ProviderRecord[]
   >();
-  standaloneInjectorToComponent = new WeakMap<Injector, Type<unknown>>();
+  resolverToEffects: WeakMap<
+    Injector | LView<unknown>,
+    (AfterRenderPhaseEffectNode | EffectRefImpl)[]
+  > = new WeakMap<Injector | LView, (EffectRefImpl | AfterRenderPhaseEffectNode)[]>();
+  standaloneInjectorToComponent: WeakMap<Injector, Type<unknown>> = new WeakMap<
+    Injector,
+    Type<unknown>
+  >();
 
-  reset() {
+  reset(): void {
     this.resolverToTokenToDependencies = new WeakMap<
       Injector | LView,
       WeakMap<Type<unknown> | AbstractType<unknown>, InjectedService[]>

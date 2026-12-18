@@ -17,6 +17,6 @@ import {InjectionToken} from './di';
  *
  * @publicApi
  */
-export const DOCUMENT = new InjectionToken<Document>(
+export const DOCUMENT: InjectionToken<Document> = new InjectionToken<Document>(
   typeof ngDevMode !== 'undefined' && ngDevMode ? 'DocumentToken' : '',
 );

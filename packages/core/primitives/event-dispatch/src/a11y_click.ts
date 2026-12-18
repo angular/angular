@@ -14,7 +14,7 @@ import {EventType} from './event_type';
  * Update `EventInfo` to be `eventType = 'click'` and sets `a11yClickKey` if it
  * is a a11y click.
  */
-export function updateEventInfoForA11yClick(eventInfo: eventInfoLib.EventInfo) {
+export function updateEventInfoForA11yClick(eventInfo: eventInfoLib.EventInfo): void {
   if (!eventLib.isActionKeyEvent(eventInfoLib.getEvent(eventInfo))) {
     return;
   }
@@ -28,7 +28,7 @@ export function updateEventInfoForA11yClick(eventInfo: eventInfoLib.EventInfo) {
  * Call `preventDefault` on an a11y click if it is space key or to prevent the
  * browser's default action for native HTML controls.
  */
-export function preventDefaultForA11yClick(eventInfo: eventInfoLib.EventInfo) {
+export function preventDefaultForA11yClick(eventInfo: eventInfoLib.EventInfo): void {
   if (
     !eventInfoLib.getA11yClickKey(eventInfo) ||
     (!eventLib.isSpaceKeyEvent(eventInfoLib.getEvent(eventInfo)) &&
@@ -47,7 +47,7 @@ export function populateClickOnlyAction(
   actionElement: Element,
   eventInfo: eventInfoLib.EventInfo,
   actionMap: {[key: string]: string | undefined},
-) {
+): void {
   if (
     // If there's already an action, don't attempt to set a CLICKONLY
     eventInfoLib.getAction(eventInfo) ||

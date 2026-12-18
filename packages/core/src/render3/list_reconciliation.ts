@@ -471,7 +471,7 @@ export class UniqueValueMultiKeyMap<K, V> {
     }
   }
 
-  forEach(cb: (v: V, k: K) => void) {
+  forEach(cb: (v: V, k: K) => void): void {
     for (let [key, value] of this.kvMap) {
       cb(value, key);
       if (this._vMap !== undefined) {

@@ -75,7 +75,7 @@ type EventHandler = (eventType: string, event: Event, container: Element) => voi
  * be delay loaded in a generic way.
  */
 export class EventContract implements UnrenamedEventContract {
-  static MOUSE_SPECIAL_SUPPORT = MOUSE_SPECIAL_SUPPORT;
+  static MOUSE_SPECIAL_SUPPORT: boolean = MOUSE_SPECIAL_SUPPORT;
 
   private containerManager: EventContractContainerManager | null;
 
@@ -149,7 +149,7 @@ export class EventContract implements UnrenamedEventContract {
    * @param passive A boolean value that, if `true`, indicates that the event
    *     handler will never call `preventDefault()`.
    */
-  addEvent(eventType: string, prefixedEventType?: string, passive?: boolean) {
+  addEvent(eventType: string, prefixedEventType?: string, passive?: boolean): void {
     if (eventType in this.eventHandlers || !this.containerManager) {
       return;
     }
@@ -189,7 +189,7 @@ export class EventContract implements UnrenamedEventContract {
    * in the provided event contract. Once all the events are replayed, it cleans
    * up the early contract.
    */
-  replayEarlyEvents(earlyJsactionData: EarlyJsactionData | undefined = window._ejsa) {
+  replayEarlyEvents(earlyJsactionData: EarlyJsactionData | undefined = window._ejsa): void {
     // Check if the early contract is present and prevent calling this function
     // more than once.
     if (!earlyJsactionData) {
@@ -208,7 +208,7 @@ export class EventContract implements UnrenamedEventContract {
    * Replays all the early `EventInfo` objects, dispatching them through the normal
    * `EventContract` flow.
    */
-  replayEarlyEventInfos(earlyEventInfos: eventInfoLib.EventInfo[]) {
+  replayEarlyEventInfos(earlyEventInfos: eventInfoLib.EventInfo[]): void {
     for (let i = 0; i < earlyEventInfos.length; i++) {
       const earlyEventInfo: eventInfoLib.EventInfo = earlyEventInfos[i];
       const eventTypes = this.getEventTypesForBrowserEventType(earlyEventInfo.eventType);
@@ -249,7 +249,7 @@ export class EventContract implements UnrenamedEventContract {
    * internal state. Users are responsible for not using this `EventContract`
    * after it has been cleaned up.
    */
-  cleanUp() {
+  cleanUp(): void {
     this.containerManager?.cleanUp();
     this.containerManager = null;
     this.eventHandlers = {};
@@ -267,7 +267,7 @@ export class EventContract implements UnrenamedEventContract {
    * @param dispatcher The dispatcher function.
    * @param restriction
    */
-  registerDispatcher(dispatcher: Dispatcher, restriction: Restriction) {
+  registerDispatcher(dispatcher: Dispatcher, restriction: Restriction): void {
     this.ecrd(dispatcher, restriction);
   }
 
@@ -276,7 +276,7 @@ export class EventContract implements UnrenamedEventContract {
    * split the `EventContract` and `Dispatcher` code into different compilation
    * units.
    */
-  ecrd(dispatcher: Dispatcher, restriction: Restriction) {
+  ecrd(dispatcher: Dispatcher, restriction: Restriction): void {
     this.dispatcher = dispatcher;
 
     if (this.queuedEventInfos?.length) {

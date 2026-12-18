@@ -26,7 +26,7 @@ export function bootstrapAppScopedEarlyEventContract(
   bubbleEventTypes: string[],
   captureEventTypes: string[],
   dataContainer: EarlyJsactionDataContainer = window,
-) {
+): void {
   const earlyJsactionData = createEarlyJsactionData(container);
   if (!dataContainer._ejsas) {
     dataContainer._ejsas = {};
@@ -40,7 +40,7 @@ export function bootstrapAppScopedEarlyEventContract(
 export function getAppScopedQueuedEventInfos(
   appId: string,
   dataContainer: EarlyJsactionDataContainer = window,
-) {
+): EventInfo[] {
   return getQueuedEventInfos(dataContainer._ejsas?.[appId]);
 }
 
@@ -52,7 +52,7 @@ export function registerAppScopedDispatcher(
   appId: string,
   dispatcher: (eventInfo: EventInfo) => void,
   dataContainer: EarlyJsactionDataContainer = window,
-) {
+): void {
   registerDispatcher(dataContainer._ejsas?.[appId], dispatcher);
 }
 
@@ -60,7 +60,7 @@ export function registerAppScopedDispatcher(
 export function removeAllAppScopedEventListeners(
   appId: string,
   dataContainer: EarlyJsactionDataContainer = window,
-) {
+): void {
   removeAllEventListeners(dataContainer._ejsas?.[appId]);
 }
 
@@ -68,7 +68,7 @@ export function removeAllAppScopedEventListeners(
 export function clearAppScopedEarlyEventContract(
   appId: string,
   dataContainer: EarlyJsactionDataContainer = window,
-) {
+): void {
   if (!dataContainer._ejsas) {
     return;
   }

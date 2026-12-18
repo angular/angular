@@ -87,7 +87,7 @@ export function ɵɵreplaceMetadata(
   locals: unknown[],
   importMeta: ImportMetaExtended | null = null,
   id: string | null = null,
-) {
+): void {
   ngDevMode && assertComponentDef(type);
   const currentDef = getComponentDef(type)!;
 

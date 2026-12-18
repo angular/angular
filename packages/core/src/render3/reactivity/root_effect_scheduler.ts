@@ -6,7 +6,7 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {ɵɵdefineInjectable} from '../../di/interface/defs';
+import {ɵɵdefineInjectable, ɵɵInjectableDeclaration} from '../../di/interface/defs';
 
 /**
  * Abstraction that encompasses any kind of effect that can be scheduled.
@@ -41,11 +41,12 @@ export abstract class EffectScheduler {
   abstract remove(e: SchedulableEffect): void;
 
   /** @nocollapse */
-  static ɵprov = /** @pureOrBreakMyCode */ /* @__PURE__ */ ɵɵdefineInjectable({
-    token: EffectScheduler,
-    providedIn: 'root',
-    factory: () => new ZoneAwareEffectScheduler(),
-  });
+  static ɵprov: ɵɵInjectableDeclaration<ZoneAwareEffectScheduler> =
+    /** @pureOrBreakMyCode */ /* @__PURE__ */ ɵɵdefineInjectable({
+      token: EffectScheduler,
+      providedIn: 'root',
+      factory: () => new ZoneAwareEffectScheduler(),
+    });
 }
 
 /**

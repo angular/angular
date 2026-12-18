@@ -650,7 +650,7 @@
       "leaveViewLight",
       "linkTNodeInTView",
       "loadIcuContainerVisitor",
-      "localeEn",
+      "locale",
       "locateDirectiveOrProvider",
       "locateHostElement",
       "lookupTokenUsingEmbeddedInjector",

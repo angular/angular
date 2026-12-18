@@ -6,7 +6,7 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {ɵɵdefineInjectable as defineInjectable} from './di/interface/defs';
+import {ɵɵdefineInjectable as defineInjectable, ɵɵInjectableDeclaration} from './di/interface/defs';
 import {Provider} from './di/interface/provider';
 import {EnvironmentInjector} from './di/r3_injector';
 import {OnDestroy} from './change_detection/lifecycle_hooks';
@@ -27,7 +27,7 @@ export class CachedInjectorService implements OnDestroy {
     parentInjector: EnvironmentInjector,
     providers: Provider[],
     debugName?: string,
-  ) {
+  ): EnvironmentInjector {
     if (!this.cachedInjectors.has(key)) {
       const injector =
         providers.length > 0
@@ -38,7 +38,7 @@ export class CachedInjectorService implements OnDestroy {
     return this.cachedInjectors.get(key)!;
   }
 
-  ngOnDestroy() {
+  ngOnDestroy(): void {
     try {
       for (const injector of this.cachedInjectors.values()) {
         if (injector !== null) {
@@ -51,9 +51,10 @@ export class CachedInjectorService implements OnDestroy {
   }
 
   /** @nocollapse */
-  static ɵprov = /** @pureOrBreakMyCode */ /* @__PURE__ */ defineInjectable({
-    token: CachedInjectorService,
-    providedIn: 'environment',
-    factory: () => new CachedInjectorService(),
-  });
+  static ɵprov: ɵɵInjectableDeclaration<CachedInjectorService> =
+    /** @pureOrBreakMyCode */ /* @__PURE__ */ defineInjectable({
+      token: CachedInjectorService,
+      providedIn: 'environment',
+      factory: () => new CachedInjectorService(),
+    });
 }

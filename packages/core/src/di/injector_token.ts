@@ -18,7 +18,7 @@ import {InjectorMarkers} from './injector_marker';
  *
  * @publicApi
  */
-export const INJECTOR = new InjectionToken<Injector>(
+export const INJECTOR: InjectionToken<Injector> = new InjectionToken<Injector>(
   typeof ngDevMode !== 'undefined' && ngDevMode ? 'INJECTOR' : '',
   // Disable tslint because this is const enum which gets inlined not top level prop access.
   // tslint:disable-next-line: no-toplevel-property-access

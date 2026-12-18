@@ -274,7 +274,7 @@ export class ComponentFixture<T> extends AbstractFixture<any> {
   componentInstance: T;
 
   // TODO(atscott): Remove this from public API
-  ngZone = this._noZoneOptionIsSet ? null : this._ngZone;
+  ngZone: NgZone | null = this._noZoneOptionIsSet ? null : this._ngZone;
 
   /** @docs-private */
   constructor(public componentRef: ComponentRef<T>) {
@@ -316,7 +316,7 @@ export class DirectiveFixture<T> extends AbstractFixture<Element> {
   }
 
   /** Registers a callback that will be invoked when the fixture is destroyed. */
-  onDestroy(callback: () => void) {
+  onDestroy(callback: () => void): void {
     this.hostRef.onDestroy(callback);
   }
 }

@@ -7,9 +7,9 @@
  */
 
 export const safeElement = {
-  async setInnerHtml(element: Element, content: string) {
+  async setInnerHtml(element: Element, content: string): Promise<void> {
     element.innerHTML = content;
   },
 };
 
-export const testonlyHtml = (content: string) => content;
+export const testonlyHtml = (content: string): string => content;

@@ -64,18 +64,18 @@ export abstract class ChangeDetectionScheduler {
 }
 
 /** Token used to indicate if zoneless was enabled via provideZonelessChangeDetection(). */
-export const ZONELESS_ENABLED = new InjectionToken<boolean>(
+export const ZONELESS_ENABLED: InjectionToken<boolean> = new InjectionToken<boolean>(
   typeof ngDevMode === 'undefined' || ngDevMode ? 'Zoneless enabled' : '',
   {factory: () => true},
 );
 
 /** Token used to indicate `provideZonelessChangeDetection` was used. */
-export const PROVIDED_ZONELESS = new InjectionToken<boolean>(
+export const PROVIDED_ZONELESS: InjectionToken<boolean> = new InjectionToken<boolean>(
   typeof ngDevMode === 'undefined' || ngDevMode ? 'Zoneless provided' : '',
   {factory: () => false},
 );
 
 // TODO(atscott): Remove in v19. Scheduler should be done with runOutsideAngular.
-export const SCHEDULE_IN_ROOT_ZONE = new InjectionToken<boolean>(
+export const SCHEDULE_IN_ROOT_ZONE: InjectionToken<boolean> = new InjectionToken<boolean>(
   typeof ngDevMode === 'undefined' || ngDevMode ? 'run changes outside zone in root' : '',
 );

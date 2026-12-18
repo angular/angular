@@ -86,7 +86,9 @@ export function setUpAttributes(renderer: Renderer, native: RElement, attrs: TAt
  * @param marker The attribute marker to test.
  * @returns true if the marker is a "name-only" marker (e.g. `Bindings`, `Template` or `I18n`).
  */
-export function isNameOnlyAttributeMarker(marker: string | AttributeMarker | CssSelector) {
+export function isNameOnlyAttributeMarker(
+  marker: string | AttributeMarker | CssSelector,
+): marker is AttributeMarker.Bindings | AttributeMarker.Template | AttributeMarker.I18n {
   return (
     marker === AttributeMarker.Bindings ||
     marker === AttributeMarker.Template ||

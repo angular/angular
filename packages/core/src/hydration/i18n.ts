@@ -39,11 +39,11 @@ let _prepareI18nBlockForHydrationImpl: typeof prepareI18nBlockForHydrationImpl =
   // noop unless `enablePrepareI18nBlockForHydrationImpl` is invoked.
 };
 
-export function setIsI18nHydrationSupportEnabled(enabled: boolean) {
+export function setIsI18nHydrationSupportEnabled(enabled: boolean): void {
   _isI18nHydrationSupportEnabled = enabled;
 }
 
-export function isI18nHydrationSupportEnabled() {
+export function isI18nHydrationSupportEnabled(): boolean {
   return _isI18nHydrationSupportEnabled;
 }
 
@@ -65,11 +65,11 @@ export function prepareI18nBlockForHydration(
   _prepareI18nBlockForHydrationImpl(lView, index, parentTNode, subTemplateIndex);
 }
 
-export function enablePrepareI18nBlockForHydrationImpl() {
+export function enablePrepareI18nBlockForHydrationImpl(): void {
   _prepareI18nBlockForHydrationImpl = prepareI18nBlockForHydrationImpl;
 }
 
-export function isI18nHydrationEnabled(injector?: Injector) {
+export function isI18nHydrationEnabled(injector?: Injector): boolean {
   injector = injector ?? inject(Injector);
   return injector.get(IS_I18N_HYDRATION_ENABLED, false);
 }
@@ -625,11 +625,11 @@ let _claimDehydratedIcuCaseImpl: typeof claimDehydratedIcuCaseImpl = () => {
  * Mark the case for the ICU node at the given index in the view as claimed,
  * allowing its nodes to be hydrated and not cleaned up.
  */
-export function claimDehydratedIcuCase(lView: LView, icuIndex: number, caseIndex: number) {
+export function claimDehydratedIcuCase(lView: LView, icuIndex: number, caseIndex: number): void {
   _claimDehydratedIcuCaseImpl(lView, icuIndex, caseIndex);
 }
 
-export function enableClaimDehydratedIcuCaseImpl() {
+export function enableClaimDehydratedIcuCaseImpl(): void {
   _claimDehydratedIcuCaseImpl = claimDehydratedIcuCaseImpl;
 }
 
@@ -648,7 +648,7 @@ function claimDehydratedIcuCaseImpl(lView: LView, icuIndex: number, caseIndex: n
 /**
  * Clean up all i18n hydration data associated with the given view.
  */
-export function cleanupI18nHydrationData(lView: LView) {
+export function cleanupI18nHydrationData(lView: LView): void {
   const hydrationInfo = lView[HYDRATION];
   if (hydrationInfo) {
     const {i18nNodes, dehydratedIcuData: dehydratedIcuDataMap} = hydrationInfo;

@@ -153,7 +153,7 @@ function isSignal(value: any): boolean {
  *
  * @see https://firefox-source-docs.mozilla.org/devtools-user/custom_formatters/index.html
  */
-export function installDevToolsSignalFormatter() {
+export function installDevToolsSignalFormatter(): void {
   globalThis.devtoolsFormatters ??= [];
   if (!globalThis.devtoolsFormatters.some((f: any) => f === formatter)) {
     globalThis.devtoolsFormatters.push(formatter);

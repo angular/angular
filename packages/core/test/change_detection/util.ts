@@ -17,7 +17,7 @@ import {
 
 import {stringify} from '../../src/util/stringify';
 
-export function iterableDifferToString<V>(iterableChanges: IterableChanges<V>) {
+export function iterableDifferToString<V>(iterableChanges: IterableChanges<V>): string {
   const collection: string[] = [];
   iterableChanges.forEachItem((record: IterableChangeRecord<V>) =>
     collection.push(icrAsString(record)),
@@ -76,6 +76,13 @@ export function iterableChangesAsString({
   moves = [] as any,
   removals = [] as any,
   identityChanges = [] as any,
+}: {
+  additions?: any;
+  collection?: any;
+  identityChanges?: any;
+  moves?: any;
+  previous?: any;
+  removals?: any;
 }): string {
   return (
     'collection: ' +
@@ -110,7 +117,7 @@ function kvcrAsString(kvcr: KeyValueChangeRecord<string, any>) {
         ']';
 }
 
-export function kvChangesAsString(kvChanges: KeyValueChanges<string, any>) {
+export function kvChangesAsString(kvChanges: KeyValueChanges<string, any>): string {
   const map: string[] = [];
   const previous: string[] = [];
   const changes: string[] = [];

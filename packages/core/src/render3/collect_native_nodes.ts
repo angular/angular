@@ -112,7 +112,7 @@ export function collectNativeNodes(
 /**
  * Collects all root nodes in all views in a given LContainer.
  */
-export function collectNativeNodesInLContainer(lContainer: LContainer, result: any[]) {
+export function collectNativeNodesInLContainer(lContainer: LContainer, result: any[]): void {
   for (let i = CONTAINER_HEADER_OFFSET; i < lContainer.length; i++) {
     const lViewInAContainer = lContainer[i];
     const lViewFirstChildTNode = lViewInAContainer[TVIEW].firstChild;

@@ -14,6 +14,6 @@ import {InjectionToken} from '../di';
  * `PlatformRef` class (i.e. register the callback via `PlatformRef.onDestroy`), thus making the
  * entire class tree-shakeable.
  */
-export const PLATFORM_DESTROY_LISTENERS = new InjectionToken<Set<VoidFunction>>(
-  typeof ngDevMode !== 'undefined' && ngDevMode ? 'PlatformDestroyListeners' : '',
-);
+export const PLATFORM_DESTROY_LISTENERS: InjectionToken<Set<VoidFunction>> = new InjectionToken<
+  Set<VoidFunction>
+>(typeof ngDevMode !== 'undefined' && ngDevMode ? 'PlatformDestroyListeners' : '');

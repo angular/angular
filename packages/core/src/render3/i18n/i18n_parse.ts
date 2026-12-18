@@ -137,7 +137,7 @@ export function i18nStartFirstCreatePass(
   index: number,
   message: string,
   subTemplateIndex: number,
-) {
+): void {
   const rootTNode = getCurrentParentTNode();
   const createOpCodes: I18nCreateOpCodes = [] as any;
   const updateOpCodes: I18nUpdateOpCodes = [] as any;
@@ -370,7 +370,7 @@ function i18nStartFirstCreatePassProcessTextNode(
 /**
  * See `i18nAttributes` above.
  */
-export function i18nAttributesFirstPass(tView: TView, index: number, values: string[]) {
+export function i18nAttributesFirstPass(tView: TView, index: number, values: string[]): void {
   const previousElement = getCurrentTNode()!;
   const previousElementIndex = previousElement.index;
   const updateOpCodes: I18nUpdateOpCodes = [] as any;
@@ -560,7 +560,7 @@ function removeInnerTemplateTranslation(message: string): string {
  * @param subTemplateIndex Index of the sub-template to extract. If undefined it returns the
  * external template and removes all sub-templates.
  */
-export function getTranslationForTemplate(message: string, subTemplateIndex: number) {
+export function getTranslationForTemplate(message: string, subTemplateIndex: number): string {
   if (isRootTemplateMessage(subTemplateIndex)) {
     // We want the root template message, ignore all sub-templates
     return removeInnerTemplateTranslation(message);

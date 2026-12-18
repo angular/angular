@@ -262,7 +262,7 @@ export class ComponentFactory<T> {
    */
   constructor(
     private componentDef: ComponentDef<any>,
-    private ngModule?: NgModuleRef<any>,
+    private ngModule?: NgModuleRef<any> | undefined,
   ) {
     this.componentType = componentDef.type as Type<any>;
     this.selector = stringifyCSSSelectorList(componentDef.selectors);

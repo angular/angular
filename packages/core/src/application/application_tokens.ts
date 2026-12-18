@@ -41,7 +41,7 @@ import {RuntimeError, RuntimeErrorCode} from '../errors';
  *
  * @publicApi
  */
-export const APP_ID = new InjectionToken<string>(
+export const APP_ID: InjectionToken<string> = new InjectionToken<string>(
   typeof ngDevMode !== 'undefined' && ngDevMode ? 'AppId' : '',
   {
     factory: () => DEFAULT_APP_ID,
@@ -54,7 +54,7 @@ const DEFAULT_APP_ID = 'ng';
 /**
  * Internal token that indicates whether the application is running in a test environment (e.g. TestBed).
  */
-export const IS_TESTING = new InjectionToken<boolean>(
+export const IS_TESTING: InjectionToken<boolean> = new InjectionToken<boolean>(
   typeof ngDevMode !== 'undefined' && ngDevMode ? 'IS_TESTING' : '',
   {
     factory: () => false,
@@ -88,15 +88,15 @@ export const validAppIdInitializer: StaticProvider = {
  *
  * @publicApi
  */
-export const PLATFORM_INITIALIZER = new InjectionToken<ReadonlyArray<() => void>>(
-  typeof ngDevMode !== 'undefined' && ngDevMode ? 'Platform Initializer' : '',
-);
+export const PLATFORM_INITIALIZER: InjectionToken<readonly (() => void)[]> = new InjectionToken<
+  ReadonlyArray<() => void>
+>(typeof ngDevMode !== 'undefined' && ngDevMode ? 'Platform Initializer' : '');
 
 /**
  * A token that indicates an opaque platform ID.
  * @publicApi
  */
-export const PLATFORM_ID = new InjectionToken<Object>(
+export const PLATFORM_ID: InjectionToken<Object> = new InjectionToken<Object>(
   typeof ngDevMode !== 'undefined' && ngDevMode ? 'Platform ID' : '',
   {
     providedIn: 'platform',
@@ -113,9 +113,10 @@ export const PLATFORM_ID = new InjectionToken<Object>(
  * module has been loaded.
  * @publicApi
  */
-export const ANIMATION_MODULE_TYPE = new InjectionToken<'NoopAnimations' | 'BrowserAnimations'>(
-  typeof ngDevMode !== 'undefined' && ngDevMode ? 'AnimationModuleType' : '',
-);
+export const ANIMATION_MODULE_TYPE: InjectionToken<'BrowserAnimations' | 'NoopAnimations'> =
+  new InjectionToken<'NoopAnimations' | 'BrowserAnimations'>(
+    typeof ngDevMode !== 'undefined' && ngDevMode ? 'AnimationModuleType' : '',
+  );
 
 // TODO(crisbeto): link to CSP guide here.
 /**
@@ -127,7 +128,7 @@ export const ANIMATION_MODULE_TYPE = new InjectionToken<'NoopAnimations' | 'Brow
  *
  * @publicApi
  */
-export const CSP_NONCE = new InjectionToken<string | null>(
+export const CSP_NONCE: InjectionToken<string | null> = new InjectionToken<string | null>(
   typeof ngDevMode !== 'undefined' && ngDevMode ? 'CSP nonce' : '',
   {
     factory: () => {
@@ -193,7 +194,7 @@ export const IMAGE_CONFIG_DEFAULTS: ImageConfig = {
  * @see [Using placeholders](guide/image-optimization#using-placeholders)
  * @publicApi
  */
-export const IMAGE_CONFIG = new InjectionToken<ImageConfig>(
+export const IMAGE_CONFIG: InjectionToken<ImageConfig> = new InjectionToken<ImageConfig>(
   typeof ngDevMode !== 'undefined' && ngDevMode ? 'ImageConfig' : '',
   {
     factory: () => IMAGE_CONFIG_DEFAULTS,

@@ -51,7 +51,7 @@ export declare interface EarlyJsactionData {
 export class EarlyEventContract {
   constructor(
     private readonly dataContainer: EarlyJsactionDataContainer = window,
-    container = window.document.documentElement,
+    container: HTMLElement = window.document.documentElement,
   ) {
     dataContainer._ejsa = createEarlyJsactionData(container);
   }
@@ -59,18 +59,25 @@ export class EarlyEventContract {
   /**
    * Installs a list of event types for container .
    */
-  addEvents(types: string[], capture?: boolean) {
+  addEvents(types: string[], capture?: boolean): void {
     addEvents(this.dataContainer._ejsa!, types, capture);
   }
 }
 
 /** Creates an `EarlyJsactionData` object. */
-export function createEarlyJsactionData(container: HTMLElement) {
+export function createEarlyJsactionData(container: HTMLElement): {
+  c: HTMLElement;
+  q: EventInfo[];
+  et: never[];
+  etc: never[];
+  d: (eventInfo: EventInfo) => void;
+  h: (event: Event) => void;
+} {
   const q: EventInfo[] = [];
-  const d = (eventInfo: EventInfo) => {
+  const d = (eventInfo: EventInfo): void => {
     q.push(eventInfo);
   };
-  const h = (event: Event) => {
+  const h = (event: Event): void => {
     d(
       createEventInfoFromParameters(
         event.type,
@@ -96,7 +103,7 @@ export function addEvents(
   earlyJsactionData: EarlyJsactionData,
   types: string[],
   capture?: boolean,
-) {
+): void {
   for (let i = 0; i < types.length; i++) {
     const eventType = types[i];
     const eventTypes = capture ? earlyJsactionData.etc : earlyJsactionData.et;
@@ -106,7 +113,7 @@ export function addEvents(
 }
 
 /** Get the queued `EventInfo` objects that were dispatched before a dispatcher was registered. */
-export function getQueuedEventInfos(earlyJsactionData: EarlyJsactionData | undefined) {
+export function getQueuedEventInfos(earlyJsactionData: EarlyJsactionData | undefined): EventInfo[] {
   return earlyJsactionData?.q ?? [];
 }
 
@@ -114,7 +121,7 @@ export function getQueuedEventInfos(earlyJsactionData: EarlyJsactionData | undef
 export function registerDispatcher(
   earlyJsactionData: EarlyJsactionData | undefined,
   dispatcher: (eventInfo: EventInfo) => void,
-) {
+): void {
   if (!earlyJsactionData) {
     return;
   }
@@ -122,7 +129,7 @@ export function registerDispatcher(
 }
 
 /** Removes all event listener handlers. */
-export function removeAllEventListeners(earlyJsactionData: EarlyJsactionData | undefined) {
+export function removeAllEventListeners(earlyJsactionData: EarlyJsactionData | undefined): void {
   if (!earlyJsactionData) {
     return;
   }

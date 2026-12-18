@@ -26,9 +26,9 @@ export interface TracingSnapshot {
 /**
  * Injection token for a `TracingService`, optionally provided.
  */
-export const TracingService = new InjectionToken<TracingService<TracingSnapshot>>(
-  typeof ngDevMode !== 'undefined' && ngDevMode ? 'TracingService' : '',
-);
+export const TracingService: InjectionToken<TracingService<TracingSnapshot>> = new InjectionToken<
+  TracingService<TracingSnapshot>
+>(typeof ngDevMode !== 'undefined' && ngDevMode ? 'TracingService' : '');
 
 /**
  * Tracing mechanism which can associate causes (snapshots) with runs of

@@ -103,7 +103,7 @@ export function createLinkedSignal<S, D>(
   return getter;
 }
 
-export function linkedSignalSetFn<S, D>(node: LinkedSignalNode<S, D>, newValue: D) {
+export function linkedSignalSetFn<S, D>(node: LinkedSignalNode<S, D>, newValue: D): void {
   producerUpdateValueVersion(node);
   signalSetFn(node, newValue);
   producerMarkClean(node);

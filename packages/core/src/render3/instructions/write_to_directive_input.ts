@@ -20,7 +20,7 @@ export function writeToDirectiveInput<T>(
   instance: T,
   publicName: string,
   value: unknown,
-) {
+): void {
   const prevConsumer = setActiveConsumer(null);
   try {
     if (ngDevMode) {

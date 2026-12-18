@@ -129,7 +129,7 @@ export const LOCALE_ID: InjectionToken<string> = new InjectionToken(
  *
  * @publicApi
  */
-export const DEFAULT_CURRENCY_CODE = new InjectionToken<string>(
+export const DEFAULT_CURRENCY_CODE: InjectionToken<string> = new InjectionToken<string>(
   typeof ngDevMode !== 'undefined' && ngDevMode ? 'DefaultCurrencyCode' : '',
   {
     factory: () => USD_CURRENCY_CODE,
@@ -169,7 +169,7 @@ export const DEFAULT_CURRENCY_CODE = new InjectionToken<string>(
  *
  * @publicApi
  */
-export const TRANSLATIONS = new InjectionToken<string>(
+export const TRANSLATIONS: InjectionToken<string> = new InjectionToken<string>(
   typeof ngDevMode !== 'undefined' && ngDevMode ? 'Translations' : '',
 );
 
@@ -203,7 +203,7 @@ export const TRANSLATIONS = new InjectionToken<string>(
  *
  * @publicApi
  */
-export const TRANSLATIONS_FORMAT = new InjectionToken<string>(
+export const TRANSLATIONS_FORMAT: InjectionToken<string> = new InjectionToken<string>(
   typeof ngDevMode !== 'undefined' && ngDevMode ? 'TranslationsFormat' : '',
 );
 

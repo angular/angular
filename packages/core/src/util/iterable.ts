@@ -32,7 +32,7 @@ export function areIterablesEqual<T>(
   }
 }
 
-export function iterateListLike<T>(obj: Iterable<T>, fn: (p: T) => void) {
+export function iterateListLike<T>(obj: Iterable<T>, fn: (p: T) => void): void {
   if (Array.isArray(obj)) {
     for (let i = 0; i < obj.length; i++) {
       fn(obj[i]);

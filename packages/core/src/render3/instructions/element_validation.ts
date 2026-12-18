@@ -26,14 +26,14 @@ let shouldThrowErrorOnUnknownElement = false;
  * instead of just logging the error.
  * (for AOT-compiled ones this check happens at build time).
  */
-export function ɵsetUnknownElementStrictMode(shouldThrow: boolean) {
+export function ɵsetUnknownElementStrictMode(shouldThrow: boolean): void {
   shouldThrowErrorOnUnknownElement = shouldThrow;
 }
 
 /**
  * Gets the current value of the strict mode.
  */
-export function ɵgetUnknownElementStrictMode() {
+export function ɵgetUnknownElementStrictMode(): boolean {
   return shouldThrowErrorOnUnknownElement;
 }
 
@@ -44,14 +44,14 @@ let shouldThrowErrorOnUnknownProperty = false;
  * instead of just logging the error.
  * (for AOT-compiled ones this check happens at build time).
  */
-export function ɵsetUnknownPropertyStrictMode(shouldThrow: boolean) {
+export function ɵsetUnknownPropertyStrictMode(shouldThrow: boolean): void {
   shouldThrowErrorOnUnknownProperty = shouldThrow;
 }
 
 /**
  * Gets the current value of the strict mode.
  */
-export function ɵgetUnknownPropertyStrictMode() {
+export function ɵgetUnknownPropertyStrictMode(): boolean {
   return shouldThrowErrorOnUnknownProperty;
 }
 
@@ -223,7 +223,7 @@ export function handleUnknownPropertyError(
   reportUnknownPropertyError(message);
 }
 
-export function reportUnknownPropertyError(message: string) {
+export function reportUnknownPropertyError(message: string): void {
   if (shouldThrowErrorOnUnknownProperty) {
     throw new RuntimeError(RuntimeErrorCode.UNKNOWN_BINDING, message);
   } else {
@@ -292,7 +292,7 @@ export function getTemplateLocationDetails(lView: LView): string {
  * We use this set to produce a more precises error message with a note
  * that the `CommonModule` should also be included.
  */
-export const KNOWN_CONTROL_FLOW_DIRECTIVES = new Map([
+export const KNOWN_CONTROL_FLOW_DIRECTIVES: Map<string, string> = new Map([
   ['ngIf', 'NgIf'],
   ['ngFor', 'NgFor'],
   ['ngSwitchCase', 'NgSwitchCase'],

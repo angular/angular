@@ -21,7 +21,7 @@ export class Log<T = string> {
   }
 
   fn(value: T) {
-    return () => {
+    return (): void => {
       this.logItems.push(value);
     };
   }

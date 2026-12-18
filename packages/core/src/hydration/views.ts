@@ -73,7 +73,7 @@ let _findMatchingDehydratedViewImpl: typeof findMatchingDehydratedViewImpl = () 
 let _findAndReconcileMatchingDehydratedViewsImpl: typeof findAndReconcileMatchingDehydratedViewsImpl =
   () => null;
 
-export function enableFindMatchingDehydratedViewImpl() {
+export function enableFindMatchingDehydratedViewImpl(): void {
   _findMatchingDehydratedViewImpl = findMatchingDehydratedViewImpl;
   _findAndReconcileMatchingDehydratedViewsImpl = findAndReconcileMatchingDehydratedViewsImpl;
 }

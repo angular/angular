@@ -7,7 +7,7 @@
  */
 
 /** Template string function that can be used to strip indentation from a given string literal. */
-export function dedent(strings: TemplateStringsArray, ...values: any[]) {
+export function dedent(strings: TemplateStringsArray, ...values: any[]): string {
   let joinedString = '';
   for (let i = 0; i < values.length; i++) {
     joinedString += `${strings[i]}${values[i]}`;

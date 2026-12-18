@@ -240,7 +240,13 @@ function annotateLContainerForHydration(lContainer: LContainer, context: Hydrati
  * @param doc A reference to the current Document instance.
  * @return event types that need to be replayed
  */
-export function annotateForHydration(appRef: ApplicationRef, doc: Document) {
+export function annotateForHydration(
+  appRef: ApplicationRef,
+  doc: Document,
+): {
+  regular: Set<string>;
+  capture: Set<string>;
+} {
   const injector = appRef.injector;
   const isI18nHydrationEnabledVal = isI18nHydrationEnabled(injector);
   const isIncrementalHydrationEnabledVal = isIncrementalHydrationEnabled(injector);

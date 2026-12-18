@@ -8,9 +8,13 @@
 
 import {
   Component,
+  ComponentDecorator,
   Directive,
+  DirectiveDecorator,
   NgModule,
+  NgModuleDecorator,
   Pipe,
+  PipeDecorator,
   ɵReflectionCapabilities as ReflectionCapabilities,
   Type,
 } from '../../src/core';
@@ -40,14 +44,14 @@ abstract class OverrideResolver<T> implements Resolver<T> {
 
   abstract get type(): any;
 
-  addOverride(type: Type<any>, override: MetadataOverride<T>) {
+  addOverride(type: Type<any>, override: MetadataOverride<T>): void {
     const overrides = this.overrides.get(type) || [];
     overrides.push(override);
     this.overrides.set(type, overrides);
     this.resolved.delete(type);
   }
 
-  setOverrides(overrides: Array<[Type<any>, MetadataOverride<T>]>) {
+  setOverrides(overrides: Array<[Type<any>, MetadataOverride<T>]>): void {
     this.overrides.clear();
     overrides.forEach(([type, override]) => {
       this.addOverride(type, override);
@@ -104,25 +108,25 @@ abstract class OverrideResolver<T> implements Resolver<T> {
 }
 
 export class DirectiveResolver extends OverrideResolver<Directive> {
-  override get type() {
+  override get type(): DirectiveDecorator {
     return Directive;
   }
 }
 
 export class ComponentResolver extends OverrideResolver<Component> {
-  override get type() {
+  override get type(): ComponentDecorator {
     return Component;
   }
 }
 
 export class PipeResolver extends OverrideResolver<Pipe> {
-  override get type() {
+  override get type(): PipeDecorator {
     return Pipe;
   }
 }
 
 export class NgModuleResolver extends OverrideResolver<NgModule> {
-  override get type() {
+  override get type(): NgModuleDecorator {
     return NgModule;
   }
 }

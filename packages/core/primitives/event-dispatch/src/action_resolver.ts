@@ -57,7 +57,7 @@ export class ActionResolver {
     this.clickModSupport = clickModSupport;
   }
 
-  resolveEventType(eventInfo: eventInfoLib.EventInfo) {
+  resolveEventType(eventInfo: eventInfoLib.EventInfo): void {
     // We distinguish modified and plain clicks in order to support the
     // default browser behavior of modified clicks on links; usually to
     // open the URL of the link in new tab or new window on ctrl/cmd
@@ -102,7 +102,7 @@ export class ActionResolver {
     }
   }
 
-  resolveAction(eventInfo: eventInfoLib.EventInfo) {
+  resolveAction(eventInfo: eventInfoLib.EventInfo): void {
     if (eventInfoLib.getResolved(eventInfo)) {
       return;
     }
@@ -110,7 +110,7 @@ export class ActionResolver {
     eventInfoLib.setResolved(eventInfo, true);
   }
 
-  resolveParentAction(eventInfo: eventInfoLib.EventInfo) {
+  resolveParentAction(eventInfo: eventInfoLib.EventInfo): void {
     const action = eventInfoLib.getAction(eventInfo);
     const actionElement = action && eventInfoLib.getActionElement(action);
     eventInfoLib.unsetAction(eventInfo);
@@ -284,7 +284,7 @@ export class ActionResolver {
     updateEventInfoForA11yClick: typeof a11yClick.updateEventInfoForA11yClick,
     preventDefaultForA11yClick: typeof a11yClick.preventDefaultForA11yClick,
     populateClickOnlyAction: typeof a11yClick.populateClickOnlyAction,
-  ) {
+  ): void {
     this.a11yClickSupport = true;
     this.updateEventInfoForA11yClick = updateEventInfoForA11yClick;
     this.preventDefaultForA11yClick = preventDefaultForA11yClick;

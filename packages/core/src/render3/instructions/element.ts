@@ -424,6 +424,6 @@ function locateOrCreateElementNodeImpl(
   return native;
 }
 
-export function enableLocateOrCreateElementNodeImpl() {
+export function enableLocateOrCreateElementNodeImpl(): void {
   _locateOrCreateElementNode = locateOrCreateElementNodeImpl;
 }

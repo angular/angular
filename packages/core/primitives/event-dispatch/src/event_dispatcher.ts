@@ -185,7 +185,7 @@ function patchEventInstance<T>(
 export function registerDispatcher(
   eventContract: UnrenamedEventContract,
   dispatcher: EventDispatcher,
-) {
+): void {
   eventContract.ecrd((eventInfo: EventInfo) => {
     dispatcher.dispatch(eventInfo);
   }, Restriction.I_AM_THE_JSACTION_FRAMEWORK);

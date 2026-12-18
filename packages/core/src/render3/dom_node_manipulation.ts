@@ -67,7 +67,7 @@ export function nativeAppendOrInsertBefore(
   child: RNode,
   beforeNode: RNode | null,
   isMove: boolean,
-) {
+): void {
   if (beforeNode !== null) {
     nativeInsertBefore(renderer, parent, child, beforeNode, isMove);
   } else {
@@ -116,7 +116,7 @@ export function setElementAttribute(
   name: string,
   value: any,
   sanitizer: SanitizerFn | null | undefined,
-) {
+): void {
   if (value == null) {
     if (sanitizer != null) {
       // Execute sanitizer to enforce security controls (e.g., neutralizing iframe)
@@ -167,7 +167,7 @@ function writeDirectClass(renderer: Renderer, element: RElement, newValue: strin
 }
 
 /** Sets up the static DOM attributes on an `RNode`. */
-export function setupStaticAttributes(renderer: Renderer, element: RElement, tNode: TNode) {
+export function setupStaticAttributes(renderer: Renderer, element: RElement, tNode: TNode): void {
   const {mergedAttrs, classes, styles} = tNode;
 
   if (mergedAttrs !== null) {

@@ -10,7 +10,7 @@ import {InjectionToken} from '../di/injection_token';
 /**
  * A [DI token](api/core/InjectionToken) that enables or disables all enter and leave animations.
  */
-export const ANIMATIONS_DISABLED = new InjectionToken<boolean>(
+export const ANIMATIONS_DISABLED: InjectionToken<boolean> = new InjectionToken<boolean>(
   typeof ngDevMode !== 'undefined' && ngDevMode ? 'AnimationsDisabled' : '',
   {
     factory: () => false,
@@ -37,7 +37,7 @@ export type AnimationCallbackEvent = {target: Element; animationComplete: VoidFu
  * @publicApi 20.2
  * @see [Animating your applications with animate.enter and animate.leave](guide/animations)
  */
-export const MAX_ANIMATION_TIMEOUT = new InjectionToken<number>(
+export const MAX_ANIMATION_TIMEOUT: InjectionToken<number> = new InjectionToken<number>(
   typeof ngDevMode !== 'undefined' && ngDevMode ? 'MaxAnimationTimeout' : '',
   {
     factory: () => MAX_ANIMATION_TIMEOUT_DEFAULT,

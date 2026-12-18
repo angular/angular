@@ -35,7 +35,7 @@ export function getDefaulted(element: Element): {[key: string]: string | undefin
 /**
  * Writes the jsaction parser cache to the given DOM Element.
  */
-export function set(element: Element, actionMap: {[key: string]: string | undefined}) {
+export function set(element: Element, actionMap: {[key: string]: string | undefined}): void {
   element[Property.JSACTION] = actionMap;
 }
 
@@ -55,7 +55,7 @@ export function getParsed(text: string): {[key: string]: string | undefined} | u
  * @param text Unparsed jsaction attribute value.
  * @param parsed Attribute value parsed into the action map.
  */
-export function setParsed(text: string, parsed: {[key: string]: string | undefined}) {
+export function setParsed(text: string, parsed: {[key: string]: string | undefined}): void {
   parseCache[text] = parsed;
 }
 
@@ -64,7 +64,7 @@ export function setParsed(text: string, parsed: {[key: string]: string | undefin
  *
  * @param element .
  */
-export function clear(element: Element) {
+export function clear(element: Element): void {
   if (Property.JSACTION in element) {
     delete element[Property.JSACTION];
   }

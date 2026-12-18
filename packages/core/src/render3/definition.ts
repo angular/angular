@@ -669,7 +669,10 @@ export function extractDefListOrFactory<T>(
 /**
  * A map that contains the generated component IDs and type.
  */
-export const GENERATED_COMP_IDS = new Map<string, Type<unknown> | AbstractType<unknown>>();
+export const GENERATED_COMP_IDS: Map<string, AbstractType<unknown> | Type<unknown>> = new Map<
+  string,
+  Type<unknown> | AbstractType<unknown>
+>();
 
 /**
  * A method can returns a component ID from the component definition using a variant of DJB2 hash

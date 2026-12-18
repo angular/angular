@@ -284,7 +284,7 @@ export const EventType = {
 };
 
 /** All event types that do not bubble or capture and need a polyfill. */
-export const MOUSE_SPECIAL_EVENT_TYPES = [
+export const MOUSE_SPECIAL_EVENT_TYPES: string[] = [
   EventType.MOUSEENTER,
   EventType.MOUSELEAVE,
   'pointerenter',
@@ -292,7 +292,7 @@ export const MOUSE_SPECIAL_EVENT_TYPES = [
 ];
 
 /** All event types that are registered in the bubble phase. */
-export const BUBBLE_EVENT_TYPES = [
+export const BUBBLE_EVENT_TYPES: string[] = [
   EventType.CLICK,
   EventType.DBLCLICK,
   EventType.FOCUSIN,
@@ -355,7 +355,7 @@ export const BUBBLE_EVENT_TYPES = [
 ];
 
 /** All event types that are registered in the capture phase. */
-export const CAPTURE_EVENT_TYPES = [
+export const CAPTURE_EVENT_TYPES: string[] = [
   EventType.FOCUS,
   EventType.BLUR,
   EventType.ERROR,
@@ -368,7 +368,7 @@ export const CAPTURE_EVENT_TYPES = [
  * @param eventType
  * @returns bool
  */
-export const isCaptureEventType = (eventType: string) =>
+export const isCaptureEventType = (eventType: string): boolean =>
   CAPTURE_EVENT_TYPES.indexOf(eventType) >= 0;
 
 /** All event types that are registered early.  */
@@ -377,4 +377,5 @@ const EARLY_EVENT_TYPES = BUBBLE_EVENT_TYPES.concat(CAPTURE_EVENT_TYPES);
 /**
  * Whether or not an event type is registered in the early contract.
  */
-export const isEarlyEventType = (eventType: string) => EARLY_EVENT_TYPES.indexOf(eventType) >= 0;
+export const isEarlyEventType = (eventType: string): boolean =>
+  EARLY_EVENT_TYPES.indexOf(eventType) >= 0;

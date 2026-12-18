@@ -143,39 +143,44 @@ export class ErrorBoundaryWrappedError extends Error {
 /**
  * `InjectionToken` used to configure how to call the `ErrorHandler`.
  */
-export const INTERNAL_APPLICATION_ERROR_HANDLER = new InjectionToken<(e: any) => void>(
-  typeof ngDevMode === 'undefined' || ngDevMode ? 'internal error handler' : '',
-  {
-    factory: () => {
-      // The user's error handler may depend on things that create a circular dependency
-      // so we inject it lazily.
-      const zone = inject(NgZone);
-      const injector = inject(EnvironmentInjector);
-      const isServer = typeof ngServerMode !== 'undefined' && ngServerMode;
-      let userErrorHandler: ErrorHandler;
-      return (e: unknown) => {
-        zone.runOutsideAngular(() => {
-          if (injector.destroyed && !userErrorHandler) {
-            if (isServer) {
-              console.error('ERROR', e);
+export const INTERNAL_APPLICATION_ERROR_HANDLER: InjectionToken<(e: any) => void> =
+  new InjectionToken<(e: any) => void>(
+    typeof ngDevMode === 'undefined' || ngDevMode ? 'internal error handler' : '',
+    {
+      factory: () => {
+        // The user's error handler may depend on things that create a circular dependency
+        // so we inject it lazily.
+        const zone = inject(NgZone);
+        const injector = inject(EnvironmentInjector);
+        const isServer = typeof ngServerMode !== 'undefined' && ngServerMode;
+        let userErrorHandler: ErrorHandler;
+        return (e: unknown) => {
+          zone.runOutsideAngular(() => {
+            if (injector.destroyed && !userErrorHandler) {
+              if (isServer) {
+                console.error('ERROR', e);
+              } else {
+                setTimeout(() => {
+                  throw e;
+                });
+              }
             } else {
-              setTimeout(() => {
-                throw e;
-              });
+              userErrorHandler ??= injector.get(ErrorHandler);
+              userErrorHandler.handleError(e);
             }
-          } else {
-            userErrorHandler ??= injector.get(ErrorHandler);
-            userErrorHandler.handleError(e);
-          }
-        });
-      };
+          });
+        };
+      },
     },
-  },
-);
+  );
 
-export const errorHandlerEnvironmentInitializer = {
+export const errorHandlerEnvironmentInitializer: {
+  provide: InjectionToken<readonly (() => void)[]>;
+  useValue: () => void;
+  multi: boolean;
+} = {
   provide: ENVIRONMENT_INITIALIZER,
-  useValue: () => {
+  useValue: (): void => {
     const handler = inject(ErrorHandler, {optional: true});
     if ((typeof ngDevMode === 'undefined' || ngDevMode) && handler === null) {
       throw new RuntimeError(

@@ -21,6 +21,6 @@ import {InjectionToken} from './injection_token';
  *
  * @publicApi
  */
-export const ENVIRONMENT_INITIALIZER = new InjectionToken<ReadonlyArray<() => void>>(
-  typeof ngDevMode !== 'undefined' && ngDevMode ? 'ENVIRONMENT_INITIALIZER' : '',
-);
+export const ENVIRONMENT_INITIALIZER: InjectionToken<readonly (() => void)[]> = new InjectionToken<
+  ReadonlyArray<() => void>
+>(typeof ngDevMode !== 'undefined' && ngDevMode ? 'ENVIRONMENT_INITIALIZER' : '');

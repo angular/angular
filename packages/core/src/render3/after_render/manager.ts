@@ -12,7 +12,7 @@ import {
   NotificationSource,
 } from '../../change_detection/scheduling/zoneless_scheduling';
 import {inject} from '../../di/injector_compatibility';
-import {ɵɵdefineInjectable} from '../../di/interface/defs';
+import {ɵɵdefineInjectable, ɵɵInjectableDeclaration} from '../../di/interface/defs';
 import {ErrorHandler} from '../../error_handler';
 import {type DestroyRef} from '../../linker/destroy_ref';
 import {NgZone} from '../../zone';
@@ -30,11 +30,12 @@ export class AfterRenderManager {
   }
 
   /** @nocollapse */
-  static ɵprov = /** @pureOrBreakMyCode */ /* @__PURE__ */ ɵɵdefineInjectable({
-    token: AfterRenderManager,
-    providedIn: 'root',
-    factory: () => new AfterRenderManager(),
-  });
+  static ɵprov: ɵɵInjectableDeclaration<AfterRenderManager> =
+    /** @pureOrBreakMyCode */ /* @__PURE__ */ ɵɵdefineInjectable({
+      token: AfterRenderManager,
+      providedIn: 'root',
+      factory: () => new AfterRenderManager(),
+    });
 }
 
 export const AFTER_RENDER_PHASES: AfterRenderPhase[] = /* @__PURE__ **/ (() =>
@@ -170,11 +171,12 @@ export class AfterRenderImpl {
   }
 
   /** @nocollapse */
-  static ɵprov = /** @pureOrBreakMyCode */ /* @__PURE__ */ ɵɵdefineInjectable({
-    token: AfterRenderImpl,
-    providedIn: 'root',
-    factory: () => new AfterRenderImpl(),
-  });
+  static ɵprov: ɵɵInjectableDeclaration<AfterRenderImpl> =
+    /** @pureOrBreakMyCode */ /* @__PURE__ */ ɵɵdefineInjectable({
+      token: AfterRenderImpl,
+      providedIn: 'root',
+      factory: () => new AfterRenderImpl(),
+    });
 }
 
 export type AfterRenderHook = (value?: unknown) => unknown;

@@ -8,9 +8,10 @@
 
 import {InjectionToken} from '../di/injection_token';
 
-export const DEBUG_TASK_TRACKER = new InjectionToken<DebugTaskTracker>(
-  typeof ngDevMode !== 'undefined' && ngDevMode ? 'DEBUG_TASK_TRACKER' : '',
-);
+export const DEBUG_TASK_TRACKER: InjectionToken<DebugTaskTracker> =
+  new InjectionToken<DebugTaskTracker>(
+    typeof ngDevMode !== 'undefined' && ngDevMode ? 'DEBUG_TASK_TRACKER' : '',
+  );
 export interface DebugTaskTracker {
   add(taskId: number): void;
   remove(taskId: number): void;

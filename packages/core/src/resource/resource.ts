@@ -697,11 +697,11 @@ export const paramsContext: ResourceParamsContext = {
 
 let inParamsFunction = false;
 
-export function isInParamsFunction() {
+export function isInParamsFunction(): boolean {
   return inParamsFunction;
 }
 
-export function setInParamsFunction(value: boolean) {
+export function setInParamsFunction(value: boolean): void {
   inParamsFunction = value;
 }
 
@@ -712,7 +712,7 @@ export function invalidResourceCreationInParams(): Error {
   );
 }
 
-export function rethrowFatalErrors(error: unknown) {
+export function rethrowFatalErrors(error: unknown): void {
   if (
     error instanceof RuntimeError &&
     error.code === RuntimeErrorCode.INVALID_RESOURCE_CREATION_IN_PARAMS

@@ -134,7 +134,7 @@ export function ɵɵdefer(
   placeholderConfigIndex?: number | null,
   enableTimerScheduling?: typeof ɵɵdeferEnableTimerScheduling | null,
   flags?: TDeferDetailsFlags | null,
-) {
+): void {
   const lView = getLView();
   const tView = getTView();
   const adjustedIndex = index + HEADER_OFFSET;
@@ -233,7 +233,7 @@ export function ɵɵdefer(
  * Loads defer block dependencies when a trigger value becomes truthy.
  * @codeGenApi
  */
-export function ɵɵdeferWhen(rawValue: unknown) {
+export function ɵɵdeferWhen(rawValue: unknown): void {
   const lView = getLView();
   const tNode = getSelectedTNode();
 
@@ -270,7 +270,7 @@ export function ɵɵdeferWhen(rawValue: unknown) {
  * Prefetches the deferred content when a value becomes truthy.
  * @codeGenApi
  */
-export function ɵɵdeferPrefetchWhen(rawValue: unknown) {
+export function ɵɵdeferPrefetchWhen(rawValue: unknown): void {
   const lView = getLView();
   const tNode = getSelectedTNode();
 
@@ -302,7 +302,7 @@ export function ɵɵdeferPrefetchWhen(rawValue: unknown) {
  * Hydrates the deferred content when a value becomes truthy.
  * @codeGenApi
  */
-export function ɵɵdeferHydrateWhen(rawValue: unknown) {
+export function ɵɵdeferHydrateWhen(rawValue: unknown): void {
   const lView = getLView();
   const tNode = getSelectedTNode();
 
@@ -347,7 +347,7 @@ export function ɵɵdeferHydrateWhen(rawValue: unknown) {
  * Specifies that hydration never occurs.
  * @codeGenApi
  */
-export function ɵɵdeferHydrateNever() {
+export function ɵɵdeferHydrateNever(): void {
   const lView = getLView();
   const tNode = getCurrentTNode()!;
 
@@ -370,7 +370,7 @@ export function ɵɵdeferHydrateNever() {
  * Sets up logic to handle the `on idle` deferred trigger.
  * @codeGenApi
  */
-export function ɵɵdeferOnIdle(timeout?: number) {
+export function ɵɵdeferOnIdle(timeout?: number): void {
   const lView = getLView();
   const tNode = getCurrentTNode()!;
   if (ngDevMode) {
@@ -387,7 +387,7 @@ export function ɵɵdeferOnIdle(timeout?: number) {
  * Sets up logic to handle the `prefetch on idle` deferred trigger.
  * @codeGenApi
  */
-export function ɵɵdeferPrefetchOnIdle(timeout?: number) {
+export function ɵɵdeferPrefetchOnIdle(timeout?: number): void {
   const lView = getLView();
   const tNode = getCurrentTNode()!;
 
@@ -405,7 +405,7 @@ export function ɵɵdeferPrefetchOnIdle(timeout?: number) {
  * Sets up logic to handle the `on idle` deferred trigger.
  * @codeGenApi
  */
-export function ɵɵdeferHydrateOnIdle(timeout?: number) {
+export function ɵɵdeferHydrateOnIdle(timeout?: number): void {
   const lView = getLView();
   const tNode = getCurrentTNode()!;
 
@@ -431,7 +431,7 @@ export function ɵɵdeferHydrateOnIdle(timeout?: number) {
  * Sets up logic to handle the `on immediate` deferred trigger.
  * @codeGenApi
  */
-export function ɵɵdeferOnImmediate() {
+export function ɵɵdeferOnImmediate(): void {
   const lView = getLView();
   const tNode = getCurrentTNode()!;
 
@@ -455,7 +455,7 @@ export function ɵɵdeferOnImmediate() {
  * Sets up logic to handle the `prefetch on immediate` deferred trigger.
  * @codeGenApi
  */
-export function ɵɵdeferPrefetchOnImmediate() {
+export function ɵɵdeferPrefetchOnImmediate(): void {
   const lView = getLView();
   const tNode = getCurrentTNode()!;
 
@@ -477,7 +477,7 @@ export function ɵɵdeferPrefetchOnImmediate() {
  * Sets up logic to handle the `on immediate` hydrate trigger.
  * @codeGenApi
  */
-export function ɵɵdeferHydrateOnImmediate() {
+export function ɵɵdeferHydrateOnImmediate(): void {
   const lView = getLView();
   const tNode = getCurrentTNode()!;
 
@@ -505,7 +505,7 @@ export function ɵɵdeferHydrateOnImmediate() {
  * @param delay Amount of time to wait before loading the content.
  * @codeGenApi
  */
-export function ɵɵdeferOnTimer(delay: number) {
+export function ɵɵdeferOnTimer(delay: number): void {
   const lView = getLView();
   const tNode = getCurrentTNode()!;
 
@@ -523,7 +523,7 @@ export function ɵɵdeferOnTimer(delay: number) {
  * @param delay Amount of time to wait before prefetching the content.
  * @codeGenApi
  */
-export function ɵɵdeferPrefetchOnTimer(delay: number) {
+export function ɵɵdeferPrefetchOnTimer(delay: number): void {
   const lView = getLView();
   const tNode = getCurrentTNode()!;
 
@@ -541,7 +541,7 @@ export function ɵɵdeferPrefetchOnTimer(delay: number) {
  * @param delay Amount of time to wait before loading the content.
  * @codeGenApi
  */
-export function ɵɵdeferHydrateOnTimer(delay: number) {
+export function ɵɵdeferHydrateOnTimer(delay: number): void {
   const lView = getLView();
   const tNode = getCurrentTNode()!;
 
@@ -568,7 +568,7 @@ export function ɵɵdeferHydrateOnTimer(delay: number) {
  * @param walkUpTimes Number of times to walk up/down the tree hierarchy to find the trigger.
  * @codeGenApi
  */
-export function ɵɵdeferOnHover(triggerIndex: number | null, walkUpTimes?: number) {
+export function ɵɵdeferOnHover(triggerIndex: number | null, walkUpTimes?: number): void {
   const lView = getLView();
   const tNode = getCurrentTNode()!;
 
@@ -604,7 +604,7 @@ export function ɵɵdeferOnHover(triggerIndex: number | null, walkUpTimes?: numb
  * @param walkUpTimes Number of times to walk up/down the tree hierarchy to find the trigger.
  * @codeGenApi
  */
-export function ɵɵdeferPrefetchOnHover(triggerIndex: number | null, walkUpTimes?: number) {
+export function ɵɵdeferPrefetchOnHover(triggerIndex: number | null, walkUpTimes?: number): void {
   const lView = getLView();
   const tNode = getCurrentTNode()!;
 
@@ -638,7 +638,7 @@ export function ɵɵdeferPrefetchOnHover(triggerIndex: number | null, walkUpTime
  * Creates runtime data structures for the `on hover` hydrate trigger.
  * @codeGenApi
  */
-export function ɵɵdeferHydrateOnHover() {
+export function ɵɵdeferHydrateOnHover(): void {
   const lView = getLView();
   const tNode = getCurrentTNode()!;
 
@@ -665,7 +665,7 @@ export function ɵɵdeferHydrateOnHover() {
  * @param walkUpTimes Number of times to walk up/down the tree hierarchy to find the trigger.
  * @codeGenApi
  */
-export function ɵɵdeferOnInteraction(triggerIndex: number | null, walkUpTimes?: number) {
+export function ɵɵdeferOnInteraction(triggerIndex: number | null, walkUpTimes?: number): void {
   const lView = getLView();
   const tNode = getCurrentTNode()!;
 
@@ -701,7 +701,10 @@ export function ɵɵdeferOnInteraction(triggerIndex: number | null, walkUpTimes?
  * @param walkUpTimes Number of times to walk up/down the tree hierarchy to find the trigger.
  * @codeGenApi
  */
-export function ɵɵdeferPrefetchOnInteraction(triggerIndex: number | null, walkUpTimes?: number) {
+export function ɵɵdeferPrefetchOnInteraction(
+  triggerIndex: number | null,
+  walkUpTimes?: number,
+): void {
   const lView = getLView();
   const tNode = getCurrentTNode()!;
 
@@ -735,7 +738,7 @@ export function ɵɵdeferPrefetchOnInteraction(triggerIndex: number | null, walk
  * Creates runtime data structures for the `on interaction` hydrate trigger.
  * @codeGenApi
  */
-export function ɵɵdeferHydrateOnInteraction() {
+export function ɵɵdeferHydrateOnInteraction(): void {
   const lView = getLView();
   const tNode = getCurrentTNode()!;
 
@@ -766,7 +769,7 @@ export function ɵɵdeferOnViewport(
   triggerIndex: number | null,
   walkUpTimes?: number | null,
   options?: unknown,
-) {
+): void {
   const lView = getLView();
   const tNode = getCurrentTNode()!;
 
@@ -814,7 +817,7 @@ export function ɵɵdeferPrefetchOnViewport(
   triggerIndex: number | null,
   walkUpTimes?: number | null,
   options?: unknown,
-) {
+): void {
   const lView = getLView();
   const tNode = getCurrentTNode()!;
 
@@ -856,7 +859,7 @@ export function ɵɵdeferPrefetchOnViewport(
  * Creates runtime data structures for the `on viewport` hydrate trigger.
  * @codeGenApi
  */
-export function ɵɵdeferHydrateOnViewport(options?: unknown) {
+export function ɵɵdeferHydrateOnViewport(options?: unknown): void {
   const lView = getLView();
   const tNode = getCurrentTNode()!;
 

@@ -8,7 +8,7 @@
 
 import {BehaviorSubject, Observable} from 'rxjs';
 
-import {ɵɵdefineInjectable} from './di/interface/defs';
+import {ɵɵdefineInjectable, ɵɵInjectableDeclaration} from './di/interface/defs';
 import {OnDestroy} from './change_detection/lifecycle_hooks';
 import {DEBUG_TASK_TRACKER} from './application/stability_debug';
 import {inject} from './di';
@@ -83,9 +83,10 @@ export class PendingTasksInternal implements OnDestroy {
   }
 
   /** @nocollapse */
-  static ɵprov = /** @pureOrBreakMyCode */ /* @__PURE__ */ ɵɵdefineInjectable({
-    token: PendingTasksInternal,
-    providedIn: 'root',
-    factory: () => new PendingTasksInternal(),
-  });
+  static ɵprov: ɵɵInjectableDeclaration<PendingTasksInternal> =
+    /** @pureOrBreakMyCode */ /* @__PURE__ */ ɵɵdefineInjectable({
+      token: PendingTasksInternal,
+      providedIn: 'root',
+      factory: () => new PendingTasksInternal(),
+    });
 }

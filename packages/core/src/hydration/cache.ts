@@ -21,6 +21,6 @@ export interface CacheState {
 /**
  * Token used to the determine if the transfer cache should be used, for example for resources.
  */
-export const CACHE_ACTIVE = new InjectionToken<CacheState>(
+export const CACHE_ACTIVE: InjectionToken<CacheState> = new InjectionToken<CacheState>(
   typeof ngDevMode !== 'undefined' && ngDevMode ? 'STATE_CACHE_ACTIVE' : '',
 );

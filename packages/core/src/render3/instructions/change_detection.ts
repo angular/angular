@@ -87,7 +87,10 @@ import {executeTemplate} from './shared';
  */
 export const MAXIMUM_REFRESH_RERUNS = 100;
 
-export function detectChangesInternal(lView: LView, mode = ChangeDetectionMode.Global) {
+export function detectChangesInternal(
+  lView: LView,
+  mode: ChangeDetectionMode = ChangeDetectionMode.Global,
+): void {
   const environment = lView[ENVIRONMENT];
   const rendererFactory = environment.rendererFactory;
 
@@ -148,7 +151,7 @@ function detectChangesInViewWhileDirty(lView: LView, mode: ChangeDetectionMode) 
   }
 }
 
-export function checkNoChangesInternal(lView: LView, exhaustive: boolean) {
+export function checkNoChangesInternal(lView: LView, exhaustive: boolean): void {
   setIsInCheckNoChangesMode(
     exhaustive ? CheckNoChangesMode.Exhaustive : CheckNoChangesMode.OnlyDirtyViews,
   );
@@ -192,7 +195,7 @@ export function refreshView<T>(
   lView: LView,
   templateFn: ComponentTemplate<{}> | null,
   context: T,
-) {
+): void {
   ngDevMode && assertEqual(isCreationMode(lView), false, 'Should be run in update mode');
 
   if (isDestroyed(lView)) return;

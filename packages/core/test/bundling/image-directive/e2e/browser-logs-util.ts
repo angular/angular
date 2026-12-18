@@ -114,7 +114,7 @@ export async function waitForBrowserLogs(
   return collectedLogs;
 }
 
-export async function verifyNoBrowserErrors(driver: webdriver.WebDriver) {
+export async function verifyNoBrowserErrors(driver: webdriver.WebDriver): Promise<void> {
   const logs = await collectBrowserLogs(
     driver,
     webdriver.logging.Level.INFO,

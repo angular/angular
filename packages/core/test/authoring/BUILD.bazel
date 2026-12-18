@@ -1,4 +1,10 @@
-load("//tools:defaults.bzl", "angular_jasmine_test", "js_test", "ng_web_test_suite", "ts_project")
+load("//tools:defaults.bzl", "angular_jasmine_test", "js_test", "ng_web_test_suite", "ts_config", "ts_project")
+
+ts_config(
+    name = "tsconfig",
+    src = "tsconfig.json",
+    deps = ["//packages/core:tsconfig_test"],
+)
 
 ts_project(
     name = "signal_authoring_signature_test_lib",
@@ -11,6 +17,7 @@ ts_project(
         "simple_changes_signature_test.ts",
         "unwrap_writable_signal_signature_test.ts",
     ],
+    tsconfig = ":tsconfig",
     deps = [
         "//packages/core",
     ],

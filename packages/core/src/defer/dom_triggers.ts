@@ -45,7 +45,7 @@ export function onViewportWrapper(
   callback: VoidFunction,
   injector: Injector,
   wrapperOptions?: IntersectionObserverInit,
-) {
+): VoidFunction {
   const ngZone = injector.get(NgZone);
   return onViewport(
     trigger,
@@ -134,7 +134,7 @@ export function registerDomTrigger<O>(
   callback: VoidFunction,
   type: TriggerType,
   options?: O,
-) {
+): void {
   if (!shouldTriggerDeferBlock(type, initialLView)) {
     return;
   }

@@ -42,7 +42,7 @@ import {DirectiveDef} from '../interfaces/definition';
  * @codeGenApi
  */
 export function ɵɵProvidersFeature<T>(providers: Provider[], viewProviders?: Provider[]) {
-  return (definition: DirectiveDef<T>) => {
+  return (definition: DirectiveDef<T>): void => {
     definition.providersResolver = (def, processProvidersFn) =>
       providersResolver(def, processProvidersFn ? processProvidersFn(providers) : providers, false);
 

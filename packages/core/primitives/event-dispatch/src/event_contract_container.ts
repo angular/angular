@@ -50,7 +50,7 @@ export class EventContractContainer implements EventContractContainerManager {
     eventType: string,
     getHandler: (element: Element) => (event: Event) => void,
     passive?: boolean,
-  ) {
+  ): void {
     this.handlerInfos.push(
       eventLib.addEventListener(this.element, eventType, getHandler(this.element), passive),
     );
@@ -59,7 +59,7 @@ export class EventContractContainer implements EventContractContainerManager {
   /**
    * Removes all the handlers installed on this container.
    */
-  cleanUp() {
+  cleanUp(): void {
     for (let i = 0; i < this.handlerInfos.length; i++) {
       eventLib.removeEventListener(this.element, this.handlerInfos[i]);
     }

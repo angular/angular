@@ -180,7 +180,7 @@ let _published = false;
  * These functions are available globally when Angular is in development
  * mode and are automatically stripped away from prod mode is on.
  */
-export function publishDefaultGlobalUtils() {
+export function publishDefaultGlobalUtils(): void {
   if (!_published) {
     _published = true;
 

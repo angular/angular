@@ -27,7 +27,7 @@ import {getAnimationDuration} from './longest_animation';
 const DEFAULT_ANIMATIONS_DISABLED = false;
 const ANIMATION_DURATION_TOLERANCE_MS = 1;
 
-export const areAnimationSupported =
+export const areAnimationSupported: boolean =
   (typeof ngServerMode === 'undefined' || !ngServerMode) &&
   typeof document !== 'undefined' &&
   // tslint:disable-next-line:no-toplevel-property-access
@@ -44,7 +44,7 @@ export function areAnimationsDisabled(lView: LView): boolean {
 /**
  * Asserts a value passed in is actually an animation type and not something else
  */
-export function assertAnimationTypes(value: string | Function, instruction: string) {
+export function assertAnimationTypes(value: string | Function, instruction: string): void {
   if (value == null || (typeof value !== 'string' && typeof value !== 'function')) {
     throw new RuntimeError(
       RuntimeErrorCode.ANIMATE_INVALID_VALUE,
@@ -56,7 +56,7 @@ export function assertAnimationTypes(value: string | Function, instruction: stri
 /**
  * Asserts a given native element is an actual Element node and not something like a comment node.
  */
-export function assertElementNodes(nativeElement: Element, instruction: string) {
+export function assertElementNodes(nativeElement: Element, instruction: string): void {
   if ((nativeElement as Node).nodeType !== Node.ELEMENT_NODE) {
     throw new RuntimeError(
       RuntimeErrorCode.ANIMATE_INVALID_VALUE,
@@ -75,7 +75,7 @@ export function trackEnterClasses(
   el: HTMLElement,
   classList: string[],
   cleanupFns: VoidFunction[],
-) {
+): void {
   const elementData = enterClassMap.get(el);
   if (elementData) {
     for (const klass of classList) {
@@ -103,15 +103,21 @@ export function cleanupEnterClassData(element: HTMLElement): void {
   longestAnimations.delete(element);
 }
 
-export const noOpAnimationComplete = () => {};
+export const noOpAnimationComplete = (): void => {};
 
 // Tracks the list of classes added to a DOM node from `animate.enter` calls to ensure
 // we remove all of the classes in the case of animation composition via host bindings.
-export const enterClassMap = new WeakMap<
+export const enterClassMap: WeakMap<
   HTMLElement,
-  {classList: string[]; cleanupFns: VoidFunction[]}
+  {
+    classList: string[];
+    cleanupFns: VoidFunction[];
+  }
+> = new WeakMap<HTMLElement, {classList: string[]; cleanupFns: VoidFunction[]}>();
+export const longestAnimations: WeakMap<HTMLElement, LongestAnimation> = new WeakMap<
+  HTMLElement,
+  LongestAnimation
 >();
-export const longestAnimations = new WeakMap<HTMLElement, LongestAnimation>();
 
 /**
  * A node that is currently animating away, tracked alongside the view that
@@ -131,7 +137,7 @@ interface LeavingNode {
 // Tracks nodes that are animating away for the duration of the animation. This is
 // used to prevent duplicate nodes from showing up when nodes have been toggled quickly
 // from an `@if` or `@for`.
-export const leavingNodes = new WeakMap<TNode, LeavingNode[]>();
+export const leavingNodes: WeakMap<TNode, LeavingNode[]> = new WeakMap<TNode, LeavingNode[]>();
 
 /**
  * Resolves the view that declares the template a node belongs to. We use the
@@ -147,7 +153,7 @@ function getDeclarationView(lView: LView | undefined): LView | null {
 
 // Tracks nodes that have scheduled leave animations but were re-inserted into the DOM
 // before the animation completed, thus rescuing them from being physically removed.
-export const reusedNodes = new WeakSet<HTMLElement>();
+export const reusedNodes: WeakSet<HTMLElement> = new WeakSet<HTMLElement>();
 
 /**
  * This actually removes the leaving HTML Element in the TNode
@@ -408,7 +414,7 @@ export function addAnimationToLView(
   animations: Map<number, EnterNodeAnimations | LeaveNodeAnimations>,
   tNode: TNode,
   fn: RunEnterAnimationFn | RunLeaveAnimationFn,
-) {
+): void {
   const nodeAnimations = animations.get(tNode.index) ?? {animateFns: []};
   nodeAnimations.animateFns.push(fn);
   animations.set(tNode.index, nodeAnimations);
@@ -428,7 +434,7 @@ export function cleanupAfterLeaveAnimations(
   }
 }
 
-export function clearLViewNodeAnimationResolvers(lView: LView, tNode: TNode) {
+export function clearLViewNodeAnimationResolvers(lView: LView, tNode: TNode): void {
   const nodeAnimations = getLViewLeaveAnimations(lView).get(tNode.index);
   if (nodeAnimations) nodeAnimations.resolvers = undefined;
 }
@@ -439,7 +445,7 @@ export function leaveAnimationFunctionCleanup(
   nativeElement: HTMLElement,
   resolvers: VoidFunction[] | undefined,
   cleanupFns: VoidFunction[],
-) {
+): void {
   clearLeavingNodes(tNode, nativeElement as HTMLElement);
   cleanupAfterLeaveAnimations(resolvers, cleanupFns);
   clearLViewNodeAnimationResolvers(lView, tNode);

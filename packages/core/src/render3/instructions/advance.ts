@@ -55,7 +55,7 @@ export function selectIndexInternal(
   lView: LView,
   index: number,
   checkNoChangesMode: boolean,
-) {
+): void {
   ngDevMode && assertIndexInDeclRange(lView[TVIEW], index);
 
   // Flush the initial hooks for elements in the view that have been added up to this point.

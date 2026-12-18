@@ -28,7 +28,7 @@ export function createOutputListener(
   listenerFn: EventCallback,
   targetDef: DirectiveDef<unknown>,
   eventName: string,
-) {
+): void {
   // TODO(pk): decouple checks from the actual binding
   const wrappedListener = wrapListener(tNode, lView, listenerFn);
   const hasBound = listenToDirectiveOutput(tNode, lView, targetDef, eventName, wrappedListener);
@@ -110,7 +110,7 @@ export function listenToOutput(
   lookupName: string,
   eventName: string,
   listenerFn: WrappedEventCallback,
-) {
+): void {
   ngDevMode && assertIndexInRange(lView, directiveIndex);
   const instance = lView[directiveIndex];
   const tView = lView[TVIEW];

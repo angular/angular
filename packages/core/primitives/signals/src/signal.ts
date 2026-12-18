@@ -83,7 +83,7 @@ export function signalGetFn<T>(node: SignalNode<T>): T {
   return node.value;
 }
 
-export function signalSetFn<T>(node: SignalNode<T>, newValue: T) {
+export function signalSetFn<T>(node: SignalNode<T>, newValue: T): void {
   if (!producerUpdatesAllowed()) {
     throwInvalidWriteToSignalError(node);
   }

@@ -550,10 +550,10 @@ export class NoopNgZone implements NgZone {
   readonly hasPendingMicrotasks = false;
   readonly hasPendingMacrotasks = false;
   readonly isStable = true;
-  readonly onUnstable = new EventEmitter<any>();
-  readonly onMicrotaskEmpty = new EventEmitter<any>();
-  readonly onStable = new EventEmitter<any>();
-  readonly onError = new EventEmitter<any>();
+  readonly onUnstable: EventEmitter<any> = new EventEmitter<any>();
+  readonly onMicrotaskEmpty: EventEmitter<any> = new EventEmitter<any>();
+  readonly onStable: EventEmitter<any> = new EventEmitter<any>();
+  readonly onError: EventEmitter<any> = new EventEmitter<any>();
 
   run<T>(fn: (...args: any[]) => T, applyThis?: any, applyArgs?: any): T {
     return fn.apply(applyThis, applyArgs);
