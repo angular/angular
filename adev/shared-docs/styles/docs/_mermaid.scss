@@ -35,15 +35,13 @@
     fill: var(--primary-contrast) !important;
   }
   .flowchart-link,
+  .transition,
   line {
     // lines
     stroke: var(--primary-contrast) !important;
   }
   .marker,
-  #statediagram-barbEnd,
-  .transition,
-  #arrowhead path,
-  #mermaid-generated-diagram_stateDiagram-barbEnd {
+  polygon.arrowhead {
     // arrows
     stroke: var(--primary-contrast) !important;
     fill: var(--primary-contrast) !important;
@@ -56,9 +54,23 @@
     fill: var(--page-background) !important;
   }
 
-  .nodeLabel:not(.node:has(polygon) .nodeLabel):not(.eventNode .nodeLabel) {
+  .cluster-label {
     fill: var(--primary-contrast) !important;
-    color: var(--primary-contrast) !important;
+  }
+
+  .edgeLabel {
+    rect {
+      fill: var(--page-background) !important;
+      stroke: var(--primary-contrast) !important;
+    }
+
+    text {
+      fill: var(--primary-contrast) !important;
+    }
+  }
+
+  .nodes text:not(.node:has(polygon) text):not(.eventNode text):not(.checkedNode text) {
+    fill: var(--primary-contrast) !important;
   }
 
   .eventNode {
@@ -68,8 +80,8 @@
       stroke: var(--hot-pink) !important;
     }
 
-    .nodeLabel p {
-      color: var(--primary-contrast) !important;
+    text {
+      fill: var(--primary-contrast) !important;
       font-weight: 800 !important;
     }
   }
@@ -81,8 +93,8 @@
       stroke: var(--hot-pink) !important;
     }
 
-    .nodeLabel p {
-      color: var(--hot-pink) !important;
+    text {
+      fill: var(--hot-pink) !important;
       font-weight: 800 !important;
     }
   }
