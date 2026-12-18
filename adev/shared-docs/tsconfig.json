@@ -5,6 +5,7 @@
     "skipLibCheck": true,
     "moduleResolution": "bundler",
     "declaration": true,
+    "isolatedDeclarations": true,
     "sourceMap": true,
     "lib": ["ES2022", "dom"],
     "jsx": "react",

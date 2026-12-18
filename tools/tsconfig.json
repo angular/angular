@@ -2,6 +2,7 @@
   "compilerOptions": {
     "skipLibCheck": true,
     "declaration": true,
+    "isolatedDeclarations": true,
     "esModuleInterop": true,
     "sourceMap": true,
     "module": "esnext",

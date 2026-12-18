@@ -8,6 +8,7 @@
     "esModuleInterop": true,
     "inlineSources": true,
     "declaration": true,
+    "isolatedDeclarations": true,
     "noEmitOnError": false,
     "stripInternal": true,
     "sourceMap": true,

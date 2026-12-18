@@ -11,6 +11,7 @@
     "sourceMap": true,
     "esModuleInterop": true,
     "declaration": true,
+    "isolatedDeclarations": true,
     "skipLibCheck": true
   }
 }

@@ -6,6 +6,7 @@
     "noPropertyAccessFromIndexSignature": true,
     "esModuleInterop": true,
     "declaration": true,
+    "isolatedDeclarations": true,
     "sourceMap": true,
     // Schematics are bundled into CommonJS for shipping.
     "module": "ESNext",
