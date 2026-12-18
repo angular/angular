@@ -47,6 +47,8 @@ export class RouterTreeVizComponent {
     return null;
   });
 
+  protected readonly nodeEqualityFn = (a: RouterTreeNode, b: RouterTreeNode) => a.id === b.id;
+
   constructor() {
     afterRenderEffect({
       write: () => this.highlightNode(this.currentMatchedRoute()),
