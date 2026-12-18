@@ -84,7 +84,7 @@ export function getSCSSVirtualContent(sf: ts.SourceFile): string {
   return content;
 }
 
-export function isInlineStyleNode(node: ts.Node) {
+export function isInlineStyleNode(node: ts.Node): boolean {
   if (!ts.isStringLiteralLike(node)) {
     return false;
   }

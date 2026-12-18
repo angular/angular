@@ -10,7 +10,7 @@ import * as ts from 'typescript/lib/tsserverlibrary';
 import * as lsp from 'vscode-languageserver';
 import {URI} from 'vscode-uri';
 
-export const isDebugMode = process.env['NG_DEBUG'] === 'true';
+export const isDebugMode: boolean = process.env['NG_DEBUG'] === 'true';
 
 enum Scheme {
   File = 'file',
@@ -75,7 +75,10 @@ export function tsFileTextChangesToLspWorkspaceEdit(
  * @param scriptInfo Used to determine the offsets.
  * @param textSpan
  */
-export function tsTextSpanToLspRange(scriptInfo: ts.server.ScriptInfo, textSpan: ts.TextSpan) {
+export function tsTextSpanToLspRange(
+  scriptInfo: ts.server.ScriptInfo,
+  textSpan: ts.TextSpan,
+): lsp.Range {
   const start = scriptInfo.positionToLineOffset(textSpan.start);
   const end = scriptInfo.positionToLineOffset(textSpan.start + textSpan.length);
   // ScriptInfo (TS) is 1-based, LSP is 0-based.
@@ -88,7 +91,10 @@ export function tsTextSpanToLspRange(scriptInfo: ts.server.ScriptInfo, textSpan:
  * @param scriptInfo Used to determine the offsets.
  * @param position
  */
-export function lspPositionToTsPosition(scriptInfo: ts.server.ScriptInfo, position: lsp.Position) {
+export function lspPositionToTsPosition(
+  scriptInfo: ts.server.ScriptInfo,
+  position: lsp.Position,
+): number {
   const {line, character} = position;
   // ScriptInfo (TS) is 1-based, LSP is 0-based.
   return scriptInfo.lineOffsetToPosition(line + 1, character + 1);
@@ -155,14 +161,14 @@ export function isConfiguredProject(
 export class MruTracker {
   private readonly set = new Set<string>();
 
-  update(item: string) {
+  update(item: string): void {
     if (this.set.has(item)) {
       this.set.delete(item);
     }
     this.set.add(item);
   }
 
-  delete(item: string) {
+  delete(item: string): void {
     this.set.delete(item);
   }
 

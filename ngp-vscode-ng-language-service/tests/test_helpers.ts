@@ -100,7 +100,11 @@ async function resolveServerPath(): Promise<string> {
   throw new Error(`Server bundle not found. Checked:\n${candidates.join('\n')}`);
 }
 
-export async function startTestServer(workspacePath: string) {
+export async function startTestServer(workspacePath: string): Promise<{
+  connection: rpc.MessageConnection;
+  tsgoConnection: rpc.MessageConnection;
+  cleanup: () => Promise<void>;
+}> {
   console.log('[LSP TEST DEBUG] Starting tsgo...');
   // 1. Find and spawn tsgo (TS 7 server)
   const {connection: tsgoConnection, cleanup: tsgoCleanup} = await startTsgo(workspacePath);
@@ -236,7 +240,7 @@ class LspClient {
     }
   }
 
-  async didOpen(filePath: string, text: string) {
+  async didOpen(filePath: string, text: string): Promise<void> {
     const uri = await toUri(filePath);
     await this.sendNotificationToBoth(
       'textDocument/didOpen',
@@ -252,7 +256,7 @@ class LspClient {
     );
   }
 
-  async didChange(filePath: string, text: string, version?: number) {
+  async didChange(filePath: string, text: string, version?: number): Promise<void> {
     const uri = await toUri(filePath);
     const v = version !== undefined ? version : ++this.currentVersion;
     await this.sendNotificationToBoth(
@@ -265,7 +269,7 @@ class LspClient {
     );
   }
 
-  async didClose(filePath: string) {
+  async didClose(filePath: string): Promise<void> {
     const uri = await toUri(filePath);
     await this.sendNotificationToBoth(
       'textDocument/didClose',
@@ -276,7 +280,10 @@ class LspClient {
     );
   }
 
-  async didChangeWatchedFiles(filePath: string, type: FileChangeType = FileChangeType.Changed) {
+  async didChangeWatchedFiles(
+    filePath: string,
+    type: FileChangeType = FileChangeType.Changed,
+  ): Promise<void> {
     const uri = await toUri(filePath);
     await this.sendNotificationToBoth(
       'workspace/didChangeWatchedFiles',
@@ -287,7 +294,7 @@ class LspClient {
     );
   }
 
-  async hover(filePath: string, position: Position) {
+  async hover(filePath: string, position: Position): Promise<any> {
     const uri = await toUri(filePath);
     return this.connection.sendRequest<Hover | null>('textDocument/hover', {
       textDocument: {uri},
@@ -295,7 +302,7 @@ class LspClient {
     });
   }
 
-  async definition(filePath: string, position: Position) {
+  async definition(filePath: string, position: Position): Promise<any> {
     const uri = await toUri(filePath);
     return this.connection.sendRequest<Location | Location[] | LocationLink[] | null>(
       'textDocument/definition',
@@ -306,7 +313,7 @@ class LspClient {
     );
   }
 
-  async completion(filePath: string, position: Position) {
+  async completion(filePath: string, position: Position): Promise<any> {
     const uri = await toUri(filePath);
     return this.connection.sendRequest<CompletionList | CompletionItem[] | null>(
       'textDocument/completion',
@@ -317,11 +324,11 @@ class LspClient {
     );
   }
 
-  async completionResolve(item: CompletionItem) {
+  async completionResolve(item: CompletionItem): Promise<any> {
     return this.connection.sendRequest<CompletionItem>('completionItem/resolve', item);
   }
 
-  async references(filePath: string, position: Position, includeDeclaration = true) {
+  async references(filePath: string, position: Position, includeDeclaration = true): Promise<any> {
     const uri = await toUri(filePath);
     return this.connection.sendRequest<Location[] | null>('textDocument/references', {
       textDocument: {uri},
@@ -330,7 +337,7 @@ class LspClient {
     });
   }
 
-  async prepareRename(filePath: string, position: Position) {
+  async prepareRename(filePath: string, position: Position): Promise<any> {
     const uri = await toUri(filePath);
     return this.connection.sendRequest<any>('textDocument/prepareRename', {
       textDocument: {uri},
@@ -338,7 +345,7 @@ class LspClient {
     });
   }
 
-  async rename(filePath: string, position: Position, newName: string) {
+  async rename(filePath: string, position: Position, newName: string): Promise<any> {
     const uri = await toUri(filePath);
     return this.connection.sendRequest<any>('textDocument/rename', {
       textDocument: {uri},
@@ -347,7 +354,11 @@ class LspClient {
     });
   }
 
-  async signatureHelp(filePath: string, position: Position, context?: SignatureHelpContext) {
+  async signatureHelp(
+    filePath: string,
+    position: Position,
+    context?: SignatureHelpContext,
+  ): Promise<any> {
     const uri = await toUri(filePath);
     return this.connection.sendRequest<SignatureHelp | null>('textDocument/signatureHelp', {
       textDocument: {uri},
@@ -356,14 +367,14 @@ class LspClient {
     });
   }
 
-  async diagnostic(filePath: string) {
+  async diagnostic(filePath: string): Promise<any> {
     const uri = await toUri(filePath);
     return this.connection.sendRequest<FullDocumentDiagnosticReport>('textDocument/diagnostic', {
       textDocument: {uri},
     });
   }
 
-  async workspaceDiagnostic() {
+  async workspaceDiagnostic(): Promise<any> {
     return this.connection.sendRequest<WorkspaceDiagnosticReport>('workspace/diagnostic', {
       previousResultIds: [],
     });
@@ -409,13 +420,13 @@ export class TestEnv {
     this.lspClient = new LspClient(connection, tsgoConnection);
   }
 
-  async openFile(filePath: string, text: string) {
+  async openFile(filePath: string, text: string): Promise<void> {
     const normPath = await normalizePath(filePath);
     await this.lspClient.didOpen(normPath, text);
     this.openedFiles.push(normPath);
   }
 
-  async closeFile(filePath: string) {
+  async closeFile(filePath: string): Promise<void> {
     const normPath = await normalizePath(filePath);
     this.openedFiles = this.openedFiles.filter((u) => u !== normPath);
     this.fileManager.closeFile(normPath);
@@ -428,7 +439,11 @@ export class TestEnv {
     return filePath;
   }
 
-  async editFile(filePath: string, content: string, type: 'virtual' | 'physical' = 'physical') {
+  async editFile(
+    filePath: string,
+    content: string,
+    type: 'virtual' | 'physical' = 'physical',
+  ): Promise<void> {
     const normPath = await normalizePath(filePath);
     // A physical edit of a file that is not on disk yet creates it. The server only re-reads a
     // project's file list for created and deleted files, so reporting a new file as merely
@@ -479,7 +494,7 @@ export class TestEnv {
     return {normPath, offset, position, fileContent, uri};
   }
 
-  async expectHoverAtCursor(filePath: string, expectedTexts: string[] | null) {
+  async expectHoverAtCursor(filePath: string, expectedTexts: string[] | null): Promise<void> {
     const {normPath, position} = await this.getCursorContext(filePath);
     const result = await this.lspClient.hover(normPath, position);
 
@@ -503,7 +518,7 @@ export class TestEnv {
     }
   }
 
-  async expectDiagnostics(filePath: string, expectedMessages: string[]) {
+  async expectDiagnostics(filePath: string, expectedMessages: string[]): Promise<void> {
     const normPath = await normalizePath(filePath);
     const result = await this.lspClient.diagnostic(normPath);
     expect(result).toBeTruthy();
@@ -547,12 +562,12 @@ export class TestEnv {
     return await this.lspClient.references(normPath, position, includeDeclaration);
   }
 
-  async prepareRenameAtCursor(filePath: string) {
+  async prepareRenameAtCursor(filePath: string): Promise<any> {
     const {normPath, position} = await this.getCursorContext(filePath);
     return await this.lspClient.prepareRename(normPath, position);
   }
 
-  async renameAtCursor(filePath: string, newName: string) {
+  async renameAtCursor(filePath: string, newName: string): Promise<any> {
     const {normPath, position} = await this.getCursorContext(filePath);
     return await this.lspClient.rename(normPath, position, newName);
   }
@@ -565,7 +580,7 @@ export class TestEnv {
     return await this.lspClient.signatureHelp(normPath, position, context);
   }
 
-  async cleanup() {
+  async cleanup(): Promise<void> {
     for (const uri of this.openedFiles) {
       await this.closeFile(uri);
     }
@@ -578,7 +593,11 @@ export class TestEnv {
     await this.fileManager.cleanup();
   }
 
-  async run(name: string, content: string, callback: (filePath: string) => Promise<void>) {
+  async run(
+    name: string,
+    content: string,
+    callback: (filePath: string) => Promise<void>,
+  ): Promise<void> {
     try {
       const filePath = await this.createFile(name, content);
       const finalContent = await this.getFileContent(filePath);

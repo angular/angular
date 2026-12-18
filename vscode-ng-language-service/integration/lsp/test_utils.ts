@@ -144,7 +144,11 @@ export function initializeServer(client: MessageConnection): Promise<lsp.Initial
   });
 }
 
-export function openTextDocument(client: MessageConnection, filePath: string, newText?: string) {
+export function openTextDocument(
+  client: MessageConnection,
+  filePath: string,
+  newText?: string,
+): void {
   let languageId = 'unknown';
   if (filePath.endsWith('ts')) {
     languageId = 'typescript';

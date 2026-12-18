@@ -9,7 +9,27 @@
 import {HandlerContext, getDocumentContext} from './utils.js';
 import {offsetToPosition} from '../../../../packages/compiler-cli/preprocessor/language-service/src/tcb_ls_util.js';
 
-export async function onHover(params: any, context: HandlerContext) {
+export async function onHover(
+  params: any,
+  context: HandlerContext,
+): Promise<{
+  contents: {
+    kind: 'markdown';
+    value: string;
+  };
+  range:
+    | {
+        start: {
+          line: number;
+          character: number;
+        };
+        end: {
+          line: number;
+          character: number;
+        };
+      }
+    | undefined;
+} | null> {
   const docContext = await getDocumentContext(context, params.textDocument.uri, params.position);
   if (!docContext) {
     return null;

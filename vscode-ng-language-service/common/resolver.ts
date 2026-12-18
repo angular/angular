@@ -69,7 +69,7 @@ export class Version {
     return this.patch >= other.patch;
   }
 
-  isVersionZero() {
+  isVersionZero(): boolean {
     // Handle both `0.0.0`, `0.0.0-PLACEHOLDER` and similar
     return this.major === 0 && this.minor === 0 && this.patch === 0;
   }

@@ -13,7 +13,7 @@ export function registerCommands(
   context: vscode.ExtensionContext,
   client: LanguageClient,
   outputChannel: vscode.OutputChannel,
-) {
+): void {
   const TCB_HIGHLIGHT_DECORATION = vscode.window.createTextEditorDecorationType({
     backgroundColor: new vscode.ThemeColor('editor.selectionHighlightBackground'),
   });

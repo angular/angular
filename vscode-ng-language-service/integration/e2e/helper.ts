@@ -11,10 +11,12 @@ import {
 export const COMPLETION_COMMAND = 'vscode.executeCompletionItemProvider';
 export const HOVER_COMMAND = 'vscode.executeHoverProvider';
 export const DEFINITION_COMMAND = 'vscode.executeDefinitionProvider';
-export const APP_COMPONENT_URI = vscode.Uri.file(APP_COMPONENT);
-export const FOO_TEMPLATE_URI = vscode.Uri.file(FOO_TEMPLATE);
-export const INLAY_HINTS_COMPONENT_URI = vscode.Uri.file(INLAY_HINTS_COMPONENT);
-export const INLAY_HINTS_EXTERNAL_TEMPLATE_URI = vscode.Uri.file(INLAY_HINTS_EXTERNAL_TEMPLATE);
+export const APP_COMPONENT_URI: vscode.Uri = vscode.Uri.file(APP_COMPONENT);
+export const FOO_TEMPLATE_URI: vscode.Uri = vscode.Uri.file(FOO_TEMPLATE);
+export const INLAY_HINTS_COMPONENT_URI: vscode.Uri = vscode.Uri.file(INLAY_HINTS_COMPONENT);
+export const INLAY_HINTS_EXTERNAL_TEMPLATE_URI: vscode.Uri = vscode.Uri.file(
+  INLAY_HINTS_EXTERNAL_TEMPLATE,
+);
 
 export async function activate(uri: vscode.Uri): Promise<void> {
   await vscode.window.showTextDocument(uri);

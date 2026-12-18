@@ -32,7 +32,7 @@ export class DiagnosticPublisher {
   /**
    * Clears push diagnostics for a specific URI if it currently has active push diagnostics.
    */
-  async clearPush(uri: string) {
+  async clearPush(uri: string): Promise<void> {
     const norm = await normalizeUri(uri);
     const originalUri = this.activePushedUris.get(norm) || uri;
     if (this.activePushedUris.delete(norm)) {
@@ -105,7 +105,7 @@ export class DiagnosticPublisher {
    * Clears all push diagnostics associated with a file (both received by it and sent by it),
    * and publishes empty diagnostics for this URI to ensure the client clears it on close.
    */
-  async clearAllFor(uri: string) {
+  async clearAllFor(uri: string): Promise<void> {
     const norm = await normalizeUri(uri);
     // Send empty diagnostics for uri
     this.connection.sendNotification('textDocument/publishDiagnostics', {
