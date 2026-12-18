@@ -29,7 +29,11 @@ export class I18nComponent {
 }
 
 export class FrLocalization extends NgLocalization {
-  public static PROVIDE = {provide: NgLocalization, useClass: FrLocalization, deps: []};
+  public static PROVIDE: {
+    provide: typeof NgLocalization;
+    useClass: typeof FrLocalization;
+    deps: never[];
+  } = {provide: NgLocalization, useClass: FrLocalization, deps: []};
   override getPluralCategory(value: number): string {
     switch (value) {
       case 0:
@@ -45,7 +49,7 @@ export function validateHtml(
   tb: ComponentFixture<I18nComponent>,
   cmp: I18nComponent,
   el: DebugElement,
-) {
+): void {
   expectHtml(el, 'h1').toBe('<h1>attributs i18n sur les balises</h1>');
   expectHtml(el, '#i18n-1').toBe('<div id="i18n-1"><p>imbriqué</p></div>');
   expectHtml(el, '#i18n-2').toBe('<div id="i18n-2"><p>imbriqué</p></div>');
@@ -180,7 +184,10 @@ export const HTML = `
 <div id="i18n-19" i18n>{{ 'test' //i18n(ph="map name") }}</div>
 `;
 
-export async function configureCompiler(translationsToMerge: string, format: string) {
+export async function configureCompiler(
+  translationsToMerge: string,
+  format: string,
+): Promise<void> {
   TestBed.configureCompiler({
     providers: [
       {provide: ResourceLoader, useValue: jasmine.createSpyObj('ResourceLoader', ['get'])},
@@ -191,7 +198,11 @@ export async function configureCompiler(translationsToMerge: string, format: str
   });
 }
 
-export function createComponent(html: string) {
+export function createComponent(html: string): {
+  tb: ComponentFixture<I18nComponent>;
+  cmp: I18nComponent;
+  el: DebugElement;
+} {
   const tb: ComponentFixture<I18nComponent> = TestBed.overrideTemplate(
     I18nComponent,
     html,
@@ -199,7 +210,7 @@ export function createComponent(html: string) {
   return {tb, cmp: tb.componentInstance, el: tb.debugElement};
 }
 
-export function serializeTranslations(html: string, serializer: Serializer) {
+export function serializeTranslations(html: string, serializer: Serializer): string {
   const catalog = new MessageBundle(new HtmlParser(), [], {});
   catalog.updateFromTemplate(html, 'file.ts');
   return catalog.write(serializer);

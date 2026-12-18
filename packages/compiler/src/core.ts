@@ -77,7 +77,7 @@ export const NO_ERRORS_SCHEMA: SchemaMetadata = {
 export interface Type extends Function {
   new (...args: any[]): any;
 }
-export const Type = Function;
+export const Type: FunctionConstructor = Function;
 
 /**
  * Injection flags for DI.

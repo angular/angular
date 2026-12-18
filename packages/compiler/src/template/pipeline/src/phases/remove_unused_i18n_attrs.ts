@@ -13,7 +13,7 @@ import {CompilationJob} from '../compilation';
  * i18nAttributes ops will be generated for each i18n attribute. However, not all i18n attribues
  * will contain dynamic content, and so some of these i18nAttributes ops may be unnecessary.
  */
-export function removeUnusedI18nAttributesOps(job: CompilationJob) {
+export function removeUnusedI18nAttributesOps(job: CompilationJob): void {
   for (const unit of job.units) {
     const ownersWithI18nExpressions = new Set<ir.XrefId>();
 

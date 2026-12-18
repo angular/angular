@@ -97,14 +97,14 @@ export class TransplantedType<T> extends Type {
   }
 }
 
-export const DYNAMIC_TYPE = new BuiltinType(BuiltinTypeName.Dynamic);
-export const INFERRED_TYPE = new BuiltinType(BuiltinTypeName.Inferred);
-export const BOOL_TYPE = new BuiltinType(BuiltinTypeName.Bool);
-export const INT_TYPE = new BuiltinType(BuiltinTypeName.Int);
-export const NUMBER_TYPE = new BuiltinType(BuiltinTypeName.Number);
-export const STRING_TYPE = new BuiltinType(BuiltinTypeName.String);
-export const FUNCTION_TYPE = new BuiltinType(BuiltinTypeName.Function);
-export const NONE_TYPE = new BuiltinType(BuiltinTypeName.None);
+export const DYNAMIC_TYPE: BuiltinType = new BuiltinType(BuiltinTypeName.Dynamic);
+export const INFERRED_TYPE: BuiltinType = new BuiltinType(BuiltinTypeName.Inferred);
+export const BOOL_TYPE: BuiltinType = new BuiltinType(BuiltinTypeName.Bool);
+export const INT_TYPE: BuiltinType = new BuiltinType(BuiltinTypeName.Int);
+export const NUMBER_TYPE: BuiltinType = new BuiltinType(BuiltinTypeName.Number);
+export const STRING_TYPE: BuiltinType = new BuiltinType(BuiltinTypeName.String);
+export const FUNCTION_TYPE: BuiltinType = new BuiltinType(BuiltinTypeName.Function);
+export const NONE_TYPE: BuiltinType = new BuiltinType(BuiltinTypeName.None);
 
 export interface TypeVisitor {
   visitBuiltinType(type: BuiltinType, context: any): any;
@@ -160,7 +160,7 @@ export enum BinaryOperator {
 export function nullSafeIsEquivalent<T extends {isEquivalent(other: T): boolean}>(
   base: T | null,
   other: T | null,
-) {
+): boolean {
   if (base == null || other == null) {
     return base == other;
   }
@@ -187,7 +187,7 @@ function areAllEquivalentPredicate<T>(
 export function areAllEquivalent<T extends {isEquivalent(other: T): boolean}>(
   base: T[],
   other: T[],
-) {
+): boolean {
   return areAllEquivalentPredicate(base, other, (baseElement: T, otherElement: T) =>
     baseElement.isEquivalent(otherElement),
   );
@@ -365,7 +365,7 @@ export class TypeofExpr extends Expression {
     super(type, sourceSpan, leadingComments);
   }
 
-  override visitExpression(visitor: ExpressionVisitor, context: any) {
+  override visitExpression(visitor: ExpressionVisitor, context: any): any {
     return visitor.visitTypeofExpr(this, context);
   }
 
@@ -392,7 +392,7 @@ export class VoidExpr extends Expression {
     super(type, sourceSpan, leadingComments);
   }
 
-  override visitExpression(visitor: ExpressionVisitor, context: any) {
+  override visitExpression(visitor: ExpressionVisitor, context: any): any {
     return visitor.visitVoidExpr(this, context);
   }
 
@@ -667,7 +667,7 @@ export class TemplateLiteralElementExpr extends Expression {
     this.rawText = rawText ?? escapeForTemplateLiteral(escapeSlashes(text));
   }
 
-  override visitExpression(visitor: ExpressionVisitor, context: any) {
+  override visitExpression(visitor: ExpressionVisitor, context: any): any {
     return visitor.visitTemplateLiteralElementExpr(this, context);
   }
 
@@ -705,7 +705,7 @@ export class PlaceholderPiece {
   constructor(
     public text: string,
     public sourceSpan: ParseSourceSpan,
-    public associatedMessage?: Message,
+    public associatedMessage?: Message | undefined,
   ) {}
 }
 
@@ -1109,7 +1109,7 @@ export class ArrowFunctionExpr extends Expression {
     return false;
   }
 
-  override visitExpression(visitor: ExpressionVisitor, context: any) {
+  override visitExpression(visitor: ExpressionVisitor, context: any): any {
     return visitor.visitArrowFunctionExpr(this, context);
   }
 
@@ -1181,7 +1181,7 @@ export class ParenthesizedExpr extends Expression {
     super(type, sourceSpan, leadingComments);
   }
 
-  override visitExpression(visitor: ExpressionVisitor, context: any) {
+  override visitExpression(visitor: ExpressionVisitor, context: any): any {
     return visitor.visitParenthesizedExpr(this, context);
   }
 
@@ -1273,7 +1273,7 @@ export class ReadPropExpr extends Expression {
   }
 
   // An alias for name, which allows other logic to handle property reads and keyed reads together.
-  get index() {
+  get index(): string {
     return this.name;
   }
 
@@ -1382,7 +1382,7 @@ export class LiteralArrayExpr extends Expression {
     this.entries = entries;
   }
 
-  override isConstant() {
+  override isConstant(): boolean {
     return this.entries.every((e) => e.isConstant());
   }
 
@@ -1423,7 +1423,7 @@ export class LiteralMapPropertyAssignment {
     );
   }
 
-  isConstant() {
+  isConstant(): boolean {
     return this.value.isConstant();
   }
 }
@@ -1439,7 +1439,7 @@ export class LiteralMapSpreadAssignment {
     return new LiteralMapSpreadAssignment(this.expression.clone());
   }
 
-  isConstant() {
+  isConstant(): boolean {
     return this.expression.isConstant();
   }
 }
@@ -1464,7 +1464,7 @@ export class LiteralMapExpr extends Expression {
     return e instanceof LiteralMapExpr && areAllEquivalent(this.entries, e.entries);
   }
 
-  override isConstant() {
+  override isConstant(): boolean {
     return this.entries.every((e) => e.isConstant());
   }
 
@@ -1517,7 +1517,7 @@ export class SpreadElementExpr extends Expression {
     return e instanceof SpreadElementExpr && this.expression.isEquivalent(e.expression);
   }
 
-  override isConstant() {
+  override isConstant(): boolean {
     return this.expression.isConstant();
   }
 
@@ -1560,8 +1560,8 @@ export interface ExpressionVisitor {
   visitSpreadElementExpr(ast: SpreadElementExpr, context: any): any;
 }
 
-export const NULL_EXPR = new LiteralExpr(null, null, null);
-export const TYPED_NULL_EXPR = new LiteralExpr(null, INFERRED_TYPE, null);
+export const NULL_EXPR: LiteralExpr = new LiteralExpr(null, null, null);
+export const TYPED_NULL_EXPR: LiteralExpr = new LiteralExpr(null, INFERRED_TYPE, null);
 
 //// Statements
 export enum StmtModifier {
@@ -1578,7 +1578,7 @@ export class LeadingComment {
     public multiline: boolean,
     public trailingNewline: boolean,
   ) {}
-  toString() {
+  toString(): string {
     return this.multiline ? ` ${this.text} ` : this.text;
   }
 }
@@ -1619,7 +1619,7 @@ export class DeclareVarStmt extends Statement {
   public type: Type | null;
   constructor(
     public name: string,
-    public value?: Expression,
+    public value?: Expression | undefined,
     type?: Type | null,
     modifiers?: StmtModifier,
     sourceSpan?: ParseSourceSpan | null,
@@ -1764,7 +1764,7 @@ export class RecursiveAstVisitor implements StatementVisitor, ExpressionVisitor 
   visitReadVarExpr(ast: ReadVarExpr, context: any): any {
     return this.visitExpression(ast, context);
   }
-  visitDynamicImportExpr(ast: DynamicImportExpr, context: any) {
+  visitDynamicImportExpr(ast: DynamicImportExpr, context: any): any {
     return this.visitExpression(ast, context);
   }
   visitInvokeFunctionExpr(ast: InvokeFunctionExpr, context: any): any {
@@ -1830,7 +1830,7 @@ export class RecursiveAstVisitor implements StatementVisitor, ExpressionVisitor 
     ast.expr.visitExpression(this, context);
     return this.visitExpression(ast, context);
   }
-  visitVoidExpr(ast: VoidExpr, context: any) {
+  visitVoidExpr(ast: VoidExpr, context: any): any {
     ast.expr.visitExpression(this, context);
     return this.visitExpression(ast, context);
   }
@@ -1866,15 +1866,15 @@ export class RecursiveAstVisitor implements StatementVisitor, ExpressionVisitor 
     this.visitAllExpressions(ast.parts, context);
     return this.visitExpression(ast, context);
   }
-  visitTemplateLiteralExpr(ast: TemplateLiteralExpr, context: any) {
+  visitTemplateLiteralExpr(ast: TemplateLiteralExpr, context: any): any {
     this.visitAllExpressions(ast.elements, context);
     this.visitAllExpressions(ast.expressions, context);
     return this.visitExpression(ast, context);
   }
-  visitTemplateLiteralElementExpr(ast: TemplateLiteralElementExpr, context: any) {
+  visitTemplateLiteralElementExpr(ast: TemplateLiteralElementExpr, context: any): any {
     return this.visitExpression(ast, context);
   }
-  visitParenthesizedExpr(ast: ParenthesizedExpr, context: any) {
+  visitParenthesizedExpr(ast: ParenthesizedExpr, context: any): any {
     ast.expr.visitExpression(this, context);
     return this.visitExpression(ast, context);
   }
@@ -1970,7 +1970,7 @@ export function transplantedType<T>(type: T, typeModifiers?: TypeModifier): Tran
   return new TransplantedType(type, typeModifiers);
 }
 
-export function typeofExpr(expr: Expression) {
+export function typeofExpr(expr: Expression): TypeofExpr {
   return new TypeofExpr(expr);
 }
 
@@ -2021,7 +2021,7 @@ export function arrowFn(
   body: Expression | Statement[],
   type?: Type | null,
   sourceSpan?: ParseSourceSpan | null,
-) {
+): ArrowFunctionExpr {
   return new ArrowFunctionExpr(params, body, type, sourceSpan);
 }
 
@@ -2031,7 +2031,7 @@ export function ifStmt(
   elseClause?: Statement[],
   sourceSpan?: ParseSourceSpan,
   leadingComments?: LeadingComment[],
-) {
+): IfStmt {
   return new IfStmt(condition, thenClause, elseClause, sourceSpan, leadingComments);
 }
 

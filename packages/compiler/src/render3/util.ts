@@ -24,10 +24,10 @@ const CHARACTERS_IN_SURROUNDING_WHITESPACE_PATTERN = /(\s*)(\S+)(\s*)/;
 const UNSAFE_OBJECT_KEY_NAME_REGEXP = /[-.]/;
 
 /** Pattern used to validate a JavaScript identifier. */
-export const IDENTIFIER_PATTERN = /^[$A-Z_][0-9A-Z_$]*$/i;
+export const IDENTIFIER_PATTERN: RegExp = /^[$A-Z_][0-9A-Z_$]*$/i;
 
 /** Pattern used to identify a `let` parameter. */
-export const LET_PATTERN = /^let\s+([\S\s]*)/;
+export const LET_PATTERN: RegExp = /^let\s+([\S\s]*)/;
 
 /**
  * Parses the `let` parameter of a `@for` or `@error` block.

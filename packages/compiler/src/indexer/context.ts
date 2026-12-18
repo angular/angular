@@ -42,12 +42,12 @@ export interface IndexerComponentInfo<T = unknown> {
  * `DecoratorHandler`s and exposes them to be indexed.
  */
 export class IndexingContext<T = unknown> {
-  readonly components = new Set<IndexerComponentInfo<T>>();
+  readonly components: Set<IndexerComponentInfo<T>> = new Set<IndexerComponentInfo<T>>();
 
   /**
    * Adds a component to the context.
    */
-  addComponent(info: IndexerComponentInfo<T>) {
+  addComponent(info: IndexerComponentInfo<T>): void {
     this.components.add(info);
   }
 }

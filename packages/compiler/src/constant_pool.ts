@@ -242,7 +242,7 @@ export interface SharedConstantDefinition extends ExpressionKeyFn {
 }
 
 export class GenericKeyFn implements ExpressionKeyFn {
-  static readonly INSTANCE = new GenericKeyFn();
+  static readonly INSTANCE: GenericKeyFn = new GenericKeyFn();
 
   keyOf(expr: o.Expression): string {
     if (expr instanceof o.LiteralExpr && typeof expr.value === 'string') {

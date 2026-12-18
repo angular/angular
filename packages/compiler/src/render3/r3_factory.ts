@@ -218,7 +218,7 @@ export function compileFactoryFunction(meta: R3FactoryMetadata): R3CompiledExpre
   };
 }
 
-export function createFactoryType(meta: R3FactoryMetadata) {
+export function createFactoryType(meta: R3FactoryMetadata): o.ExpressionType {
   const ctorDepsType =
     meta.deps !== null && meta.deps !== 'invalid' ? createCtorDepsType(meta.deps) : o.NONE_TYPE;
   return o.expressionType(

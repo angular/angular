@@ -10,7 +10,7 @@
 // Generated from https://html.spec.whatwg.org/multipage/entities.json by stripping
 // the `&` and `;` from the keys and removing the duplicates.
 // see https://www.w3.org/TR/html51/syntax.html#named-character-references
-export const NAMED_ENTITIES = new Map<string, string>([
+export const NAMED_ENTITIES: Map<string, string> = new Map<string, string>([
   ['AElig', '\u00C6'],
   ['AMP', '\u0026'],
   ['amp', '\u0026'],

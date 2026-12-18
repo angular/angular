@@ -99,7 +99,7 @@ export class EmitterVisitorContext {
     from: {sourceSpan?: ParseSourceSpan | null} | null,
     part: string,
     newLine: boolean = false,
-  ) {
+  ): void {
     if (part.length > 0) {
       this._currentLine.parts.push(part);
       this._currentLine.partsLength += part.length;
@@ -110,20 +110,20 @@ export class EmitterVisitorContext {
     }
   }
 
-  removeEmptyLastLine() {
+  removeEmptyLastLine(): void {
     if (this.lineIsEmpty()) {
       this.lines.pop();
     }
   }
 
-  incIndent() {
+  incIndent(): void {
     this._indent++;
     if (this.lineIsEmpty()) {
       this._currentLine.indent = this._indent;
     }
   }
 
-  decIndent() {
+  decIndent(): void {
     this._indent--;
     if (this.lineIsEmpty()) {
       this._currentLine.indent = this._indent;
@@ -336,7 +336,7 @@ export abstract class AbstractEmitterVisitor
     expr.template.visitExpression(this, ctx);
   }
 
-  visitTemplateLiteralExpr(expr: o.TemplateLiteralExpr, ctx: EmitterVisitorContext) {
+  visitTemplateLiteralExpr(expr: o.TemplateLiteralExpr, ctx: EmitterVisitorContext): void {
     this.printLeadingComments(expr, ctx);
     ctx.print(expr, '`');
     for (let i = 0; i < expr.elements.length; i++) {
@@ -351,7 +351,10 @@ export abstract class AbstractEmitterVisitor
     ctx.print(expr, '`');
   }
 
-  visitTemplateLiteralElementExpr(expr: o.TemplateLiteralElementExpr, ctx: EmitterVisitorContext) {
+  visitTemplateLiteralElementExpr(
+    expr: o.TemplateLiteralElementExpr,
+    ctx: EmitterVisitorContext,
+  ): void {
     this.printLeadingComments(expr, ctx);
     ctx.print(expr, expr.rawText);
   }

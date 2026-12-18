@@ -46,7 +46,7 @@ export abstract class ASTWithName extends AST {
 }
 
 export class EmptyExpr extends AST {
-  override visit(visitor: AstVisitor, context: any = null) {
+  override visit(visitor: AstVisitor, context: any = null): any {
     return visitor.visitEmptyExpr?.(this, context);
   }
 }
@@ -480,7 +480,7 @@ export class TaggedTemplateLiteral extends AST {
     super(span, sourceSpan);
   }
 
-  override visit(visitor: AstVisitor, context?: any) {
+  override visit(visitor: AstVisitor, context?: any): any {
     return visitor.visitTaggedTemplateLiteral(this, context);
   }
 }
@@ -495,7 +495,7 @@ export class TemplateLiteral extends AST {
     super(span, sourceSpan);
   }
 
-  override visit(visitor: AstVisitor, context?: any) {
+  override visit(visitor: AstVisitor, context?: any): any {
     return visitor.visitTemplateLiteral(this, context);
   }
 }
@@ -509,7 +509,7 @@ export class TemplateLiteralElement extends AST {
     super(span, sourceSpan);
   }
 
-  override visit(visitor: AstVisitor, context?: any) {
+  override visit(visitor: AstVisitor, context?: any): any {
     return visitor.visitTemplateLiteralElement(this, context);
   }
 }
@@ -523,7 +523,7 @@ export class ParenthesizedExpression extends AST {
     super(span, sourceSpan);
   }
 
-  override visit(visitor: AstVisitor, context?: any) {
+  override visit(visitor: AstVisitor, context?: any): any {
     return visitor.visitParenthesizedExpression(this, context);
   }
 }
@@ -559,7 +559,7 @@ export class ArrowFunction extends AST {
     super(span, sourceSpan);
   }
 
-  override visit(visitor: AstVisitor, context?: any) {
+  override visit(visitor: AstVisitor, context?: any): any {
     return visitor.visitArrowFunction(this, context);
   }
 }
@@ -574,7 +574,7 @@ export class RegularExpressionLiteral extends AST {
     super(span, sourceSpan);
   }
 
-  override visit(visitor: AstVisitor, context?: any) {
+  override visit(visitor: AstVisitor, context?: any): any {
     return visitor.visitRegularExpressionLiteral(this, context);
   }
 }
@@ -767,10 +767,10 @@ export class RecursiveAstVisitor implements AstVisitor {
   visitPrefixNot(ast: PrefixNot, context: any): any {
     this.visit(ast.expression, context);
   }
-  visitTypeofExpression(ast: TypeofExpression, context: any) {
+  visitTypeofExpression(ast: TypeofExpression, context: any): void {
     this.visit(ast.expression, context);
   }
-  visitVoidExpression(ast: VoidExpression, context: any) {
+  visitVoidExpression(ast: VoidExpression, context: any): void {
     this.visit(ast.expression, context);
   }
   visitNonNullAssert(ast: NonNullAssert, context: any): any {
@@ -794,7 +794,7 @@ export class RecursiveAstVisitor implements AstVisitor {
     this.visit(ast.receiver, context);
     this.visitAll(ast.args, context);
   }
-  visitTemplateLiteral(ast: TemplateLiteral, context: any) {
+  visitTemplateLiteral(ast: TemplateLiteral, context: any): void {
     // Iterate in the declaration order. Note that there will
     // always be one expression less than the number of elements.
     for (let i = 0; i < ast.elements.length; i++) {
@@ -806,19 +806,19 @@ export class RecursiveAstVisitor implements AstVisitor {
       }
     }
   }
-  visitTemplateLiteralElement(ast: TemplateLiteralElement, context: any) {}
-  visitTaggedTemplateLiteral(ast: TaggedTemplateLiteral, context: any) {
+  visitTemplateLiteralElement(ast: TemplateLiteralElement, context: any): void {}
+  visitTaggedTemplateLiteral(ast: TaggedTemplateLiteral, context: any): void {
     this.visit(ast.tag, context);
     this.visit(ast.template, context);
   }
-  visitParenthesizedExpression(ast: ParenthesizedExpression, context: any) {
+  visitParenthesizedExpression(ast: ParenthesizedExpression, context: any): void {
     this.visit(ast.expression, context);
   }
   visitArrowFunction(ast: ArrowFunction, context: any): any {
     this.visit(ast.body, context);
   }
-  visitRegularExpressionLiteral(ast: RegularExpressionLiteral, context: any) {}
-  visitSpreadElement(ast: SpreadElement, context: any) {
+  visitRegularExpressionLiteral(ast: RegularExpressionLiteral, context: any): void {}
+  visitSpreadElement(ast: SpreadElement, context: any): void {
     this.visit(ast.expression, context);
   }
   visitEmptyExpr(ast: EmptyExpr, context: any): any {}
@@ -913,7 +913,7 @@ export class ParsedVariable {
     public readonly value: string,
     public readonly sourceSpan: ParseSourceSpan,
     public readonly keySpan: ParseSourceSpan,
-    public readonly valueSpan?: ParseSourceSpan,
+    public readonly valueSpan?: ParseSourceSpan | undefined,
   ) {}
 }
 

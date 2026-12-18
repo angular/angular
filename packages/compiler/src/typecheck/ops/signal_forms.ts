@@ -44,7 +44,7 @@ const formControlInputFields = [
 ];
 
 /** Names of input fields to which users aren't allowed to bind when using a `field` directive. */
-export const customFormControlBannedInputFields = new Set([
+export const customFormControlBannedInputFields: Set<string> = new Set([
   ...formControlInputFields,
   'value',
   'checked',
@@ -65,7 +65,7 @@ const formControlOptionalFields = new Set([
  */
 export class TcbNativeFieldOp extends TcbOp {
   /** Bindings that aren't supported on signal form fields. */
-  protected readonly unsupportedBindingFields = new Set([
+  protected readonly unsupportedBindingFields: Set<string> = new Set([
     ...formControlInputFields,
     'value',
     'checked',
@@ -455,7 +455,7 @@ export function checkUnsupportedFieldBindings(
   node: DirectiveOwner,
   unsupportedBindingFields: Set<string>,
   tcb: Context,
-) {
+): void {
   const inputs = node instanceof HostElement ? node.bindings : node.inputs;
 
   for (const input of inputs) {

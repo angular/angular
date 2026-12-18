@@ -14,4 +14,4 @@
 
 import {Version} from './util';
 
-export const VERSION = new Version('0.0.0-PLACEHOLDER');
+export const VERSION: Version = new Version('0.0.0-PLACEHOLDER');

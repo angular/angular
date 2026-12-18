@@ -112,7 +112,7 @@ export function hyphenate(value: string): string {
  * Parses extracted style and class attributes into separate ExtractedAttributeOps per style or
  * class property.
  */
-export function parseExtractedStyles(job: CompilationJob) {
+export function parseExtractedStyles(job: CompilationJob): void {
   const elements = new Map<ir.XrefId, ir.CreateOp>();
 
   for (const unit of job.units) {
