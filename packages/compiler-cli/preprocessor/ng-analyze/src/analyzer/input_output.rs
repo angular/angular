@@ -18,8 +18,9 @@ pub struct ExtractContext<'a, 'e> {
 }
 
 use super::utils::{
-    decorator_local_name, extract_literal_string, extract_property_key, get_decorator_args,
-    is_angular_decorator_named, resolve_angular_call, ResolvedAngularCall,
+    decorator_local_name, extract_literal_string, extract_property_key,
+    get_canonical_decorator_name, get_decorator_args, is_angular_decorator_named,
+    resolve_angular_call, ResolvedAngularCall,
 };
 
 fn check_io_decorator_arity<'a, 'b>(
@@ -52,6 +53,9 @@ pub struct MemberIo {
     pub transform_sites: Vec<InputTransformSite>,
     /// The names of the class's static members.
     pub static_members: Vec<String>,
+    /// Spans of class members rejected for duplicate `@Input`/`@Output` decorators,
+    /// used to suppress cascading query and host-binding diagnostics on the same member.
+    pub duplicate_io_members: Vec<oxc_span::Span>,
 }
 
 #[derive(Default)]
@@ -218,6 +222,7 @@ const IO_ALLOWED_ACCESS_LEVELS: [MemberAccessLevel; 3] = [
 /// Returns which API it was, or `None` when the initializer is not one (or was rejected).
 fn parse_signal_input_output<'a>(
     prop: &oxc_ast::ast::PropertyDefinition<'a>,
+    parse_signal_output: bool,
     ctx: &ExtractContext<'a, '_>,
     out: &mut MemberIo,
 ) -> Option<SignalMember> {
@@ -247,6 +252,10 @@ fn parse_signal_input_output<'a>(
         }
         _ => return None,
     };
+
+    if kind == SignalMember::Output && !parse_signal_output {
+        return None;
+    }
 
     if kind == SignalMember::Output && is_required {
         out.issues.push(ValueIssue::no_required_function(
@@ -298,13 +307,15 @@ fn parse_signal_input_output<'a>(
                 is_restricted: false,
                 is_literal: false,
             }));
-            out.fields.push(AngularField::Output(OutputData {
-                name: prop_name,
-                alias: output_alias,
-                decorator_span: None,
-                property_span: Some(prop.span),
-                is_signal: true,
-            }));
+            if parse_signal_output {
+                out.fields.push(AngularField::Output(OutputData {
+                    name: prop_name,
+                    alias: output_alias,
+                    decorator_span: None,
+                    property_span: Some(prop.span),
+                    is_signal: true,
+                }));
+            }
         }
         SignalMember::Output => {
             out.fields.push(AngularField::Output(OutputData {
@@ -440,48 +451,59 @@ fn disallowed_decorator_message(decorator: &str, signal: SignalMember) -> Option
     }
 }
 
+/// Result of scanning a class member's decorators for a single Angular `@Input` or `@Output`.
+enum MemberIoDecorator<'a, 'b> {
+    None,
+    Single(&'b oxc_ast::ast::Decorator<'a>),
+    Duplicate(oxc_span::Span),
+}
+
+impl<'a, 'b> MemberIoDecorator<'a, 'b> {
+    fn record(&mut self, decorator: &'b oxc_ast::ast::Decorator<'a>) {
+        match *self {
+            Self::None => *self = Self::Single(decorator),
+            Self::Single(_) => *self = Self::Duplicate(decorator.span),
+            Self::Duplicate(_) => {}
+        }
+    }
+}
+
+struct MemberIoDecorators<'a, 'b> {
+    input: MemberIoDecorator<'a, 'b>,
+    output: MemberIoDecorator<'a, 'b>,
+}
+
+fn scan_member_io_decorators<'a, 'b>(
+    decorators: &'b [oxc_ast::ast::Decorator<'a>],
+    semantic: &Semantic<'a>,
+    angular_imports: &crate::analyzer::imports::AngularImports,
+) -> MemberIoDecorators<'a, 'b> {
+    let mut input = MemberIoDecorator::None;
+    let mut output = MemberIoDecorator::None;
+    for decorator in decorators {
+        match get_canonical_decorator_name(decorator, semantic, angular_imports) {
+            Some("Input") => input.record(decorator),
+            Some("Output") => output.record(decorator),
+            _ => {}
+        }
+    }
+    MemberIoDecorators { input, output }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn process_decorators<'a>(
     decorators: &[oxc_ast::ast::Decorator<'a>],
+    prop: Option<&oxc_ast::ast::PropertyDefinition<'a>>,
     prop_name: &str,
     key: &oxc_ast::ast::PropertyKey<'a>,
     accessibility: Option<oxc_ast::ast::TSAccessibility>,
     readonly: bool,
     is_static: bool,
-    signal: Option<SignalMember>,
     property_span: Option<oxc_span::Span>,
     fields_start: usize,
     ctx: &ExtractContext<'a, '_>,
     out: &mut MemberIo,
 ) {
-    let mut is_input = matches!(signal, Some(SignalMember::Input | SignalMember::Model));
-
-    for decorator in decorators {
-        let collision = signal.and_then(|signal| {
-            ["Input", "Output"]
-                .into_iter()
-                .find(|name| {
-                    is_angular_decorator_named(decorator, name, ctx.semantic, ctx.angular_imports)
-                })
-                .and_then(|name| disallowed_decorator_message(name, signal))
-        });
-        if let Some(message) = collision {
-            out.issues
-                .push(ValueIssue::disallowed_decorator(decorator.span, message));
-            continue;
-        }
-        if let Some((input, _transform)) =
-            parse_input_decorator(decorator, prop_name, property_span, ctx, out)
-        {
-            out.fields.push(AngularField::Input(input));
-            is_input = true;
-        }
-        if let Some(output) = parse_output_decorator(decorator, prop_name, property_span, ctx, out)
-        {
-            out.fields.push(AngularField::Output(output));
-        }
-    }
-
     let is_restricted = accessibility == Some(oxc_ast::ast::TSAccessibility::Private)
         || accessibility == Some(oxc_ast::ast::TSAccessibility::Protected)
         || readonly;
@@ -494,6 +516,69 @@ fn process_decorators<'a>(
                 is_restricted,
                 is_literal,
             });
+        }
+    }
+
+    let scanned = scan_member_io_decorators(decorators, ctx.semantic, ctx.angular_imports);
+    if let MemberIoDecorator::Duplicate(span) = scanned.input {
+        if let Some(member_span) = property_span {
+            out.duplicate_io_members.push(member_span);
+        }
+        out.issues.push(ValueIssue::decorator_collision(
+            span,
+            "Cannot apply @Input decorator more than once on the same class member",
+        ));
+        return;
+    }
+
+    let dup_output_span = match scanned.output {
+        MemberIoDecorator::Duplicate(span) => Some(span),
+        _ => None,
+    };
+    let input_issues_before = out.issues.len();
+
+    let signal = prop.and_then(|prop| {
+        parse_signal_input_output(prop, dup_output_span.is_none(), ctx, out)
+    });
+    let mut is_input = matches!(signal, Some(SignalMember::Input | SignalMember::Model));
+
+    if let MemberIoDecorator::Single(decorator) = scanned.input {
+        if let Some(message) = signal.and_then(|s| disallowed_decorator_message("Input", s)) {
+            out.issues
+                .push(ValueIssue::disallowed_decorator(decorator.span, message));
+        } else if let Some((input, _transform)) =
+            parse_input_decorator(decorator, prop_name, property_span, ctx, out)
+        {
+            out.fields.push(AngularField::Input(input));
+            is_input = true;
+        }
+    }
+
+    if let Some(span) = dup_output_span {
+        if let Some(member_span) = property_span {
+            out.duplicate_io_members.push(member_span);
+        }
+        // Match ngtsc's parseInputFields -> parseOutputFields order: when input-side
+        // validation already reported an issue (or will reject a static input), keep
+        // only that diagnostic instead of also reporting duplicate @Output.
+        if out.issues.len() == input_issues_before && !(is_static && is_input) {
+            out.fields.truncate(fields_start);
+            out.issues.push(ValueIssue::decorator_collision(
+                span,
+                "Cannot apply @Output decorator more than once on the same class member",
+            ));
+        }
+        return;
+    }
+
+    if let MemberIoDecorator::Single(decorator) = scanned.output {
+        if let Some(message) = signal.and_then(|s| disallowed_decorator_message("Output", s)) {
+            out.issues
+                .push(ValueIssue::disallowed_decorator(decorator.span, message));
+        } else if let Some(output) =
+            parse_output_decorator(decorator, prop_name, property_span, ctx, out)
+        {
+            out.fields.push(AngularField::Output(output));
         }
     }
 
@@ -541,16 +626,14 @@ pub fn extract_inputs_outputs<'a>(
                     static_coerced.push(prop_name["ngAcceptInputType_".len()..].to_string());
                 }
 
-                let signal = parse_signal_input_output(prop, &ctx, &mut out);
-
                 process_decorators(
                     &prop.decorators,
+                    Some(prop),
                     &prop_name,
                     &prop.key,
                     prop.accessibility,
                     prop.readonly,
                     prop.r#static,
-                    signal,
                     Some(prop.span),
                     fields_start,
                     &ctx,
@@ -567,12 +650,12 @@ pub fn extract_inputs_outputs<'a>(
 
                 process_decorators(
                     &method.decorators,
+                    None,
                     &prop_name,
                     &method.key,
                     method.accessibility,
                     false,
                     method.r#static,
-                    None,
                     Some(method.span),
                     fields_start,
                     &ctx,
@@ -587,12 +670,12 @@ pub fn extract_inputs_outputs<'a>(
 
                 process_decorators(
                     &acc.decorators,
+                    None,
                     &prop_name,
                     &acc.key,
                     acc.accessibility,
                     false,
                     acc.r#static,
-                    None,
                     Some(acc.span),
                     fields_start,
                     &ctx,
@@ -1383,6 +1466,254 @@ mod tests {
             vec![
                 "Alias needs to be a string that is statically analyzable.",
                 "Argument needs to be an object literal that is statically analyzable.",
+            ]
+        );
+    }
+
+    #[test]
+    fn test_duplicate_input_output_decorator_issues() {
+        let source = r#"
+        import * as core from '@angular/core';
+        import {
+            Input, Input as MyInput,
+            Output, Output as MyOutput,
+            input, output, model,
+        } from '@angular/core';
+        import {Input as CustomInput, Output as CustomOutput} from './custom';
+
+        class TestComponent {
+            @Input({required: true})
+            @Input()
+            dupInput: string;
+
+            @Input('a')
+            @Input('b')
+            @Input('c')
+            tripleInput: string;
+
+            @Input('a', 'extra')
+            @MyInput('aliased')
+            aliasedWithArityOnFirst: string;
+
+            @core.Input()
+            @core.Input('ns')
+            namespacedInput: string;
+
+            @Input
+            @Input('uncalled')
+            uncalledInput: string;
+
+            @Input()
+            @CustomInput()
+            @Input('interleaved')
+            interleavedInput: string;
+
+            @Input()
+            @Input('on-get')
+            get dupGetter(): string { return ''; }
+
+            @Input()
+            @Input('on-acc')
+            accessor dupAccessor: string;
+
+            @Input()
+            @Input('sig-in')
+            dupWithSignalInput = input<string>();
+
+            @Input()
+            @Input('static-in')
+            static dupStaticInput: string = '';
+
+            @Output()
+            @Output('dup-out')
+            dupOutput = new EventEmitter();
+
+            @Output()
+            @MyOutput('aliased-out')
+            aliasedOutput = new EventEmitter();
+
+            @Output()
+            @Output('sig-out')
+            dupWithSignalOutput = output<void>();
+
+            @Output()
+            @Output('model-out')
+            dupWithModel = model<string>();
+
+            @Output()
+            @Output('static-out')
+            static dupStaticOutput = new EventEmitter();
+
+            @Input()
+            @Input('both-in')
+            @Output()
+            @Output('both-out')
+            bothDup: any;
+
+            // Valid cases that must remain allowed:
+            @Input()
+            @Output()
+            inputAndOutput: any;
+
+            @Input()
+            @CustomInput()
+            withCustomInput: string;
+
+            @Output()
+            @CustomOutput()
+            withCustomOutput = new EventEmitter();
+
+            @Input()
+            get okGetter(): string { return ''; }
+            set okGetter(_v: string) {}
+        }
+        "#;
+
+        let ext = parse_class(source);
+        assert!(ext.pending.is_empty(), "{:?}", ext.pending);
+        assert_eq!(
+            ext.inputs
+                .iter()
+                .map(|i| i.name.as_str())
+                .collect::<Vec<_>>(),
+            vec!["inputAndOutput", "withCustomInput", "okGetter"]
+        );
+        assert_eq!(
+            ext.outputs
+                .iter()
+                .map(|o| o.name.as_str())
+                .collect::<Vec<_>>(),
+            vec!["inputAndOutput", "withCustomOutput"]
+        );
+
+        let issues: Vec<(crate::ErrorCode, &str, &str)> = ext
+            .issues
+            .iter()
+            .map(|i| {
+                (
+                    i.code,
+                    i.message.as_str(),
+                    &source[i.span.start as usize..i.span.end as usize],
+                )
+            })
+            .collect();
+        let dup_in = "Cannot apply @Input decorator more than once on the same class member";
+        let dup_out = "Cannot apply @Output decorator more than once on the same class member";
+        assert_eq!(
+            issues,
+            vec![
+                (crate::ErrorCode::DECORATOR_COLLISION, dup_in, "@Input()"),
+                (crate::ErrorCode::DECORATOR_COLLISION, dup_in, "@Input('b')"),
+                (
+                    crate::ErrorCode::DECORATOR_COLLISION,
+                    dup_in,
+                    "@MyInput('aliased')"
+                ),
+                (
+                    crate::ErrorCode::DECORATOR_COLLISION,
+                    dup_in,
+                    "@core.Input('ns')"
+                ),
+                (
+                    crate::ErrorCode::DECORATOR_COLLISION,
+                    dup_in,
+                    "@Input('uncalled')"
+                ),
+                (
+                    crate::ErrorCode::DECORATOR_COLLISION,
+                    dup_in,
+                    "@Input('interleaved')"
+                ),
+                (
+                    crate::ErrorCode::DECORATOR_COLLISION,
+                    dup_in,
+                    "@Input('on-get')"
+                ),
+                (
+                    crate::ErrorCode::DECORATOR_COLLISION,
+                    dup_in,
+                    "@Input('on-acc')"
+                ),
+                (
+                    crate::ErrorCode::DECORATOR_COLLISION,
+                    dup_in,
+                    "@Input('sig-in')"
+                ),
+                (
+                    crate::ErrorCode::DECORATOR_COLLISION,
+                    dup_in,
+                    "@Input('static-in')"
+                ),
+                (
+                    crate::ErrorCode::DECORATOR_COLLISION,
+                    dup_out,
+                    "@Output('dup-out')"
+                ),
+                (
+                    crate::ErrorCode::DECORATOR_COLLISION,
+                    dup_out,
+                    "@MyOutput('aliased-out')"
+                ),
+                (
+                    crate::ErrorCode::DECORATOR_COLLISION,
+                    dup_out,
+                    "@Output('sig-out')"
+                ),
+                (
+                    crate::ErrorCode::DECORATOR_COLLISION,
+                    dup_out,
+                    "@Output('model-out')"
+                ),
+                (
+                    crate::ErrorCode::DECORATOR_COLLISION,
+                    dup_out,
+                    "@Output('static-out')"
+                ),
+                (
+                    crate::ErrorCode::DECORATOR_COLLISION,
+                    dup_in,
+                    "@Input('both-in')"
+                ),
+            ]
+        );
+    }
+
+    #[test]
+    fn test_duplicate_output_preserves_input_validation_order() {
+        let source = r#"
+        import { Input, Output, input, model, output } from '@angular/core';
+
+        class TestDirective {
+            @Output() @Output('dup-priv') private privIn = input<string>();
+            @Output() @Output('dup-stat') static statIn = input<string>();
+            @Input() @Output() @Output('dup-model') modelIn = model<string>();
+            @Input(42) @Output() @Output('dup-bad') badIn: any;
+            @Output() @Output('dup-out') private privOut = output<void>();
+        }
+        "#;
+
+        let ext = parse_class(source);
+        let issues: Vec<(crate::ErrorCode, &str)> = ext
+            .issues
+            .iter()
+            .map(|i| {
+                (
+                    i.code,
+                    &source[i.span.start as usize..i.span.end as usize],
+                )
+            })
+            .collect();
+        assert_eq!(
+            issues,
+            vec![
+                (crate::ErrorCode::INITIALIZER_API_DISALLOWED_MEMBER_VISIBILITY, "input<string>()"),
+                (
+                    crate::ErrorCode::INCORRECTLY_DECLARED_ON_STATIC_MEMBER,
+                    "@Output() @Output('dup-stat') static statIn = input<string>();"
+                ),
+                (crate::ErrorCode::INITIALIZER_API_WITH_DISALLOWED_DECORATOR, "@Input()"),
+                (crate::ErrorCode::VALUE_HAS_WRONG_TYPE, "@Input(42)"),
+                (crate::ErrorCode::DECORATOR_COLLISION, "@Output('dup-out')"),
             ]
         );
     }

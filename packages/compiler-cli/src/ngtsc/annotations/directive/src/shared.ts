@@ -1337,12 +1337,20 @@ function tryGetDecoratorOnMember(
     return null;
   }
 
+  let match: Decorator | null = null;
   for (const decorator of member.decorators) {
     if (isAngularDecorator(decorator, decoratorName, isCore)) {
-      return decorator;
+      if (match !== null) {
+        throw new FatalDiagnosticError(
+          ErrorCode.DECORATOR_COLLISION,
+          decorator.node,
+          `Cannot apply @${decoratorName} decorator more than once on the same class member`,
+        );
+      }
+      match = decorator;
     }
   }
-  return null;
+  return match;
 }
 
 function tryParseInputFieldMapping(
