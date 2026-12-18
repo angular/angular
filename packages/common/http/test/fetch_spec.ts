@@ -932,8 +932,8 @@ describe('FetchBackend', () => {
 });
 
 export class MockFetchFactory extends FetchFactory {
-  public readonly response = new MockFetchResponse();
-  public readonly request = new MockFetchRequest();
+  public readonly response: MockFetchResponse = new MockFetchResponse();
+  public readonly request: MockFetchRequest = new MockFetchRequest();
   private resolve!: (value: Response | PromiseLike<Response>) => void;
   private reject!: (reason?: any) => void;
 
@@ -1000,19 +1000,19 @@ export class MockFetchFactory extends FetchFactory {
     this.response.progress.push(loaded);
   }
 
-  mockErrorEvent(error: any) {
+  mockErrorEvent(error: any): void {
     this.reject(error);
   }
 
-  mockAbortEvent() {
+  mockAbortEvent(): void {
     this.reject(new DOMException('', 'AbortError'));
   }
 
-  mockTimeoutEvent() {
+  mockTimeoutEvent(): void {
     this.reject(new DOMException('', 'TimeoutError'));
   }
 
-  resetFetchPromise() {
+  resetFetchPromise(): void {
     this.promise = this.createFetchPromise();
   }
 
@@ -1084,7 +1084,7 @@ class MockFetchResponse {
   public progress: number[] = [];
 
   private sub$ = new Subject<any>();
-  public stream = new ReadableStream({
+  public stream: ReadableStream<any> = new ReadableStream({
     start: (controller) => {
       this.sub$.subscribe({
         next: (val) => {
@@ -1097,12 +1097,12 @@ class MockFetchResponse {
     },
   });
 
-  public setBody(body: any) {
+  public setBody(body: any): void {
     this.sub$.next(body);
     this.sub$.complete();
   }
 
-  public setupBodyStream(body?: string) {
+  public setupBodyStream(body?: string): void {
     if (body && this.progress.length) {
       this.headers['content-length'] = `${body.length}`;
       let shift = 0;

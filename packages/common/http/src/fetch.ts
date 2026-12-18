@@ -49,15 +49,12 @@ const DEFAULT_SSR_MAX_RESPONSE_BODY_SIZE = 1024 * 1024;
  *
  * Set to `null` to disable the limit.
  */
-export const HTTP_FETCH_MAX_RESPONSE_SIZE = new InjectionToken<number | null>(
-  typeof ngDevMode !== 'undefined' && ngDevMode ? 'HTTP_FETCH_MAX_RESPONSE_SIZE' : '',
-  {
-    factory: () =>
-      typeof ngServerMode !== 'undefined' && ngServerMode
-        ? DEFAULT_SSR_MAX_RESPONSE_BODY_SIZE
-        : null,
-  },
-);
+export const HTTP_FETCH_MAX_RESPONSE_SIZE: InjectionToken<number | null> = new InjectionToken<
+  number | null
+>(typeof ngDevMode !== 'undefined' && ngDevMode ? 'HTTP_FETCH_MAX_RESPONSE_SIZE' : '', {
+  factory: () =>
+    typeof ngServerMode !== 'undefined' && ngServerMode ? DEFAULT_SSR_MAX_RESPONSE_BODY_SIZE : null,
+});
 
 /**
  * Uses `fetch` to send requests to a backend server.

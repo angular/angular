@@ -453,11 +453,11 @@ export enum HttpStatusCode {
   Processing = 102,
   EarlyHints = 103,
 
-  Ok = HTTP_STATUS_CODE_OK,
+  Ok = 200,
   Created = 201,
   Accepted = 202,
   NonAuthoritativeInformation = 203,
-  NoContent = HTTP_STATUS_CODE_NO_CONTENT,
+  NoContent = 204,
   ResetContent = 205,
   PartialContent = 206,
   MultiStatus = 207,

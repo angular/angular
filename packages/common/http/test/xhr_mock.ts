@@ -20,11 +20,11 @@ export class MockXhrFactory implements XhrFactory {
 export class MockXMLHttpRequestUpload {
   constructor(private mock: MockXMLHttpRequest) {}
 
-  addEventListener(event: 'progress', handler: Function) {
+  addEventListener(event: 'progress', handler: Function): void {
     this.mock.addEventListener('uploadProgress', handler);
   }
 
-  removeEventListener(event: 'progress', handler: Function) {
+  removeEventListener(event: 'progress', handler: Function): void {
     this.mock.removeEventListener('uploadProgress');
   }
 }
@@ -59,7 +59,7 @@ export class MockXMLHttpRequest {
     uploadProgress?: (event: ProgressEvent) => void;
   } = {};
 
-  upload = new MockXMLHttpRequestUpload(this);
+  upload: MockXMLHttpRequestUpload = new MockXMLHttpRequestUpload(this);
 
   open(method: string, url: string): void {
     this.method = method;
@@ -95,7 +95,7 @@ export class MockXMLHttpRequest {
     return new HttpHeaders(this.mockResponseHeaders).get(header);
   }
 
-  mockFlush(status: number, statusText: string, body?: string) {
+  mockFlush(status: number, statusText: string, body?: string): void {
     if (typeof body === 'string') {
       this.responseText = body;
     } else {
@@ -112,7 +112,7 @@ export class MockXMLHttpRequest {
     }
   }
 
-  mockUploadProgressEvent(loaded: number, total?: number) {
+  mockUploadProgressEvent(loaded: number, total?: number): void {
     if (this.listeners.uploadProgress) {
       this.listeners.uploadProgress({
         lengthComputable: total !== undefined,
@@ -146,7 +146,7 @@ export class MockXMLHttpRequest {
     }
   }
 
-  abort() {
+  abort(): void {
     this.mockAborted = true;
   }
 }

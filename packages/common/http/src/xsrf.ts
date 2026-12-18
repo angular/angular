@@ -22,7 +22,7 @@ import type {HttpHandlerFn, HttpInterceptor} from './interceptor';
 import {HttpRequest} from './request';
 import {HttpEvent} from './response';
 
-export const XSRF_ENABLED = new InjectionToken<boolean>(
+export const XSRF_ENABLED: InjectionToken<boolean> = new InjectionToken<boolean>(
   typeof ngDevMode !== 'undefined' && ngDevMode ? 'XSRF_ENABLED' : '',
   {
     factory: () => true,
@@ -30,7 +30,7 @@ export const XSRF_ENABLED = new InjectionToken<boolean>(
 );
 
 export const XSRF_DEFAULT_COOKIE_NAME = 'XSRF-TOKEN';
-export const XSRF_COOKIE_NAME = new InjectionToken<string>(
+export const XSRF_COOKIE_NAME: InjectionToken<string> = new InjectionToken<string>(
   typeof ngDevMode !== 'undefined' && ngDevMode ? 'XSRF_COOKIE_NAME' : '',
   {
     // Providing a factory implies that the token is provided in root by default
@@ -39,7 +39,7 @@ export const XSRF_COOKIE_NAME = new InjectionToken<string>(
 );
 
 export const XSRF_DEFAULT_HEADER_NAME = 'X-XSRF-TOKEN';
-export const XSRF_HEADER_NAME = new InjectionToken<string>(
+export const XSRF_HEADER_NAME: InjectionToken<string> = new InjectionToken<string>(
   typeof ngDevMode !== 'undefined' && ngDevMode ? 'XSRF_HEADER_NAME' : '',
   {
     factory: () => XSRF_DEFAULT_HEADER_NAME,

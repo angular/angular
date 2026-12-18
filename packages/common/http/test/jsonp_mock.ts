@@ -22,7 +22,7 @@ export class MockScriptElement {
     delete this.listeners[event];
   }
 
-  remove() {
+  remove(): void {
     this.ownerDocument.removeNode(this);
   }
 
@@ -42,7 +42,7 @@ export class MockDocument {
   readonly body: any = this;
 
   implementation = {
-    createHTMLDocument: () => new MockDocument(),
+    createHTMLDocument: (): MockDocument => new MockDocument(),
   };
 
   createElement(tag: 'script'): HTMLScriptElement {
@@ -59,7 +59,7 @@ export class MockDocument {
     }
   }
 
-  adoptNode(node: any) {
+  adoptNode(node: any): void {
     node.ownerDocument = this;
   }
 
@@ -71,7 +71,7 @@ export class MockDocument {
     }
   }
 
-  mockError(err: Error) {
+  mockError(err: Error): void {
     // Mimic behavior described by
     // https://html.spec.whatwg.org/multipage/scripting.html#execute-the-script-block
     if (this.mock!.ownerDocument === this) {
