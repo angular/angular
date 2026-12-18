@@ -14,7 +14,7 @@ function defaultThrowError(): never {
 
 let throwInvalidWriteToSignalErrorFn: <T>(node: SignalNode<T>) => never = defaultThrowError;
 
-export function throwInvalidWriteToSignalError<T>(node: SignalNode<T>) {
+export function throwInvalidWriteToSignalError<T>(node: SignalNode<T>): void {
   throwInvalidWriteToSignalErrorFn(node);
 }
 

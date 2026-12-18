@@ -311,6 +311,8 @@ function addSet<T>(sourceSet: Set<T>, targetSet: Set<T>): void {
 }
 
 /** The deps tracker to be used in the current Angular app in dev mode. */
-export const depsTracker = new DepsTracker();
+export const depsTracker: DepsTracker = new DepsTracker();
 
-export const TEST_ONLY = {DepsTracker};
+export const TEST_ONLY: {
+  DepsTracker: typeof DepsTracker;
+} = {DepsTracker};

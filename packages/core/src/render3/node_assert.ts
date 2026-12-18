@@ -25,19 +25,17 @@ export function assertTNodeType(
   }
 }
 
-export function assertPureTNodeType(type: TNodeType) {
-  if (
-    !(
-      type === TNodeType.Element ||
-      type === TNodeType.Text ||
-      type === TNodeType.Container ||
-      type === TNodeType.ElementContainer ||
-      type === TNodeType.Icu ||
-      type === TNodeType.Projection ||
-      type === TNodeType.Placeholder ||
-      type === TNodeType.LetDeclaration
-    )
-  ) {
+export function assertPureTNodeType(type: TNodeType): void {
+  if (!(
+    type === TNodeType.Element ||
+    type === TNodeType.Text ||
+    type === TNodeType.Container ||
+    type === TNodeType.ElementContainer ||
+    type === TNodeType.Icu ||
+    type === TNodeType.Projection ||
+    type === TNodeType.Placeholder ||
+    type === TNodeType.LetDeclaration
+  )) {
     throwError(
       `Expected TNodeType to have only a single type selected, but got ${toTNodeTypeAsString(
         type,

@@ -6,7 +6,7 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import type {OnDestroy} from '../core';
+import type {OnDestroy, ɵɵInjectableDeclaration} from '../core';
 import {Injector, inject, ɵɵdefineInjectable} from '../di';
 import {NgZone} from '../zone';
 import {IDLE_SERVICE} from './idle_service';
@@ -19,7 +19,11 @@ import {ApplicationRef} from '../application/application_ref';
  * @param injector injector for the app
  * @param options Optional options passed to `requestIdleCallback`.
  */
-export function onIdle(callback: VoidFunction, injector: Injector, options?: IdleRequestOptions) {
+export function onIdle(
+  callback: VoidFunction,
+  injector: Injector,
+  options?: IdleRequestOptions,
+): () => void {
   const scheduler = injector.get(IdleScheduler);
   const cleanupFn = () => scheduler.remove(callback);
 
@@ -28,7 +32,8 @@ export function onIdle(callback: VoidFunction, injector: Injector, options?: Idl
 }
 
 export function onIdleWrapper(options?: IdleRequestOptions) {
-  return (callback: VoidFunction, injector: Injector) => onIdle(callback, injector, options);
+  return (callback: VoidFunction, injector: Injector): (() => void) =>
+    onIdle(callback, injector, options);
 }
 
 /**
@@ -63,7 +68,7 @@ export class IdleScheduler implements OnDestroy {
   private readonly ngZone = inject(NgZone);
   private readonly idleService = inject(IDLE_SERVICE);
 
-  add(callback: VoidFunction, options?: IdleRequestOptions) {
+  add(callback: VoidFunction, options?: IdleRequestOptions): void {
     const key = getIdleRequestKey(options);
     this.callbackBucket.set(callback, key);
 
@@ -76,7 +81,7 @@ export class IdleScheduler implements OnDestroy {
     this.scheduleBucket(bucket, options);
   }
 
-  remove(callback: VoidFunction) {
+  remove(callback: VoidFunction): void {
     const key = this.callbackBucket.get(callback);
     if (key === undefined) return;
 
@@ -144,7 +149,7 @@ export class IdleScheduler implements OnDestroy {
     }
   }
 
-  ngOnDestroy() {
+  ngOnDestroy(): void {
     for (const bucket of this.buckets.values()) {
       this.cancelBucket(bucket);
     }
@@ -153,11 +158,12 @@ export class IdleScheduler implements OnDestroy {
   }
 
   /** @nocollapse */
-  static ɵprov = /** @pureOrBreakMyCode */ /* @__PURE__ */ ɵɵdefineInjectable({
-    token: IdleScheduler,
-    providedIn: 'root',
-    factory: () => new IdleScheduler(),
-  });
+  static ɵprov: ɵɵInjectableDeclaration<IdleScheduler> =
+    /** @pureOrBreakMyCode */ /* @__PURE__ */ ɵɵdefineInjectable({
+      token: IdleScheduler,
+      providedIn: 'root',
+      factory: () => new IdleScheduler(),
+    });
 }
 
 /** Generates a string that can be used to find identical idle request option objects. */

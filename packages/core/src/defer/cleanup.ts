@@ -22,7 +22,7 @@ export function storeTriggerCleanupFn(
   type: TriggerType,
   lDetails: LDeferBlockDetails,
   cleanupFn: VoidFunction,
-) {
+): void {
   const key = getCleanupFnKeyByType(type);
   if (lDetails[key] === null) {
     lDetails[key] = [];
@@ -33,7 +33,7 @@ export function storeTriggerCleanupFn(
 /**
  * Invokes registered cleanup functions either for prefetch or for regular triggers.
  */
-export function invokeTriggerCleanupFns(type: TriggerType, lDetails: LDeferBlockDetails) {
+export function invokeTriggerCleanupFns(type: TriggerType, lDetails: LDeferBlockDetails): void {
   const key = getCleanupFnKeyByType(type);
   const cleanupFns = lDetails[key] as VoidFunction[];
   if (cleanupFns !== null) {
@@ -47,7 +47,7 @@ export function invokeTriggerCleanupFns(type: TriggerType, lDetails: LDeferBlock
 /**
  * Invokes registered cleanup functions for prefetch, hydrate, and regular triggers.
  */
-export function invokeAllTriggerCleanupFns(lDetails: LDeferBlockDetails) {
+export function invokeAllTriggerCleanupFns(lDetails: LDeferBlockDetails): void {
   invokeTriggerCleanupFns(TriggerType.Prefetch, lDetails);
   invokeTriggerCleanupFns(TriggerType.Regular, lDetails);
   invokeTriggerCleanupFns(TriggerType.Hydrate, lDetails);

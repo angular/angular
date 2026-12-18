@@ -758,7 +758,11 @@ export function toStylingKeyValueArray(
  * @param key Style key to add.
  * @param value The value to set.
  */
-export function styleKeyValueArraySet(keyValueArray: KeyValueArray<any>, key: string, value: any) {
+export function styleKeyValueArraySet(
+  keyValueArray: KeyValueArray<any>,
+  key: string,
+  value: any,
+): void {
   ngDevMode && warnInvalidStylePropValue(key, value);
   keyValueArraySet(keyValueArray, key, unwrapSafeValue(value));
 }
@@ -772,7 +776,11 @@ export function styleKeyValueArraySet(keyValueArray: KeyValueArray<any>, key: st
  * @param key Style key to add.
  * @param value The value to set.
  */
-export function classKeyValueArraySet(keyValueArray: KeyValueArray<any>, key: unknown, value: any) {
+export function classKeyValueArraySet(
+  keyValueArray: KeyValueArray<any>,
+  key: unknown,
+  value: any,
+): void {
   // We use `classList.add` to eventually add the CSS classes to the DOM node. Any value passed into
   // `add` is stringified and added to the `class` attribute, e.g. even null, undefined or numbers
   // will be added. Stringify the key here so that our internal data structure matches the value in
@@ -1047,6 +1055,6 @@ function normalizeSuffix(
  * @param tNode `TNode` which we would like to see if it has shadow.
  * @param isClassBased `true` if `class` (`false` if `style`)
  */
-export function hasStylingInputShadow(tNode: TNode, isClassBased: boolean) {
+export function hasStylingInputShadow(tNode: TNode, isClassBased: boolean): boolean {
   return (tNode.flags & (isClassBased ? TNodeFlags.hasClassInput : TNodeFlags.hasStyleInput)) !== 0;
 }

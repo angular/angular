@@ -232,7 +232,7 @@ function insertView(tView: TView, lView: LView, lContainer: LContainer, index: n
  * Track views created from the declaration container (TemplateRef) and inserted into a
  * different LContainer or attached directly to ApplicationRef.
  */
-export function trackMovedView(declarationContainer: LContainer, lView: LView) {
+export function trackMovedView(declarationContainer: LContainer, lView: LView): void {
   ngDevMode && assertDefined(lView, 'LView required');
   ngDevMode && assertLContainer(declarationContainer);
   const movedViews = declarationContainer[MOVED_VIEWS];

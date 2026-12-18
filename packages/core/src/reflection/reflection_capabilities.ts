@@ -44,21 +44,21 @@ import {PlatformReflectionCapabilities} from './platform_reflection_capabilities
  *
  * More details can be found in: https://github.com/angular/angular/issues/38453.
  */
-export const ES5_DELEGATE_CTOR =
+export const ES5_DELEGATE_CTOR: RegExp =
   /^function\s+\S+\(\)\s*{[\s\S]+\.apply\(this,\s*(arguments|(?:[^()]+\(\[\],)?[^()]+\(arguments\).*)\)/;
 /** Regular expression that detects ES2015 classes which extend from other classes. */
-export const ES2015_INHERITED_CLASS = /^class\s+[A-Za-z\d$_]*\s*extends\s+[^{]+{/;
+export const ES2015_INHERITED_CLASS: RegExp = /^class\s+[A-Za-z\d$_]*\s*extends\s+[^{]+{/;
 /**
  * Regular expression that detects ES2015 classes which extend from other classes and
  * have an explicit constructor defined.
  */
-export const ES2015_INHERITED_CLASS_WITH_CTOR =
+export const ES2015_INHERITED_CLASS_WITH_CTOR: RegExp =
   /^class\s+[A-Za-z\d$_]*\s*extends\s+[^{]+{[\s\S]*constructor\s*\(/;
 /**
  * Regular expression that detects ES2015 classes which extend from other classes
  * and inherit a constructor.
  */
-export const ES2015_INHERITED_CLASS_WITH_DELEGATE_CTOR =
+export const ES2015_INHERITED_CLASS_WITH_DELEGATE_CTOR: RegExp =
   /^class\s+[A-Za-z\d$_]*\s*extends\s+[^{]+{[\s\S]*constructor\s*\(\s*(?:\.\.\.\s*([A-Za-z\d$_]+)\s*)?\)\s*{(?:[^}]*[^}.\w$])?super\s*\(\s*\.\.\.\s*(?:arguments|\1)\s*\)/;
 
 /**

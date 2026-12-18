@@ -173,7 +173,7 @@ export class QueryList<T> implements Iterable<T> {
   }
 
   /** internal */
-  setDirty() {
+  setDirty(): void {
     (this as {dirty: boolean}).dirty = true;
     this._onDirty?.();
   }

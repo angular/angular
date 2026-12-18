@@ -23,9 +23,9 @@ import {ProviderToken} from './provider_token';
  *  2. To maintain tree shake-ability we don't want to bring in unnecessary code.
  */
 let _injectImplementation:
-  | (<T>(token: ProviderToken<T>, flags?: InternalInjectFlags) => T | null)
-  | undefined;
-export function getInjectImplementation() {
+  (<T>(token: ProviderToken<T>, flags?: InternalInjectFlags) => T | null) | undefined;
+export function getInjectImplementation():
+  (<T>(token: ProviderToken<T>, flags?: InternalInjectFlags) => T | null) | undefined {
   return _injectImplementation;
 }
 
@@ -75,7 +75,7 @@ export function injectRootLimpMode<T>(
  */
 export function assertInjectImplementationNotEqual(
   fn: <T>(token: ProviderToken<T>, flags?: InternalInjectFlags) => T | null,
-) {
+): void {
   ngDevMode &&
     assertNotEqual(_injectImplementation, fn, 'Calling ɵɵinject would cause infinite recursion');
 }

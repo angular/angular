@@ -7,7 +7,7 @@
  */
 
 import {inject} from '../../di';
-import {ɵɵdefineInjectable} from '../../di/interface/defs';
+import {ɵɵdefineInjectable, ɵɵInjectableDeclaration} from '../../di/interface/defs';
 import {StaticProvider} from '../../di/interface/provider';
 import {RuntimeError, RuntimeErrorCode} from '../../errors';
 import {DefaultIterableDifferFactory} from '../differs/default_iterable_differ';
@@ -182,7 +182,7 @@ export interface IterableDifferFactory {
   create<V>(trackByFn?: TrackByFunction<V>): IterableDiffer<V>;
 }
 
-export function defaultIterableDiffersFactory() {
+export function defaultIterableDiffersFactory(): IterableDiffers {
   return new IterableDiffers([new DefaultIterableDifferFactory()]);
 }
 
@@ -193,11 +193,12 @@ export function defaultIterableDiffersFactory() {
  */
 export class IterableDiffers {
   /** @nocollapse */
-  static ɵprov = /** @pureOrBreakMyCode */ /* @__PURE__ */ ɵɵdefineInjectable({
-    token: IterableDiffers,
-    providedIn: 'root',
-    factory: defaultIterableDiffersFactory,
-  });
+  static ɵprov: ɵɵInjectableDeclaration<IterableDiffers> =
+    /** @pureOrBreakMyCode */ /* @__PURE__ */ ɵɵdefineInjectable({
+      token: IterableDiffers,
+      providedIn: 'root',
+      factory: defaultIterableDiffersFactory,
+    });
 
   constructor(private factories: IterableDifferFactory[]) {}
 

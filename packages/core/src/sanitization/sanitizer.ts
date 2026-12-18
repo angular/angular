@@ -6,7 +6,7 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {ɵɵdefineInjectable} from '../di/interface/defs';
+import {ɵɵdefineInjectable, ɵɵInjectableDeclaration} from '../di/interface/defs';
 import {SecurityContext} from './dom_security_schema';
 
 /**
@@ -19,9 +19,10 @@ import {SecurityContext} from './dom_security_schema';
 export abstract class Sanitizer {
   abstract sanitize(context: SecurityContext, value: {} | string | null): string | null;
   /** @nocollapse */
-  static ɵprov = /** @pureOrBreakMyCode */ /* @__PURE__ */ ɵɵdefineInjectable({
-    token: Sanitizer,
-    providedIn: 'root',
-    factory: () => null,
-  });
+  static ɵprov: ɵɵInjectableDeclaration<null> =
+    /** @pureOrBreakMyCode */ /* @__PURE__ */ ɵɵdefineInjectable({
+      token: Sanitizer,
+      providedIn: 'root',
+      factory: () => null,
+    });
 }

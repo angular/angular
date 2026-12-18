@@ -197,7 +197,7 @@ export function getConstant<T>(
  * Resets the pre-order hook flags of the view.
  * @param lView the LView on which the flags are reset
  */
-export function resetPreOrderHookFlags(lView: LView) {
+export function resetPreOrderHookFlags(lView: LView): void {
   lView[PREORDER_HOOK_FLAGS] = 0 as PreOrderHookFlags;
 }
 
@@ -205,7 +205,7 @@ export function resetPreOrderHookFlags(lView: LView) {
  * Adds the `RefreshView` flag from the lView and updates HAS_CHILD_VIEWS_TO_REFRESH flag of
  * parents.
  */
-export function markViewForRefresh(lView: LView) {
+export function markViewForRefresh(lView: LView): void {
   if (lView[FLAGS] & LViewFlags.RefreshView) {
     return;
   }
@@ -233,7 +233,7 @@ export function walkUpViews(nestingLevel: number, currentView: LView): LView {
   return currentView;
 }
 
-export function requiresRefreshOrTraversal(lView: LView) {
+export function requiresRefreshOrTraversal(lView: LView): boolean {
   return !!(
     lView[FLAGS] & (LViewFlags.RefreshView | LViewFlags.HasChildViewsToRefresh) ||
     lView[REACTIVE_TEMPLATE_CONSUMER]?.dirty
@@ -244,7 +244,7 @@ export function requiresRefreshOrTraversal(lView: LView) {
  * Updates the `HasChildViewsToRefresh` flag on the parents of the `LView` as well as the
  * parents above.
  */
-export function updateAncestorTraversalFlagsOnAttach(lView: LView) {
+export function updateAncestorTraversalFlagsOnAttach(lView: LView): void {
   lView[ENVIRONMENT].changeDetectionScheduler?.notify(NotificationSource.ViewAttached);
   if (lView[FLAGS] & LViewFlags.Dirty) {
     lView[FLAGS] |= LViewFlags.RefreshView;
@@ -261,7 +261,7 @@ export function updateAncestorTraversalFlagsOnAttach(lView: LView) {
  * This is done by setting the `HAS_CHILD_VIEWS_TO_REFRESH` flag up to the root, stopping when the
  * flag is already `true` or the `lView` is detached.
  */
-export function markAncestorsForTraversal(lView: LView) {
+export function markAncestorsForTraversal(lView: LView): void {
   lView[ENVIRONMENT].changeDetectionScheduler?.notify(NotificationSource.MarkAncestorsForTraversal);
   let parent = getLViewParent(lView);
   while (parent !== null) {
@@ -282,7 +282,7 @@ export function markAncestorsForTraversal(lView: LView) {
 /**
  * Stores a LView-specific destroy callback.
  */
-export function storeLViewOnDestroy(lView: LView, onDestroyCallback: () => void) {
+export function storeLViewOnDestroy(lView: LView, onDestroyCallback: () => void): void {
   if (isDestroyed(lView)) {
     throw new RuntimeError(
       RuntimeErrorCode.VIEW_ALREADY_DESTROYED,
@@ -298,7 +298,7 @@ export function storeLViewOnDestroy(lView: LView, onDestroyCallback: () => void)
 /**
  * Removes previously registered LView-specific destroy callback.
  */
-export function removeLViewOnDestroy(lView: LView, onDestroyCallback: () => void) {
+export function removeLViewOnDestroy(lView: LView, onDestroyCallback: () => void): void {
   if (lView[ON_DESTROY_HOOKS] === null) return;
 
   const destroyCBIdx = lView[ON_DESTROY_HOOKS].indexOf(onDestroyCallback);

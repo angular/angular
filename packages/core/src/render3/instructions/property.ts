@@ -61,7 +61,7 @@ export function setDirectiveInputsWhichShadowsStyling(
   lView: LView,
   value: any,
   isClassBased: boolean,
-) {
+): void {
   // We support both 'class' and `className` hence the fallback.
   setAllInputsForProperty(tNode, tView, lView, isClassBased ? 'class' : 'style', value);
 }

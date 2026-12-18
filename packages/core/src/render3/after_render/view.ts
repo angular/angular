@@ -8,7 +8,7 @@
 
 import {AFTER_RENDER_SEQUENCES_TO_ADD, LView} from '../interfaces/view';
 
-export function addAfterRenderSequencesForView(lView: LView) {
+export function addAfterRenderSequencesForView(lView: LView): void {
   if (lView[AFTER_RENDER_SEQUENCES_TO_ADD] !== null) {
     for (const sequence of lView[AFTER_RENDER_SEQUENCES_TO_ADD]) {
       sequence.impl.addSequence(sequence);

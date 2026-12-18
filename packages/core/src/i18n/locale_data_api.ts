@@ -125,7 +125,7 @@ export function getLocaleData(normalizedLocale: string): any {
 /**
  * Helper function to remove all the locale data from `LOCALE_DATA`.
  */
-export function unregisterAllLocaleData() {
+export function unregisterAllLocaleData(): void {
   LOCALE_DATA = Object.create(null);
 }
 

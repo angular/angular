@@ -459,7 +459,7 @@ export class R3Injector extends EnvironmentInjector implements PrimitivesInjecto
     }
   }
 
-  override toString() {
+  override toString(): string {
     if (ngDevMode) {
       const tokens: string[] = [];
       const records = this.records;

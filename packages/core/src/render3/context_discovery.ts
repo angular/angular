@@ -172,7 +172,7 @@ const MONKEY_PATCH_KEY_NAME = '__ngContext__';
  * Assigns the given data to the given target (which could be a component,
  * directive or DOM node instance) using monkey-patching.
  */
-export function attachPatchData(target: any, data: LView | LContext) {
+export function attachPatchData(target: any, data: LView | LContext): void {
   ngDevMode && assertDefined(target, 'Target expected');
   // Only attach the ID of the view in order to avoid memory leaks (see #41047). We only do this
   // for `LView`, because we have control over when an `LView` is created and destroyed, whereas

@@ -279,6 +279,6 @@ function locateOrCreateElementContainerNode(
   return comment;
 }
 
-export function enableLocateOrCreateElementContainerNodeImpl() {
+export function enableLocateOrCreateElementContainerNodeImpl(): void {
   _locateOrCreateElementContainerNode = locateOrCreateElementContainerNode;
 }

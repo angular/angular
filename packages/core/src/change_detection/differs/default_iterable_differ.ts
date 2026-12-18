@@ -62,7 +62,7 @@ export class DefaultIterableDiffer<V> implements IterableDiffer<V>, IterableChan
     this._trackByFn = trackByFn || trackByIdentity;
   }
 
-  forEachItem(fn: (record: IterableChangeRecord_<V>) => void) {
+  forEachItem(fn: (record: IterableChangeRecord_<V>) => void): void {
     let record: IterableChangeRecord_<V> | null;
     for (record = this._itHead; record !== null; record = record._next) {
       fn(record);
@@ -75,7 +75,7 @@ export class DefaultIterableDiffer<V> implements IterableDiffer<V>, IterableChan
       previousIndex: number | null,
       currentIndex: number | null,
     ) => void,
-  ) {
+  ): void {
     let nextIt = this._itHead;
     let nextRemove = this._removalsHead;
     let addRemoveOffset = 0;
@@ -125,35 +125,35 @@ export class DefaultIterableDiffer<V> implements IterableDiffer<V>, IterableChan
     }
   }
 
-  forEachPreviousItem(fn: (record: IterableChangeRecord_<V>) => void) {
+  forEachPreviousItem(fn: (record: IterableChangeRecord_<V>) => void): void {
     let record: IterableChangeRecord_<V> | null;
     for (record = this._previousItHead; record !== null; record = record._nextPrevious) {
       fn(record);
     }
   }
 
-  forEachAddedItem(fn: (record: IterableChangeRecord_<V>) => void) {
+  forEachAddedItem(fn: (record: IterableChangeRecord_<V>) => void): void {
     let record: IterableChangeRecord_<V> | null;
     for (record = this._additionsHead; record !== null; record = record._nextAdded) {
       fn(record);
     }
   }
 
-  forEachMovedItem(fn: (record: IterableChangeRecord_<V>) => void) {
+  forEachMovedItem(fn: (record: IterableChangeRecord_<V>) => void): void {
     let record: IterableChangeRecord_<V> | null;
     for (record = this._movesHead; record !== null; record = record._nextMoved) {
       fn(record);
     }
   }
 
-  forEachRemovedItem(fn: (record: IterableChangeRecord_<V>) => void) {
+  forEachRemovedItem(fn: (record: IterableChangeRecord_<V>) => void): void {
     let record: IterableChangeRecord_<V> | null;
     for (record = this._removalsHead; record !== null; record = record._nextRemoved) {
       fn(record);
     }
   }
 
-  forEachIdentityChange(fn: (record: IterableChangeRecord_<V>) => void) {
+  forEachIdentityChange(fn: (record: IterableChangeRecord_<V>) => void): void {
     let record: IterableChangeRecord_<V> | null;
     for (record = this._identityChangesHead; record !== null; record = record._nextIdentityChange) {
       fn(record);
@@ -177,7 +177,7 @@ export class DefaultIterableDiffer<V> implements IterableDiffer<V>, IterableChan
     }
   }
 
-  onDestroy() {}
+  onDestroy(): void {}
 
   check(collection: NgIterable<V>): boolean {
     this._reset();

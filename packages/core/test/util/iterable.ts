@@ -12,7 +12,7 @@ export class TestIterable {
     this.list = [];
   }
 
-  [Symbol.iterator]() {
+  [Symbol.iterator](): ArrayIterator<number> {
     return this.list[Symbol.iterator]();
   }
 }

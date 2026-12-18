@@ -972,7 +972,7 @@ export class TestBedImpl implements TestBed {
     return this._instanceAnimationsEnabled;
   }
 
-  tearDownTestingModule() {
+  tearDownTestingModule(): void {
     // If the module ref has already been destroyed, we won't be able to get a test renderer.
     if (this._testModuleRef === null) {
       return;

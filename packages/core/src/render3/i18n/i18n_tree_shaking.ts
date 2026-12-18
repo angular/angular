@@ -40,7 +40,7 @@ export function icuContainerIterate(
  */
 export function ensureIcuContainerVisitorLoaded(
   loader: () => (tIcuContainerNode: TIcuContainerNode, lView: LView) => () => RNode | null,
-) {
+): void {
   if (_icuContainerIterate === undefined) {
     // Do not inline this function. We want to keep `ensureIcuContainerVisitorLoaded` light, so it
     // can be inlined into call-site.

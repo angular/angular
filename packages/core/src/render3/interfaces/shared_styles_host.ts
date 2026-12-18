@@ -9,9 +9,10 @@
 import {InjectionToken} from '../../di/injection_token';
 
 /** Token used to retrieve the `SharedStylesHost`. */
-export const SHARED_STYLES_HOST = new InjectionToken<SharedStylesHost>(
-  typeof ngDevMode !== 'undefined' && ngDevMode ? 'SHARED_STYLES_HOST' : '',
-);
+export const SHARED_STYLES_HOST: InjectionToken<SharedStylesHost> =
+  new InjectionToken<SharedStylesHost>(
+    typeof ngDevMode !== 'undefined' && ngDevMode ? 'SHARED_STYLES_HOST' : '',
+  );
 
 /** Manages stylesheets for components in the application. */
 export interface SharedStylesHost {

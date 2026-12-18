@@ -15,7 +15,7 @@ export const NG_REFLECT_ATTRS_FLAG_DEFAULT = false;
  * Defines an internal flag that indicates whether the runtime code should be
  * producing `ng-reflect-*` attributes.
  */
-export const NG_REFLECT_ATTRS_FLAG = new InjectionToken<boolean>(
+export const NG_REFLECT_ATTRS_FLAG: InjectionToken<boolean> = new InjectionToken<boolean>(
   typeof ngDevMode === 'undefined' || ngDevMode ? 'NG_REFLECT_FLAG' : '',
   {
     factory: () => NG_REFLECT_ATTRS_FLAG_DEFAULT,

@@ -14,8 +14,9 @@ import {NgZone} from '../../zone/ng_zone';
 
 import {ErrorHandler} from '../../error_handler';
 import {checkNoChangesInternal} from '../../render3/instructions/change_detection';
+import {EnvironmentProviders} from '../../di';
 
-export function exhaustiveCheckNoChangesInterval(interval: number) {
+export function exhaustiveCheckNoChangesInterval(interval: number): EnvironmentProviders {
   return provideEnvironmentInitializer(() => {
     const applicationRef = inject(ApplicationRef);
     const errorHandler = inject(ErrorHandler);

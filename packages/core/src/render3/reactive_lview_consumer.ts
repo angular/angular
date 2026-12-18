@@ -106,7 +106,7 @@ export const TEMPORARY_CONSUMER_NODE: ReactiveNode = {
  * a new type "SignalEmbeddedView" and the condition here wouldn't even need updating in order to
  * get granular per-view change detection for signal components.
  */
-export function viewShouldHaveReactiveConsumer(tView: TView) {
+export function viewShouldHaveReactiveConsumer(tView: TView): boolean {
   return tView.type !== TViewType.Embedded;
 }
 

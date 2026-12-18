@@ -19,4 +19,8 @@ export const ENTER = 13;
 export const SPACE = 32;
 
 /** Special keycodes used by jsaction for the generic click action. */
-export const KeyCode = {MAC_ENTER, ENTER, SPACE};
+export const KeyCode: {
+  MAC_ENTER: number;
+  ENTER: number;
+  SPACE: number;
+} = {MAC_ENTER, ENTER, SPACE};

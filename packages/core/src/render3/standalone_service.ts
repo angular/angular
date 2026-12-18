@@ -6,7 +6,10 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 import {ɵɵinject as inject} from '../di/injector_compatibility';
-import {ɵɵdefineInjectable as defineInjectable} from '../di/interface/defs';
+import {
+  ɵɵdefineInjectable as defineInjectable,
+  ɵɵInjectableDeclaration,
+} from '../di/interface/defs';
 import {internalImportProvidersFrom} from '../di/provider_collection';
 import {EnvironmentInjector} from '../di/r3_injector';
 import {OnDestroy} from '../change_detection/lifecycle_hooks';
@@ -19,7 +22,10 @@ import {createEnvironmentInjector} from './ng_module_ref';
  * collected from the imports graph rooted at a given standalone component.
  */
 export class StandaloneService implements OnDestroy {
-  cachedInjectors = new Map<ComponentDef<unknown>, EnvironmentInjector | null>();
+  cachedInjectors: Map<ComponentDef<unknown>, EnvironmentInjector | null> = new Map<
+    ComponentDef<unknown>,
+    EnvironmentInjector | null
+  >();
 
   constructor(private _injector: EnvironmentInjector) {}
 
@@ -46,7 +52,7 @@ export class StandaloneService implements OnDestroy {
     return this.cachedInjectors.get(componentDef)!;
   }
 
-  ngOnDestroy() {
+  ngOnDestroy(): void {
     try {
       for (const injector of this.cachedInjectors.values()) {
         if (injector !== null) {
@@ -59,9 +65,10 @@ export class StandaloneService implements OnDestroy {
   }
 
   /** @nocollapse */
-  static ɵprov = /** @pureOrBreakMyCode */ /* @__PURE__ */ defineInjectable({
-    token: StandaloneService,
-    providedIn: 'environment',
-    factory: () => new StandaloneService(inject(EnvironmentInjector)),
-  });
+  static ɵprov: ɵɵInjectableDeclaration<StandaloneService> =
+    /** @pureOrBreakMyCode */ /* @__PURE__ */ defineInjectable({
+      token: StandaloneService,
+      providedIn: 'environment',
+      factory: () => new StandaloneService(inject(EnvironmentInjector)),
+    });
 }

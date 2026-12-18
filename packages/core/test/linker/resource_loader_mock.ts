@@ -23,7 +23,7 @@ export class MockResourceLoader extends ResourceLoader {
     return request.getPromise();
   }
 
-  hasPendingRequests() {
+  hasPendingRequests(): boolean {
     return !!this._requests.length;
   }
 
@@ -34,7 +34,7 @@ export class MockResourceLoader extends ResourceLoader {
    *
    * The response given will be returned if the expectation matches.
    */
-  expect(url: string, response: string) {
+  expect(url: string, response: string): void {
     const expectation = new _Expectation(url, response);
     this._expectations.push(expectation);
   }
@@ -45,7 +45,7 @@ export class MockResourceLoader extends ResourceLoader {
    * unlike expectations, unused definitions do not cause `verifyNoOutstandingExpectations`
    * to return an error.
    */
-  when(url: string, response: string) {
+  when(url: string, response: string): void {
     this._definitions.set(url, response);
   }
 
@@ -53,7 +53,7 @@ export class MockResourceLoader extends ResourceLoader {
    * Process pending requests and verify there are no outstanding expectations. Also fails
    * if no requests are pending.
    */
-  flush() {
+  flush(): void {
     if (this._requests.length === 0) {
       throw new Error('No pending requests to flush');
     }
@@ -68,7 +68,7 @@ export class MockResourceLoader extends ResourceLoader {
   /**
    * Throw an exception if any expectations have not been satisfied.
    */
-  verifyNoOutstandingExpectations() {
+  verifyNoOutstandingExpectations(): void {
     if (this._expectations.length === 0) return;
 
     const urls: string[] = [];

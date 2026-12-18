@@ -164,10 +164,10 @@ class FakeTimerScheduler {
 @Injectable()
 export class DebugConsole extends Console {
   logs: string[] = [];
-  override log(message: string) {
+  override log(message: string): void {
     this.logs.push(message);
   }
-  override warn(message: string) {
+  override warn(message: string): void {
     this.logs.push(message);
   }
 }
@@ -176,7 +176,10 @@ export class DebugConsole extends Console {
  * Provides a debug console instance that allows to capture all
  * produces messages for testing purposes.
  */
-export function withDebugConsole() {
+export function withDebugConsole(): {
+  provide: typeof Console;
+  useClass: typeof DebugConsole;
+}[] {
   return [{provide: Console, useClass: DebugConsole}];
 }
 

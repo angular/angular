@@ -38,8 +38,7 @@ export function directiveHostFirstCreatePass(
   const tViewConsts = tView.consts;
   const attrs = getConstant<TAttributes>(tViewConsts, attrsIndex);
   const tNode = getOrCreateTNode(tView, index, type, name, attrs) as
-    | TElementNode
-    | TElementContainerNode;
+    TElementNode | TElementContainerNode;
 
   if (bindingsEnabled) {
     resolveDirectives(
@@ -69,7 +68,7 @@ export function directiveHostFirstCreatePass(
   return tNode;
 }
 
-export function directiveHostEndFirstCreatePass(tView: TView, tNode: TNode) {
+export function directiveHostEndFirstCreatePass(tView: TView, tNode: TNode): void {
   ngDevMode && assertFirstCreatePass(tView);
   registerPostOrderHooks(tView, tNode);
   if (isContentQueryHost(tNode)) {
@@ -89,8 +88,7 @@ export function domOnlyFirstCreatePass(
   const tViewConsts = tView.consts;
   const attrs = getConstant<TAttributes>(tViewConsts, attrsIndex);
   const tNode = getOrCreateTNode(tView, index, type, name, attrs) as
-    | TElementNode
-    | TElementContainerNode;
+    TElementNode | TElementContainerNode;
 
   // Merge the template attrs last so that they have the highest priority.
   tNode.mergedAttrs = mergeHostAttrs(tNode.mergedAttrs, tNode.attrs);

@@ -7,7 +7,7 @@
  */
 
 import {inject} from './di/injector_compatibility';
-import {ɵɵdefineInjectable} from './di/interface/defs';
+import {ɵɵdefineInjectable, ɵɵInjectableDeclaration} from './di/interface/defs';
 import {
   ChangeDetectionScheduler,
   NotificationSource,
@@ -94,9 +94,10 @@ export class PendingTasks {
   }
 
   /** @nocollapse */
-  static ɵprov = /** @pureOrBreakMyCode */ /* @__PURE__ */ ɵɵdefineInjectable({
-    token: PendingTasks,
-    providedIn: 'root',
-    factory: () => new PendingTasks(),
-  });
+  static ɵprov: ɵɵInjectableDeclaration<PendingTasks> =
+    /** @pureOrBreakMyCode */ /* @__PURE__ */ ɵɵdefineInjectable({
+      token: PendingTasks,
+      providedIn: 'root',
+      factory: () => new PendingTasks(),
+    });
 }

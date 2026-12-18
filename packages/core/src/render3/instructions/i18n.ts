@@ -185,7 +185,7 @@ export function ɵɵi18nExp<T>(value: T): typeof ɵɵi18nExp {
  *
  * @codeGenApi
  */
-export function ɵɵi18nApply(index: number) {
+export function ɵɵi18nApply(index: number): void {
   applyI18n(getTView(), getLView(), index + HEADER_OFFSET);
 }
 

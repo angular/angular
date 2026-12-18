@@ -30,7 +30,7 @@ export class ImagePerformanceWarning implements OnDestroy {
   private options: ImageConfig = inject(IMAGE_CONFIG);
   private lcpImageUrl?: string;
 
-  public start() {
+  public start(): void {
     if (
       (typeof ngServerMode !== 'undefined' && ngServerMode) ||
       typeof PerformanceObserver === 'undefined' ||
@@ -70,7 +70,7 @@ export class ImagePerformanceWarning implements OnDestroy {
     }
   }
 
-  ngOnDestroy() {
+  ngOnDestroy(): void {
     this.observer?.disconnect();
   }
 

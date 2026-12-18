@@ -10,7 +10,7 @@ import {createInjector} from './create_injector';
 import {THROW_IF_NOT_FOUND, ɵɵinject} from './injector_compatibility';
 import {InjectorMarkers} from './injector_marker';
 import {INJECTOR} from './injector_token';
-import {ɵɵdefineInjectable} from './interface/defs';
+import {ɵɵdefineInjectable, ɵɵInjectableDeclaration} from './interface/defs';
 import {InjectOptions} from './interface/injector';
 import {Provider, StaticProvider} from './interface/provider';
 import {NullInjector} from './null_injector';
@@ -44,7 +44,7 @@ import {registerSpecialProvider} from '../render3/debug/special_providers';
  * @publicApi
  */
 export abstract class Injector {
-  static THROW_IF_NOT_FOUND = THROW_IF_NOT_FOUND;
+  static THROW_IF_NOT_FOUND: {} = THROW_IF_NOT_FOUND;
   static NULL: Injector = /* @__PURE__ */ new NullInjector();
 
   /**
@@ -119,11 +119,12 @@ export abstract class Injector {
   }
 
   /** @nocollapse */
-  static ɵprov = /** @pureOrBreakMyCode */ /* @__PURE__ */ ɵɵdefineInjectable({
-    token: Injector,
-    providedIn: 'any',
-    factory: () => ɵɵinject(INJECTOR),
-  });
+  static ɵprov: ɵɵInjectableDeclaration<Injector> =
+    /** @pureOrBreakMyCode */ /* @__PURE__ */ ɵɵdefineInjectable({
+      token: Injector,
+      providedIn: 'any',
+      factory: () => ɵɵinject(INJECTOR),
+    });
 
   /**
    * @internal

@@ -8,7 +8,7 @@
 
 import {APP_ID} from './application/application_tokens';
 import {inject} from './di/injector_compatibility';
-import {ɵɵdefineInjectable} from './di/interface/defs';
+import {ɵɵdefineInjectable, ɵɵInjectableDeclaration} from './di/interface/defs';
 import {DOCUMENT} from './document';
 
 /**
@@ -68,18 +68,19 @@ export function createDictionary<T>(): Record<string, T> {
  */
 export class TransferState {
   /** @nocollapse */
-  static ɵprov = /** @pureOrBreakMyCode */ /* @__PURE__ */ ɵɵdefineInjectable({
-    token: TransferState,
-    providedIn: 'root',
-    factory: () => {
-      const transferState = new TransferState();
-      if (typeof ngServerMode === 'undefined' || !ngServerMode) {
-        transferState.store = retrieveTransferredState(inject(DOCUMENT), inject(APP_ID));
-      }
+  static ɵprov: ɵɵInjectableDeclaration<TransferState> =
+    /** @pureOrBreakMyCode */ /* @__PURE__ */ ɵɵdefineInjectable({
+      token: TransferState,
+      providedIn: 'root',
+      factory: () => {
+        const transferState = new TransferState();
+        if (typeof ngServerMode === 'undefined' || !ngServerMode) {
+          transferState.store = retrieveTransferredState(inject(DOCUMENT), inject(APP_ID));
+        }
 
-      return transferState;
-    },
-  });
+        return transferState;
+      },
+    });
 
   /** @internal */
   store: Record<string, unknown | undefined> = createDictionary();

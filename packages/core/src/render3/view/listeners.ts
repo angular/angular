@@ -263,7 +263,7 @@ export function storeListenerCleanup(
   listenerFn: WrappedEventCallback,
   cleanup: (() => void) | {unsubscribe: () => void},
   isOutput: boolean,
-) {
+): void {
   const tCleanup = tView.firstCreatePass ? getOrCreateTViewCleanup(tView) : null;
   const lCleanup = getOrCreateLViewCleanup(lView);
   const index = lCleanup.length;

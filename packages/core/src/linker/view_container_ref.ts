@@ -915,7 +915,7 @@ function locateOrCreateAnchorNode(
   }
 }
 
-export function enableLocateOrCreateContainerRefImpl() {
+export function enableLocateOrCreateContainerRefImpl(): void {
   _locateOrCreateAnchorNode = locateOrCreateAnchorNode;
   _populateDehydratedViewsInLContainer = populateDehydratedViewsInLContainerImpl;
 }

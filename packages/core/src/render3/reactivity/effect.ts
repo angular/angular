@@ -46,9 +46,10 @@ export interface EffectRef {
   destroy(): void;
 }
 
+export interface EffectRefImpl {
+  [SIGNAL]: EffectNode;
+}
 export class EffectRefImpl implements EffectRef {
-  declare [SIGNAL]: EffectNode;
-
   constructor(node: EffectNode) {
     this[SIGNAL] = node;
   }

@@ -31,7 +31,7 @@ export function cyclicDependencyErrorWithDetails(token: string, path: string[]):
   return augmentRuntimeError(cyclicDependencyError(token, path), null);
 }
 
-export function throwMixedMultiProviderError() {
+export function throwMixedMultiProviderError(): void {
   throw new Error(`Cannot mix multi providers and regular providers`);
 }
 

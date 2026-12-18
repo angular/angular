@@ -113,7 +113,7 @@ export class Dispatcher {
  * the queue.
  */
 export function createEventReplayer(replay: (eventInfoWrapper: EventInfoWrapper) => void) {
-  return (eventInfoWrappers: EventInfoWrapper[]) => {
+  return (eventInfoWrappers: EventInfoWrapper[]): void => {
     for (const eventInfoWrapper of eventInfoWrappers) {
       replay(eventInfoWrapper);
     }
@@ -143,7 +143,10 @@ function shouldPreventDefaultBeforeDispatching(
  * Registers deferred functionality for an EventContract and a Jsaction
  * Dispatcher.
  */
-export function registerDispatcher(eventContract: UnrenamedEventContract, dispatcher: Dispatcher) {
+export function registerDispatcher(
+  eventContract: UnrenamedEventContract,
+  dispatcher: Dispatcher,
+): void {
   eventContract.ecrd((eventInfo: EventInfo) => {
     dispatcher.dispatch(eventInfo);
   }, Restriction.I_AM_THE_JSACTION_FRAMEWORK);

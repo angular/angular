@@ -3497,11 +3497,11 @@ export class StructDir {
     private tplRef: TemplateRef<any>,
   ) {}
 
-  create() {
+  create(): void {
     this.vcref.createEmbeddedView(this.tplRef);
   }
 
-  destroy() {
+  destroy(): void {
     this.vcref.clear();
   }
 }

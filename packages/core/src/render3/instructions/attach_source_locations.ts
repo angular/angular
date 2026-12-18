@@ -26,7 +26,7 @@ import {getNativeByIndex, getTNode} from '../util/view_utils';
 export function ɵɵattachSourceLocations(
   templatePath: string,
   locations: [index: number, offset: number, line: number, column: number][],
-) {
+): void {
   const tView = getTView();
   const lView = getLView();
   const renderer = lView[RENDERER];

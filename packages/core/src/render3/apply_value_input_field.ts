@@ -13,7 +13,7 @@ export function applyValueToInputField<T>(
   inputSignalNode: null | InputSignalNode<unknown, unknown>,
   privateName: string,
   value: unknown,
-) {
+): void {
   if (inputSignalNode !== null) {
     inputSignalNode.applyValueToInputSignal(inputSignalNode, value);
   } else {

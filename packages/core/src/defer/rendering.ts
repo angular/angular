@@ -65,7 +65,7 @@ import {addLViewToLContainer, removeLViewFromLContainer} from '../render3/view/c
  *
  * This token is only injected in devMode
  */
-export const DEFER_BLOCK_DEPENDENCY_INTERCEPTOR =
+export const DEFER_BLOCK_DEPENDENCY_INTERCEPTOR: InjectionToken<DeferBlockDependencyInterceptor> =
   /* @__PURE__ */ new InjectionToken<DeferBlockDependencyInterceptor>(
     'DEFER_BLOCK_DEPENDENCY_INTERCEPTOR',
   );
@@ -73,9 +73,10 @@ export const DEFER_BLOCK_DEPENDENCY_INTERCEPTOR =
 /**
  * **INTERNAL**, token used for configuring defer block behavior.
  */
-export const DEFER_BLOCK_CONFIG = new InjectionToken<DeferBlockConfig>(
-  typeof ngDevMode !== 'undefined' && ngDevMode ? 'DEFER_BLOCK_CONFIG' : '',
-);
+export const DEFER_BLOCK_CONFIG: InjectionToken<DeferBlockConfig> =
+  new InjectionToken<DeferBlockConfig>(
+    typeof ngDevMode !== 'undefined' && ngDevMode ? 'DEFER_BLOCK_CONFIG' : '',
+  );
 
 /**
  * Checks whether there is a cached injector associated with a given defer block
@@ -430,7 +431,7 @@ function isValidStateChange(
 }
 
 /** Utility function to render placeholder content (if present) */
-export function renderPlaceholder(lView: LView, tNode: TNode) {
+export function renderPlaceholder(lView: LView, tNode: TNode): void {
   const lContainer = lView[tNode.index];
   ngDevMode && assertLContainer(lContainer);
 
@@ -448,7 +449,7 @@ export function renderDeferStateAfterResourceLoading(
   tDetails: TDeferBlockDetails,
   tNode: TNode,
   lContainer: LContainer,
-) {
+): void {
   ngDevMode &&
     assertDefined(tDetails.loadingPromise, 'Expected loading Promise to exist on this defer block');
 
@@ -482,7 +483,7 @@ export function ɵɵdeferEnableTimerScheduling(
   tDetails: TDeferBlockDetails,
   placeholderConfigIndex?: number | null,
   loadingConfigIndex?: number | null,
-) {
+): void {
   const tViewConsts = tView.consts;
   if (placeholderConfigIndex != null) {
     tDetails.placeholderBlockConfig = getConstant<DeferredPlaceholderBlockConfig>(

@@ -240,15 +240,15 @@ export function specOnlyIsInstructionStateEmpty(): boolean {
   return instructionState.lFrame.parent === null;
 }
 
-export function getElementDepthCount() {
+export function getElementDepthCount(): number {
   return instructionState.lFrame.elementDepthCount;
 }
 
-export function increaseElementDepthCount() {
+export function increaseElementDepthCount(): void {
   instructionState.lFrame.elementDepthCount++;
 }
 
-export function decreaseElementDepthCount() {
+export function decreaseElementDepthCount(): void {
   instructionState.lFrame.elementDepthCount--;
 }
 
@@ -394,7 +394,7 @@ export function getCurrentParentTNode(): TNode | null {
   return lFrame.isParent ? currentTNode : currentTNode!.parent;
 }
 
-export function setCurrentTNode(tNode: TNode | null, isParent: boolean) {
+export function setCurrentTNode(tNode: TNode | null, isParent: boolean): void {
   ngDevMode && tNode && assertTNodeForTView(tNode, instructionState.lFrame.tView);
   const lFrame = instructionState.lFrame;
   lFrame.currentTNode = tNode;
@@ -441,7 +441,7 @@ export function setIsRefreshingViews(mode: boolean): boolean {
 }
 
 // top level variables should not be exported for performance reasons (PERF_NOTES.md)
-export function getBindingRoot() {
+export function getBindingRoot(): number {
   const lFrame = instructionState.lFrame;
   let index = lFrame.bindingRootIndex;
   if (index === -1) {
@@ -469,7 +469,7 @@ export function incrementBindingIndex(count: number): number {
   return index;
 }
 
-export function isInI18nBlock() {
+export function isInI18nBlock(): boolean {
   return instructionState.lFrame.inI18n;
 }
 
@@ -491,7 +491,7 @@ export function setInI18nBlock(isInI18nBlock: boolean): void {
 export function setBindingRootForHostBindings(
   bindingRootIndex: number,
   currentDirectiveIndex: number,
-) {
+): void {
   const lFrame = instructionState.lFrame;
   lFrame.bindingIndex = lFrame.bindingRootIndex = bindingRootIndex;
   setCurrentDirectiveIndex(currentDirectiveIndex);
@@ -572,7 +572,7 @@ function getDeclarationTNode(lView: LView): TNode | null {
  *     - If `true` than this call must be fallowed by `leaveDI`
  *     - If `false` than this call failed and we should NOT call `leaveDI`
  */
-export function enterDI(lView: LView, tNode: TNode, flags: InternalInjectFlags) {
+export function enterDI(lView: LView, tNode: TNode, flags: InternalInjectFlags): boolean {
   ngDevMode && assertLViewOrUndefined(lView);
 
   if (flags & InternalInjectFlags.SkipSelf) {
@@ -722,7 +722,7 @@ export const leaveDI: () => void = leaveViewLight;
  * IMPORTANT: We must zero out the `LFrame` values here otherwise they will be retained. This is
  * because for performance reasons we don't release `LFrame` but rather keep it for next use.
  */
-export function leaveView() {
+export function leaveView(): void {
   const oldLFrame = leaveViewLight();
   oldLFrame.isParent = true;
   oldLFrame.tView = null!;
@@ -750,7 +750,7 @@ export function nextContextImpl<T = any>(level: number): T {
  * Used with {@link property} instruction (and more in the future) to identify the index in the
  * current `LView` to act on.
  */
-export function getSelectedIndex() {
+export function getSelectedIndex(): number {
   return instructionState.lFrame.selectedIndex;
 }
 
@@ -763,7 +763,7 @@ export function getSelectedIndex() {
  * (Note that if an "exit function" was set earlier (via `setElementExitFn()`) then that will be
  * run if and when the provided `index` value is different from the current selected index value.)
  */
-export function setSelectedIndex(index: number) {
+export function setSelectedIndex(index: number): void {
   ngDevMode &&
     index !== -1 &&
     assertGreaterThanOrEqual(index, HEADER_OFFSET, 'Index must be past HEADER_OFFSET (or -1).');
@@ -779,7 +779,7 @@ export function setSelectedIndex(index: number) {
 /**
  * Gets the `tNode` that represents currently selected element.
  */
-export function getSelectedTNode() {
+export function getSelectedTNode(): TNode {
   const lFrame = instructionState.lFrame;
   return getTNode(lFrame.tView, lFrame.selectedIndex);
 }
@@ -789,7 +789,7 @@ export function getSelectedTNode() {
  *
  * @codeGenApi
  */
-export function ɵɵnamespaceSVG() {
+export function ɵɵnamespaceSVG(): void {
   instructionState.lFrame.currentNamespace = SVG_NAMESPACE;
 }
 
@@ -798,7 +798,7 @@ export function ɵɵnamespaceSVG() {
  *
  * @codeGenApi
  */
-export function ɵɵnamespaceMathML() {
+export function ɵɵnamespaceMathML(): void {
   instructionState.lFrame.currentNamespace = MATH_ML_NAMESPACE;
 }
 
@@ -808,7 +808,7 @@ export function ɵɵnamespaceMathML() {
  *
  * @codeGenApi
  */
-export function ɵɵnamespaceHTML() {
+export function ɵɵnamespaceHTML(): void {
   namespaceHTMLInternal();
 }
 
@@ -816,7 +816,7 @@ export function ɵɵnamespaceHTML() {
  * Sets the namespace used to create elements to `null`, which forces element creation to use
  * `createElement` rather than `createElementNS`.
  */
-export function namespaceHTMLInternal() {
+export function namespaceHTMLInternal(): void {
   instructionState.lFrame.currentNamespace = null;
 }
 

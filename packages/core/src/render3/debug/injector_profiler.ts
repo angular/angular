@@ -194,12 +194,14 @@ export interface InjectorProfiler {
 }
 
 let _injectorProfilerContext: InjectorProfilerContext;
-export function getInjectorProfilerContext() {
+export function getInjectorProfilerContext(): InjectorProfilerContext {
   !ngDevMode && throwError('getInjectorProfilerContext should never be called in production mode');
   return _injectorProfilerContext;
 }
 
-export function setInjectorProfilerContext(context: InjectorProfilerContext) {
+export function setInjectorProfilerContext(
+  context: InjectorProfilerContext,
+): InjectorProfilerContext {
   !ngDevMode && throwError('setInjectorProfilerContext should never be called in production mode');
 
   const previous = _injectorProfilerContext;

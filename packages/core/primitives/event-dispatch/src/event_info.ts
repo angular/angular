@@ -59,107 +59,107 @@ export declare interface EventInfo {
 }
 
 /** Added for readability when accessing stable property names. */
-export function getEventType(eventInfo: EventInfo) {
+export function getEventType(eventInfo: EventInfo): string {
   return eventInfo.eventType;
 }
 
 /** Added for readability when accessing stable property names. */
-export function setEventType(eventInfo: EventInfo, eventType: string) {
+export function setEventType(eventInfo: EventInfo, eventType: string): void {
   eventInfo.eventType = eventType;
 }
 
 /** Added for readability when accessing stable property names. */
-export function getEvent(eventInfo: EventInfo) {
+export function getEvent(eventInfo: EventInfo): Event {
   return eventInfo.event;
 }
 
 /** Added for readability when accessing stable property names. */
-export function setEvent(eventInfo: EventInfo, event: Event) {
+export function setEvent(eventInfo: EventInfo, event: Event): void {
   eventInfo.event = event;
 }
 
 /** Added for readability when accessing stable property names. */
-export function getTargetElement(eventInfo: EventInfo) {
+export function getTargetElement(eventInfo: EventInfo): Element {
   return eventInfo.targetElement;
 }
 
 /** Added for readability when accessing stable property names. */
-export function setTargetElement(eventInfo: EventInfo, targetElement: Element) {
+export function setTargetElement(eventInfo: EventInfo, targetElement: Element): void {
   eventInfo.targetElement = targetElement;
 }
 
 /** Added for readability when accessing stable property names. */
-export function getContainer(eventInfo: EventInfo) {
+export function getContainer(eventInfo: EventInfo): Element {
   return eventInfo.eic;
 }
 
 /** Added for readability when accessing stable property names. */
-export function setContainer(eventInfo: EventInfo, container: Element) {
+export function setContainer(eventInfo: EventInfo, container: Element): void {
   eventInfo.eic = container;
 }
 
 /** Added for readability when accessing stable property names. */
-export function getTimestamp(eventInfo: EventInfo) {
+export function getTimestamp(eventInfo: EventInfo): number {
   return eventInfo.timeStamp;
 }
 
 /** Added for readability when accessing stable property names. */
-export function setTimestamp(eventInfo: EventInfo, timestamp: number) {
+export function setTimestamp(eventInfo: EventInfo, timestamp: number): void {
   eventInfo.timeStamp = timestamp;
 }
 
 /** Added for readability when accessing stable property names. */
-export function getAction(eventInfo: EventInfo) {
+export function getAction(eventInfo: EventInfo): ActionInfoInternal | undefined {
   return eventInfo.eia;
 }
 
 /** Added for readability when accessing stable property names. */
-export function setAction(eventInfo: EventInfo, actionName: string, actionElement: Element) {
+export function setAction(eventInfo: EventInfo, actionName: string, actionElement: Element): void {
   eventInfo.eia = [actionName, actionElement];
 }
 
 /** Added for readability when accessing stable property names. */
-export function unsetAction(eventInfo: EventInfo) {
+export function unsetAction(eventInfo: EventInfo): void {
   eventInfo.eia = undefined;
 }
 
 /** Added for readability when accessing stable property names. */
-export function getActionName(actionInfo: ActionInfoInternal) {
+export function getActionName(actionInfo: ActionInfoInternal): string {
   return actionInfo[0];
 }
 
 /** Added for readability when accessing stable property names. */
-export function getActionElement(actionInfo: ActionInfoInternal) {
+export function getActionElement(actionInfo: ActionInfoInternal): Element {
   return actionInfo[1];
 }
 
 /** Added for readability when accessing stable property names. */
-export function getIsReplay(eventInfo: EventInfo) {
+export function getIsReplay(eventInfo: EventInfo): boolean | undefined {
   return eventInfo.eirp;
 }
 
 /** Added for readability when accessing stable property names. */
-export function setIsReplay(eventInfo: EventInfo, replay: boolean) {
+export function setIsReplay(eventInfo: EventInfo, replay: boolean): void {
   eventInfo.eirp = replay;
 }
 
 /** Added for readability when accessing stable property names. */
-export function getA11yClickKey(eventInfo: EventInfo) {
+export function getA11yClickKey(eventInfo: EventInfo): boolean | undefined {
   return eventInfo.eiack;
 }
 
 /** Added for readability when accessing stable property names. */
-export function setA11yClickKey(eventInfo: EventInfo, a11yClickKey: boolean) {
+export function setA11yClickKey(eventInfo: EventInfo, a11yClickKey: boolean): void {
   eventInfo.eiack = a11yClickKey;
 }
 
 /** Added for readability when accessing stable property names. */
-export function getResolved(eventInfo: EventInfo) {
+export function getResolved(eventInfo: EventInfo): boolean | undefined {
   return eventInfo.eir;
 }
 
 /** Added for readability when accessing stable property names. */
-export function setResolved(eventInfo: EventInfo, resolved: boolean) {
+export function setResolved(eventInfo: EventInfo, resolved: boolean): void {
   eventInfo.eir = resolved;
 }
 
@@ -252,46 +252,51 @@ export function createEventInfo({
 export class EventInfoWrapper {
   constructor(readonly eventInfo: EventInfo) {}
 
-  getEventType() {
+  getEventType(): string {
     return getEventType(this.eventInfo);
   }
 
-  setEventType(eventType: string) {
+  setEventType(eventType: string): void {
     setEventType(this.eventInfo, eventType);
   }
 
-  getEvent() {
+  getEvent(): Event {
     return getEvent(this.eventInfo);
   }
 
-  setEvent(event: Event) {
+  setEvent(event: Event): void {
     setEvent(this.eventInfo, event);
   }
 
-  getTargetElement() {
+  getTargetElement(): Element {
     return getTargetElement(this.eventInfo);
   }
 
-  setTargetElement(targetElement: Element) {
+  setTargetElement(targetElement: Element): void {
     setTargetElement(this.eventInfo, targetElement);
   }
 
-  getContainer() {
+  getContainer(): Element {
     return getContainer(this.eventInfo);
   }
 
-  setContainer(container: Element) {
+  setContainer(container: Element): void {
     setContainer(this.eventInfo, container);
   }
-  getTimestamp() {
+  getTimestamp(): number {
     return getTimestamp(this.eventInfo);
   }
 
-  setTimestamp(timestamp: number) {
+  setTimestamp(timestamp: number): void {
     setTimestamp(this.eventInfo, timestamp);
   }
 
-  getAction() {
+  getAction():
+    | {
+        name: string;
+        element: Element;
+      }
+    | undefined {
     const action = getAction(this.eventInfo);
     if (!action) return undefined;
     return {
@@ -300,7 +305,7 @@ export class EventInfoWrapper {
     };
   }
 
-  setAction(action: ActionInfo | undefined) {
+  setAction(action: ActionInfo | undefined): void {
     if (!action) {
       unsetAction(this.eventInfo);
       return;
@@ -308,23 +313,23 @@ export class EventInfoWrapper {
     setAction(this.eventInfo, action.name, action.element);
   }
 
-  getIsReplay() {
+  getIsReplay(): boolean | undefined {
     return getIsReplay(this.eventInfo);
   }
 
-  setIsReplay(replay: boolean) {
+  setIsReplay(replay: boolean): void {
     setIsReplay(this.eventInfo, replay);
   }
 
-  getResolved() {
+  getResolved(): boolean | undefined {
     return getResolved(this.eventInfo);
   }
 
-  setResolved(resolved: boolean) {
+  setResolved(resolved: boolean): void {
     setResolved(this.eventInfo, resolved);
   }
 
-  clone() {
+  clone(): EventInfoWrapper {
     return new EventInfoWrapper(cloneEventInfo(this.eventInfo));
   }
 }

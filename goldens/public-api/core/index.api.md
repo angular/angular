@@ -4,7 +4,6 @@
 
 ```ts
 
-import * as _angular_core from '@angular/core';
 import { Observable } from 'rxjs';
 import { Subject } from 'rxjs';
 import { Subscription } from 'rxjs';
@@ -85,7 +84,7 @@ export interface AfterViewInit {
 }
 
 // @public
-export const ANIMATION_MODULE_TYPE: InjectionToken<"BrowserAnimations" | "NoopAnimations">;
+export const ANIMATION_MODULE_TYPE: InjectionToken<'BrowserAnimations' | 'NoopAnimations'>;
 
 // @public
 export type AnimationCallbackEvent = {
@@ -1006,7 +1005,7 @@ export abstract class Injector {
     // (undocumented)
     static THROW_IF_NOT_FOUND: {};
     // (undocumented)
-    static ɵprov: _angular_core.ɵɵInjectableDeclaration<Injector>;
+    static ɵprov: ɵɵInjectableDeclaration<Injector>;
 }
 
 // @public
@@ -1137,7 +1136,7 @@ export class IterableDiffers {
     // (undocumented)
     find(iterable: any): IterableDifferFactory;
     // (undocumented)
-    static ɵprov: _angular_core.ɵɵInjectableDeclaration<IterableDiffers>;
+    static ɵprov: ɵɵInjectableDeclaration<IterableDiffers>;
 }
 
 // @public
@@ -1179,7 +1178,7 @@ export class KeyValueDiffers {
     // (undocumented)
     find(kv: any): KeyValueDifferFactory;
     // (undocumented)
-    static ɵprov: _angular_core.ɵɵInjectableDeclaration<KeyValueDiffers>;
+    static ɵprov: ɵɵInjectableDeclaration<KeyValueDiffers>;
 }
 
 // @public
@@ -1432,7 +1431,7 @@ export class PendingTasks {
     add(): () => void;
     run(fn: () => Promise<unknown>): void;
     // (undocumented)
-    static ɵprov: _angular_core.ɵɵInjectableDeclaration<PendingTasks>;
+    static ɵprov: ɵɵInjectableDeclaration<PendingTasks>;
 }
 
 // @public
@@ -1778,7 +1777,7 @@ abstract class Sanitizer_2 {
     // (undocumented)
     abstract sanitize(context: SecurityContext, value: {} | string | null): string | null;
     // (undocumented)
-    static ɵprov: _angular_core.ɵɵInjectableDeclaration<null>;
+    static ɵprov: ɵɵInjectableDeclaration<null>;
 }
 export { Sanitizer_2 as Sanitizer }
 
@@ -1966,7 +1965,7 @@ export class TransferState {
     set<T>(key: StateKey<T>, value: T): void;
     toJson(): string;
     // (undocumented)
-    static ɵprov: _angular_core.ɵɵInjectableDeclaration<TransferState>;
+    static ɵprov: ɵɵInjectableDeclaration<TransferState>;
 }
 
 // @public

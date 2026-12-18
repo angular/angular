@@ -34,11 +34,11 @@ import {
 // [Assert functions do not constraint type when they are guarded by a truthy
 // expression.](https://github.com/microsoft/TypeScript/issues/37295)
 
-export function assertTNodeForLView(tNode: TNode, lView: LView) {
+export function assertTNodeForLView(tNode: TNode, lView: LView): void {
   assertTNodeForTView(tNode, lView[TVIEW]);
 }
 
-export function assertTNodeCreationIndex(lView: LView, index: number) {
+export function assertTNodeCreationIndex(lView: LView, index: number): void {
   const adjustedIndex = index + HEADER_OFFSET;
   assertIndexInRange(lView, adjustedIndex);
   assertLessThan(
@@ -48,7 +48,7 @@ export function assertTNodeCreationIndex(lView: LView, index: number) {
   );
 }
 
-export function assertTNodeForTView(tNode: TNode, tView: TView) {
+export function assertTNodeForTView(tNode: TNode, tView: TView): void {
   assertTNode(tNode);
   const tData = tView.data;
   for (let i = HEADER_OFFSET; i < tData.length; i++) {
@@ -59,14 +59,14 @@ export function assertTNodeForTView(tNode: TNode, tView: TView) {
   throwError('This TNode does not belong to this TView.');
 }
 
-export function assertTNode(tNode: TNode) {
+export function assertTNode(tNode: TNode): void {
   assertDefined(tNode, 'TNode must be defined');
   if (!(tNode && typeof tNode === 'object' && Object.hasOwn(tNode, 'directiveStylingLast'))) {
     throwError('Not of type TNode, got: ' + tNode);
   }
 }
 
-export function assertTIcu(tIcu: TIcu) {
+export function assertTIcu(tIcu: TIcu): void {
   assertDefined(tIcu, 'Expected TIcu to be defined');
   if (!(typeof tIcu.currentCaseLViewIndex === 'number')) {
     throwError('Object is not of TIcu type.');
@@ -76,13 +76,13 @@ export function assertTIcu(tIcu: TIcu) {
 export function assertNgModuleType(
   actual: any,
   msg: string = "Type passed in is not NgModuleType, it does not have 'ɵmod' property.",
-) {
+): void {
   if (!getNgModuleDef(actual)) {
     throwError(msg);
   }
 }
 
-export function assertHasParent(tNode: TNode | null) {
+export function assertHasParent(tNode: TNode | null): void {
   assertDefined(tNode, 'currentTNode should exist!');
   assertDefined(tNode!.parent, 'currentTNode should have a parent');
 }
@@ -101,7 +101,7 @@ export function assertLView(value: any): asserts value is LView {
   assertEqual(isLView(value), true, 'Expecting LView');
 }
 
-export function assertFirstCreatePass(tView: TView, errMessage?: string) {
+export function assertFirstCreatePass(tView: TView, errMessage?: string): void {
   assertEqual(
     tView.firstCreatePass,
     true,
@@ -109,7 +109,7 @@ export function assertFirstCreatePass(tView: TView, errMessage?: string) {
   );
 }
 
-export function assertFirstUpdatePass(tView: TView, errMessage?: string) {
+export function assertFirstUpdatePass(tView: TView, errMessage?: string): void {
   assertEqual(
     tView.firstUpdatePass,
     true,
@@ -129,22 +129,22 @@ export function assertDirectiveDef<T>(obj: any): asserts obj is DirectiveDef<T> 
   }
 }
 
-export function assertIndexInDeclRange(tView: TView, index: number) {
+export function assertIndexInDeclRange(tView: TView, index: number): void {
   assertBetween(HEADER_OFFSET, tView.bindingStartIndex, index);
 }
 
-export function assertIndexInExpandoRange(lView: LView, index: number) {
+export function assertIndexInExpandoRange(lView: LView, index: number): void {
   const tView = lView[1];
   assertBetween(tView.expandoStartIndex, lView.length, index);
 }
 
-export function assertBetween(lower: number, upper: number, index: number) {
+export function assertBetween(lower: number, upper: number, index: number): void {
   if (!(lower <= index && index < upper)) {
     throwError(`Index out of range (expecting ${lower} <= ${index} < ${upper})`);
   }
 }
 
-export function assertProjectionSlots(lView: LView, errMessage?: string) {
+export function assertProjectionSlots(lView: LView, errMessage?: string): void {
   assertDefined(lView[DECLARATION_COMPONENT_VIEW], 'Component views should exist.');
   assertDefined(
     lView[DECLARATION_COMPONENT_VIEW][T_HOST]!.projection,
@@ -153,7 +153,7 @@ export function assertProjectionSlots(lView: LView, errMessage?: string) {
   );
 }
 
-export function assertParentView(lView: LView | null, errMessage?: string) {
+export function assertParentView(lView: LView | null, errMessage?: string): void {
   assertDefined(
     lView,
     errMessage || "Component views should always have a parent view (component's host view)",
@@ -167,7 +167,7 @@ export function assertParentView(lView: LView | null, errMessage?: string) {
  * @param lView `LView` which should be checked.
  * @param injectorIndex index into the `LView` where the `NodeInjector` is expected.
  */
-export function assertNodeInjector(lView: LView, injectorIndex: number) {
+export function assertNodeInjector(lView: LView, injectorIndex: number): void {
   assertIndexInExpandoRange(lView, injectorIndex);
   assertIndexInExpandoRange(lView, injectorIndex + NodeInjectorOffset.PARENT);
   assertNumber(lView[injectorIndex + 0], 'injectorIndex should point to a bloom filter');

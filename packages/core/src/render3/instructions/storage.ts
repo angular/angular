@@ -19,7 +19,7 @@ import {load} from '../util/view_utils';
  *
  * @codeGenApi
  */
-export function ɵɵreference<T>(index: number) {
+export function ɵɵreference<T>(index: number): T {
   const contextLView = getContextLView();
   return load<T>(contextLView, HEADER_OFFSET + index);
 }

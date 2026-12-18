@@ -45,7 +45,7 @@ import {PendingTasksInternal} from '../pending_tasks_internal';
  * This mechanism ensures SSR can efficiently separate route extraction logic
  * from component rendering.
  */
-export const ENABLE_ROOT_COMPONENT_BOOTSTRAP = new InjectionToken<boolean>(
+export const ENABLE_ROOT_COMPONENT_BOOTSTRAP: InjectionToken<boolean> = new InjectionToken<boolean>(
   typeof ngDevMode !== 'undefined' && ngDevMode ? 'ENABLE_ROOT_COMPONENT_BOOTSTRAP' : '',
 );
 
@@ -195,7 +195,7 @@ let moduleBootstrapImpl: undefined | typeof _moduleDoBootstrap;
 /**
  * Set the implementation of the module based bootstrap.
  */
-export function setModuleBootstrapImpl() {
+export function setModuleBootstrapImpl(): void {
   moduleBootstrapImpl = _moduleDoBootstrap;
 }
 

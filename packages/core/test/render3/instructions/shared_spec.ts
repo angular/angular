@@ -35,7 +35,7 @@ import {createLView, createTView} from '../../../src/render3/view/construction';
  * });
  * ```
  */
-export function enterViewWithOneDiv() {
+export function enterViewWithOneDiv(): void {
   const rendererFactory = new MockRendererFactory();
   const renderer = rendererFactory.createRenderer(null, null);
   const div = renderer.createElement('div');
@@ -84,10 +84,10 @@ export function enterViewWithOneDiv() {
   setSelectedIndex(HEADER_OFFSET);
 }
 
-export function clearFirstUpdatePass() {
+export function clearFirstUpdatePass(): void {
   getLView()[TVIEW].firstUpdatePass = false;
 }
-export function rewindBindingIndex() {
+export function rewindBindingIndex(): void {
   setBindingIndex(getBindingRoot());
 }
 

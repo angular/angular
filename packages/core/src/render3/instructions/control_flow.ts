@@ -150,7 +150,7 @@ export function createControlFlowBranch(
   attrsIndex?: number | null,
   localRefsIndex?: number | null,
   localRefExtractor?: LocalRefExtractor,
-) {
+): void {
   const lView = getLView();
   const tView = getTView();
   const attrs = getConstant<TAttributes>(tView.consts, attrsIndex);
@@ -180,7 +180,7 @@ export function createControlFlowBranch(
  * @param contextValue Value that should be exposed as the context of the conditional.
  * @codeGenApi
  */
-export function ɵɵconditional<T>(matchingTemplateIndex: number, contextValue?: T) {
+export function ɵɵconditional<T>(matchingTemplateIndex: number, contextValue?: T): void {
   performanceMarkFeature('NgControlFlow');
 
   const hostLView = getLView();
@@ -257,7 +257,7 @@ export class RepeaterContext<T> {
  * @param index
  * @returns
  */
-export function ɵɵrepeaterTrackByIndex(index: number) {
+export function ɵɵrepeaterTrackByIndex(index: number): number {
   return index;
 }
 
@@ -269,7 +269,7 @@ export function ɵɵrepeaterTrackByIndex(index: number) {
  * @param index
  * @returns
  */
-export function ɵɵrepeaterTrackByIdentity<T>(_: number, value: T) {
+export function ɵɵrepeaterTrackByIdentity<T>(_: number, value: T): T {
   return value;
 }
 

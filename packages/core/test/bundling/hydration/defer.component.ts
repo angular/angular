@@ -6,12 +6,12 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {Component, signal} from '@angular/core';
+import {Component, signal, WritableSignal} from '@angular/core';
 
 @Component({
   selector: 'defer-cmp',
   template: `<button (click)="count.set(count() + 1)">Clicked {{ count() }} times</button>`,
 })
 export class DeferComponent {
-  protected readonly count = signal(0);
+  protected readonly count: WritableSignal<number> = signal(0);
 }

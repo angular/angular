@@ -874,7 +874,7 @@ export function bloomHasToken(
   bloomHash: number,
   injectorIndex: number,
   injectorView: LView | TData,
-) {
+): boolean {
   // Create a mask that targets the specific bit associated with the directive we're looking for.
   // JS bit operations are 32 bits, so this will be a number between 2^0 and 2^31, corresponding
   // to bit positions 0 - 31 in a 32 bit integer.

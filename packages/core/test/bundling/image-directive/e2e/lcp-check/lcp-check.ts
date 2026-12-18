@@ -37,7 +37,7 @@ import {ChangeDetectionStrategy, Component} from '../../../../../src/core';
 export class LcpCheckComponent {
   imageSrc = '/e2e/a.png';
 
-  ngOnInit() {
+  ngOnInit(): void {
     setTimeout(() => {
       this.imageSrc = '/e2e/logo-500w.jpg';
     }, 500);

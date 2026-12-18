@@ -49,7 +49,7 @@ export class AsyncStackTaggingZoneSpec implements ZoneSpec {
     task: ZoneConsoleTask,
     applyThis: any,
     applyArgs?: any[],
-  ) {
+  ): any {
     let ret;
     if (task.consoleTask) {
       ret = task.consoleTask.run(() => delegate.invokeTask(targetZone, task, applyThis, applyArgs));

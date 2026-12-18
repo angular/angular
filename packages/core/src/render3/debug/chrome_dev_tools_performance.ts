@@ -372,7 +372,7 @@ function getProviderTokenMeasureName<T>(token: any) {
  * @returns a function that can be invoked to stop sending profiling data.
  * @see [Profiling with the Chrome DevTools](best-practices/profiling-with-chrome-devtools#recording-a-profile)
  */
-export function enableProfiling() {
+export function enableProfiling(): () => void {
   performanceMarkFeature('Chrome DevTools profiling');
   if (typeof ngDevMode !== 'undefined' && ngDevMode) {
     const removeInjectorProfiler = setInjectorProfiler(chromeDevToolsInjectorProfiler);

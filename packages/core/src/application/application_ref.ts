@@ -60,11 +60,13 @@ import {TracingAction, TracingService, TracingSnapshot} from './tracing';
  *
  * @publicApi
  */
-export const APP_BOOTSTRAP_LISTENER = new InjectionToken<
-  ReadonlyArray<(compRef: ComponentRef<any>) => void>
->(ngDevMode ? 'appBootstrapListener' : '');
+export const APP_BOOTSTRAP_LISTENER: InjectionToken<
+  readonly ((compRef: ComponentRef<any>) => void)[]
+> = new InjectionToken<ReadonlyArray<(compRef: ComponentRef<any>) => void>>(
+  ngDevMode ? 'appBootstrapListener' : '',
+);
 
-export function publishDefaultGlobalUtils() {
+export function publishDefaultGlobalUtils(): void {
   ngDevMode && _publishDefaultGlobalUtils();
 }
 
@@ -313,7 +315,7 @@ export class ApplicationRef {
   /**
    * Indicates whether this instance was destroyed.
    */
-  get destroyed() {
+  get destroyed(): boolean {
     return this._destroyed;
   }
 
@@ -828,7 +830,7 @@ export class ApplicationRef {
   /**
    * Returns the number of attached views.
    */
-  get viewCount() {
+  get viewCount(): number {
     return this._views.length;
   }
 }

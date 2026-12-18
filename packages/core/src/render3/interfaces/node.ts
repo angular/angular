@@ -983,7 +983,7 @@ export type LocalRefExtractor = (tNode: TNodeWithLocalRefs, currentView: LView) 
  *
  * @param tNode
  */
-export function hasClassInput(tNode: TNode) {
+export function hasClassInput(tNode: TNode): boolean {
   return (tNode.flags & TNodeFlags.hasClassInput) !== 0;
 }
 
@@ -1008,6 +1008,6 @@ export function hasClassInput(tNode: TNode) {
  *
  * @param tNode
  */
-export function hasStyleInput(tNode: TNode) {
+export function hasStyleInput(tNode: TNode): boolean {
   return (tNode.flags & TNodeFlags.hasStyleInput) !== 0;
 }

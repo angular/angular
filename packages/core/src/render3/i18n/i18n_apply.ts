@@ -95,14 +95,14 @@ let changeMaskCounter = 0;
  *
  * @param hasChange did `ɵɵi18nExp` detect a change.
  */
-export function setMaskBit(hasChange: boolean) {
+export function setMaskBit(hasChange: boolean): void {
   if (hasChange) {
     changeMask = changeMask | (1 << Math.min(changeMaskCounter, 31));
   }
   changeMaskCounter++;
 }
 
-export function applyI18n(tView: TView, lView: LView, index: number) {
+export function applyI18n(tView: TView, lView: LView, index: number): void {
   try {
     if (changeMaskCounter > 0) {
       ngDevMode && assertDefined(tView, `tView should be defined`);
@@ -186,7 +186,7 @@ function locateOrCreateNodeImpl(
   return native;
 }
 
-export function enableLocateOrCreateI18nNodeImpl() {
+export function enableLocateOrCreateI18nNodeImpl(): void {
   _locateOrCreateNode = locateOrCreateNodeImpl;
 }
 

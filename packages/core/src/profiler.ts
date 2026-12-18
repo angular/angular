@@ -43,7 +43,11 @@ export function stopMeasuring(label: string): void {
   /* tslint:enable:ban */
 }
 
-export function labels(label: string) {
+export function labels(label: string): {
+  labelName: string;
+  startLabel: string;
+  endLabel: string;
+} {
   const labelName = `${PERFORMANCE_MARK_PREFIX}:${label}`;
   return {
     labelName,
@@ -58,7 +62,7 @@ let warningLogged = false;
  *
  * It should not be imported in application code
  */
-export function enableProfiling() {
+export function enableProfiling(): void {
   if (
     !warningLogged &&
     (typeof performance === 'undefined' || !performance.mark || !performance.measure)
@@ -70,6 +74,6 @@ export function enableProfiling() {
 
   enablePerfLogging = true;
 }
-export function disableProfiling() {
+export function disableProfiling(): void {
   enablePerfLogging = false;
 }

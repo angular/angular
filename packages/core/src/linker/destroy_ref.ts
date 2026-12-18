@@ -80,7 +80,7 @@ export class NodeInjectorDestroyRef extends DestroyRef {
     super();
   }
 
-  override get destroyed() {
+  override get destroyed(): boolean {
     return isDestroyed(this._lView);
   }
 

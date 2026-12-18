@@ -302,7 +302,7 @@ export function invokeRegisteredReplayListeners(
   injector: Injector,
   event: Event,
   currentTarget: Element | null,
-) {
+): void {
   const blockName =
     (currentTarget && currentTarget.getAttribute(DEFER_BLOCK_SSR_ID_ATTRIBUTE)) ?? '';
   if (/d\d+/.test(blockName)) {

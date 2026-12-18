@@ -241,7 +241,7 @@ export function addViewToDOM(
  * @param tView The `TView' of the `LView` to be detached
  * @param lView the `LView` to be detached.
  */
-export function detachViewFromDOM(tView: TView, lView: LView) {
+export function detachViewFromDOM(tView: TView, lView: LView): void {
   // When we remove a view from the DOM, we need to rerun afterRender hooks
   // We don't necessarily needs to run change detection. DOM removal only requires
   // change detection if animations are enabled (this notification is handled by animations).
@@ -301,7 +301,7 @@ export function destroyViewTree(rootView: LView): void {
   }
 }
 
-export function detachMovedView(declarationContainer: LContainer, lView: LView) {
+export function detachMovedView(declarationContainer: LContainer, lView: LView): void {
   ngDevMode && assertLContainer(declarationContainer);
   ngDevMode &&
     assertDefined(
@@ -320,7 +320,7 @@ export function detachMovedView(declarationContainer: LContainer, lView: LView) 
  * @param tView The `TView' of the `LView` to be destroyed
  * @param lView The view to be destroyed.
  */
-export function destroyLView(tView: TView, lView: LView) {
+export function destroyLView(tView: TView, lView: LView): void {
   if (isDestroyed(lView)) {
     return;
   }
@@ -661,7 +661,7 @@ export function setI18nHandling(
     childRNode: RNode | RNode[],
     parentRElement: RElement | null,
   ) => void,
-) {
+): void {
   _getInsertInFrontOfRNodeWithI18n = getInsertInFrontOfRNodeWithI18n;
   _processI18nInsertBefore = processI18nInsertBefore;
 }
@@ -992,7 +992,11 @@ function applyForeignNodes(
  * @param lView The `LView` which needs to be inserted, detached, destroyed.
  * @param tProjectionNode node to project
  */
-export function applyProjection(tView: TView, lView: LView, tProjectionNode: TProjectionNode) {
+export function applyProjection(
+  tView: TView,
+  lView: LView,
+  tProjectionNode: TProjectionNode,
+): void {
   const renderer = lView[RENDERER];
   const parentRNode = getParentRElement(tView, tProjectionNode, lView);
   const parentTNode = tProjectionNode.parent || lView[T_HOST]!;
@@ -1144,7 +1148,7 @@ export function applyStyling(
   rNode: RElement,
   prop: string,
   value: any,
-) {
+): void {
   if (isClassBased) {
     // We actually want JS true/false here because any truthy value should add the class
     if (!value) {

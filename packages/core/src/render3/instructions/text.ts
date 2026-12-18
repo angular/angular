@@ -102,6 +102,6 @@ function locateOrCreateTextNodeImpl(
   return textNative;
 }
 
-export function enableLocateOrCreateTextNodeImpl() {
+export function enableLocateOrCreateTextNodeImpl(): void {
   _locateOrCreateTextNode = locateOrCreateTextNodeImpl;
 }

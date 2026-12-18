@@ -19,7 +19,10 @@ const hoverTriggers = new WeakMap<Element, DeferEventEntry>();
 const interactionTriggers = new WeakMap<Element, DeferEventEntry>();
 
 /** Currently-registered `viewport` triggers. */
-export const viewportTriggers = new WeakMap<Element, Map<string, DeferEventEntry>>();
+export const viewportTriggers: WeakMap<Element, Map<string, DeferEventEntry>> = new WeakMap<
+  Element,
+  Map<string, DeferEventEntry>
+>();
 
 /** Names of the events considered as interaction events. */
 export const interactionEventNames = ['click', 'keydown'] as const;
@@ -32,9 +35,9 @@ const intersectionObservers = new Map<string, {observer: IntersectionObserver; c
 
 /** Object keeping track of registered callbacks for a deferred block trigger. */
 class DeferEventEntry {
-  callbacks = new Set<VoidFunction>();
+  callbacks: Set<VoidFunction> = new Set<VoidFunction>();
 
-  listener = () => {
+  listener = (): void => {
     for (const callback of this.callbacks) {
       callback();
     }
@@ -127,7 +130,9 @@ export function onHover(trigger: Element, callback: VoidFunction): VoidFunction 
  * Used to create an IntersectionObserver instance.
  * @return IntersectionObserver that is used by onViewport
  */
-export function createIntersectionObserver(options?: IntersectionObserverInit) {
+export function createIntersectionObserver(
+  options?: IntersectionObserverInit,
+): IntersectionObserver {
   const key = getIntersectionObserverKey(options);
   return new IntersectionObserver((entries) => {
     for (const current of entries) {

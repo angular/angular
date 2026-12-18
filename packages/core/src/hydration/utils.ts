@@ -207,7 +207,7 @@ export function retrieveHydrationInfoImpl(
 /**
  * Sets the implementation for the `retrieveHydrationInfo` function.
  */
-export function enableRetrieveHydrationInfoImpl() {
+export function enableRetrieveHydrationInfoImpl(): void {
   _retrieveHydrationInfoImpl = retrieveHydrationInfoImpl;
 }
 
@@ -260,7 +260,7 @@ function getTextNodeContent(node: Node): string | undefined {
  *
  * @param node The app's root HTML Element
  */
-export function processTextNodeMarkersBeforeHydration(node: HTMLElement) {
+export function processTextNodeMarkersBeforeHydration(node: HTMLElement): void {
   const doc = getDocument();
   const commentNodesIterator = doc.createNodeIterator(node, NodeFilter.SHOW_COMMENT, {
     acceptNode(node) {
@@ -328,7 +328,7 @@ export function readHydrationInfo(node: RNode): HydrationInfo | null {
  * This is needed to make assessments in tests whether
  * the hydration process handled all nodes.
  */
-export function markRNodeAsClaimedByHydration(node: RNode, checkIfAlreadyClaimed = true) {
+export function markRNodeAsClaimedByHydration(node: RNode, checkIfAlreadyClaimed = true): void {
   if (!ngDevMode) {
     throw new Error(
       'Calling `markRNodeAsClaimedByHydration` in prod mode ' +
@@ -342,7 +342,7 @@ export function markRNodeAsClaimedByHydration(node: RNode, checkIfAlreadyClaimed
   ngDevMode.hydratedNodes++;
 }
 
-export function markRNodeAsSkippedByHydration(node: RNode) {
+export function markRNodeAsSkippedByHydration(node: RNode): void {
   if (!ngDevMode) {
     throw new Error(
       'Calling `markRNodeAsSkippedByHydration` in prod mode ' +
@@ -353,7 +353,7 @@ export function markRNodeAsSkippedByHydration(node: RNode) {
   ngDevMode.componentsSkippedHydration++;
 }
 
-export function countBlocksSkippedByHydration(injector: Injector) {
+export function countBlocksSkippedByHydration(injector: Injector): void {
   const transferState = injector.get(TransferState);
   const nghDeferData = transferState.get(NGH_DEFER_BLOCKS_KEY, {});
   if (ngDevMode) {
@@ -365,7 +365,7 @@ export function markRNodeAsHavingHydrationMismatch(
   node: RNode,
   expectedNodeDetails: string | null = null,
   actualNodeDetails: string | null = null,
-) {
+): void {
   if (!ngDevMode) {
     throw new Error(
       'Calling `markRNodeAsMismatchedByHydration` in prod mode ' +
@@ -413,7 +413,7 @@ export function isIncrementalHydrationEnabled(injector: Injector): boolean {
 }
 
 let incrementalHydrationEnabledWarned = false;
-export function resetIncrementalHydrationEnabledWarnedForTests() {
+export function resetIncrementalHydrationEnabledWarnedForTests(): void {
   incrementalHydrationEnabledWarned = false;
 }
 
@@ -434,7 +434,7 @@ export function warnIncrementalHydrationNotConfigured(): void {
 }
 
 /** Throws an error if the ssrUniqueId on the LDeferBlockDetails is not present  */
-export function assertSsrIdDefined(ssrUniqueId: unknown) {
+export function assertSsrIdDefined(ssrUniqueId: unknown): void {
   assertDefined(
     ssrUniqueId,
     'Internal error: expecting an SSR id for a defer block that should be hydrated, but the id is not present',
@@ -536,7 +536,7 @@ export function canHydrateNode(lView: LView, tNode: TNode): boolean {
  * that separate logical text blocks in the DOM remain separate after
  * serialization.
  */
-export function processTextNodeBeforeSerialization(context: HydrationContext, node: RNode) {
+export function processTextNodeBeforeSerialization(context: HydrationContext, node: RNode): void {
   // Handle cases where text nodes can be lost after DOM serialization:
   //  1. When there is an *empty text node* in DOM: in this case, this
   //     node would not make it into the serialized string and as a result,
@@ -645,7 +645,7 @@ function gatherDeferBlocksByJSActionAttribute(doc: Document): Set<HTMLElement> {
   return blockMap;
 }
 
-export function appendDeferBlocksToJSActionMap(doc: Document, injector: Injector) {
+export function appendDeferBlocksToJSActionMap(doc: Document, injector: Injector): void {
   const blockMap = gatherDeferBlocksByJSActionAttribute(doc);
   const jsActionMap = injector.get(JSACTION_BLOCK_ELEMENT_MAP);
   for (let rNode of blockMap) {
@@ -680,7 +680,7 @@ export function retrieveDeferBlockDataImpl(injector: Injector): {
 /**
  * Sets the implementation for the `retrieveDeferBlockData` function.
  */
-export function enableRetrieveDeferBlockDataImpl() {
+export function enableRetrieveDeferBlockDataImpl(): void {
   _retrieveDeferBlockDataImpl = retrieveDeferBlockDataImpl;
 }
 

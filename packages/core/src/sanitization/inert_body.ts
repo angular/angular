@@ -84,7 +84,7 @@ class InertDocumentHelper implements InertBodyHelper {
  *
  * @suppress {uselessCode}
  */
-export function isDOMParserAvailable() {
+export function isDOMParserAvailable(): boolean {
   try {
     return !!new window.DOMParser().parseFromString(
       trustedHTMLFromString('') as string,

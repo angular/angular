@@ -172,7 +172,7 @@ export function registerPostOrderHooks(tView: TView, tNode: TNode): void {
  * - number: execute hooks only from the saved index until that node index exclusive (pre-order
  * case, when executing select(number))
  */
-export function executeCheckHooks(lView: LView, hooks: HookData, nodeIndex?: number | null) {
+export function executeCheckHooks(lView: LView, hooks: HookData, nodeIndex?: number | null): void {
   callHooks(lView, hooks, InitPhaseState.InitPhaseCompleted, nodeIndex);
 }
 
@@ -194,7 +194,7 @@ export function executeInitAndCheckHooks(
   hooks: HookData,
   initPhase: InitPhaseState,
   nodeIndex?: number | null,
-) {
+): void {
   ngDevMode &&
     assertNotEqual(
       initPhase,

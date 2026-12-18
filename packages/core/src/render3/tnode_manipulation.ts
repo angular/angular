@@ -139,11 +139,7 @@ export function getOrCreateTNode(
   }
   setCurrentTNode(tNode, true);
   return tNode as
-    | TElementNode
-    | TContainerNode
-    | TElementContainerNode
-    | TProjectionNode
-    | TIcuContainerNode;
+    TElementNode | TContainerNode | TElementContainerNode | TProjectionNode | TIcuContainerNode;
 }
 
 export function createTNodeAtIndex(
@@ -152,7 +148,7 @@ export function createTNodeAtIndex(
   type: TNodeType,
   name: string | null,
   attrs: TAttributes | null,
-) {
+): TNode {
   const currentTNode = getCurrentTNodePlaceholderOk();
   const isParent = isCurrentTNodeParent();
   const parent = isParent ? currentTNode : currentTNode && currentTNode.parent;

@@ -42,7 +42,7 @@ export function assertFunction(actual: any, msg: string): asserts actual is Func
   }
 }
 
-export function assertEqual<T>(actual: T, expected: T, msg: string) {
+export function assertEqual<T>(actual: T, expected: T, msg: string): void {
   if (!(actual == expected)) {
     throwError(msg, actual, expected, '==');
   }
@@ -60,7 +60,7 @@ export function assertSame<T>(actual: T, expected: T, msg: string): asserts actu
   }
 }
 
-export function assertNotSame<T>(actual: T, expected: T, msg: string) {
+export function assertNotSame<T>(actual: T, expected: T, msg: string): void {
   if (!(actual !== expected)) {
     throwError(msg, actual, expected, '!==');
   }
@@ -94,7 +94,7 @@ export function assertGreaterThanOrEqual<T>(
   }
 }
 
-export function assertNotDefined<T>(actual: T, msg: string) {
+export function assertNotDefined<T>(actual: T, msg: string): void {
   if (actual != null) {
     throwError(msg, actual, null, '==');
   }
@@ -127,7 +127,7 @@ export function assertElement(node: any): asserts node is Element {
   }
 }
 
-export function assertIndexInRange(arr: any[], index: number) {
+export function assertIndexInRange(arr: any[], index: number): void {
   assertDefined(arr, 'Array must be defined.');
   const maxLen = arr.length;
   if (index < 0 || index >= maxLen) {
@@ -135,7 +135,7 @@ export function assertIndexInRange(arr: any[], index: number) {
   }
 }
 
-export function assertOneOf(value: any, ...validValues: any[]) {
+export function assertOneOf(value: any, ...validValues: any[]): boolean {
   if (validValues.indexOf(value) !== -1) return true;
   throwError(
     `Expected value to be one of ${JSON.stringify(validValues)} but was ${JSON.stringify(value)}.`,

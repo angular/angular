@@ -28,6 +28,7 @@ import {
   ViewChildren,
   ViewContainerRef,
   ViewRef,
+  WritableSignal,
 } from '../../src/core';
 import {DehydratedView} from '../../src/hydration/interfaces';
 import {
@@ -2943,7 +2944,7 @@ class SubclassStaticContentQueryComp extends StaticContentQueryComp {
 export class QueryCompWithChanges {
   @ViewChildren('foo') foos!: QueryList<any>;
 
-  showing = signal(false);
+  showing: WritableSignal<boolean> = signal(false);
 }
 
 @Component({
@@ -2960,8 +2961,8 @@ export class QueryCompWithChanges {
   imports: [NgIf, forwardRef(() => QueryCompWithStrictChangeEmitParent)],
 })
 export class QueryCompWithNoChanges {
-  showing = signal(true);
-  innerShowing = signal(true);
+  showing: WritableSignal<boolean> = signal(true);
+  innerShowing: WritableSignal<boolean> = signal(true);
   queryComp!: QueryCompWithStrictChangeEmitParent;
 }
 

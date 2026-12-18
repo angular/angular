@@ -76,7 +76,7 @@ export class NgModuleRef<T> extends viewEngine_NgModuleRef<T> implements Interna
     }
   }
 
-  resolveInjectorInitializers() {
+  resolveInjectorInitializers(): void {
     this._r3Injector.resolveInjectorInitializers();
     this.instance = this._r3Injector.get(this.ngModuleType);
   }

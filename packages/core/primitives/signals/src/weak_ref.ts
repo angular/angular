@@ -6,6 +6,6 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-export function setAlternateWeakRefImpl(impl: unknown) {
+export function setAlternateWeakRefImpl(impl: unknown): void {
   // TODO: remove this function
 }

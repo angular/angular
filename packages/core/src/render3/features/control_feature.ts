@@ -10,7 +10,7 @@ import type {ControlDirectiveHost} from '../interfaces/control';
 import {DirectiveDef} from '../interfaces/definition';
 
 export function ɵɵControlFeature(passThroughInput: string | null) {
-  return (definition: DirectiveDef<unknown>) => {
+  return (definition: DirectiveDef<unknown>): void => {
     definition.controlDef = {
       create: (inst: unknown, host: ControlDirectiveHost): void => {
         (inst as any)?.ɵngControlCreate(host);

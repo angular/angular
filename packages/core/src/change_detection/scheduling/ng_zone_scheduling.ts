@@ -68,7 +68,7 @@ export class NgZoneChangeDetectionScheduler implements OnDestroy {
     });
   }
 
-  ngOnDestroy() {
+  ngOnDestroy(): void {
     this._onMicrotaskEmptySubscription?.unsubscribe();
   }
 }
@@ -77,7 +77,7 @@ export class NgZoneChangeDetectionScheduler implements OnDestroy {
  * Internal token used to verify that `provideZoneChangeDetection` is not used
  * with the bootstrapModule API.
  */
-export const PROVIDED_NG_ZONE = new InjectionToken<boolean>(
+export const PROVIDED_NG_ZONE: InjectionToken<boolean> = new InjectionToken<boolean>(
   typeof ngDevMode === 'undefined' || ngDevMode ? 'provideZoneChangeDetection token' : '',
   {factory: () => false},
 );
@@ -236,7 +236,7 @@ export class ZoneStablePendingTask {
   private readonly zone = inject(NgZone);
   private readonly pendingTasks = inject(PendingTasksInternal);
 
-  initialize() {
+  initialize(): void {
     if (this.initialized) {
       return;
     }
@@ -276,7 +276,7 @@ export class ZoneStablePendingTask {
     );
   }
 
-  ngOnDestroy() {
+  ngOnDestroy(): void {
     this.subscription.unsubscribe();
   }
 }

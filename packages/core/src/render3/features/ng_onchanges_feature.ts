@@ -57,7 +57,9 @@ export function getNgOnChangesFeatureImpl(): typeof NgOnChangesFeatureImpl {
 /**
  * We don't expose the feature implementation directly in order to tree shake it when `ngOnChanges` isn't used.
  */
-function NgOnChangesFeatureImpl<T>(definition: DirectiveDef<T>) {
+function NgOnChangesFeatureImpl<T>(
+  definition: DirectiveDef<T>,
+): typeof rememberChangeHistoryAndInvokeOnChangesHook {
   if (definition.type.prototype.ngOnChanges) {
     definition.setInput = ngOnChangesSetInput;
   }
@@ -74,7 +76,7 @@ function NgOnChangesFeatureImpl<T>(definition: DirectiveDef<T>) {
  * @param this Component instance. Because this function gets inserted into `TView.preOrderHooks`,
  *     it is guaranteed to be called with component instance.
  */
-function rememberChangeHistoryAndInvokeOnChangesHook(this: OnChanges) {
+function rememberChangeHistoryAndInvokeOnChangesHook(this: OnChanges): void {
   const simpleChangesStore = getSimpleChangesStore(this);
   const current = simpleChangesStore?.current;
 

@@ -27,7 +27,10 @@ export function getClosureSafeProperty<T>(objWithPropertyToExtract: T): string {
  * @param target The target to set properties on
  * @param source The source of the property keys and values to set
  */
-export function fillProperties(target: Record<string, unknown>, source: Record<string, unknown>) {
+export function fillProperties(
+  target: Record<string, unknown>,
+  source: Record<string, unknown>,
+): void {
   for (const key in source) {
     if (Object.hasOwn(source, key) && !Object.hasOwn(target, key)) {
       target[key] = source[key];

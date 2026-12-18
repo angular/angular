@@ -96,7 +96,7 @@ export function getNodeName(node: Node): string {
   return typeof nodeName === 'string' ? nodeName : 'FORM';
 }
 
-export function clobberedElementError(node: Node) {
+export function clobberedElementError(node: Node): Error {
   return new Error(
     `Action failed because the element is clobbered: ${(node as Element).outerHTML}`,
   );

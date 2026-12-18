@@ -417,6 +417,6 @@ function locateOrCreateContainerAnchorImpl(
   return comment;
 }
 
-export function enableLocateOrCreateContainerAnchorImpl() {
+export function enableLocateOrCreateContainerAnchorImpl(): void {
   _locateOrCreateContainerAnchor = locateOrCreateContainerAnchorImpl;
 }

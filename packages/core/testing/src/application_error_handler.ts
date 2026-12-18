@@ -17,7 +17,7 @@ export class TestBedApplicationErrorHandler {
   private userErrorHandler?: ErrorHandler;
   readonly whenStableRejectFunctions: Set<(e: unknown) => void> = new Set();
 
-  handleError(e: unknown) {
+  handleError(e: unknown): void {
     try {
       this.zone.runOutsideAngular(() => {
         this.userErrorHandler ??= this.injector.get(ErrorHandler);

@@ -57,20 +57,24 @@ interface WaitCallback {
  * should be available, this token is used to add a provider that references the `Testability`
  * class. Otherwise, only this token is retained in a bundle, but the `Testability` class is not.
  */
-export const TESTABILITY = new InjectionToken<Testability>('');
+export const TESTABILITY: InjectionToken<Testability> = new InjectionToken<Testability>('');
 
 /**
  * Internal injection token to retrieve Testability getter class instance.
  */
-export const TESTABILITY_GETTER = new InjectionToken<GetTestability>('');
+export const TESTABILITY_GETTER: InjectionToken<GetTestability> =
+  new InjectionToken<GetTestability>('');
 
 /**
  * Internal injection token to signal whether to use pending tasks for stability.
  */
-export const USE_PENDING_TASKS = new InjectionToken<boolean>('USE_PENDING_TASKS', {
-  providedIn: 'root',
-  factory: () => typeof Zone === 'undefined',
-});
+export const USE_PENDING_TASKS: InjectionToken<boolean> = new InjectionToken<boolean>(
+  'USE_PENDING_TASKS',
+  {
+    providedIn: 'root',
+    factory: () => typeof Zone === 'undefined',
+  },
+);
 
 /**
  * The Testability service provides testing hooks that can be accessed from
@@ -300,7 +304,7 @@ export class TestabilityRegistry {
    * @param token token of application, root element
    * @param testability Testability hook
    */
-  registerApplication(token: any, testability: Testability) {
+  registerApplication(token: any, testability: Testability): void {
     this._applications.set(token, testability);
   }
 
@@ -308,14 +312,14 @@ export class TestabilityRegistry {
    * Unregisters an application.
    * @param token token of application, root element
    */
-  unregisterApplication(token: any) {
+  unregisterApplication(token: any): void {
     this._applications.delete(token);
   }
 
   /**
    * Unregisters all applications
    */
-  unregisterAllApplications() {
+  unregisterAllApplications(): void {
     this._applications.clear();
   }
 

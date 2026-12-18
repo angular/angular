@@ -51,9 +51,12 @@ export interface IdleService {
   cancelOnIdle(id: number): void;
 }
 
-export const IDLE_SERVICE = new InjectionToken<IdleService>(ngDevMode ? 'IDLE_SERVICE' : '', {
-  factory: () => new RequestIdleCallbackService(),
-});
+export const IDLE_SERVICE: InjectionToken<IdleService> = new InjectionToken<IdleService>(
+  ngDevMode ? 'IDLE_SERVICE' : '',
+  {
+    factory: () => new RequestIdleCallbackService(),
+  },
+);
 
 /**
  * Configures Angular to use the given DI token as its `IdleService`.

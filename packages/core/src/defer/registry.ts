@@ -7,7 +7,7 @@
  */
 import {inject} from '../di';
 import {InjectionToken} from '../di/injection_token';
-import {ɵɵdefineInjectable} from '../di/interface/defs';
+import {ɵɵdefineInjectable, ɵɵInjectableDeclaration} from '../di/interface/defs';
 import {
   EventContractDetails,
   JSACTION_EVENT_CONTRACT,
@@ -21,9 +21,10 @@ import type {PromiseWithResolvers} from '../util/promise_with_resolvers';
  * An internal injection token to reference `DehydratedBlockRegistry` implementation
  * in a tree-shakable way.
  */
-export const DEHYDRATED_BLOCK_REGISTRY = new InjectionToken<DehydratedBlockRegistry>(
-  typeof ngDevMode !== 'undefined' && ngDevMode ? 'DEHYDRATED_BLOCK_REGISTRY' : '',
-);
+export const DEHYDRATED_BLOCK_REGISTRY: InjectionToken<DehydratedBlockRegistry> =
+  new InjectionToken<DehydratedBlockRegistry>(
+    typeof ngDevMode !== 'undefined' && ngDevMode ? 'DEHYDRATED_BLOCK_REGISTRY' : '',
+  );
 
 /**
  * The DehydratedBlockRegistry is used for incremental hydration purposes. It keeps
@@ -37,7 +38,7 @@ export class DehydratedBlockRegistry {
   private jsActionMap: Map<string, Set<Element>> = inject(JSACTION_BLOCK_ELEMENT_MAP);
   private contract: EventContractDetails = inject(JSACTION_EVENT_CONTRACT);
 
-  add(blockId: string, info: DehydratedDeferBlock) {
+  add(blockId: string, info: DehydratedDeferBlock): void {
     this.registry.set(blockId, info);
     // It's possible that hydration is queued that's waiting for the
     // resolution of a lazy loaded route. In this case, we ensure
@@ -59,7 +60,7 @@ export class DehydratedBlockRegistry {
     return this.registry.has(blockId);
   }
 
-  cleanup(hydratedBlocks: string[]) {
+  cleanup(hydratedBlocks: string[]): void {
     removeListenersFromBlocks(hydratedBlocks, this.jsActionMap);
     for (let blockId of hydratedBlocks) {
       this.registry.delete(blockId);
@@ -79,7 +80,7 @@ export class DehydratedBlockRegistry {
 
   // we have to leave the lowest block Id in the registry
   // unless that block has no children
-  addCleanupFn(blockId: string, fn: Function) {
+  addCleanupFn(blockId: string, fn: Function): void {
     let cleanupFunctions: Function[] = [];
     if (this.cleanupFns.has(blockId)) {
       cleanupFunctions = this.cleanupFns.get(blockId)!;
@@ -88,7 +89,7 @@ export class DehydratedBlockRegistry {
     this.cleanupFns.set(blockId, cleanupFunctions);
   }
 
-  invokeTriggerCleanupFns(blockId: string) {
+  invokeTriggerCleanupFns(blockId: string): void {
     const fns = this.cleanupFns.get(blockId) ?? [];
     for (let fn of fns) {
       fn();
@@ -97,21 +98,25 @@ export class DehydratedBlockRegistry {
   }
 
   // Blocks that are being hydrated.
-  hydrating = new Map<string, PromiseWithResolvers<void>>();
+  hydrating: Map<string, PromiseWithResolvers<void>> = new Map<
+    string,
+    PromiseWithResolvers<void>
+  >();
 
   // Blocks that are awaiting a defer instruction finish.
   private awaitingCallbacks = new Map<string, Function[]>();
 
-  awaitParentBlock(topmostParentBlock: string, callback: Function) {
+  awaitParentBlock(topmostParentBlock: string, callback: Function): void {
     const parentBlockAwaitCallbacks = this.awaitingCallbacks.get(topmostParentBlock) ?? [];
     parentBlockAwaitCallbacks.push(callback);
     this.awaitingCallbacks.set(topmostParentBlock, parentBlockAwaitCallbacks);
   }
 
   /** @nocollapse */
-  static ɵprov = /** @pureOrBreakMyCode */ /* @__PURE__ */ ɵɵdefineInjectable({
-    token: DehydratedBlockRegistry,
-    providedIn: null,
-    factory: () => new DehydratedBlockRegistry(),
-  });
+  static ɵprov: ɵɵInjectableDeclaration<DehydratedBlockRegistry> =
+    /** @pureOrBreakMyCode */ /* @__PURE__ */ ɵɵdefineInjectable({
+      token: DehydratedBlockRegistry,
+      providedIn: null,
+      factory: () => new DehydratedBlockRegistry(),
+    });
 }

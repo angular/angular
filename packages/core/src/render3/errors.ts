@@ -22,7 +22,7 @@ import {stringifyForError} from './util/stringify_utils';
 const VALUE_STRING_LENGTH_LIMIT = 200;
 
 /** Verifies that a given type is a Standalone Component. */
-export function assertStandaloneComponentType(type: Type<unknown>) {
+export function assertStandaloneComponentType(type: Type<unknown>): void {
   assertComponentDef(type);
   const componentDef = getComponentDef(type)!;
   if (!componentDef.standalone) {
@@ -37,7 +37,7 @@ export function assertStandaloneComponentType(type: Type<unknown>) {
 }
 
 /** Verifies whether a given type is a component */
-export function assertComponentDef(type: Type<unknown> | AbstractType<unknown>) {
+export function assertComponentDef(type: Type<unknown> | AbstractType<unknown>): void {
   if (!getComponentDef(type)) {
     throw new RuntimeError(
       RuntimeErrorCode.MISSING_GENERATED_DEF,

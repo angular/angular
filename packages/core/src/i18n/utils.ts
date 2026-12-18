@@ -13,6 +13,6 @@ import {TNode, TNodeFlags} from '../render3/interfaces/node';
  * translated i18n template. We should not attempt hydration for such nodes
  * and instead, use a regular "creation mode".
  */
-export function isDetachedByI18n(tNode: TNode) {
+export function isDetachedByI18n(tNode: TNode): boolean {
   return (tNode.flags & TNodeFlags.isDetached) === TNodeFlags.isDetached;
 }

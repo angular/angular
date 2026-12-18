@@ -66,7 +66,7 @@ let flushingModuleQueue = false;
  * declarations resolved, it dequeues that module definition and sets the scope on
  * its declarations.
  */
-export function flushModuleScopingQueueAsMuchAsPossible() {
+export function flushModuleScopingQueueAsMuchAsPossible(): void {
   if (!flushingModuleQueue) {
     flushingModuleQueue = true;
     try {
@@ -543,7 +543,7 @@ function setScopeOnDeclaredComponents(moduleType: Type<any>, ngModule: NgModule)
 export function patchComponentDefWithScope<C>(
   componentDef: ComponentDef<C>,
   transitiveScopes: NgModuleTransitiveScopes,
-) {
+): void {
   componentDef.directiveDefs = () =>
     Array.from(transitiveScopes.compilation.directives)
       .map((dir) =>

@@ -12,7 +12,9 @@ import {Provider} from '../di/interface/provider';
 /**
  * Internal token used to resolve foreign framework context providers.
  */
-export const FOREIGN_CONTEXT = new InjectionToken<unknown>('FOREIGN_CONTEXT');
+export const FOREIGN_CONTEXT: InjectionToken<unknown> = new InjectionToken<unknown>(
+  'FOREIGN_CONTEXT',
+);
 
 /**
  * Configures an opaque root context for a foreign framework within Angular's dependency injection

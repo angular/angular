@@ -53,7 +53,7 @@ function getNoOffsetIndex(tNode: TNode): number {
 /**
  * Check whether a given node exists, but is disconnected from the DOM.
  */
-export function isDisconnectedNode(tNode: TNode, lView: LView) {
+export function isDisconnectedNode(tNode: TNode, lView: LView): boolean {
   return (
     !(tNode.type & (TNodeType.Projection | TNodeType.LetDeclaration)) &&
     !!lView[tNode.index] &&
@@ -68,7 +68,7 @@ export function isDisconnectedNode(tNode: TNode, lView: LView) {
  * layer (in Domino) for now. Longer-term solution should not rely on the DOM emulation and
  * only use internal data structures and state to compute this information.
  */
-export function isDisconnectedRNode(rNode: RNode | null) {
+export function isDisconnectedRNode(rNode: RNode | null): boolean {
   return !!rNode && !(rNode as Node).isConnected;
 }
 

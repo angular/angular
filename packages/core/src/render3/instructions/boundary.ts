@@ -48,7 +48,7 @@ export class LBoundary {
 
   constructor(private hostLView: LView) {}
 
-  reset() {
+  reset(): void {
     this.error = null;
     markViewForRefresh(this.hostLView);
   }
@@ -57,7 +57,7 @@ export class LBoundary {
 /**
  * Creates an LBoundary state object in the current LView.
  */
-export function ɵɵboundaryCreate(index: number) {
+export function ɵɵboundaryCreate(index: number): void {
   performanceMarkFeature('NgBoundary');
   const lView = getLView();
   lView[HEADER_OFFSET + index] = new LBoundary(lView);
@@ -83,7 +83,7 @@ export function ɵɵboundaryUpdate(
   slotIndex: number,
   matchingTemplateIndex: number,
   primaryTemplateIndex: number,
-) {
+): void {
   const hostLView = getLView();
   const bindingIndex = nextBindingIndex();
   const prevMatchingTemplateIndex: number =

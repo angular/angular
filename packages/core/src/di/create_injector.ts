@@ -44,7 +44,7 @@ export function createInjectorWithoutInjectorInstances(
   parent: Injector | null = null,
   additionalProviders: Array<Provider | EnvironmentProviders> | null = null,
   name?: string,
-  scopes = new Set<InjectorScope>(),
+  scopes: Set<InjectorScope> = new Set<InjectorScope>(),
 ): R3Injector {
   const providers = [additionalProviders || EMPTY_ARRAY, importProvidersFrom(defType)];
   let source: string | undefined = undefined;
