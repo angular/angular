@@ -92,11 +92,11 @@ export class AnimationGroupPlayer implements AnimationPlayer {
     this._onDestroyFns.push(fn);
   }
 
-  hasStarted() {
+  hasStarted(): boolean {
     return this._started;
   }
 
-  play() {
+  play(): void {
     if (!this.parentPlayer) {
       this.init();
     }

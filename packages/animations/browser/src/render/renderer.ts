@@ -23,7 +23,7 @@ type AnimationFactoryWithListenerCallback = RendererFactory2 & {
 };
 
 export class BaseAnimationRenderer implements Renderer2 {
-  readonly ɵtype = AnimationRendererType.Regular;
+  readonly ɵtype: AnimationRendererType.Regular = AnimationRendererType.Regular;
 
   constructor(
     protected namespaceId: string,
@@ -32,7 +32,9 @@ export class BaseAnimationRenderer implements Renderer2 {
     private _onDestroy?: () => void,
   ) {}
 
-  get data() {
+  get data(): {
+    [key: string]: any;
+  } {
     return this.delegate.data;
   }
 
@@ -53,15 +55,15 @@ export class BaseAnimationRenderer implements Renderer2 {
     this._onDestroy?.();
   }
 
-  createElement(name: string, namespace?: string | null | undefined) {
+  createElement(name: string, namespace?: string | null | undefined): any {
     return this.delegate.createElement(name, namespace);
   }
 
-  createComment(value: string) {
+  createComment(value: string): any {
     return this.delegate.createComment(value);
   }
 
-  createText(value: string) {
+  createText(value: string): any {
     return this.delegate.createText(value);
   }
 
@@ -99,15 +101,15 @@ export class BaseAnimationRenderer implements Renderer2 {
     }
   }
 
-  selectRootElement(selectorOrNode: any, preserveContent?: boolean) {
+  selectRootElement(selectorOrNode: any, preserveContent?: boolean): any {
     return this.delegate.selectRootElement(selectorOrNode, preserveContent);
   }
 
-  parentNode(node: any) {
+  parentNode(node: any): any {
     return this.delegate.parentNode(node);
   }
 
-  nextSibling(node: any) {
+  nextSibling(node: any): any {
     return this.delegate.nextSibling(node);
   }
 
@@ -156,7 +158,7 @@ export class BaseAnimationRenderer implements Renderer2 {
     return this.delegate.listen(target, eventName, callback, options);
   }
 
-  protected disableAnimations(element: any, value: boolean) {
+  protected disableAnimations(element: any, value: boolean): void {
     this.engine.disableAnimations(element, value);
   }
 }

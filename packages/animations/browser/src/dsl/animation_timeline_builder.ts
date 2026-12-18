@@ -135,8 +135,8 @@ export function buildAnimationTimelines(
   ast: Ast<AnimationMetadataType>,
   enterClassName: string,
   leaveClassName: string,
-  startingStyles: ɵStyleDataMap = new Map(),
-  finalStyles: ɵStyleDataMap = new Map(),
+  startingStyles: ɵStyleDataMap | undefined = new Map(),
+  finalStyles: ɵStyleDataMap | undefined = new Map(),
   options: AnimationOptions,
   subInstructions?: ElementInstructionMap,
   errors: Error[] = [],
@@ -302,13 +302,13 @@ export class AnimationTimelineBuilderVisitor implements AstVisitor {
     return furthestTime;
   }
 
-  visitReference(ast: ReferenceAst, context: AnimationTimelineContext) {
+  visitReference(ast: ReferenceAst, context: AnimationTimelineContext): void {
     context.updateOptions(ast.options, true);
     visitDslNode(this, ast.animation, context);
     context.previousNode = ast;
   }
 
-  visitSequence(ast: SequenceAst, context: AnimationTimelineContext) {
+  visitSequence(ast: SequenceAst, context: AnimationTimelineContext): void {
     const subContextCount = context.subContextCount;
     let ctx = context;
     const options = ast.options;
@@ -345,7 +345,7 @@ export class AnimationTimelineBuilderVisitor implements AstVisitor {
     context.previousNode = ast;
   }
 
-  visitGroup(ast: GroupAst, context: AnimationTimelineContext) {
+  visitGroup(ast: GroupAst, context: AnimationTimelineContext): void {
     const innerTimelines: TimelineBuilder[] = [];
     let furthestTime = context.currentTimeline.currentTime;
     const delay = ast.options && ast.options.delay ? resolveTimingValue(ast.options.delay) : 0;
@@ -383,7 +383,7 @@ export class AnimationTimelineBuilderVisitor implements AstVisitor {
     }
   }
 
-  visitAnimate(ast: AnimateAst, context: AnimationTimelineContext) {
+  visitAnimate(ast: AnimateAst, context: AnimationTimelineContext): void {
     const timings = (context.currentAnimateTimings = this._visitTiming(ast.timings, context));
     const timeline = context.currentTimeline;
     if (timings.delay) {
@@ -404,7 +404,7 @@ export class AnimationTimelineBuilderVisitor implements AstVisitor {
     context.previousNode = ast;
   }
 
-  visitStyle(ast: StyleAst, context: AnimationTimelineContext) {
+  visitStyle(ast: StyleAst, context: AnimationTimelineContext): void {
     const timeline = context.currentTimeline;
     const timings = context.currentAnimateTimings!;
 
@@ -424,7 +424,7 @@ export class AnimationTimelineBuilderVisitor implements AstVisitor {
     context.previousNode = ast;
   }
 
-  visitKeyframes(ast: KeyframesAst, context: AnimationTimelineContext) {
+  visitKeyframes(ast: KeyframesAst, context: AnimationTimelineContext): void {
     const currentAnimateTimings = context.currentAnimateTimings!;
     const startTime = context.currentTimeline!.duration;
     const duration = currentAnimateTimings.duration;
@@ -449,7 +449,7 @@ export class AnimationTimelineBuilderVisitor implements AstVisitor {
     context.previousNode = ast;
   }
 
-  visitQuery(ast: QueryAst, context: AnimationTimelineContext) {
+  visitQuery(ast: QueryAst, context: AnimationTimelineContext): void {
     // in the event that the first step before this is a style step we need
     // to ensure the styles are applied before the children are animated
     const startTime = context.currentTimeline.currentTime;
@@ -511,7 +511,7 @@ export class AnimationTimelineBuilderVisitor implements AstVisitor {
     context.previousNode = ast;
   }
 
-  visitStagger(ast: StaggerAst, context: AnimationTimelineContext) {
+  visitStagger(ast: StaggerAst, context: AnimationTimelineContext): void {
     const parentContext = context.parentContext!;
     const tl = context.currentTimeline;
     const timings = ast.timings;
@@ -578,11 +578,15 @@ export class AnimationTimelineContext {
     timelines.push(this.currentTimeline);
   }
 
-  get params() {
+  get params():
+    | {
+        [name: string]: any;
+      }
+    | undefined {
     return this.options.params;
   }
 
-  updateOptions(options: AnimationOptions | null, skipIfExists?: boolean) {
+  updateOptions(options: AnimationOptions | null, skipIfExists?: boolean): void {
     if (!options) return;
 
     const newOptions = options as any;
@@ -655,7 +659,7 @@ export class AnimationTimelineContext {
     return context;
   }
 
-  transformIntoNewTimeline(newTime?: number) {
+  transformIntoNewTimeline(newTime?: number): TimelineBuilder {
     this.previousNode = DEFAULT_NOOP_PREVIOUS_NODE;
     this.currentTimeline = this.currentTimeline.fork(this.element, newTime);
     this.timelines.push(this.currentTimeline);
@@ -685,11 +689,11 @@ export class AnimationTimelineContext {
     return updatedTimings;
   }
 
-  incrementTime(time: number) {
+  incrementTime(time: number): void {
     this.currentTimeline.forwardTime(this.currentTimeline.duration + time);
   }
 
-  delayNextStep(delay: number) {
+  delayNextStep(delay: number): void {
     // negative delays are not yet supported
     if (delay > 0) {
       this.currentTimeline.delayNextStep(delay);
@@ -747,7 +751,7 @@ export class TimelineBuilder {
     private _driver: AnimationDriver,
     public element: any,
     public startTime: number,
-    private _elementTimelineStylesLookup?: Map<any, ɵStyleDataMap>,
+    private _elementTimelineStylesLookup?: Map<any, ɵStyleDataMap> | undefined,
   ) {
     if (!this._elementTimelineStylesLookup) {
       this._elementTimelineStylesLookup = new Map<any, ɵStyleDataMap>();
@@ -776,11 +780,11 @@ export class TimelineBuilder {
     return this._currentKeyframe.size > 0;
   }
 
-  get currentTime() {
+  get currentTime(): number {
     return this.startTime + this.duration;
   }
 
-  delayNextStep(delay: number) {
+  delayNextStep(delay: number): void {
     // in the event that a style() step is placed right before a stagger()
     // and that style() step is the very first style() value in the animation
     // then we need to make a copy of the keyframe [0, copy, 1] so that the delay
@@ -818,12 +822,12 @@ export class TimelineBuilder {
     }
   }
 
-  forwardFrame() {
+  forwardFrame(): void {
     this.duration += ONE_FRAME_IN_MILLISECONDS;
     this._loadKeyframe();
   }
 
-  forwardTime(time: number) {
+  forwardTime(time: number): void {
     this.applyStylesToKeyframe();
     this.duration = time;
     this._loadKeyframe();
@@ -835,11 +839,11 @@ export class TimelineBuilder {
     this._styleSummary.set(prop, {time: this.currentTime, value});
   }
 
-  allowOnlyTimelineStyles() {
+  allowOnlyTimelineStyles(): boolean {
     return this._currentEmptyStepKeyframe !== this._currentKeyframe;
   }
 
-  applyEmptyStep(easing: string | null) {
+  applyEmptyStep(easing: string | null): void {
     if (easing) {
       this._previousKeyframe.set('easing', easing);
     }
@@ -862,7 +866,7 @@ export class TimelineBuilder {
     easing: string | null,
     errors: Error[],
     options?: AnimationOptions,
-  ) {
+  ): void {
     if (easing) {
       this._previousKeyframe.set('easing', easing);
     }
@@ -878,7 +882,7 @@ export class TimelineBuilder {
     }
   }
 
-  applyStylesToKeyframe() {
+  applyStylesToKeyframe(): void {
     if (this._pendingStyles.size == 0) return;
 
     this._pendingStyles.forEach((val, prop) => {
@@ -893,18 +897,18 @@ export class TimelineBuilder {
     });
   }
 
-  snapshotCurrentStyles() {
+  snapshotCurrentStyles(): void {
     for (let [prop, val] of this._localTimelineStyles) {
       this._pendingStyles.set(prop, val);
       this._updateStyle(prop, val);
     }
   }
 
-  getFinalKeyframe() {
+  getFinalKeyframe(): ɵStyleDataMap | undefined {
     return this._keyframes.get(this.duration);
   }
 
-  get properties() {
+  get properties(): string[] {
     const properties: string[] = [];
     for (let prop in this._currentKeyframe) {
       properties.push(prop);
@@ -912,7 +916,7 @@ export class TimelineBuilder {
     return properties;
   }
 
-  mergeTimelineCollectedStyles(timeline: TimelineBuilder) {
+  mergeTimelineCollectedStyles(timeline: TimelineBuilder): void {
     timeline._styleSummary.forEach((details1, prop) => {
       const details0 = this._styleSummary.get(prop);
       if (!details0 || details1.time > details0.time) {

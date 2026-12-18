@@ -124,7 +124,7 @@ export class MockAnimationPlayer extends NoopAnimationPlayer {
     this._onInitFns = [];
   }
 
-  override reset() {
+  override reset(): void {
     super.reset();
     this.__started = false;
   }
@@ -147,11 +147,11 @@ export class MockAnimationPlayer extends NoopAnimationPlayer {
     this.__started = true;
   }
 
-  override hasStarted() {
+  override hasStarted(): boolean {
     return this.__started;
   }
 
-  beforeDestroy() {
+  beforeDestroy(): void {
     const captures: ɵStyleDataMap = new Map();
 
     this.previousStyles.forEach((val, prop) => captures.set(prop, val));

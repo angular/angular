@@ -30,7 +30,7 @@ export class AnimationEngine {
   private _triggerCache: {[key: string]: AnimationTrigger} = {};
 
   // this method is designed to be overridden by the code that uses this engine
-  public onRemovalComplete = (element: any, context: any) => {};
+  public onRemovalComplete = (element: any, context: any): void => {};
 
   constructor(
     doc: Document,
@@ -76,11 +76,11 @@ export class AnimationEngine {
     this._transitionEngine.registerTrigger(namespaceId, name, trigger);
   }
 
-  register(namespaceId: string, hostElement: any) {
+  register(namespaceId: string, hostElement: any): void {
     this._transitionEngine.register(namespaceId, hostElement);
   }
 
-  destroy(namespaceId: string, context: any) {
+  destroy(namespaceId: string, context: any): void {
     this._transitionEngine.destroy(namespaceId, context);
   }
 
@@ -92,11 +92,11 @@ export class AnimationEngine {
     this._transitionEngine.removeNode(namespaceId, element, context);
   }
 
-  disableAnimations(element: any, disable: boolean) {
+  disableAnimations(element: any, disable: boolean): void {
     this._transitionEngine.markElementAsDisabled(element, disable);
   }
 
-  process(namespaceId: string, element: any, property: string, value: any) {
+  process(namespaceId: string, element: any, property: string, value: any): void {
     if (property.charAt(0) == '@') {
       const [id, action] = parseTimelineCommand(property);
       const args = value as any[];

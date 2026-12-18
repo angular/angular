@@ -22,7 +22,7 @@ export function buildTrigger(
 export class AnimationTrigger {
   public transitionFactories: AnimationTransitionFactory[] = [];
   public fallbackTransition: AnimationTransitionFactory;
-  public states = new Map<string, AnimationStateStyles>();
+  public states: Map<string, AnimationStateStyles> = new Map<string, AnimationStateStyles>();
 
   constructor(
     public name: string,
@@ -43,7 +43,7 @@ export class AnimationTrigger {
     this.fallbackTransition = createFallbackTransition(name, this.states, this._normalizer);
   }
 
-  get containsQueries() {
+  get containsQueries(): boolean {
     return this.ast.queryCount > 0;
   }
 

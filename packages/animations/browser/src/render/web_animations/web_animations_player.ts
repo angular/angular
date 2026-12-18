@@ -38,7 +38,7 @@ export class WebAnimationsPlayer implements AnimationPlayer {
     public element: any,
     public keyframes: Array<ɵStyleDataMap>,
     public options: {[key: string]: string | number},
-    private _specialStyles?: SpecialCasedStyles | null,
+    private _specialStyles?: SpecialCasedStyles | null | undefined,
   ) {
     this._duration = <number>options['duration'];
     this._delay = <number>options['delay'] || 0;
@@ -220,7 +220,7 @@ export class WebAnimationsPlayer implements AnimationPlayer {
     return this._delay + this._duration;
   }
 
-  beforeDestroy() {
+  beforeDestroy(): void {
     const styles: ɵStyleDataMap = new Map();
     if (this.hasStarted()) {
       // note: this code is invoked only when the `play` function was called prior to this

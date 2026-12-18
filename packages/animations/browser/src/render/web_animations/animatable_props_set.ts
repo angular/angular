@@ -11,7 +11,7 @@
  *
  * @see https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_animated_properties
  */
-export const ANIMATABLE_PROP_SET = new Set([
+export const ANIMATABLE_PROP_SET: Set<string> = new Set([
   '-moz-outline-radius',
   '-moz-outline-radius-bottomleft',
   '-moz-outline-radius-bottomright',
