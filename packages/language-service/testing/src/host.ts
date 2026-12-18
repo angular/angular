@@ -84,7 +84,7 @@ export class MockServerHost implements ts.server.ServerHost {
     return NOOP_FILE_WATCHER;
   }
 
-  setTimeout(callback: (...args: any[]) => void, ms: number, ...args: any[]) {
+  setTimeout(callback: (...args: any[]) => void, ms: number, ...args: any[]): void {
     throw new Error('Method not implemented.');
   }
 
@@ -92,7 +92,7 @@ export class MockServerHost implements ts.server.ServerHost {
     throw new Error('Method not implemented.');
   }
 
-  setImmediate(callback: (...args: any[]) => void, ...args: any[]) {
+  setImmediate(callback: (...args: any[]) => void, ...args: any[]): void {
     throw new Error('Method not implemented.');
   }
 

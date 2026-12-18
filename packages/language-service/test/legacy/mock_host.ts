@@ -30,7 +30,7 @@ const logger: ts.server.Logger = {
   },
 };
 
-export const TEST_SRCDIR = process.env['TEST_SRCDIR']!;
+export const TEST_SRCDIR: string = process.env['TEST_SRCDIR']!;
 export const PROJECT_DIR: string = join(
   TEST_SRCDIR,
   '_main',
@@ -57,11 +57,11 @@ class MockWatcher implements ts.FileWatcher {
     readonly close: () => void,
   ) {}
 
-  changed() {
+  changed(): void {
     this.cb(this.fileName, ts.FileWatcherEventKind.Changed);
   }
 
-  deleted() {
+  deleted(): void {
     this.cb(this.fileName, ts.FileWatcherEventKind.Deleted);
   }
 }
@@ -70,13 +70,17 @@ class MockWatcher implements ts.FileWatcher {
  * A mock file system impacting configuration files.
  * Queries for all other files are deferred to the underlying filesystem.
  */
-export class MockConfigFileFs
-  implements Pick<ts.server.ServerHost, 'readFile' | 'fileExists' | 'watchFile'>
-{
+export class MockConfigFileFs implements Pick<
+  ts.server.ServerHost,
+  'readFile' | 'fileExists' | 'watchFile'
+> {
   private configOverwrites = new Map<string, string>();
   private configFileWatchers = new Map<string, MockWatcher>();
 
-  overwriteConfigFile(configFile: string, contents: {angularCompilerOptions?: NgCompilerOptions}) {
+  overwriteConfigFile(
+    configFile: string,
+    contents: {angularCompilerOptions?: NgCompilerOptions},
+  ): void {
     if (!configFile.endsWith('.json')) {
       throw new Error(`${configFile} is not a configuration file.`);
     }
@@ -93,7 +97,7 @@ export class MockConfigFileFs
     return this.configOverwrites.has(file) || ts.sys.fileExists(file);
   }
 
-  watchFile(path: string, callback: ts.FileWatcherCallback) {
+  watchFile(path: string, callback: ts.FileWatcherCallback): ts.FileWatcher | MockWatcher {
     if (!path.endsWith('.json')) {
       // We only care about watching config files.
       return NOOP_FILE_WATCHER;
@@ -105,7 +109,7 @@ export class MockConfigFileFs
     return watcher;
   }
 
-  clear() {
+  clear(): void {
     for (const [fileName, watcher] of this.configFileWatchers) {
       this.configOverwrites.delete(fileName);
       watcher.changed();
@@ -150,7 +154,12 @@ function createHost(configFileFs: MockConfigFileFs): ts.server.ServerHost {
  * actual code path, but a mock host is used for the filesystem to intercept
  * and modify test files.
  */
-export function setup() {
+export function setup(): {
+  service: MockService;
+  project: ts.server.Project;
+  tsLS: ts.LanguageService;
+  configFileFs: MockConfigFileFs;
+} {
   const configFileFs = new MockConfigFileFs();
   const projectService = new ts.server.ProjectService({
     host: createHost(configFileFs),

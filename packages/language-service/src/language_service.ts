@@ -519,7 +519,7 @@ export class LanguageService {
     return undefined;
   }
 
-  getTokenModifierFromClassification(classification: number) {
+  getTokenModifierFromClassification(classification: number): number {
     return classification & TokenEncodingConsts.modifierMask;
   }
 

@@ -121,7 +121,7 @@ export function convertFileTextChangeInTcb(
  * 'fix all' is only available when there are multiple diagnostics that the code action meta
  * indicates it can fix.
  */
-export function isFixAllAvailable(meta: CodeActionMeta, diagnostics: ts.Diagnostic[]) {
+export function isFixAllAvailable(meta: CodeActionMeta, diagnostics: ts.Diagnostic[]): boolean {
   const errorCodes = meta.errorCodes;
   let maybeFixableDiagnostics = 0;
   for (const diag of diagnostics) {
