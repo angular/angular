@@ -7,7 +7,7 @@
  */
 
 import ts from 'typescript';
-import {HybridCompiler} from '../../src/hybrid_compiler.js';
+import {HybridCompiler} from '../../../../compiler/preprocessor/src/hybrid_compiler.js';
 import {Diagnostic, Position} from 'vscode-languageserver';
 import * as path from 'node:path';
 import {URI} from 'vscode-uri';
@@ -19,7 +19,7 @@ import {
 } from '@angular/compiler-cli/private/hybrid_analysis';
 
 import {positionToOffset, offsetToPosition, getTcbPath} from './tcb_ls_util.js';
-import {makeClassKey} from '../../src/compiler-utils.js';
+import {makeClassKey} from '../../../../compiler/preprocessor/src/compiler-utils.js';
 
 /**
  * Fallback check for ignore markers when the AST is broken due to syntax errors

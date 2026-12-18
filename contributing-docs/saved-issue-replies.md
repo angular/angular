@@ -110,7 +110,7 @@ You are welcome to open a smaller subset of issues/PRs in accordance with [our p
 ## Angular: Rust-based Compiler / Preprocessor Not Accepting External Contributions
 
 ```
-Thank you for your interest in Angular! The new Rust-based compiler code (`packages/compiler-cli/preprocessor` and the prototype language service in `ngp-vscode-ng-language-service`) is an early-stage project currently under rapid active development by the Angular team.
+Thank you for your interest in Angular! The new Rust-based compiler code (`packages/compiler/preprocessor` and the prototype language service in `ngp-vscode-ng-language-service`) is an early-stage project currently under rapid active development by the Angular team.
 
 We are not accepting issues, feature requests, or pull requests for these packages from external contributors at this time.
 

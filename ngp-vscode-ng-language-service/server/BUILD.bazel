@@ -17,10 +17,10 @@ ts_project(
         "//:node_modules/@types/node",
         "//ngp-vscode-ng-language-service:node_modules/vscode-jsonrpc",
         "//packages/compiler-cli",
-        "//packages/compiler-cli/preprocessor",
-        "//packages/compiler-cli/preprocessor:analysis",
-        "//packages/compiler-cli/preprocessor:preprocessing",
         "//packages/compiler-cli/preprocessor/language-service",
+        "//packages/compiler/preprocessor",
+        "//packages/compiler/preprocessor:analysis",
+        "//packages/compiler/preprocessor:preprocessing",
     ],
 )
 

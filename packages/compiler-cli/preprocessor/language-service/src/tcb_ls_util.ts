@@ -11,7 +11,7 @@ export {
   positionToOffset,
   lineNumberAtOffset,
   offsetToPosition,
-} from '../../src/tcb_util.js';
+} from '../../../../compiler/preprocessor/src/tcb_util.js';
 
 const SPAN_COMMENT_REGEX = /\/\*(\d+),(\d+)\*\//g;
 

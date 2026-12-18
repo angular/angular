@@ -280,7 +280,7 @@ async function wasmCandidates(options: LoadAnalyzerOptions): Promise<Candidate[]
     ? (['ng_analyze_wasm_host_only', 'ng_analyze_wasm'] as const)
     : (['ng_analyze_wasm'] as const);
   const binRel = (target: string) =>
-    path.join('packages', 'compiler-cli', 'preprocessor', 'ng-analyze', target, `${target}.js`);
+    path.join('packages', 'compiler', 'preprocessor', 'ng-analyze', target, `${target}.js`);
 
   const [ngAnalyzeWasmDirIndex, bundled, bazelBin, bazelOut, inRepoWasm] = await Promise.all([
     options.ngAnalyzeDir

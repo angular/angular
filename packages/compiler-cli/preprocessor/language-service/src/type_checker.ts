@@ -10,7 +10,7 @@ import {
   getTcbNodesOfTemplateAtPosition,
   getTargetAtPosition,
 } from '@angular/language-service/private';
-import {HybridCompiler} from '../../src/hybrid_compiler.js';
+import {HybridCompiler} from '../../../../compiler/preprocessor/src/hybrid_compiler.js';
 import {getSetup} from './type_checker_setup.js';
 import {
   findTypeCheckBlock,

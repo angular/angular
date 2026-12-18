@@ -82,6 +82,7 @@
     "@babel/cli": "8.1.8",
     "@babel/core": "8.1.8",
     "@babel/generator": "8.1.8",
+    "@jridgewell/sourcemap-codec": "^1.6.0",
     "@rollup/plugin-commonjs": "^29.0.0",
     "@rollup/plugin-node-resolve": "^16.0.0",
     "@schematics/angular": "22.4.0-next.1",

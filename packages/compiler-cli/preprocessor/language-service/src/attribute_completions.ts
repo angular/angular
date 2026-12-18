@@ -32,7 +32,10 @@ import {
   makeElementSelector,
   selectorAttributes,
 } from '@angular/language-service/private';
-import {createInputPropertyMapping, createOutputPropertyMapping} from '../../src/tcb_adapter.js';
+import {
+  createInputPropertyMapping,
+  createOutputPropertyMapping,
+} from '../../../../compiler/preprocessor/src/tcb_adapter.js';
 
 export {AsciiSortPriority, AttributeCompletionKind, getStructuralAttributes};
 

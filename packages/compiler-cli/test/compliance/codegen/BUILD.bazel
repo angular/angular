@@ -29,8 +29,8 @@ jasmine_test(
     data = [
         ":test_lib",
         "//packages/animations:npm_package",
-        "//packages/compiler-cli/preprocessor/ng-analyze:wasm",
         "//packages/compiler-cli/test/compliance/test_cases",
+        "//packages/compiler/preprocessor/ng-analyze:wasm",
         "//packages/core:npm_package",
     ],
     env = {

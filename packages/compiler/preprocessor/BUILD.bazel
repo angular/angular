@@ -8,7 +8,7 @@ package(default_visibility = ["//visibility:public"])
 # `//packages/compiler-cli/src/ngtsc/diagnostics:sync_error_code`.
 write_source_file(
     name = "sync_error_code",
-    in_file = "//packages/compiler-cli/preprocessor/ng-analyze:generated_error_code.ts",
+    in_file = "//packages/compiler/preprocessor/ng-analyze:generated_error_code.ts",
     out_file = "src/error_code.ts",
     suggested_update_target = "//packages/compiler-cli/src/ngtsc/diagnostics:sync_error_code",
 )
@@ -43,16 +43,15 @@ _NODE_SRCS = [
 ]
 
 # Runtime-agnostic analysis adapter and shared contract (no `@angular/compiler`, `magic-string`,
-# `@types/node`, or bundled WASM runtime). The `ts_project` default for `packages/compiler-cli/**`
-# is `//packages/compiler-cli:tsconfig_build`, which enables `types: ["node"]`, so this explicitly
-# uses `//packages:tsconfig_build` (`types: []`) to keep Node globals from leaking in.
+# `@types/node`, or bundled WASM runtime). Uses `//packages:tsconfig_build` (`types: []`) to keep
+# Node globals from leaking in.
 ts_project(
     name = "analysis",
     srcs = _ANALYSIS_SRCS,
     tsconfig = "//packages:tsconfig_build",
 )
 
-# Runtime-agnostic preprocessing core (no `@types/node` or bundled WASM runtime). Explicitly uses
+# Runtime-agnostic preprocessing core (no `@types/node` or bundled WASM runtime). Uses
 # `//packages:tsconfig_build` (`types: []`) for the same reason as `:analysis`.
 ts_project(
     name = "preprocessing",
@@ -81,7 +80,7 @@ ts_project(
         ":analysis",
         ":preprocessing",
         "//:node_modules/@types/node",
-        "//packages/compiler-cli/preprocessor/ng-analyze:wasm",
+        "//packages/compiler/preprocessor/ng-analyze:wasm",
     ],
 )
 
@@ -89,8 +88,8 @@ js_binary(
     name = "main",
     data = [
         ":preprocessor",
-        "//packages/compiler-cli/preprocessor/ng-analyze:ng_analyze_wasm",
-        "//packages/compiler-cli/preprocessor/ng-analyze:package_json",
+        "//packages/compiler/preprocessor/ng-analyze:ng_analyze_wasm",
+        "//packages/compiler/preprocessor/ng-analyze:package_json",
     ],
     entry_point = "main.js",
 )
@@ -101,7 +100,7 @@ npm_package(
         ":analysis",
         ":preprocessing",
         ":preprocessor",
-        "//packages/compiler-cli/preprocessor/ng-analyze:wasm",
+        "//packages/compiler/preprocessor/ng-analyze:wasm",
     ],
-    package = "@angular/compiler-cli/preprocessor",
+    package = "@angular/compiler/preprocessor",
 )

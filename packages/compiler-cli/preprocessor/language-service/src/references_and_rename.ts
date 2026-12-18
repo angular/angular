@@ -11,7 +11,7 @@ import {Location, Range} from 'vscode-languageserver';
 import {URI} from 'vscode-uri';
 import {fileURLToPath} from 'node:url';
 
-import {HybridCompiler} from '../../src/hybrid_compiler.js';
+import {HybridCompiler} from '../../../../compiler/preprocessor/src/hybrid_compiler.js';
 import {TsGoFacade} from './facade.js';
 import {TemplateTypeChecker} from './type_checker.js';
 import {getSetup, SetupResult} from './type_checker_setup.js';

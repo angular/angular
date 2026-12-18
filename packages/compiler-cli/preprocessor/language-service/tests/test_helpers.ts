@@ -10,16 +10,16 @@ import * as path from 'path';
 import * as fs from 'node:fs/promises';
 import * as fsSync from 'node:fs';
 import * as cp from 'child_process';
-import {HybridCompiler} from '../../src/hybrid_compiler.js';
-import {NapiAnalyzer} from '../../src/analyzer_napi.js';
-import {FileUpdateType} from '../../src/types.js';
+import {HybridCompiler} from '../../../../compiler/preprocessor/src/hybrid_compiler.js';
+import {NapiAnalyzer} from '../../../../compiler/preprocessor/src/analyzer_napi.js';
+import {FileUpdateType} from '../../../../compiler/preprocessor/src/types.js';
 import {LanguageService} from '../src/language_service';
-import {buildTypeCheckingConfig} from '../../src/tcb';
+import {buildTypeCheckingConfig} from '../../../../compiler/preprocessor/src/tcb';
 import {TsGoFacade} from '../src/facade';
 import {TextDocument} from 'vscode-languageserver-textdocument';
 // TODO: Switch back to 'vscode-jsonrpc/node' when reverting #72327 (upgrade Classic & NGP to v10+).
 import * as rpc from 'vscode-jsonrpc/node.js';
-import type {NgpCompilerOptions} from '../../src/compiler_options.js';
+import type {NgpCompilerOptions} from '../../../../compiler/preprocessor/src/compiler_options.js';
 import {
   CompletionItem,
   CompletionItemKind,
@@ -44,7 +44,7 @@ const TESTS_DIR = path.dirname(fileURLToPath(import.meta.url));
 
 /** Relative path to the wasm engine, from the root of the Bazel runfiles tree. */
 const WASM_RUNFILES_PATH =
-  'packages/compiler-cli/preprocessor/ng-analyze/ng_analyze_wasm/ng_analyze_wasm.js';
+  'packages/compiler/preprocessor/ng-analyze/ng_analyze_wasm/ng_analyze_wasm.js';
 
 async function pathExists(p: string): Promise<boolean> {
   try {
@@ -381,7 +381,7 @@ export class TestEnv {
     const tcbConfig = buildTypeCheckingConfig(options, true, true);
     const analyzer = await NapiAnalyzer.create(tsconfigPath, {
       nodeModulesPathOverride: path.resolve(TESTS_DIR, '../../node_modules'),
-      ngAnalyzeDir: path.resolve(TESTS_DIR, '../../ng-analyze'),
+      ngAnalyzeDir: path.resolve(TESTS_DIR, '../../../../compiler/preprocessor/ng-analyze'),
       usePoisonedData: tcbConfig.usePoisonedData,
       ...(wasmBinding ? {backend: 'wasm', wasmBinding} : {}),
     });

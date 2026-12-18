@@ -41,7 +41,7 @@ function resolveNamedWasmBinding(targetName: string, envVar?: string): string {
   if (envVar && process.env[envVar]) {
     return process.env[envVar]!;
   }
-  const relPath = `packages/compiler-cli/preprocessor/ng-analyze/${targetName}/${targetName}.js`;
+  const relPath = `packages/compiler/preprocessor/ng-analyze/${targetName}/${targetName}.js`;
   const runfilesDir = process.env['JS_BINARY__RUNFILES'] || process.env['RUNFILES_DIR'];
   if (runfilesDir) {
     const candidates = [
@@ -84,13 +84,13 @@ export function resolveSidecarBinary(): string {
     const candidates = [
       path.join(
         runfilesDir,
-        `_main/packages/compiler-cli/preprocessor/ng-analyze/ng_analyze_bin${ext}`,
+        `_main/packages/compiler/preprocessor/ng-analyze/ng_analyze_bin${ext}`,
       ),
       path.join(
         runfilesDir,
-        `angular/packages/compiler-cli/preprocessor/ng-analyze/ng_analyze_bin${ext}`,
+        `angular/packages/compiler/preprocessor/ng-analyze/ng_analyze_bin${ext}`,
       ),
-      path.join(runfilesDir, `packages/compiler-cli/preprocessor/ng-analyze/ng_analyze_bin${ext}`),
+      path.join(runfilesDir, `packages/compiler/preprocessor/ng-analyze/ng_analyze_bin${ext}`),
     ];
     for (const c of candidates) {
       if (fsSync.existsSync(c)) {
@@ -101,11 +101,11 @@ export function resolveSidecarBinary(): string {
   const relativeCandidates = [
     path.resolve(
       process.cwd(),
-      `../../packages/compiler-cli/preprocessor/ng-analyze/ng_analyze_bin${ext}`,
+      `../../packages/compiler/preprocessor/ng-analyze/ng_analyze_bin${ext}`,
     ),
     path.resolve(
       process.cwd(),
-      `dist/bin/packages/compiler-cli/preprocessor/ng-analyze/ng_analyze_bin${ext}`,
+      `dist/bin/packages/compiler/preprocessor/ng-analyze/ng_analyze_bin${ext}`,
     ),
   ];
   for (const c of relativeCandidates) {

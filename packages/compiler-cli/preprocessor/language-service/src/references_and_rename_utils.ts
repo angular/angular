@@ -41,7 +41,7 @@ import {
 } from '@angular/language-service/private';
 import {TemplateTypeChecker} from './type_checker.js';
 import {SetupResult} from './type_checker_setup.js';
-import {HybridCompiler} from '../../src/hybrid_compiler.js';
+import {HybridCompiler} from '../../../../compiler/preprocessor/src/hybrid_compiler.js';
 import {
   getTemplateLocationFromTcbLocation,
   offsetToPosition,
@@ -49,8 +49,8 @@ import {
   getTcbPath,
 } from './tcb_ls_util.js';
 import {canonicalizePath} from './utils.js';
-import {makeClassKey} from '../../src/compiler-utils.js';
-import {ClassMetadata} from '../../src/types.js';
+import {makeClassKey} from '../../../../compiler/preprocessor/src/compiler-utils.js';
+import {ClassMetadata} from '../../../../compiler/preprocessor/src/types.js';
 
 export {
   findTightestNode,

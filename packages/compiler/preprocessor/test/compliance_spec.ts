@@ -13,16 +13,16 @@ import * as fsSync from 'node:fs';
 import * as path from 'path';
 import * as prettier from 'prettier';
 import ts from 'typescript';
-import {verifyUniqueFactory} from '../../test/compliance/test_helpers/di_checks.js';
-import {expectEmit} from '../../test/compliance/test_helpers/expect_emit.js';
-import {replaceMacros} from '../../test/compliance/test_helpers/expected_file_macros.js';
-import {verifyUniqueFunctions} from '../../test/compliance/test_helpers/function_checks.js';
-import {fs as ngFs} from '../../test/compliance/test_helpers/get_compliance_tests.js';
+import {verifyUniqueFactory} from '../../../compiler-cli/test/compliance/test_helpers/di_checks.js';
+import {expectEmit} from '../../../compiler-cli/test/compliance/test_helpers/expect_emit.js';
+import {replaceMacros} from '../../../compiler-cli/test/compliance/test_helpers/expected_file_macros.js';
+import {verifyUniqueFunctions} from '../../../compiler-cli/test/compliance/test_helpers/function_checks.js';
+import {fs as ngFs} from '../../../compiler-cli/test/compliance/test_helpers/get_compliance_tests.js';
 import {
   verifyPlaceholdersIntegrity,
   verifyUniqueConsts,
-} from '../../test/compliance/test_helpers/i18n_checks.js';
-import {stripAndCheckMappings} from '../../test/compliance/test_helpers/sourcemap_helpers.js';
+} from '../../../compiler-cli/test/compliance/test_helpers/i18n_checks.js';
+import {stripAndCheckMappings} from '../../../compiler-cli/test/compliance/test_helpers/sourcemap_helpers.js';
 import {runPipeline, pathExists, TestFile} from './utils.js';
 
 function resolveComplianceDir(): string {
@@ -41,7 +41,7 @@ function resolveComplianceDir(): string {
   }
   const relativeCandidates = [
     path.resolve(process.cwd(), 'packages/compiler-cli/test/compliance/test_cases'),
-    path.resolve(import.meta.dirname, '../../test/compliance/test_cases'),
+    path.resolve(import.meta.dirname, '../../../compiler-cli/test/compliance/test_cases'),
   ];
   for (const c of relativeCandidates) {
     if (fsSync.existsSync(c)) {

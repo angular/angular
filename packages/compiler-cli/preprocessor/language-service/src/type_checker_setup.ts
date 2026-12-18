@@ -8,10 +8,10 @@
 
 import * as path from 'path';
 import ts from 'typescript';
-import {HybridCompiler} from '../../src/hybrid_compiler.js';
+import {HybridCompiler} from '../../../../compiler/preprocessor/src/hybrid_compiler.js';
 import {isPositionInHostBinding} from './utils.js';
-import {makeClassKey} from '../../src/compiler-utils.js';
-import {ClassMetadata} from '../../src/types.js';
+import {makeClassKey} from '../../../../compiler/preprocessor/src/compiler-utils.js';
+import {ClassMetadata} from '../../../../compiler/preprocessor/src/types.js';
 
 import {positionToOffset} from './tcb_ls_util.js';
 

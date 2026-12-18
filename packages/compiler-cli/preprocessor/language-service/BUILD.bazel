@@ -8,7 +8,6 @@ npm_link_all_packages(name = "node_modules")
 ts_project(
     name = "language-service",
     srcs = glob(["src/**/*.ts"]),
-    tsconfig = "//packages/compiler-cli/preprocessor:tsconfig",
     deps = [
         ":node_modules/vscode-jsonrpc",
         ":node_modules/vscode-languageserver",
@@ -16,9 +15,9 @@ ts_project(
         "//:node_modules/@types/node",
         "//:node_modules/typescript",
         "//packages/compiler",
-        "//packages/compiler-cli/preprocessor:analysis",
-        "//packages/compiler-cli/preprocessor:preprocessing",
         "//packages/compiler-cli/private",
+        "//packages/compiler/preprocessor:analysis",
+        "//packages/compiler/preprocessor:preprocessing",
         "//packages/language-service:private",
     ],
 )

@@ -8,8 +8,8 @@
 
 import {TemplateTypeChecker} from './type_checker.js';
 import {getSetup} from './type_checker_setup.js';
-import {HybridCompiler} from '../../src/hybrid_compiler.js';
-import {UrlMetadata} from '../../src/types.js';
+import {HybridCompiler} from '../../../../compiler/preprocessor/src/hybrid_compiler.js';
+import {UrlMetadata} from '../../../../compiler/preprocessor/src/types.js';
 import {TsGoFacade} from './facade.js';
 import {SymbolKind} from '@angular/compiler-cli/private/hybrid_analysis';
 import {
