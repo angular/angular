@@ -434,15 +434,18 @@ function applyUpdateOpCodes(
                   // IF we don't have a `TNode`, then we are an element in ICU (as ICU content does
                   // not have TNode), in which case we know that there are no directives, and hence
                   // we use attribute setting.
-                  setElementAttribute(
-                    lView[RENDERER],
-                    lView[nodeIndex],
-                    null,
-                    tNodeOrTagName,
-                    propName,
-                    value,
-                    sanitizeFn,
-                  );
+                  const rElement = lView[nodeIndex] as RElement | null;
+                  if (rElement !== null) {
+                    setElementAttribute(
+                      lView[RENDERER],
+                      rElement,
+                      null,
+                      tNodeOrTagName,
+                      propName,
+                      value,
+                      sanitizeFn,
+                    );
+                  }
                 } else {
                   const prevSelectedIndex = getSelectedIndex();
                   setSelectedIndex(nodeIndex);
@@ -507,6 +510,9 @@ function applyIcuUpdateCase(tView: TView, tIcu: TIcu, bindingsStartIndex: number
   if (activeCaseIndex !== null) {
     let mask = changeMask;
     if (activeCaseIndex < 0) {
+      if (!lView[tIcu.anchorIdx]) {
+        return;
+      }
       // Clear the flag.
       // Negative number means that the ICU was freshly created and we need to force the update.
       activeCaseIndex = lView[tIcu.currentCaseLViewIndex] = ~activeCaseIndex;
