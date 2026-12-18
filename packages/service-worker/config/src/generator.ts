@@ -118,7 +118,7 @@ export class Generator {
 
 export function processNavigationUrls(
   baseHref: string,
-  urls = DEFAULT_NAVIGATION_URLS,
+  urls: string[] = DEFAULT_NAVIGATION_URLS,
 ): {positive: boolean; regex: string}[] {
   return urls.map((url) => {
     const positive = !url.startsWith('!');

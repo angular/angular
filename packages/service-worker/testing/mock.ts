@@ -8,7 +8,7 @@
 
 import {Subject} from 'rxjs';
 
-export const patchDecodeBase64 = (proto: {decodeBase64: typeof atob}) => {
+export const patchDecodeBase64 = (proto: {decodeBase64: typeof atob}): (() => void) => {
   let unpatch: () => void = () => undefined;
 
   if (typeof atob === 'undefined' && typeof Buffer === 'function') {
@@ -29,10 +29,10 @@ export class MockServiceWorkerContainer {
   private onMessage: Function[] = [];
   mockRegistration: MockServiceWorkerRegistration | null = null;
   controller: MockServiceWorker | null = null;
-  messages = new Subject<any>();
-  notificationClicks = new Subject<{}>();
+  messages: Subject<any> = new Subject<any>();
+  notificationClicks: Subject<{}> = new Subject<{}>();
 
-  addEventListener(event: 'controllerchange' | 'message', handler: Function) {
+  addEventListener(event: 'controllerchange' | 'message', handler: Function): void {
     if (event === 'controllerchange') {
       this.onControllerChange.push(handler);
     } else if (event === 'message') {
@@ -40,7 +40,7 @@ export class MockServiceWorkerContainer {
     }
   }
 
-  removeEventListener(event: 'controllerchange', handler: Function) {
+  removeEventListener(event: 'controllerchange', handler: Function): void {
     if (event === 'controllerchange') {
       this.onControllerChange = this.onControllerChange.filter((h) => h !== handler);
     } else if (event === 'message') {
@@ -77,7 +77,7 @@ export class MockServiceWorker {
     readonly scriptURL: string,
   ) {}
 
-  postMessage(value: Object) {
+  postMessage(value: Object): void {
     this.mock.messages.next(value);
   }
 }

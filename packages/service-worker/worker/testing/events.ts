@@ -23,7 +23,7 @@ export class MockEvent implements Event {
   returnValue = false;
   readonly srcElement = null;
   readonly target = null;
-  readonly timeStamp = Date.now();
+  readonly timeStamp: number = Date.now();
 
   constructor(readonly type: string) {}
 
@@ -71,8 +71,8 @@ export class MockActivateEvent extends MockExtendableEvent {
 }
 
 export class MockFetchEvent extends MockExtendableEvent implements FetchEvent {
-  readonly preloadResponse = Promise.resolve();
-  handled = Promise.resolve(undefined);
+  readonly preloadResponse: Promise<void> = Promise.resolve();
+  handled: Promise<undefined> = Promise.resolve(undefined);
   response: Promise<Response | undefined> = Promise.resolve(undefined);
 
   constructor(

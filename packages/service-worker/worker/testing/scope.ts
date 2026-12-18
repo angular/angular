@@ -57,7 +57,7 @@ export class SwTestHarnessImpl
   extends Adapter<MockCacheStorage>
   implements Partial<ServiceWorkerGlobalScope>
 {
-  readonly clients = new MockClients();
+  readonly clients: MockClients = new MockClients();
   private eventHandlers = new Map<string, EventListener>();
   private skippedWaiting = false;
 
@@ -80,7 +80,7 @@ export class SwTestHarnessImpl
     },
   } as any;
 
-  override get time() {
+  override get time(): number {
     return this.mockTime;
   }
 
@@ -93,7 +93,7 @@ export class SwTestHarnessImpl
     fired: boolean;
   }[] = [];
 
-  override parseUrl = parseUrl;
+  override parseUrl: typeof parseUrl = parseUrl;
 
   constructor(
     private server: MockServerState,
@@ -233,7 +233,7 @@ export class SwTestHarnessImpl
     return event.ready;
   }
 
-  handleMessageError(clientId: string | null) {
+  handleMessageError(clientId: string | null): Promise<void> {
     if (!this.eventHandlers.has('messageerror')) {
       throw new Error('No messageerror handler registered');
     }
@@ -359,7 +359,7 @@ export class AssetGroupBuilder {
 }
 
 export class ConfigBuilder {
-  assetGroups = new Map<string, AssetGroupBuilder>();
+  assetGroups: Map<string, AssetGroupBuilder> = new Map<string, AssetGroupBuilder>();
 
   addAssetGroup(name: string): ConfigBuilder {
     const builder = new AssetGroupBuilder(this, name);

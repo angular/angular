@@ -10,7 +10,7 @@ import {Subject} from 'rxjs';
 
 export class MockClient implements Client {
   readonly messages: any[] = [];
-  readonly queue = new Subject<any>();
+  readonly queue: Subject<any> = new Subject<any>();
   lastFocusedAt = 0;
 
   constructor(

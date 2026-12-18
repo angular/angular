@@ -57,7 +57,7 @@ export class CacheTable implements Table {
     readonly name: string,
     private cache: NamedCache,
     private adapter: Adapter,
-    private cacheQueryOptions?: CacheQueryOptions,
+    private cacheQueryOptions?: CacheQueryOptions | undefined,
   ) {
     this.cacheName = this.cache.name;
   }
