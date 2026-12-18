@@ -17,6 +17,31 @@ describe('FieldTree proxy', () => {
     expect(f.getDate).toBe(undefined as any);
   });
 
+  it('should support call, apply and bind on a field', () => {
+    const f = form(signal({nickname: 'ada'}), {injector: TestBed.inject(Injector)});
+    const nickname = f.nickname as any;
+    expect(nickname.call(f).value()).toBe('ada');
+    expect(nickname.apply(f, []).value()).toBe('ada');
+    expect(nickname.bind(f)().value()).toBe('ada');
+  });
+
+  it('should support downleveled optional chaining on a field', () => {
+    const f = form(signal<{nickname?: string}>({nickname: 'ada'}), {
+      injector: TestBed.inject(Injector),
+    });
+    // What `f.nickname?.()` compiles to when optional chaining is downleveled.
+    let _a: any;
+    const state = (_a = f.nickname) === null || _a === void 0 ? void 0 : _a.call(f);
+    expect(state!.value()).toBe('ada');
+  });
+
+  it('should prefer a child named call, apply or bind over the function methods', () => {
+    const f = form(signal({call: 1, apply: 2, bind: 3}), {injector: TestBed.inject(Injector)});
+    expect(f.call().value()).toBe(1);
+    expect(f.apply().value()).toBe(2);
+    expect(f.bind().value()).toBe(3);
+  });
+
   it('should allow spreading field arrays', () => {
     const f = form(signal([0, 1, 2]), {injector: TestBed.inject(Injector)});
     expect([...f].map((i) => i().value())).toEqual([0, 1, 2]);

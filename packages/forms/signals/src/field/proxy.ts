@@ -30,6 +30,14 @@ export const FIELD_PROXY_HANDLER: ProxyHandler<() => FieldNode> = {
       return child.fieldTree;
     }
 
+    // A `FieldTree` is callable, so `call`, `apply` and `bind` must keep working when there is no
+    // child with that name. Downleveled optional chaining (`field.child?.()`) compiles to
+    // `field.child.call(field)`, which would otherwise throw because the lookup below returns
+    // `undefined`.
+    if (property === 'call' || property === 'apply' || property === 'bind') {
+      return Function.prototype[property];
+    }
+
     // Otherwise, we need to consider whether the properties they're accessing are related to array
     // iteration. We're specifically interested in `length`, but we only want to pass this through
     // if the value is actually an array.
@@ -78,7 +86,12 @@ export const FIELD_PROXY_HANDLER: ProxyHandler<() => FieldNode> = {
   },
 
   getOwnPropertyDescriptor(getTgt: () => FieldNode, prop: string | symbol) {
-    const value = untracked(getTgt().value) as Object;
+    const value = untracked(getTgt().value);
+    // Primitive values have no own properties to report. `Function.prototype.bind` asks for the
+    // own `length` of the proxy, which would otherwise throw for a primitive field.
+    if (typeof value !== 'object' || value === null) {
+      return undefined;
+    }
     const desc = Reflect.getOwnPropertyDescriptor(value, prop);
     // In order for `Object.keys` to function properly, keys must be reported as configurable.
     if (desc && !desc.configurable) {
