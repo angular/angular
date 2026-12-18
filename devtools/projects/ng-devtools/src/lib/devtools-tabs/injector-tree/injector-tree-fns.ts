@@ -108,7 +108,7 @@ export function getInjectorIdsToRootFromNode(node: InjectorTreeD3Node): string[]
   return ids;
 }
 
-export function generateEdgeIdsFromNodeIds(nodeIds: string[]) {
+export function generateEdgeIdsFromNodeIds(nodeIds: string[]): string[] {
   const edgeIds: string[] = [];
 
   for (let i = 0; i < nodeIds.length - 1; i++) {
@@ -260,7 +260,7 @@ export function filterOutAngularInjectors(injectorPaths: InjectorPath[]): Inject
   });
 }
 
-export function d3InjectorTreeLinkModifier(link: SvgD3Link<InjectorTreeNode>) {
+export function d3InjectorTreeLinkModifier(link: SvgD3Link<InjectorTreeNode>): void {
   link
     .attr('hidden', (node: InjectorTreeD3Node) => {
       const parentId = node.parent?.data.injector.id;
@@ -277,7 +277,7 @@ export function d3InjectorTreeLinkModifier(link: SvgD3Link<InjectorTreeNode>) {
     });
 }
 
-export function d3InjectorTreeNodeModifier(d3Node: SvgD3Node<InjectorTreeNode>) {
+export function d3InjectorTreeNodeModifier(d3Node: SvgD3Node<InjectorTreeNode>): void {
   d3Node
     .attr('class', (node: InjectorTreeD3Node) => {
       return [d3Node.attr('class'), INJECTOR_TYPE_CLASS_MAP.get(node.data.injector.type) ?? '']

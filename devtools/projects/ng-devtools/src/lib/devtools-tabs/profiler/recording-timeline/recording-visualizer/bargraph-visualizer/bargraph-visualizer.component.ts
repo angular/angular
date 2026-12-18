@@ -6,7 +6,15 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {Component, computed, input, output} from '@angular/core';
+import {
+  Component,
+  computed,
+  input,
+  InputSignal,
+  output,
+  Signal,
+  OutputEmitterRef,
+} from '@angular/core';
 import {ElementProfile, ProfilerFrame} from '../../../../../../../../protocol';
 
 import {BarGraphFormatter, BargraphNode} from '../../record-formatter/bargraph-formatter/index';
@@ -22,15 +30,15 @@ import {SelectedDirective, SelectedEntry} from '../recording-visualizer-types';
   imports: [BarChartComponent],
 })
 export class BargraphVisualizerComponent {
-  readonly nodeSelect = output<SelectedEntry>();
+  readonly nodeSelect: OutputEmitterRef<SelectedEntry> = output<SelectedEntry>();
 
   private readonly formatter = new BarGraphFormatter();
-  frame = input.required<ProfilerFrame>();
+  frame: InputSignal<ProfilerFrame> = input.required<ProfilerFrame>();
 
   /** The `ElementProfile` that corresponds to a bar graph node to highlight. */
-  highlighted = input<ElementProfile | null>(null);
+  highlighted: InputSignal<ElementProfile | null> = input<ElementProfile | null>(null);
 
-  profileRecords = computed(() => this.formatter.formatFrame(this.frame()));
+  profileRecords: Signal<BargraphNode[]> = computed(() => this.formatter.formatFrame(this.frame()));
 
   formatEntryData(bargraphNode: BargraphNode): SelectedDirective[] {
     return formatDirectiveProfile(bargraphNode.directives ?? []);

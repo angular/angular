@@ -16,14 +16,19 @@ import {
   ElementRef,
   inject,
   input,
+  InputSignal,
   linkedSignal,
   output,
+  OutputEmitterRef,
   resource,
+  Signal,
+  ResourceRef,
   signal,
   TemplateRef,
   viewChild,
   ViewContainerRef,
   ViewEncapsulation,
+  WritableSignal,
 } from '@angular/core';
 
 import {RouterModule, RouterOutlet} from '@angular/router';
@@ -40,10 +45,10 @@ import {ZippyComponent} from './zippy.component';
   },
 })
 export class StructuralDirective {
-  templateRef = inject(TemplateRef);
-  viewContainerRef = inject(ViewContainerRef);
+  templateRef: TemplateRef<any> = inject(TemplateRef);
+  viewContainerRef: ViewContainerRef = inject(ViewContainerRef);
 
-  ngOnInit() {
+  ngOnInit(): void {
     // Example of using the structural directive
     this.viewContainerRef.createEmbeddedView(this.templateRef);
   }
@@ -65,28 +70,35 @@ export class StructuralDirective {
   ],
 })
 export class DemoAppComponent {
-  readonly zippy = viewChild(ZippyComponent);
-  readonly elementRef = viewChild<ElementRef>('elementReference');
+  readonly zippy: Signal<ZippyComponent | undefined> = viewChild(ZippyComponent);
+  readonly elementRef: Signal<ElementRef<any> | undefined> =
+    viewChild<ElementRef>('elementReference');
 
-  readonly inputOne = input('input one', {alias: 'input_one'});
-  readonly inputTwo = input('input two');
+  readonly inputOne: InputSignal<string> = input('input one', {alias: 'input_one'});
+  readonly inputTwo: InputSignal<string> = input('input two');
 
-  readonly outputOne = output();
-  readonly outputTwo = output({alias: 'output_two'});
+  readonly outputOne: OutputEmitterRef<void> = output();
+  readonly outputTwo: OutputEmitterRef<void> = output({alias: 'output_two'});
 
-  primitiveSignal = signal(123);
-  primitiveComputed = computed(() => this.primitiveSignal() ** 2);
-  objectSignal = signal({name: 'John', age: 40});
-  objectComputed = computed(() => {
+  primitiveSignal: WritableSignal<number> = signal(123);
+  primitiveComputed: Signal<number> = computed(() => this.primitiveSignal() ** 2);
+  objectSignal: WritableSignal<{
+    name: string;
+    age: number;
+  }> = signal({name: 'John', age: 40});
+  objectComputed: Signal<{
+    age: number;
+    name: string;
+  }> = computed(() => {
     const original = this.objectSignal();
     return {...original, age: original.age + 1};
   });
-  linkedPrimitive = linkedSignal({
+  linkedPrimitive: WritableSignal<number> = linkedSignal({
     source: this.primitiveSignal,
     computation: (value) => value * 2,
   });
 
-  demoRsrc = resource({
+  demoRsrc: ResourceRef<unknown> = resource({
     defaultValue: 'default_value',
     loader: () => new Promise((res) => setTimeout(() => res('loaded_value'), 5000)),
   });

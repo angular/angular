@@ -6,7 +6,17 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {afterRenderEffect, Component, inject, Injectable, signal, viewChild} from '@angular/core';
+import {
+  afterRenderEffect,
+  AfterRenderRef,
+  Component,
+  inject,
+  Injectable,
+  Signal,
+  signal,
+  viewChild,
+  WritableSignal,
+} from '@angular/core';
 import {MatDialog} from '@angular/material/dialog';
 
 import {DialogComponent} from './dialog.component';
@@ -27,18 +37,18 @@ export class AppTodoComponent {
   name!: string;
   animal!: string;
 
-  viewChildWillThrowAnError = viewChild.required('thisSignalWillThrowAnError');
-  routerOutlet = viewChild(RouterOutlet);
-  readonly dialog = inject(MatDialog);
-  readonly router = inject(Router);
-  readonly allowGuardService = inject(AllowGuardService);
+  viewChildWillThrowAnError: Signal<unknown> = viewChild.required('thisSignalWillThrowAnError');
+  routerOutlet: Signal<RouterOutlet | undefined> = viewChild(RouterOutlet);
+  readonly dialog: MatDialog = inject(MatDialog);
+  readonly router: Router = inject(Router);
+  readonly allowGuardService: AllowGuardService = inject(AllowGuardService);
 
   /** Only for Signal graph purposes */
 
-  counter = signal(0);
+  counter: WritableSignal<number> = signal(0);
 
   // Expose the signal from the service directly
-  readonly allowGuard = this.allowGuardService.allowGuard;
+  readonly allowGuard: WritableSignal<boolean> = this.allowGuardService.allowGuard;
 
   toggleAllowGuard(): void {
     this.allowGuardService.toggle();
@@ -47,7 +57,7 @@ export class AppTodoComponent {
   }
 
   // tslint:disable-next-line:require-internal-with-underscore
-  _ = afterRenderEffect({
+  _: AfterRenderRef = afterRenderEffect({
     earlyRead: () => {
       return this.counter();
     },

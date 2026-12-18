@@ -6,8 +6,22 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {Component, computed, input, output} from '@angular/core';
-import {DirectivePosition} from '../../../../../../protocol';
+import {
+  Component,
+  computed,
+  input,
+  InputSignal,
+  output,
+  Signal,
+  OutputEmitterRef,
+} from '@angular/core';
+import {
+  DeferBlock,
+  ControlFlowBlock,
+  DirectivePosition,
+  ForLoopBlock,
+  DirectiveType,
+} from '../../../../../../protocol';
 
 import {IndexedNode} from '../directive-forest/index-forest';
 import {PropertyPaneHeaderComponent} from './property-pane-header/property-pane-header.component';
@@ -31,16 +45,25 @@ import {SignalTransitiveDepsEvent} from '../signal-transitive-deps-pane/types';
   ],
 })
 export class PropertyPaneComponent {
-  readonly currentSelectedElement = input.required<IndexedNode | null>();
+  readonly currentSelectedElement: InputSignal<IndexedNode | null> =
+    input.required<IndexedNode | null>();
 
-  readonly viewSource = output<string>();
-  readonly inspect = output<{node: FlatNode; directivePosition: DirectivePosition}>();
-  readonly showSignalGraph = output<DevtoolsSignalGraphNode | null>();
-  readonly showSignalTransitiveDeps = output<SignalTransitiveDepsEvent>();
+  readonly viewSource: OutputEmitterRef<string> = output<string>();
+  readonly inspect: OutputEmitterRef<{
+    node: FlatNode;
+    directivePosition: DirectivePosition;
+  }> = output<{node: FlatNode; directivePosition: DirectivePosition}>();
+  readonly showSignalGraph: OutputEmitterRef<DevtoolsSignalGraphNode | null> =
+    output<DevtoolsSignalGraphNode | null>();
+  readonly showSignalTransitiveDeps: OutputEmitterRef<SignalTransitiveDepsEvent> =
+    output<SignalTransitiveDepsEvent>();
 
-  readonly BlockType = BlockType;
+  readonly BlockType: {
+    isDeferBlock(node: ControlFlowBlock | null): node is DeferBlock;
+    isForLoopBlock(node: ControlFlowBlock | null): node is ForLoopBlock;
+  } = BlockType;
 
-  readonly currentDirectives = computed(() => {
+  readonly currentDirectives: Signal<DirectiveType[] | undefined> = computed(() => {
     const selected = this.currentSelectedElement();
     if (!selected) {
       return;

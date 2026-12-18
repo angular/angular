@@ -59,7 +59,7 @@ export class PropertyDataSource extends DataSource<FlatNode> {
     this.dataStream.next(this.data);
   }
 
-  filter(filterText: string, level: number) {
+  filter(filterText: string, level: number): void {
     if (filterText.length) {
       if (!this.nonFilteredData) {
         this.nonFilteredData = structuredClone(this.data);

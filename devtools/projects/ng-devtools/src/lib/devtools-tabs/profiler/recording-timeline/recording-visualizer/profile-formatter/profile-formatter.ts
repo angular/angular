@@ -28,7 +28,7 @@ const formatOutput = (outputName: string) => {
     .join('-');
 };
 
-export const formatDirectiveProfile = (nodes: DirectiveProfile[]) => {
+export const formatDirectiveProfile = (nodes: DirectiveProfile[]): SelectedDirective[] => {
   const graphData: SelectedDirective[] = [];
   nodes.forEach((node) => {
     Object.entries(node.lifecycle).forEach(([key, lifeCycleProfile]) => {

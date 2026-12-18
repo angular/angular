@@ -13,6 +13,8 @@ import {
   DestroyRef,
   ElementRef,
   input,
+  Signal,
+  InputSignal,
   signal,
   viewChild,
 } from '@angular/core';
@@ -41,24 +43,26 @@ interface ScrollLayout {
   imports: [MatIcon],
 })
 export class HorizontalScrollerComponent {
-  readonly scrollContent = viewChild.required<ElementRef>('content');
+  readonly scrollContent: Signal<ElementRef<any>> = viewChild.required<ElementRef>('content');
 
   /** The scroll step size in pixels. Default: `100` */
-  readonly scrollStep = input<number>(DEFAULT_SCROLL_STEP);
+  readonly scrollStep: InputSignal<number> = input<number>(DEFAULT_SCROLL_STEP);
 
   /**
    * Select the scroll buttons behavior when they are not visible:
    * - `hidden` (default) – buttons take up space but are invisible/hidden
    * - `display-none` – buttons are completely removed from the viewport
    */
-  readonly buttonHidingStrategy = input<'hidden' | 'display-none'>('hidden');
+  readonly buttonHidingStrategy: InputSignal<'hidden' | 'display-none'> = input<
+    'hidden' | 'display-none'
+  >('hidden');
 
-  protected readonly showScrollLeftButton = computed(() => {
+  protected readonly showScrollLeftButton: Signal<boolean | undefined> = computed(() => {
     const value = this.scrollLayout();
     return value && value.scrollLeft > 0;
   });
 
-  protected readonly showScrollRightButton = computed(() => {
+  protected readonly showScrollRightButton: Signal<boolean> = computed(() => {
     const value = this.scrollLayout();
     if (!value) {
       return false;

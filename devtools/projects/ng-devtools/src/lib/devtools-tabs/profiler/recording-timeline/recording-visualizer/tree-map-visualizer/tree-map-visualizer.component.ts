@@ -13,7 +13,9 @@ import {
   effect,
   ElementRef,
   input,
+  InputSignal,
   OnDestroy,
+  Signal,
   viewChild,
 } from '@angular/core';
 import {ProfilerFrame} from '../../../../../../../../protocol';
@@ -30,7 +32,7 @@ import {TreeMapFormatter, TreeMapNode} from '../../record-formatter/tree-map-for
 export class TreeMapVisualizerComponent implements OnDestroy {
   private formatter = new TreeMapFormatter();
 
-  readonly frame = input.required<ProfilerFrame>();
+  readonly frame: InputSignal<ProfilerFrame> = input.required<ProfilerFrame>();
 
   private resize$ = new Subject<void>();
   private throttledResizeSubscription!: Subscription;
@@ -41,7 +43,8 @@ export class TreeMapVisualizerComponent implements OnDestroy {
     return this.formatter.formatFrame(this.frame());
   });
 
-  readonly tree = viewChild.required<ElementRef<HTMLElement>>('webTree');
+  readonly tree: Signal<ElementRef<HTMLElement>> =
+    viewChild.required<ElementRef<HTMLElement>>('webTree');
 
   constructor() {
     effect(() => {

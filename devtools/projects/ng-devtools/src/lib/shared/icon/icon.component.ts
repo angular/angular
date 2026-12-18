@@ -6,7 +6,7 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {Component, input} from '@angular/core';
+import {Component, input, InputSignal} from '@angular/core';
 
 export type IconName = 'graph_downstream' | 'graph_upstream';
 
@@ -20,5 +20,5 @@ export type IconName = 'graph_downstream' | 'graph_upstream';
   styleUrl: './icon.component.scss',
 })
 export class IconComponent {
-  name = input.required<IconName>();
+  name: InputSignal<IconName> = input.required<IconName>();
 }

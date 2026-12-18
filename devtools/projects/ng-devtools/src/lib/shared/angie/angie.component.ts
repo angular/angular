@@ -6,7 +6,7 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {Component, computed, input} from '@angular/core';
+import {Component, computed, input, Signal, InputSignal} from '@angular/core';
 
 type AngieType =
   'coding-01' | 'error' | 'magnifying-glass' | 'orthos-back' | 'question' | 'sad' | 'teaching';
@@ -35,9 +35,9 @@ const PX_SIZE: {[key in AngieSize]: number} = {
   },
 })
 export class AngieComponent {
-  protected readonly type = input.required<AngieType>();
-  protected readonly size = input.required<AngieSize>();
+  protected readonly type: InputSignal<AngieType> = input.required<AngieType>();
+  protected readonly size: InputSignal<AngieSize> = input.required<AngieSize>();
 
-  protected readonly src = computed(() => `assets/angie/angie-${this.type()}.svg`);
-  protected readonly sizePx = computed(() => PX_SIZE[this.size()]);
+  protected readonly src: Signal<string> = computed(() => `assets/angie/angie-${this.type()}.svg`);
+  protected readonly sizePx: Signal<number> = computed(() => PX_SIZE[this.size()]);
 }

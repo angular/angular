@@ -18,13 +18,16 @@ import {
   ElementRef,
   inject,
   input,
+  InputSignal,
   linkedSignal,
   output,
+  OutputEmitterRef,
   Pipe,
   PipeTransform,
   Signal,
   signal,
   viewChild,
+  WritableSignal,
 } from '@angular/core';
 
 import {TabUpdate} from '../../../tab-update/index';
@@ -112,26 +115,32 @@ function framesBoundSignal<T>(source: Signal<ProfilerFrame[]>, defaultValue: T) 
 export class FrameSelectorComponent {
   private readonly tabUpdate = inject(TabUpdate);
 
-  readonly barContainer = viewChild.required<ElementRef>('barContainer');
-  readonly frames = input<ProfilerFrame[]>([]);
+  readonly barContainer: Signal<ElementRef<any>> = viewChild.required<ElementRef>('barContainer');
+  readonly frames: InputSignal<ProfilerFrame[]> = input<ProfilerFrame[]>([]);
 
-  readonly selectFrames = output<{indexes: number[]}>();
+  readonly selectFrames: OutputEmitterRef<{
+    indexes: number[];
+  }> = output<{indexes: number[]}>();
 
-  readonly viewport = viewChild.required<CdkVirtualScrollViewport>(CdkVirtualScrollViewport);
+  readonly viewport: Signal<CdkVirtualScrollViewport> =
+    viewChild.required<CdkVirtualScrollViewport>(CdkVirtualScrollViewport);
 
-  readonly startFrameIndex = framesBoundSignal<number>(this.frames, -1);
-  readonly endFrameIndex = framesBoundSignal<number>(this.frames, -1);
-  readonly selectedFrameIndexes = framesBoundSignal<Set<number>>(this.frames, new Set());
+  readonly startFrameIndex: WritableSignal<number> = framesBoundSignal<number>(this.frames, -1);
+  readonly endFrameIndex: WritableSignal<number> = framesBoundSignal<number>(this.frames, -1);
+  readonly selectedFrameIndexes: WritableSignal<Set<number>> = framesBoundSignal<Set<number>>(
+    this.frames,
+    new Set(),
+  );
 
-  readonly dragScrolling = signal(false);
-  readonly frameCount = computed(() => this.frames().length);
-  readonly disableNextFrameButton = computed(
+  readonly dragScrolling: WritableSignal<boolean> = signal(false);
+  readonly frameCount: Signal<number> = computed(() => this.frames().length);
+  readonly disableNextFrameButton: Signal<boolean> = computed(
     () => this.endFrameIndex() >= this.frameCount() - 1 || this.selectedFrameIndexes().size > 1,
   );
-  readonly disablePreviousFrameButton = computed(
+  readonly disablePreviousFrameButton: Signal<boolean> = computed(
     () => this.startFrameIndex() <= 0 || this.selectedFrameIndexes().size > 1,
   );
-  readonly selectionLabel = computed(() => {
+  readonly selectionLabel: Signal<string> = computed(() => {
     if (this.startFrameIndex() === this.endFrameIndex()) {
       return `${this.startFrameIndex() + 1}`;
     }
@@ -141,13 +150,13 @@ export class FrameSelectorComponent {
 
   private viewportScrollState = {scrollLeft: 0, xCoordinate: 0, isDragScrolling: false};
 
-  readonly itemWidth = ITEM_WIDTH + ITEM_GAP;
+  readonly itemWidth: number = ITEM_WIDTH + ITEM_GAP;
 
   private readonly maxFrameDuration = computed(() =>
     this.frames().reduce((acc: number, frame: ProfilerFrame) => Math.max(acc, frame.duration), 0),
   );
 
-  protected readonly multiplicationFactor = computed(() => {
+  protected readonly multiplicationFactor: Signal<number> = computed(() => {
     const max = this.maxFrameDuration();
     return max > 0 ? parseFloat((MAX_HEIGHT / max).toFixed(2)) : 0;
   });
@@ -156,7 +165,7 @@ export class FrameSelectorComponent {
    * Represents the position of the line that corresponds to 16.6 ms (60 fps) in the
    * frame selector. It is available only if there is a bar/frame that exceeds that time.
    */
-  protected readonly sixtyFpsLineHeightPerc = computed(() => {
+  protected readonly sixtyFpsLineHeightPerc: Signal<number | null> = computed(() => {
     const max = this.maxFrameDuration();
     const frameRate = calculateFrameRate(max);
     if (frameRate >= 60) {

@@ -45,7 +45,7 @@ export class Debouncer {
   }
 
   /** Cancel the currently debounced handler, if not resolved. */
-  cancel() {
+  cancel(): void {
     if (this.handle) {
       clearTimeout(this.handle);
     }

@@ -14,13 +14,18 @@ import {
   effect,
   ElementRef,
   input,
+  InputSignalWithTransform,
+  InputSignal,
   linkedSignal,
   OnDestroy,
   output,
+  OutputRef,
+  OutputEmitterRef,
   QueryList,
   Renderer2,
   untracked,
   ViewChildren,
+  WritableSignal,
 } from '@angular/core';
 import {outputFromObservable} from '@angular/core/rxjs-interop';
 import {Observable, Subject, Subscriber, debounceTime} from 'rxjs';
@@ -113,33 +118,47 @@ import {
   },
 })
 export class SplitComponent implements OnDestroy {
-  readonly directionInput = input<Direction>('horizontal', {alias: 'direction'});
+  readonly directionInput: InputSignal<Direction> = input<Direction>('horizontal', {
+    alias: 'direction',
+  });
   // This allows the direction to be writable from the outside
-  readonly direction = linkedSignal(this.directionInput);
+  readonly direction: WritableSignal<Direction> = linkedSignal(this.directionInput);
 
-  readonly unit = input<Unit>('percent');
+  readonly unit: InputSignal<Unit> = input<Unit>('percent');
 
-  readonly showGutterIcon = input(false, {transform: booleanAttribute});
-  readonly gutterSize = input(11, {transform: (v: unknown) => getInputPositiveNumber(v, 11)});
-  readonly gutterStep = input(1, {transform: (v: unknown) => getInputPositiveNumber(v, 1)});
-  readonly restrictMove = input(false, {transform: booleanAttribute});
-  readonly useTransition = input(false, {transform: booleanAttribute});
-  readonly disabled = input(false, {transform: booleanAttribute});
-  readonly dir = input<'ltr' | 'rtl'>('ltr');
+  readonly showGutterIcon: InputSignalWithTransform<boolean, unknown> = input(false, {
+    transform: booleanAttribute,
+  });
+  readonly gutterSize: InputSignalWithTransform<number, unknown> = input(11, {
+    transform: (v: unknown) => getInputPositiveNumber(v, 11),
+  });
+  readonly gutterStep: InputSignalWithTransform<number, unknown> = input(1, {
+    transform: (v: unknown) => getInputPositiveNumber(v, 1),
+  });
+  readonly restrictMove: InputSignalWithTransform<boolean, unknown> = input(false, {
+    transform: booleanAttribute,
+  });
+  readonly useTransition: InputSignalWithTransform<boolean, unknown> = input(false, {
+    transform: booleanAttribute,
+  });
+  readonly disabled: InputSignalWithTransform<boolean, unknown> = input(false, {
+    transform: booleanAttribute,
+  });
+  readonly dir: InputSignal<'ltr' | 'rtl'> = input<'ltr' | 'rtl'>('ltr');
 
-  readonly gutterDblClickDuration = input(0, {
+  readonly gutterDblClickDuration: InputSignalWithTransform<number, unknown> = input(0, {
     transform: (v: unknown) => getInputPositiveNumber(v, 0),
   });
 
   ////
 
-  readonly dragStart = output<IOutputData>();
-  readonly dragEnd = output<IOutputData>();
-  readonly gutterClick = output<IOutputData>();
-  readonly gutterDblClick = output<IOutputData>();
+  readonly dragStart: OutputEmitterRef<IOutputData> = output<IOutputData>();
+  readonly dragEnd: OutputEmitterRef<IOutputData> = output<IOutputData>();
+  readonly gutterClick: OutputEmitterRef<IOutputData> = output<IOutputData>();
+  readonly gutterDblClick: OutputEmitterRef<IOutputData> = output<IOutputData>();
 
   private transitionEndSubscriber: Subscriber<IOutputAreaSizes> | null = null;
-  transitionEnd = outputFromObservable<IOutputAreaSizes>(
+  transitionEnd: OutputRef<IOutputAreaSizes> = outputFromObservable<IOutputAreaSizes>(
     new Observable((subscriber) => (this.transitionEndSubscriber = subscriber)).pipe(
       debounceTime<any>(20),
     ),

@@ -24,7 +24,7 @@ export interface BargraphNode {
 }
 
 export class BarGraphFormatter extends RecordFormatter<BargraphNode[]> {
-  cache = new WeakMap();
+  cache: WeakMap<object, any> = new WeakMap();
 
   override formatFrame(frame: ProfilerFrame): BargraphNode[] {
     if (this.cache.has(frame)) {

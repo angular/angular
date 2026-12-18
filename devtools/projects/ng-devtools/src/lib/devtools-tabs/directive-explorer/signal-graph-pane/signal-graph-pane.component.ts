@@ -12,11 +12,16 @@ import {
   DestroyRef,
   inject,
   input,
+  InputSignal,
   linkedSignal,
   output,
+  OutputEmitterRef,
   resource,
+  Signal,
+  ResourceRef,
   signal,
   viewChild,
+  WritableSignal,
 } from '@angular/core';
 import {MatSnackBar} from '@angular/material/snack-bar';
 
@@ -46,21 +51,23 @@ type SelectedNodeSource = {
   imports: [SignalsVisualizerComponent, SignalDetailsComponent, SignalVizPaneWrapperComponent],
 })
 export class SignalGraphPaneComponent {
-  protected readonly visualizer = viewChild.required<SignalsVisualizerComponent>('visualizer');
+  protected readonly visualizer: Signal<SignalsVisualizerComponent> =
+    viewChild.required<SignalsVisualizerComponent>('visualizer');
 
-  protected readonly signalGraph = inject(SignalGraphManager);
+  protected readonly signalGraph: SignalGraphManager = inject(SignalGraphManager);
   private readonly appOperations = inject(ApplicationOperations);
   private readonly frameManager = inject(FrameManager);
   private readonly snackBar = inject(MatSnackBar);
   private readonly supportedApis = inject(SUPPORTED_APIS);
   private readonly destroyRef = inject(DestroyRef);
 
-  protected readonly elementName = input<string>();
-  protected readonly expanded = input<boolean>(false);
-  protected readonly close = output<void>();
-  protected readonly expand = output<boolean>();
+  protected readonly elementName: InputSignal<string | undefined> = input<string>();
+  protected readonly expanded: InputSignal<boolean> = input<boolean>(false);
+  protected readonly close: OutputEmitterRef<void> = output<void>();
+  protected readonly expand: OutputEmitterRef<boolean> = output<boolean>();
 
-  protected readonly showTransitiveDeps = output<SignalTransitiveDepsEvent>();
+  protected readonly showTransitiveDeps: OutputEmitterRef<SignalTransitiveDepsEvent> =
+    output<SignalTransitiveDepsEvent>();
 
   constructor() {
     const unsubscribe = this.appOperations.onSignalBreakpointsCleared?.(() => {
@@ -73,7 +80,9 @@ export class SignalGraphPaneComponent {
 
   // Source for selected node ID.
   // Use only for triggering behavior dependent on external node ID changes.
-  protected readonly externallySelectedNodeId = input<{id: string} | null>(null);
+  protected readonly externallySelectedNodeId: InputSignal<{
+    id: string;
+  } | null> = input<{id: string} | null>(null);
 
   private readonly selectedNodeSource = computed<SelectedNodeSource>(() => ({
     element: this.signalGraph.element(),
@@ -83,7 +92,10 @@ export class SignalGraphPaneComponent {
   // Use a single source of truth for the selected node ID.
   // The selected node ID computation is triggered either
   // by an element (graph) change or externally selected node ID change.
-  protected readonly selectedNodeId = linkedSignal<SelectedNodeSource, string | null>({
+  protected readonly selectedNodeId: WritableSignal<string | null> = linkedSignal<
+    SelectedNodeSource,
+    string | null
+  >({
     source: this.selectedNodeSource,
     computation: (source, prev) => {
       // If the element changes, this means we have a new graph => reset
@@ -96,7 +108,7 @@ export class SignalGraphPaneComponent {
     },
   });
 
-  protected selectedNode = computed(() => {
+  protected selectedNode: Signal<DevtoolsSignalGraphNode | undefined> = computed(() => {
     const signalGraph = this.signalGraph.graph();
     if (!signalGraph) {
       return undefined;
@@ -108,11 +120,13 @@ export class SignalGraphPaneComponent {
     return signalGraph.nodes.find((node) => node.id === selectedNodeId);
   });
 
-  protected readonly sigDetailsAvailableActions = computed<Partial<AvailableActions>>(() => ({
+  protected readonly sigDetailsAvailableActions: Signal<Partial<AvailableActions>> = computed<
+    Partial<AvailableActions>
+  >(() => ({
     showTransitiveDeps: this.supportedApis().transitiveSignalDepsInspection,
   }));
 
-  protected readonly paneTitle = computed(() => {
+  protected readonly paneTitle: Signal<string> = computed(() => {
     const elementName = this.elementName();
 
     if (elementName && this.expanded()) {
@@ -122,10 +136,10 @@ export class SignalGraphPaneComponent {
     return '';
   });
 
-  protected readonly detailsVisible = signal(false);
+  protected readonly detailsVisible: WritableSignal<boolean> = signal(false);
 
   // Track active breakpoints for the currently inspected component graph.
-  protected readonly activeBreakpoints = resource({
+  protected readonly activeBreakpoints: ResourceRef<Set<string>> = resource({
     params: () => {
       const element = this.signalGraph.element();
       const frame = this.frameManager.selectedFrame();
@@ -152,14 +166,14 @@ export class SignalGraphPaneComponent {
     return this.activeBreakpoints.value()?.has(node.id) ?? false;
   }
 
-  protected empty = computed(() => !(this.signalGraph.graph()?.nodes.length! > 0));
+  protected empty: Signal<boolean> = computed(() => !(this.signalGraph.graph()?.nodes.length! > 0));
 
-  onNodeClick(node: DevtoolsSignalGraphNode) {
+  onNodeClick(node: DevtoolsSignalGraphNode): void {
     this.selectedNodeId.set(node.id);
     this.detailsVisible.set(true);
   }
 
-  gotoSource(node: DevtoolsSignalGraphNode) {
+  gotoSource(node: DevtoolsSignalGraphNode): void {
     const frame = this.frameManager.selectedFrame();
     if (!frame) {
       console.warn('[Angular DevTools]: No frame selected for signal operation.');
@@ -174,7 +188,7 @@ export class SignalGraphPaneComponent {
     );
   }
 
-  async setBreakpoint(node: DevtoolsSignalGraphNode) {
+  async setBreakpoint(node: DevtoolsSignalGraphNode): Promise<void> {
     const frame = this.frameManager.selectedFrame();
     if (!frame) {
       console.warn('[Angular DevTools]: No frame selected for signal operation.');
@@ -198,7 +212,7 @@ export class SignalGraphPaneComponent {
     }
   }
 
-  async removeBreakpoint(node: DevtoolsSignalGraphNode) {
+  async removeBreakpoint(node: DevtoolsSignalGraphNode): Promise<void> {
     const frame = this.frameManager.selectedFrame();
     if (!frame) {
       console.warn('[Angular DevTools]: No frame selected for signal operation.');
@@ -226,11 +240,17 @@ export class SignalGraphPaneComponent {
     }
   }
 
-  expandCluster(clusterId: string) {
+  expandCluster(clusterId: string): void {
     this.visualizer().expandCluster(clusterId);
   }
 
-  highlightDeps({node, direction}: {node: DevtoolsSignalGraphNode; direction: 'up' | 'down'}) {
+  highlightDeps({
+    node,
+    direction,
+  }: {
+    node: DevtoolsSignalGraphNode;
+    direction: 'up' | 'down';
+  }): void {
     this.visualizer().highlightDependencies(node, direction);
   }
 }

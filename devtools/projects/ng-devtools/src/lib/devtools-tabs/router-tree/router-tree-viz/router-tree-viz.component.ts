@@ -6,7 +6,17 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {afterRenderEffect, Component, computed, input, output, viewChild} from '@angular/core';
+import {
+  afterRenderEffect,
+  Component,
+  computed,
+  input,
+  InputSignal,
+  output,
+  Signal,
+  OutputEmitterRef,
+  viewChild,
+} from '@angular/core';
 import {Route} from '../../../../../../protocol';
 
 import {SvgD3Node, TreeVisualizerConfig} from '../../../shared/tree-visualizer/tree-visualizer';
@@ -29,23 +39,26 @@ const NODE_SNAP_SCALE = 0.6;
 export class RouterTreeVizComponent {
   private readonly routerTree = viewChild<RouterTreeVisualizer>('routerTree');
 
-  protected readonly routes = input.required<Route[]>();
-  protected readonly currentMatchedRoute = input.required<Route | null>();
-  protected readonly showFullPath = input<boolean>(false);
-  protected readonly routeSelect = output<Route>();
+  protected readonly routes: InputSignal<Route[]> = input.required<Route[]>();
+  protected readonly currentMatchedRoute: InputSignal<Route | null> =
+    input.required<Route | null>();
+  protected readonly showFullPath: InputSignal<boolean> = input<boolean>(false);
+  protected readonly routeSelect: OutputEmitterRef<Route> = output<Route>();
 
   protected readonly routerTreeConfig: Partial<TreeVisualizerConfig<RouterTreeNode>> = {
     nodeSeparation: () => 1,
     d3NodeModifier: (n) => this.d3NodeModifier(n),
   };
 
-  protected readonly d3RootNode = computed<RouterTreeNode | null>(() => {
-    const routes = this.routes();
-    if (routes.length) {
-      return transformRoutesIntoVisTree(routes[0], this.showFullPath());
-    }
-    return null;
-  });
+  protected readonly d3RootNode: Signal<RouterTreeNode | null> = computed<RouterTreeNode | null>(
+    () => {
+      const routes = this.routes();
+      if (routes.length) {
+        return transformRoutesIntoVisTree(routes[0], this.showFullPath());
+      }
+      return null;
+    },
+  );
 
   constructor() {
     afterRenderEffect({
@@ -59,13 +72,13 @@ export class RouterTreeVizComponent {
     });
   }
 
-  onRouterTreeRender({initial}: {initial: boolean}) {
+  onRouterTreeRender({initial}: {initial: boolean}): void {
     if (initial) {
       this.routerTree()?.snapToRoot(NODE_SNAP_SCALE);
     }
   }
 
-  nodeClick(node: RouterTreeD3Node) {
+  nodeClick(node: RouterTreeD3Node): void {
     this.routeSelect.emit(node.data.original);
     this.routerTree()?.snapToNode(node.data, 0.7);
   }

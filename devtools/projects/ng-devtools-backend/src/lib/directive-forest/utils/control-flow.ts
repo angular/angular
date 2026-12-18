@@ -27,7 +27,7 @@ const ELEMENT_NAME_MAP: {[key in ControlFlowBlockType]: string} = {
   [ControlFlowBlockType.For]: '@for',
 };
 
-export function isControlFlowBlock(node: Node, iterator: ControlFlowBlocksIterator) {
+export function isControlFlowBlock(node: Node, iterator: ControlFlowBlocksIterator): boolean {
   const currentBlock = iterator.currentBlock;
   // Handles the case where the @defer is still unresolved but doesn't
   // have a placeholder, for instance, by which children we mark
@@ -98,7 +98,7 @@ export class ControlFlowBlocksIterator<
     this.blocks = blocks;
   }
 
-  advance() {
+  advance(): void {
     this.currentIndex++;
   }
 
@@ -107,7 +107,7 @@ export class ControlFlowBlocksIterator<
   }
 }
 
-export function blocksFilter(block: ControlFlowBlockInternal, config: DevtoolsConfig) {
+export function blocksFilter(block: ControlFlowBlockInternal, config: DevtoolsConfig): boolean {
   if (!config.forBlocks && block.type === ControlFlowBlockTypeInternal.For) {
     return false;
   }

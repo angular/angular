@@ -27,7 +27,19 @@ export default async function createConfig({
 }: {
   enableLinker: boolean;
   optimize: boolean;
-}) {
+}): Promise<{
+  resolveExtensions: string[];
+  // This ensures that we prioritize ES2020. RxJS would otherwise use the ESM5 output.
+  mainFields: string[];
+  // `tslib` sets the `module` condition to resolve to ESM.
+  conditions: string[];
+  define:
+    | {
+        [key: string]: string;
+      }
+    | undefined;
+  plugins: any[];
+}> {
   return {
     resolveExtensions: ['.mjs', '.js'],
     // This ensures that we prioritize ES2020. RxJS would otherwise use the ESM5 output.

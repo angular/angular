@@ -8,7 +8,10 @@
 
 import {InjectionToken} from '@angular/core';
 
-export const LOCAL_STORAGE = new InjectionToken<typeof localStorage>('LOCAL_STORAGE', {
-  providedIn: 'root',
-  factory: () => localStorage,
-});
+export const LOCAL_STORAGE: InjectionToken<Storage> = new InjectionToken<typeof localStorage>(
+  'LOCAL_STORAGE',
+  {
+    providedIn: 'root',
+    factory: () => localStorage,
+  },
+);

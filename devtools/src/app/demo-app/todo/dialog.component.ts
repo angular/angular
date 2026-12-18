@@ -38,8 +38,9 @@ export interface DialogData {
   ],
 })
 export class DialogComponent {
-  public dialogRef = inject<MatDialogRef<DialogComponent>>(MatDialogRef);
-  public data = inject<DialogData>(MAT_DIALOG_DATA);
+  public dialogRef: MatDialogRef<DialogComponent> =
+    inject<MatDialogRef<DialogComponent>>(MatDialogRef);
+  public data: DialogData = inject<DialogData>(MAT_DIALOG_DATA);
 
   onNoClick(): void {
     this.dialogRef.close();

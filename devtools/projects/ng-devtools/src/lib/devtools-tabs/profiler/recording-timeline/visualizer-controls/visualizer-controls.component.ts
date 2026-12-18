@@ -6,7 +6,7 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {Component, input, model} from '@angular/core';
+import {Component, input, InputSignal, model, ModelSignal} from '@angular/core';
 import {DecimalPipe} from '@angular/common';
 import {MatIcon} from '@angular/material/icon';
 import {MatTooltip} from '@angular/material/tooltip';
@@ -30,16 +30,21 @@ const VIS_INFO: {[key in VisualizationMode]: string} = {
   imports: [DecimalPipe, MatIcon, MatTooltip],
 })
 export class VisualizerControlsComponent {
-  protected readonly record = input.required<ProfilerFrame>();
-  protected readonly frameRate = input.required<number>();
+  protected readonly record: InputSignal<ProfilerFrame> = input.required<ProfilerFrame>();
+  protected readonly frameRate: InputSignal<number> = input.required<number>();
 
-  protected readonly visualizationMode = model.required<VisualizationMode>();
-  protected readonly changeDetection = model.required<boolean>();
+  protected readonly visualizationMode: ModelSignal<VisualizationMode> =
+    model.required<VisualizationMode>();
+  protected readonly changeDetection: ModelSignal<boolean> = model.required<boolean>();
 
-  protected readonly VisMode = VisualizationMode;
-  protected readonly VIS_INFO = VIS_INFO;
+  protected readonly VisMode: typeof VisualizationMode = VisualizationMode;
+  protected readonly VIS_INFO: {
+    0: string;
+    1: string;
+    2: string;
+  } = VIS_INFO;
 
-  protected onVisualizationChange(value: string) {
+  protected onVisualizationChange(value: string): void {
     const selected = parseInt(value, 10);
     this.visualizationMode.set(selected);
   }

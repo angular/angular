@@ -16,11 +16,15 @@ import {
   inject,
   Injector,
   input,
+  InputSignal,
   output,
+  OutputEmitterRef,
   runInInjectionContext,
+  Signal,
   signal,
   untracked,
   viewChild,
+  WritableSignal,
 } from '@angular/core';
 import {MatIcon} from '@angular/material/icon';
 import {MatTooltip} from '@angular/material/tooltip';
@@ -36,7 +40,7 @@ import {
 import {DependenciesHighlightEvent, SignalsGraphVisualizer} from './signals-visualizer';
 import {ElementPosition} from '../../../../../protocol';
 import {ButtonComponent} from '../button/button.component';
-import {FilterComponent, FilterFn} from '../filter/filter.component';
+import {FilterComponent, FilterFn, FilterFnGenerator} from '../filter/filter.component';
 import {
   signalNodeFilterFnGenerator,
   SignalNodeFilterSource,
@@ -51,35 +55,43 @@ const FILTER_INFO_TOOLTIP = 'You can filter signals by type via `type:signal|com
   imports: [ButtonComponent, MatIcon, MatTooltip, FilterComponent],
 })
 export class SignalsVisualizerComponent {
-  protected readonly svgHost = viewChild.required<ElementRef>('host');
+  protected readonly svgHost: Signal<ElementRef<any>> = viewChild.required<ElementRef>('host');
 
   private signalsVisualizer?: SignalsGraphVisualizer;
 
   /** Graph to render. */
-  protected readonly graph = input.required<DevtoolsSignalGraph | null>();
+  protected readonly graph: InputSignal<DevtoolsSignalGraph | null> =
+    input.required<DevtoolsSignalGraph | null>();
 
   /** Selected node. */
-  protected readonly selectedNodeId = input.required<string | null>();
+  protected readonly selectedNodeId: InputSignal<string | null> = input.required<string | null>();
 
   /** Should be set in conjuction with `selectedNodeId`. Snaps to/focuses the selected node. */
-  protected readonly focusedSelectedNodeId = input<string | null>(null);
+  protected readonly focusedSelectedNodeId: InputSignal<string | null> = input<string | null>(null);
 
   /**
    * Provide for a graceful transition between signal graphs of different elements.
    * It's required for differentiating between a graph update and a new graph.
    */
-  protected readonly element = input<ElementPosition | undefined>();
+  protected readonly element: InputSignal<ElementPosition | undefined> = input<
+    ElementPosition | undefined
+  >();
 
-  protected readonly nodeClick = output<DevtoolsSignalGraphNode>();
-  protected readonly clusterCollapse = output<void>();
-  protected readonly searchedNodeFound = output<void>();
+  protected readonly nodeClick: OutputEmitterRef<DevtoolsSignalGraphNode> =
+    output<DevtoolsSignalGraphNode>();
+  protected readonly clusterCollapse: OutputEmitterRef<void> = output<void>();
+  protected readonly searchedNodeFound: OutputEmitterRef<void> = output<void>();
 
-  protected readonly searchExpanded = signal<boolean>(false);
-  protected readonly currentSearchMatchIdx = signal<number>(-1);
-  protected readonly searchMatches = signal<string[]>([]); // Node IDs
-  protected readonly highlightedNodeLabel = signal<string | null>(null);
+  protected readonly searchExpanded: WritableSignal<boolean> = signal<boolean>(false);
+  protected readonly currentSearchMatchIdx: WritableSignal<number> = signal<number>(-1);
+  protected readonly searchMatches: WritableSignal<string[]> = signal<string[]>([]); // Node IDs
+  protected readonly highlightedNodeLabel: WritableSignal<string | null> = signal<string | null>(
+    null,
+  );
   private readonly expandedClustersIds = signal<Set<string>>(new Set());
-  protected readonly expandedClusters = computed<DevtoolsSignalGraphCluster[]>(() => {
+  protected readonly expandedClusters: Signal<DevtoolsSignalGraphCluster[]> = computed<
+    DevtoolsSignalGraphCluster[]
+  >(() => {
     const clusterIds = this.expandedClustersIds();
     const graph = untracked(this.graph);
     if (!clusterIds || !graph) {
@@ -88,8 +100,10 @@ export class SignalsVisualizerComponent {
     return Array.from(clusterIds).map((id) => graph.clusters[id]);
   });
 
-  protected readonly filterGenerator = signalNodeFilterFnGenerator;
-  protected readonly FILTER_INFO_TOOLTIP = FILTER_INFO_TOOLTIP;
+  protected readonly filterGenerator: FilterFnGenerator<SignalNodeFilterSource> =
+    signalNodeFilterFnGenerator;
+  protected readonly FILTER_INFO_TOOLTIP: 'You can filter signals by type via `type:signal|computed|effect|...`.' =
+    FILTER_INFO_TOOLTIP;
 
   constructor() {
     const injector = inject(Injector);
@@ -157,19 +171,19 @@ export class SignalsVisualizerComponent {
     });
   }
 
-  expandCluster(id: string) {
+  expandCluster(id: string): void {
     this.signalsVisualizer?.setClusterState(id, true);
   }
 
-  highlightDependencies(node: DevtoolsSignalGraphNode, direction: 'up' | 'down') {
+  highlightDependencies(node: DevtoolsSignalGraphNode, direction: 'up' | 'down'): void {
     this.signalsVisualizer?.highlightDependencies(node, direction);
   }
 
-  unhighlightDependencies() {
+  unhighlightDependencies(): void {
     this.signalsVisualizer?.unhighlightDependencies();
   }
 
-  protected collapseCluster(id: string) {
+  protected collapseCluster(id: string): void {
     this.signalsVisualizer?.setClusterState(id, false);
   }
 
@@ -219,7 +233,7 @@ export class SignalsVisualizerComponent {
     }
   }
 
-  navigateMatchedNode(dir: 'next' | 'prev') {
+  navigateMatchedNode(dir: 'next' | 'prev'): void {
     const dirIdx = dir === 'next' ? 1 : -1;
     const matchedNodes = this.searchMatches();
 

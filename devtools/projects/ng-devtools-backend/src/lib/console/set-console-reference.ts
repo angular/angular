@@ -21,7 +21,7 @@ const CAPACITY = 5;
 
 const nodesForConsoleReference: ConsoleReferenceNode[] = [];
 
-export const setConsoleReference = (referenceNode: ConsoleReferenceNode) => {
+export const setConsoleReference = (referenceNode: ConsoleReferenceNode): void => {
   if (referenceNode.node === null) {
     return;
   }

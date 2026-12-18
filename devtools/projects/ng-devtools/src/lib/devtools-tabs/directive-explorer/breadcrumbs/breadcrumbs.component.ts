@@ -6,7 +6,17 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {afterRenderEffect, Component, input, output, untracked, viewChild} from '@angular/core';
+import {
+  afterRenderEffect,
+  Component,
+  input,
+  InputSignal,
+  output,
+  Signal,
+  OutputEmitterRef,
+  untracked,
+  viewChild,
+} from '@angular/core';
 
 import {FlatNode} from '../directive-forest/component-data-source';
 import {HorizontalScrollerComponent} from '../../../shared/horizontal-scroller/horizontal-scroller.component';
@@ -18,12 +28,13 @@ import {HorizontalScrollerComponent} from '../../../shared/horizontal-scroller/h
   imports: [HorizontalScrollerComponent],
 })
 export class BreadcrumbsComponent {
-  protected readonly scoller = viewChild<HorizontalScrollerComponent>('scroller');
+  protected readonly scoller: Signal<HorizontalScrollerComponent | undefined> =
+    viewChild<HorizontalScrollerComponent>('scroller');
 
-  protected readonly parents = input.required<FlatNode[]>();
-  protected readonly handleSelect = output<FlatNode>();
-  protected readonly mouseOverNode = output<FlatNode>();
-  protected readonly mouseLeaveNode = output<FlatNode>();
+  protected readonly parents: InputSignal<FlatNode[]> = input.required<FlatNode[]>();
+  protected readonly handleSelect: OutputEmitterRef<FlatNode> = output<FlatNode>();
+  protected readonly mouseOverNode: OutputEmitterRef<FlatNode> = output<FlatNode>();
+  protected readonly mouseLeaveNode: OutputEmitterRef<FlatNode> = output<FlatNode>();
 
   constructor() {
     afterRenderEffect({

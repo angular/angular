@@ -15,14 +15,14 @@
  */
 const DEEP_LINK_SCHEME = 'angular-devtools';
 
-const theme = chrome.devtools.panels.themeName;
+const theme: chrome.devtools.panels.Theme = chrome.devtools.panels.themeName;
 
 chrome.storage.local.get('isGoogler', (res) => {
   const isGoogler = res['isGoogler'] === true;
   createDevToolsPanel(isGoogler ? 'Angular & Wiz' : 'Angular');
 });
 
-function createDevToolsPanel(title: string) {
+function createDevToolsPanel(title: string): void {
   chrome.devtools.panels.create(
     title,
     // Firefox specifically displays the icon in the tab.

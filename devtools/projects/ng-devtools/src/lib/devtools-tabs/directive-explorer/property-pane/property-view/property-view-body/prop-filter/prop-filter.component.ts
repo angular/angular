@@ -6,7 +6,17 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {afterRenderEffect, Component, ElementRef, input, output, viewChild} from '@angular/core';
+import {
+  afterRenderEffect,
+  Component,
+  ElementRef,
+  input,
+  InputSignal,
+  output,
+  Signal,
+  OutputEmitterRef,
+  viewChild,
+} from '@angular/core';
 import {MatIcon} from '@angular/material/icon';
 import {ButtonComponent} from '../../../../../../shared/button/button.component';
 
@@ -17,9 +27,10 @@ import {ButtonComponent} from '../../../../../../shared/button/button.component'
   imports: [MatIcon, ButtonComponent],
 })
 export class PropFilterComponent {
-  protected readonly filterInput = viewChild<ElementRef>('filterInput');
-  protected readonly filterText = input.required<string>();
-  protected readonly filter = output<string>();
+  protected readonly filterInput: Signal<ElementRef<any> | undefined> =
+    viewChild<ElementRef>('filterInput');
+  protected readonly filterText: InputSignal<string> = input.required<string>();
+  protected readonly filter: OutputEmitterRef<string> = output<string>();
 
   constructor() {
     afterRenderEffect({
@@ -27,7 +38,7 @@ export class PropFilterComponent {
     });
   }
 
-  protected clearFilter() {
+  protected clearFilter(): void {
     this.filter.emit('');
     (this.filterInput()?.nativeElement as HTMLInputElement).value = '';
   }

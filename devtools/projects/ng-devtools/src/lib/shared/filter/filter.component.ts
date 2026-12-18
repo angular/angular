@@ -14,7 +14,10 @@ import {
   ElementRef,
   inject,
   input,
+  InputSignal,
   output,
+  Signal,
+  OutputEmitterRef,
   signal,
   viewChild,
 } from '@angular/core';
@@ -82,44 +85,45 @@ const MAT_ICON: {[key in IconType]: string | null} = {
   imports: [MatIcon, MatTooltip],
 })
 export class FilterComponent {
-  protected readonly input = viewChild.required<ElementRef>('input');
+  protected readonly input: Signal<ElementRef<any>> = viewChild.required<ElementRef>('input');
 
   /** Filter event emitted on input typing. Responds with a `FilterFn`. */
-  readonly filter = output<FilterFn<unknown>>();
+  readonly filter: OutputEmitterRef<FilterFn<unknown>> = output<FilterFn<unknown>>();
 
   /** Emitted when the next match is requested. */
-  readonly nextMatched = output<void>();
+  readonly nextMatched: OutputEmitterRef<void> = output<void>();
 
   /** Emitted when the previous match is requested. */
-  readonly prevMatched = output<void>();
+  readonly prevMatched: OutputEmitterRef<void> = output<void>();
 
   /** Total number of matches that resulted from the current filtering. */
-  readonly matchesCount = input(0);
+  readonly matchesCount: InputSignal<number> = input(0);
 
   /** Current match index relative to the matches array. */
-  readonly currentMatch = input(0);
+  readonly currentMatch: InputSignal<number> = input(0);
 
   /** Filter input debounce. */
-  readonly debounce = input(0);
+  readonly debounce: InputSignal<number> = input(0);
 
   /** Filter input placeholder. */
-  readonly placeholder = input('Search');
+  readonly placeholder: InputSignal<string> = input('Search');
 
   /** Select between a magnifier, a filter or no icon. Default: `magnifier` */
-  readonly iconType = input<IconType>('magnifier');
+  readonly iconType: InputSignal<IconType> = input<IconType>('magnifier');
 
   /** Hide the matches count and nav controls from the input. */
-  readonly hideMatchesCount = input<boolean>(false);
+  readonly hideMatchesCount: InputSignal<boolean> = input<boolean>(false);
 
   /**
    * `FilterFn` generator. Use when you want to introduce instance-specific
    * filtering logic and syntax. Default: generic string matching.
    */
-  readonly filterFnGenerator = input<FilterFnGenerator<any>>(genericSearchGenerator);
+  readonly filterFnGenerator: InputSignal<FilterFnGenerator<any>> =
+    input<FilterFnGenerator<any>>(genericSearchGenerator);
 
-  readonly hasFilterText = computed<boolean>(() => !!this.filterText().length);
+  readonly hasFilterText: Signal<boolean> = computed<boolean>(() => !!this.filterText().length);
 
-  readonly matIcon = computed(() => MAT_ICON[this.iconType()]);
+  readonly matIcon: Signal<string | null> = computed(() => MAT_ICON[this.iconType()]);
 
   private searchDebouncer = new Debouncer();
   private readonly filterText = signal<string>('');

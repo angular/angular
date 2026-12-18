@@ -6,7 +6,7 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {Component, input, output} from '@angular/core';
+import {Component, input, InputSignal, output, OutputEmitterRef} from '@angular/core';
 import {MatIcon} from '@angular/material/icon';
 import {ButtonComponent} from '../../../shared/button/button.component';
 import {AngieComponent} from '../../../shared/angie/angie.component';
@@ -21,9 +21,9 @@ import {AngieComponent} from '../../../shared/angie/angie.component';
   },
 })
 export class SignalVizPaneWrapperComponent {
-  protected readonly title = input<string>();
-  protected readonly expanded = input<boolean>(false);
-  protected readonly empty = input<boolean>(false);
-  protected readonly close = output<void>();
-  protected readonly expand = output<boolean>();
+  protected readonly title: InputSignal<string | undefined> = input<string>();
+  protected readonly expanded: InputSignal<boolean> = input<boolean>(false);
+  protected readonly empty: InputSignal<boolean> = input<boolean>(false);
+  protected readonly close: OutputEmitterRef<void> = output<void>();
+  protected readonly expand: OutputEmitterRef<boolean> = output<boolean>();
 }

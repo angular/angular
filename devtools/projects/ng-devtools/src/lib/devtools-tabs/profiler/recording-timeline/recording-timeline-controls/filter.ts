@@ -135,7 +135,7 @@ export const parseFilter = (query: string): QueryAST[] => {
 
 export const createFilter = (query: string) => {
   const queries = parseFilter(query);
-  return (frame: ProfilerFrame) => {
+  return (frame: ProfilerFrame): boolean => {
     return queries.every(([predicate, queryName, args]) => {
       const currentQuery = queryMap[queryName];
       if (!currentQuery) {

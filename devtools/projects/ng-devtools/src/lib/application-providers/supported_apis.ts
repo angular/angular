@@ -18,31 +18,32 @@ export interface SupportedApisSignal {
   init: (supportedApis: SupportedApis) => void;
 }
 
-export const SUPPORTED_APIS = new InjectionToken<SupportedApisSignal>('SUPPORTED_APIS', {
-  providedIn: 'root',
-  factory: () => {
-    let isSet = false;
-    const apis = signal<SupportedApis>({
-      profiler: false,
-      dependencyInjection: false,
-      routes: false,
-      signals: false,
-      transferState: false,
-      signalPropertiesInspection: false,
-      signalWatch: false,
-      transitiveSignalDepsInspection: false,
-    });
-    const apisReadonlySignal = apis.asReadonly();
+export const SUPPORTED_APIS: InjectionToken<SupportedApisSignal> =
+  new InjectionToken<SupportedApisSignal>('SUPPORTED_APIS', {
+    providedIn: 'root',
+    factory: () => {
+      let isSet = false;
+      const apis = signal<SupportedApis>({
+        profiler: false,
+        dependencyInjection: false,
+        routes: false,
+        signals: false,
+        transferState: false,
+        signalPropertiesInspection: false,
+        signalWatch: false,
+        transitiveSignalDepsInspection: false,
+      });
+      const apisReadonlySignal = apis.asReadonly();
 
-    const readonlyApis = () => apisReadonlySignal();
-    readonlyApis.init = (supportedApis: SupportedApis) => {
-      if (isSet) {
-        throw new Error('Supported APIs signal is already set.');
-      }
-      apis.set(supportedApis);
-      isSet = true;
-    };
+      const readonlyApis = () => apisReadonlySignal();
+      readonlyApis.init = (supportedApis: SupportedApis) => {
+        if (isSet) {
+          throw new Error('Supported APIs signal is already set.');
+        }
+        apis.set(supportedApis);
+        isSet = true;
+      };
 
-    return readonlyApis;
-  },
-});
+      return readonlyApis;
+    },
+  });

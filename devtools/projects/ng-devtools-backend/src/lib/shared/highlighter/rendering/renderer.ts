@@ -53,7 +53,7 @@ export class Renderer {
     return window.devicePixelRatio ?? 1;
   }
 
-  renderHighlight(highlight: Highlight) {
+  renderHighlight(highlight: Highlight): void {
     const targetEl = highlight.targetElement.deref();
     if (!targetEl) {
       this.removeHighlight(highlight);
@@ -103,13 +103,13 @@ export class Renderer {
     this.render();
   }
 
-  removeHighlight(highlight: Highlight) {
+  removeHighlight(highlight: Highlight): void {
     this.cleanHighlight(highlight);
 
     this.render();
   }
 
-  destroy() {
+  destroy(): void {
     if (this.lastFrame) {
       cancelAnimationFrame(this.lastFrame);
     }
@@ -298,7 +298,7 @@ export class Renderer {
 let renderer: Renderer;
 
 /** Get renderer instance. */
-export function getRenderer() {
+export function getRenderer(): Renderer {
   if (!renderer) {
     renderer = new Renderer();
   }

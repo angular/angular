@@ -8,7 +8,7 @@
 
 /// <reference types="chrome"/>
 
-import {Injectable, inject, signal, computed} from '@angular/core';
+import {Injectable, inject, signal, computed, Signal} from '@angular/core';
 import {Events, MessageBus} from '../../../../protocol';
 
 import {Frame, TOP_LEVEL_FRAME_ID} from '../application-environment';
@@ -21,9 +21,9 @@ export class FrameManager {
   private frameUrlToFrameIds = new Map<string, Set<number>>();
   private messageBus = inject<MessageBus<Events>>(MessageBus);
 
-  readonly frames = computed(() => Array.from(this.framesMap().values()));
+  readonly frames: Signal<Frame[]> = computed(() => Array.from(this.framesMap().values()));
 
-  readonly selectedFrame = computed(() => {
+  readonly selectedFrame: Signal<Frame | null> = computed(() => {
     const selectedFrameId = this.selectedFrameId();
     if (selectedFrameId === null) {
       return null;
@@ -32,15 +32,15 @@ export class FrameManager {
     return this.framesMap().get(selectedFrameId) ?? null;
   });
 
-  readonly topLevelFrameIsActive = computed(() => {
+  readonly topLevelFrameIsActive: Signal<boolean> = computed(() => {
     return this.selectedFrameId() === TOP_LEVEL_FRAME_ID;
   });
 
-  readonly activeFrameHasUniqueUrl = computed(() => {
+  readonly activeFrameHasUniqueUrl: Signal<boolean> = computed(() => {
     return this.frameHasUniqueUrl(this.selectedFrame());
   });
 
-  static initialize(inspectedWindowTabIdTestOnly?: number | null) {
+  static initialize(inspectedWindowTabIdTestOnly?: number | null): FrameManager {
     const manager = new FrameManager();
     manager.initialize(inspectedWindowTabIdTestOnly);
     return manager;

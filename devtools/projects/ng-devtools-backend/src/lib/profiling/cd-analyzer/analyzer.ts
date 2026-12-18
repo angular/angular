@@ -162,14 +162,14 @@ export class CdAnalyzerImpl implements CdAnalyzer {
     this.profiler.subscribe(this.profilerConfig);
   }
 
-  destroy() {
+  destroy(): void {
     this.profiler.unsubscribe(this.profilerConfig);
   }
 
   onCycle(listener: CdDataListener) {
     this.listeners.push(listener);
 
-    return () => {
+    return (): void => {
       const idx = this.listeners.findIndex((l) => l === listener);
       if (idx > -1) {
         this.listeners.splice(idx, 1);

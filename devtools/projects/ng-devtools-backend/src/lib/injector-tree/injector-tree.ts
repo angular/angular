@@ -36,9 +36,15 @@ const INTERNAL_TOKENS = [
   'Injector',
 ];
 
-export const injectorToId = new WeakMap<Injector | HTMLElement, string>();
-export const nodeInjectorToResolutionPath = new WeakMap<HTMLElement, SerializedInjector[]>();
-export const idToInjector = new Map<string, WeakRef<Injector>>();
+export const injectorToId: WeakMap<Injector | HTMLElement, string> = new WeakMap<
+  Injector | HTMLElement,
+  string
+>();
+export const nodeInjectorToResolutionPath: WeakMap<HTMLElement, SerializedInjector[]> = new WeakMap<
+  HTMLElement,
+  SerializedInjector[]
+>();
+export const idToInjector: Map<string, WeakRef<Injector>> = new Map<string, WeakRef<Injector>>();
 const injectorFinalizer = new FinalizationRegistry<string>((id) => {
   idToInjector.delete(id);
 });
@@ -71,7 +77,7 @@ export function getInjectorFromElementNode(element: Node): Injector | null {
   }
 }
 
-export function getInjectorProviders(injector: Injector) {
+export function getInjectorProviders(injector: Injector): ProviderRecord[] {
   if (isNullInjector(injector)) {
     return [];
   }
@@ -265,7 +271,7 @@ export function getElementInjectorElement(elementInjector: Injector): HTMLElemen
   return getInjectorMetadata(elementInjector)!.source as HTMLElement;
 }
 
-export function isElementInjector(injector: Injector) {
+export function isElementInjector(injector: Injector): boolean {
   const metadata = getInjectorMetadata(injector);
   return metadata !== null && metadata.type === 'element';
 }

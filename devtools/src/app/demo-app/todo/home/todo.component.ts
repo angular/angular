@@ -6,7 +6,7 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {Component, input, output} from '@angular/core';
+import {Component, input, InputSignal, output, OutputEmitterRef} from '@angular/core';
 
 import {Todo} from './todo';
 import {TooltipDirective} from './tooltip.directive';
@@ -18,9 +18,9 @@ import {TooltipDirective} from './tooltip.directive';
   imports: [TooltipDirective],
 })
 export class TodoComponent {
-  readonly todo = input.required<Todo>();
-  readonly update = output<Todo>();
-  readonly delete = output<Todo>();
+  readonly todo: InputSignal<Todo> = input.required<Todo>();
+  readonly update: OutputEmitterRef<Todo> = output<Todo>();
+  readonly delete: OutputEmitterRef<Todo> = output<Todo>();
 
   editMode = false;
 

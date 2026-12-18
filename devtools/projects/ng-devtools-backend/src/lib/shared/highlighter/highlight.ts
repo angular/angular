@@ -9,7 +9,13 @@
 import {EventEmitter} from '@angular/core';
 import {AngularDevtoolsError} from '../utils/error';
 import {debugLog} from '../utils/log';
-import {Highlight, HighlightLabelDefinition, HighlightLabelProps, HighlightTemplate} from './types';
+import {
+  Highlight,
+  HighlightLabelDefinition,
+  HighlightLabelProps,
+  HighlightTemplate,
+  HighlightType,
+} from './types';
 import {Renderer} from './rendering/renderer';
 
 /** Provides a container of all highlight-related references and controls over the highlight. */
@@ -34,23 +40,23 @@ export class HighlightImpl<
     this.propsInternal = props;
   }
 
-  get type() {
+  get type(): HighlightType {
     return this.template.type;
   }
 
-  get props() {
+  get props(): HighlightLabelProps<T> {
     return this.propsInternal;
   }
 
-  get isDestroyed() {
+  get isDestroyed(): boolean {
     return this.destroyed;
   }
 
-  get isDisplayed() {
+  get isDisplayed(): boolean {
     return this.displayed;
   }
 
-  updateLabel(labelId: keyof T, ...props: Parameters<T[keyof T]>) {
+  updateLabel(labelId: keyof T, ...props: Parameters<T[keyof T]>): void {
     if (this.destroyed) {
       debugLog.warn('Cannot display a destroyed highlight.');
       return;
@@ -63,7 +69,7 @@ export class HighlightImpl<
     }
   }
 
-  destroy() {
+  destroy(): void {
     // Since there is a chance that there are references
     // outside of `highlighter.ts`, we store the destroy state.
     // Ideally, we should clean up all references.
@@ -82,7 +88,7 @@ export class HighlightImpl<
     this.destroyed = true;
   }
 
-  display() {
+  display(): void {
     if (this.destroyed) {
       debugLog.warn('Cannot display a destroyed highlight.');
       return;
@@ -95,7 +101,7 @@ export class HighlightImpl<
     this.displayed = true;
   }
 
-  hide() {
+  hide(): void {
     if (!this.displayed) {
       return;
     }

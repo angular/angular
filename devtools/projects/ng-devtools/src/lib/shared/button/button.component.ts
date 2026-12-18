@@ -6,7 +6,7 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {Component, input} from '@angular/core';
+import {Component, input, InputSignal} from '@angular/core';
 
 type ButtonType = 'primary' | 'secondary' | 'icon';
 type ButtonSize = 'standard' | 'mid' | 'compact';
@@ -25,6 +25,6 @@ type ButtonSize = 'standard' | 'mid' | 'compact';
   },
 })
 export class ButtonComponent {
-  readonly btnType = input<ButtonType>('primary');
-  readonly size = input<ButtonSize>('standard');
+  readonly btnType: InputSignal<ButtonType> = input<ButtonType>('primary');
+  readonly size: InputSignal<ButtonSize> = input<ButtonSize>('standard');
 }

@@ -93,7 +93,7 @@ export abstract class Profiler {
   /** @internal */
   protected inChangeDetection = false;
 
-  changeDetection$ = new Subject<void>();
+  changeDetection$: Subject<void> = new Subject<void>();
 
   private hooks: Partial<Hooks>[] = [];
 

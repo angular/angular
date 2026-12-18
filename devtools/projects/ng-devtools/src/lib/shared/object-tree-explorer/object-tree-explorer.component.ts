@@ -6,7 +6,17 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {Component, contentChild, effect, input, output, TemplateRef} from '@angular/core';
+import {
+  Component,
+  contentChild,
+  effect,
+  input,
+  InputSignal,
+  output,
+  Signal,
+  OutputEmitterRef,
+  TemplateRef,
+} from '@angular/core';
 import {NgTemplateOutlet} from '@angular/common';
 import {DataSource} from '@angular/cdk/collections';
 import {FlatTreeControl} from '@angular/cdk/tree';
@@ -66,17 +76,25 @@ const CHILDREN_INDENT = 14; // px
   ],
 })
 export class ObjectTreeExplorerComponent {
-  protected readonly contentTemplateRef = contentChild(TemplateRef);
+  protected readonly contentTemplateRef: Signal<TemplateRef<any> | undefined> =
+    contentChild(TemplateRef);
 
-  protected readonly dataSource = input.required<DataSource<FlatNode> | FlatNode[]>();
-  protected readonly treeControl = input<FlatTreeControl<FlatNode> | undefined>();
-  protected readonly childrenAccessor = input<((datum: FlatNode) => FlatNode[]) | undefined>();
-  protected readonly editingEnabled = input(false);
-  protected readonly omitRootNodesNames = input(false);
-  protected readonly childrenIndent = input(CHILDREN_INDENT);
+  protected readonly dataSource: InputSignal<DataSource<FlatNode> | FlatNode[]> = input.required<
+    DataSource<FlatNode> | FlatNode[]
+  >();
+  protected readonly treeControl: InputSignal<FlatTreeControl<FlatNode, FlatNode> | undefined> =
+    input<FlatTreeControl<FlatNode> | undefined>();
+  protected readonly childrenAccessor: InputSignal<((datum: FlatNode) => FlatNode[]) | undefined> =
+    input<((datum: FlatNode) => FlatNode[]) | undefined>();
+  protected readonly editingEnabled: InputSignal<boolean> = input(false);
+  protected readonly omitRootNodesNames: InputSignal<boolean> = input(false);
+  protected readonly childrenIndent: InputSignal<number> = input(CHILDREN_INDENT);
 
-  protected readonly propInspect = output<FlatNode>();
-  protected readonly propValueUpdate = output<{
+  protected readonly propInspect: OutputEmitterRef<FlatNode> = output<FlatNode>();
+  protected readonly propValueUpdate: OutputEmitterRef<{
+    node: FlatNode;
+    newValue: unknown;
+  }> = output<{
     node: FlatNode;
     newValue: unknown;
   }>();

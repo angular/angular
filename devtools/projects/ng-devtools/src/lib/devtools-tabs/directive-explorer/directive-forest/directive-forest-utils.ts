@@ -9,7 +9,7 @@
 import {FlatNode} from './component-data-source/index';
 import {ExpansionModel} from './expansion-model';
 
-export const isChildOf = (childPosition: number[], parentPosition: number[]) => {
+export const isChildOf = (childPosition: number[], parentPosition: number[]): boolean => {
   if (childPosition.length <= parentPosition.length) {
     return false;
   }
@@ -25,7 +25,7 @@ export const parentCollapsed = (
   nodeIdx: number,
   all: FlatNode[],
   expansionModel: ExpansionModel<FlatNode>,
-) => {
+): boolean => {
   const node = all[nodeIdx];
   for (let i = nodeIdx - 1; i >= 0; i--) {
     if (isChildOf(node.position, all[i].position) && !expansionModel.isExpanded(all[i])) {

@@ -6,7 +6,15 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {Component, computed, input, output} from '@angular/core';
+import {
+  Component,
+  computed,
+  input,
+  InputSignal,
+  output,
+  Signal,
+  OutputEmitterRef,
+} from '@angular/core';
 import {
   MatCell,
   MatCellDef,
@@ -45,16 +53,16 @@ import {MatTooltip} from '@angular/material/tooltip';
   ],
 })
 export class RouterTableVizComponent {
-  protected readonly routes = input.required<Route[]>();
-  protected readonly searchMatches = input.required<Route[]>();
-  protected readonly isFilterActive = input.required<boolean>();
-  protected readonly selectedRoute = input<Route | null>(null);
-  protected readonly routeSelect = output<Route>();
+  protected readonly routes: InputSignal<Route[]> = input.required<Route[]>();
+  protected readonly searchMatches: InputSignal<Route[]> = input.required<Route[]>();
+  protected readonly isFilterActive: InputSignal<boolean> = input.required<boolean>();
+  protected readonly selectedRoute: InputSignal<Route | null> = input<Route | null>(null);
+  protected readonly routeSelect: OutputEmitterRef<Route> = output<Route>();
 
-  protected readonly displayedColumns = ['path', 'component', 'redirectTo'];
-  protected readonly tableTrackBy = (_: number, item: Route) => item.id;
+  protected readonly displayedColumns: string[] = ['path', 'component', 'redirectTo'];
+  protected readonly tableTrackBy = (_: number, item: Route): string => item.id;
 
-  protected readonly flatRoutes = computed<Route[]>(() => {
+  protected readonly flatRoutes: Signal<Route[]> = computed<Route[]>(() => {
     if (this.isFilterActive()) {
       // Filter out the 'App Root' node.
       return this.searchMatches().filter((r) => r.id !== 'root');

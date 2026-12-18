@@ -6,7 +6,16 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {Component, DestroyRef, inject, signal, computed, linkedSignal} from '@angular/core';
+import {
+  Component,
+  DestroyRef,
+  inject,
+  signal,
+  computed,
+  linkedSignal,
+  WritableSignal,
+  Signal,
+} from '@angular/core';
 import {Clipboard} from '@angular/cdk/clipboard';
 import {MatIcon} from '@angular/material/icon';
 import {MatTooltip} from '@angular/material/tooltip';
@@ -97,11 +106,14 @@ export class TransferStateComponent {
   private readonly clipboard = inject(Clipboard);
   private readonly snackBar = inject(MatSnackBar);
 
-  readonly transferStateData = signal<Record<string, TransferStateValue> | null>(null);
-  readonly error = signal<string | null>(null);
-  readonly isLoading = computed(() => this.transferStateData() === null);
+  readonly transferStateData: WritableSignal<Record<string, TransferStateValue> | null> =
+    signal<Record<string, TransferStateValue> | null>(null);
+  readonly error: WritableSignal<string | null> = signal<string | null>(null);
+  readonly isLoading: Signal<boolean> = computed(() => this.transferStateData() === null);
 
-  readonly transferStateItems = linkedSignal<TransferStateItem[]>(() => {
+  readonly transferStateItems: WritableSignal<TransferStateItem[]> = linkedSignal<
+    TransferStateItem[]
+  >(() => {
     const data = this.transferStateData();
     if (!data) return [];
 
@@ -119,12 +131,12 @@ export class TransferStateComponent {
     });
   });
 
-  readonly hasData = computed(() => this.transferStateItems().length > 0);
+  readonly hasData: Signal<boolean> = computed(() => this.transferStateItems().length > 0);
 
-  readonly filterText = signal('');
-  readonly sortState = signal<Sort>({active: '', direction: ''});
+  readonly filterText: WritableSignal<string> = signal('');
+  readonly sortState: WritableSignal<Sort> = signal<Sort>({active: '', direction: ''});
 
-  readonly visibleItems = computed<TransferStateItem[]>(() => {
+  readonly visibleItems: Signal<TransferStateItem[]> = computed<TransferStateItem[]>(() => {
     const items = this.transferStateItems();
     const filter = this.filterText().trim().toLowerCase();
     const filtered = filter
@@ -155,7 +167,7 @@ export class TransferStateComponent {
     return [...filtered].sort(compare);
   });
 
-  readonly visibleSize = computed(() => {
+  readonly visibleSize: Signal<string> = computed(() => {
     const items = this.visibleItems();
     if (items.length === 0) return '0 B';
     let totalBytes = 0;

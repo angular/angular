@@ -43,7 +43,11 @@ export const activateGuard: CanActivateFn = (
   return true;
 };
 
-export const customMatcher = (url: UrlSegment[]) => {
+export const customMatcher = (
+  url: UrlSegment[],
+): {
+  consumed: UrlSegment[];
+} | null => {
   if (url.length === 1 && url[0].path === 'custom-matcher') {
     return {consumed: url};
   }

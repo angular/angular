@@ -6,7 +6,15 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {Component, computed, input, output} from '@angular/core';
+import {
+  Component,
+  computed,
+  input,
+  InputSignal,
+  output,
+  Signal,
+  OutputEmitterRef,
+} from '@angular/core';
 import {DecimalPipe} from '@angular/common';
 
 import {BargraphNode} from '../../../record-formatter/bargraph-formatter/bargraph-formatter';
@@ -27,12 +35,12 @@ interface BarData {
   imports: [DecimalPipe],
 })
 export class BarChartComponent {
-  readonly data = input<BargraphNode[]>([]);
+  readonly data: InputSignal<BargraphNode[]> = input<BargraphNode[]>([]);
 
   /** The `ElementProfile` that corresponds to a bar graph node to highlight. */
-  readonly highlighted = input<ElementProfile | null>(null);
+  readonly highlighted: InputSignal<ElementProfile | null> = input<ElementProfile | null>(null);
 
-  readonly internalData = computed(() => {
+  readonly internalData: Signal<BarData[]> = computed(() => {
     const nodes = this.data() ?? [];
     const values: BarData[] = [];
     const max = nodes.reduce((a: number, c) => Math.max(a, c.value), -Infinity);
@@ -48,5 +56,5 @@ export class BarChartComponent {
     return values;
   });
 
-  readonly barClick = output<BargraphNode>();
+  readonly barClick: OutputEmitterRef<BargraphNode> = output<BargraphNode>();
 }

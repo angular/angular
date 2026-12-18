@@ -41,7 +41,7 @@ export class BrowserStylesService {
 
   private readonly browser = this.detectBrowser();
 
-  initBrowserSpecificStyles() {
+  initBrowserSpecificStyles(): void {
     this.addBrowserUiClass();
     this.loadBrowserStyle();
   }

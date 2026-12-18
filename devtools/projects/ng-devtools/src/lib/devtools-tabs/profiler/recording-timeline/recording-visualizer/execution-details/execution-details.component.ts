@@ -6,7 +6,7 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {Component, input} from '@angular/core';
+import {Component, input, InputSignal} from '@angular/core';
 import {SelectedDirective} from '../recording-visualizer-types';
 
 @Component({
@@ -15,5 +15,5 @@ import {SelectedDirective} from '../recording-visualizer-types';
   styleUrls: ['./execution-details.component.scss'],
 })
 export class ExecutionDetailsComponent {
-  readonly data = input.required<SelectedDirective[]>();
+  readonly data: InputSignal<SelectedDirective[]> = input.required<SelectedDirective[]>();
 }

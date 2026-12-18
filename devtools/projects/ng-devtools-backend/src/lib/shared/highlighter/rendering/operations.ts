@@ -6,7 +6,12 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {Highlight} from '../types';
+import {
+  Highlight,
+  HighlightTemplate,
+  HighlightLabelProps,
+  HighlightLabelDefinition,
+} from '../types';
 import {
   drawLabels,
   drawOverlay,
@@ -60,7 +65,7 @@ export abstract class RenderOp {
     protected viewport: ViewportData,
   ) {}
 
-  get state() {
+  get state(): RenderOpState {
     return this.stateInternal;
   }
 
@@ -73,16 +78,16 @@ export abstract class RenderOp {
     return !!this.rect;
   }
 
-  protected get template() {
+  protected get template(): HighlightTemplate<HighlightLabelDefinition> {
     return this.highlight.template;
   }
 
-  protected get props() {
+  protected get props(): HighlightLabelProps<HighlightLabelDefinition> {
     return this.highlight.props;
   }
 
   /** Update the highlight rect and/or the viewport data. */
-  update({rect, viewport}: RenderOpUpdate) {
+  update({rect, viewport}: RenderOpUpdate): void {
     if (rect !== undefined) {
       this.rect = rect;
     }
@@ -94,7 +99,7 @@ export abstract class RenderOp {
 
 /** Use for static highlights that don't have a TTL. */
 export class StaticHighlightRenderOp extends RenderOp {
-  override render(timestamp: number) {
+  override render(timestamp: number): void {
     this.start = timestamp;
 
     if (this.isVisible()) {
@@ -115,7 +120,7 @@ export class StaticHighlightRenderOp extends RenderOp {
 export class DynamicTtlBoundHighlightRenderOp extends RenderOp {
   private readonly fadeOutStart = this.template.ttl! - OVERLAY_FADE_OUT_DUR;
 
-  override render(timestamp: number) {
+  override render(timestamp: number): void {
     if (this.start === -1) {
       this.start = timestamp;
       this.stateInternal = 'in-progress';

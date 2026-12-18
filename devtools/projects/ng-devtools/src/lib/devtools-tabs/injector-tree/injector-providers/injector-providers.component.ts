@@ -6,7 +6,18 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {Component, computed, inject, input, output, signal} from '@angular/core';
+import {
+  Component,
+  computed,
+  inject,
+  input,
+  InputSignal,
+  output,
+  Signal,
+  OutputEmitterRef,
+  signal,
+  WritableSignal,
+} from '@angular/core';
 import {MatIcon} from '@angular/material/icon';
 import {MatTableModule} from '@angular/material/table';
 import {MatTooltip} from '@angular/material/tooltip';
@@ -26,13 +37,15 @@ import {AngieComponent} from '../../../shared/angie/angie.component';
   imports: [MatTableModule, MatIcon, MatTooltip, ButtonComponent, AngieComponent],
 })
 export class InjectorProvidersComponent {
-  readonly injector = input.required<SerializedInjector>();
-  readonly providers = input<SerializedProviderRecord[]>([]);
-  protected readonly close = output<void>();
+  readonly injector: InputSignal<SerializedInjector> = input.required<SerializedInjector>();
+  readonly providers: InputSignal<SerializedProviderRecord[]> = input<SerializedProviderRecord[]>(
+    [],
+  );
+  protected readonly close: OutputEmitterRef<void> = output<void>();
 
-  readonly searchToken = signal('');
-  readonly searchType = signal('');
-  readonly visibleProviders = computed(() => {
+  readonly searchToken: WritableSignal<string> = signal('');
+  readonly searchType: WritableSignal<string> = signal('');
+  readonly visibleProviders: Signal<SerializedProviderRecord[]> = computed(() => {
     const searchToken = this.searchToken().toLowerCase();
     const searchType = this.searchType();
 
@@ -55,11 +68,11 @@ export class InjectorProvidersComponent {
     internal: 'Internal',
   };
 
-  providerTypes = Object.keys(this.providerTypeToLabel);
+  providerTypes: string[] = Object.keys(this.providerTypeToLabel);
 
-  messageBus = inject<MessageBus<Events>>(MessageBus);
+  messageBus: MessageBus<Events> = inject<MessageBus<Events>>(MessageBus);
 
-  select(row: SerializedProviderRecord) {
+  select(row: SerializedProviderRecord): void {
     const {id, type, name} = this.injector();
     this.messageBus.emit('logProvider', [{id, type, name}, row]);
   }

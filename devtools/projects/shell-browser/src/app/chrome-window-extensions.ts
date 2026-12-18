@@ -17,7 +17,7 @@ import {getInjectorFromElementNode} from '../../../ng-devtools-backend/src/lib/i
 import {ComponentSignalNodePosition, ElementPosition} from '../../../protocol';
 import {ngDebugClient} from '../../../ng-devtools-backend/src/lib/shared/ng-debug-api/ng-debug-api';
 
-export const initializeExtendedWindowOperations = () => {
+export const initializeExtendedWindowOperations = (): void => {
   extendWindowOperations(globalThis, {inspectedApplication: chromeWindowExtensions});
 };
 

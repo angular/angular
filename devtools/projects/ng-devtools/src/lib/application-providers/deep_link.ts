@@ -12,7 +12,7 @@ import {InjectionToken, signal, WritableSignal} from '@angular/core';
  * Holds the instance ID of the component to navigate to from a Chrome
  * Performance panel deep link
  */
-export const DEEP_LINK_INSTANCE_ID = new InjectionToken<WritableSignal<number | null>>(
-  'DEEP_LINK_INSTANCE_ID',
-  {factory: () => signal(null)},
-);
+export const DEEP_LINK_INSTANCE_ID: InjectionToken<WritableSignal<number | null>> =
+  new InjectionToken<WritableSignal<number | null>>('DEEP_LINK_INSTANCE_ID', {
+    factory: () => signal(null),
+  });

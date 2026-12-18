@@ -12,10 +12,14 @@ import {
   effect,
   inject,
   input,
+  InputSignal,
   linkedSignal,
   output,
+  Signal,
+  OutputEmitterRef,
   signal,
   viewChild,
+  WritableSignal,
 } from '@angular/core';
 
 import {SignalTransitiveDepsEvent} from './types';
@@ -36,35 +40,40 @@ import {SignalVizPaneWrapperComponent} from '../signal-viz-pane-wrapper/signal-v
   imports: [SignalsVisualizerComponent, SignalDetailsComponent, SignalVizPaneWrapperComponent],
 })
 export class SignalTransitiveDepsPaneComponent {
-  protected readonly visualizer = viewChild.required<SignalsVisualizerComponent>('visualizer');
+  protected readonly visualizer: Signal<SignalsVisualizerComponent> =
+    viewChild.required<SignalsVisualizerComponent>('visualizer');
 
   private readonly messageBus = inject<MessageBus<Events>>(MessageBus);
 
-  protected readonly data = input.required<SignalTransitiveDepsEvent | null>();
-  protected readonly expanded = input<boolean>(false);
-  protected readonly close = output<void>();
-  protected readonly expand = output<boolean>();
+  protected readonly data: InputSignal<SignalTransitiveDepsEvent | null> =
+    input.required<SignalTransitiveDepsEvent | null>();
+  protected readonly expanded: InputSignal<boolean> = input<boolean>(false);
+  protected readonly close: OutputEmitterRef<void> = output<void>();
+  protected readonly expand: OutputEmitterRef<boolean> = output<boolean>();
 
-  protected readonly graph = signal<DevtoolsSignalGraph | null>(null);
-  protected readonly detailsVisible = signal<boolean>(false);
+  protected readonly graph: WritableSignal<DevtoolsSignalGraph | null> =
+    signal<DevtoolsSignalGraph | null>(null);
+  protected readonly detailsVisible: WritableSignal<boolean> = signal<boolean>(false);
 
-  protected readonly selectedNodeId = linkedSignal({
+  protected readonly selectedNodeId: WritableSignal<string | null> = linkedSignal({
     source: this.data,
     computation: (source) => source?.signalNode.id ?? null,
   });
 
-  protected readonly selectedNode = computed(() => {
-    const graph = this.graph();
-    const selectedNodeId = this.selectedNodeId();
+  protected readonly selectedNode: Signal<DevtoolsSignalGraphNode | null | undefined> = computed(
+    () => {
+      const graph = this.graph();
+      const selectedNodeId = this.selectedNodeId();
 
-    if (!graph || !selectedNodeId) {
-      return null;
-    }
+      if (!graph || !selectedNodeId) {
+        return null;
+      }
 
-    return graph.nodes.find((node) => node.id === selectedNodeId);
-  });
+      return graph.nodes.find((node) => node.id === selectedNodeId);
+    },
+  );
 
-  protected readonly paneTitle = computed(() => {
+  protected readonly paneTitle: Signal<string> = computed(() => {
     const data = this.data();
     return data ? `${data.signalNode.label} transitive dependencies` : '';
   });
@@ -85,12 +94,12 @@ export class SignalTransitiveDepsPaneComponent {
     });
   }
 
-  onNodeClick(node: DevtoolsSignalGraphNode) {
+  onNodeClick(node: DevtoolsSignalGraphNode): void {
     this.selectedNodeId.set(node.id);
     this.detailsVisible.set(true);
   }
 
-  expandCluster(clusterId: string) {
+  expandCluster(clusterId: string): void {
     this.visualizer().expandCluster(clusterId);
   }
 }

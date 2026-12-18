@@ -62,7 +62,7 @@ export function getLViewFromDirectiveOrElementInstance(dir: any): null | LView {
   return context.lView;
 }
 
-export const getDirectiveHostElement = (dir: any) => {
+export const getDirectiveHostElement = (dir: any): any => {
   if (!dir) {
     return false;
   }

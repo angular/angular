@@ -130,7 +130,7 @@ export function highlightElement<T extends HighlightLabelDefinition = HighlightL
 }
 
 /** Remove all highlights of a given target element. */
-export function removeElementHighlights(targetElement: Element) {
+export function removeElementHighlights(targetElement: Element): void {
   const highlights = activeHighlights.get(targetElement);
   if (!highlights) {
     return;
@@ -144,7 +144,7 @@ export function removeElementHighlights(targetElement: Element) {
 }
 
 /** Remove all active highlights. */
-export function removeAllHighlights() {
+export function removeAllHighlights(): void {
   const forRemoval: Highlight[] = [];
 
   forEachActiveHighlight((h) => {
@@ -157,7 +157,7 @@ export function removeAllHighlights() {
 }
 
 /** Remove all active highlights of the provided type. */
-export function removeHighlightsByType(type: HighlightType) {
+export function removeHighlightsByType(type: HighlightType): void {
   const forRemoval: Highlight[] = [];
 
   forEachActiveHighlight((h) => {

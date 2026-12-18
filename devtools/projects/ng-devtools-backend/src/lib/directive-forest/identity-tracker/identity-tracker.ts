@@ -61,7 +61,7 @@ export class IdentityTracker {
   // References of removed/destroyed directives. Used during `preservation` mode.
   private pendingRemovals = new Set<DirectiveInstance>();
 
-  isComponent = new Map<ComponentInstance, boolean>();
+  isComponent: Map<any, boolean> = new Map<ComponentInstance, boolean>();
 
   // private constructor for Singleton Pattern
   private constructor() {}
@@ -91,7 +91,7 @@ export class IdentityTracker {
    * Refer to `IdentityTrackerOpMode` for detailed information
    * about the different modes.
    */
-  selectMode(mode: IdentityTrackerOpMode) {
+  selectMode(mode: IdentityTrackerOpMode): void {
     this.mode = mode;
     if (mode !== 'preservation') {
       this.flushPendingRemovals();
