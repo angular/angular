@@ -65,7 +65,7 @@ export class ResourceRegistry {
     return this.externalTemplateToComponentsMap.get(template)!;
   }
 
-  registerResources(resources: DirectiveResources, directive: ClassDeclaration) {
+  registerResources(resources: DirectiveResources, directive: ClassDeclaration): void {
     if (resources.template !== null) {
       this.registerTemplate(resources.template, directive);
     }

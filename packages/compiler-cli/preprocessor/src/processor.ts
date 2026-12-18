@@ -254,7 +254,7 @@ export async function buildTcbTargets(
   content: string,
   classes: nga.ClassMetadata[],
   templatesByClass: Map<string, ParsedComponentTemplate>,
-  options: Partial<ParseTemplateOptions> = {},
+  options: Partial<ParseTemplateOptions> | undefined = {},
   tcbConfig: NgpTypeCheckingConfig,
   dependencies: DependencyTemplateContext,
   tracer: Tracer,

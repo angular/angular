@@ -36,7 +36,7 @@ import {ForeignComponentMeta} from './metadata';
 export function collectLegacyAnimationNames(
   value: ResolvedValue,
   legacyAnimationTriggerNames: LegacyAnimationTriggerNames,
-) {
+): void {
   if (value instanceof Map) {
     const name = value.get('name');
     if (typeof name === 'string') {

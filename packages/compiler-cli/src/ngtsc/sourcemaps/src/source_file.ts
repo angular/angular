@@ -455,7 +455,7 @@ export function ensureOriginalSegmentLinks(mappings: Mapping[]): void {
   });
 }
 
-export function computeStartOfLinePositions(str: string) {
+export function computeStartOfLinePositions(str: string): number[] {
   // The `1` is to indicate a newline character between the lines.
   // Note that in the actual contents there could be more than one character that indicates a
   // newline

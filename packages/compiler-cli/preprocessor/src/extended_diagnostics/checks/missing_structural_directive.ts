@@ -22,7 +22,7 @@ import {
  *
  * If these control flow directives are missing they will be reported by a separate diagnostic.
  */
-export const KNOWN_CONTROL_FLOW_DIRECTIVES = new Set([
+export const KNOWN_CONTROL_FLOW_DIRECTIVES: Set<string> = new Set([
   'ngIf',
   'ngFor',
   'ngForOf',

@@ -12,7 +12,7 @@ import {
   ReadonlyFileSystem,
 } from '../../../src/ngtsc/file_system';
 
-export const fs = new NodeJSFileSystem();
+export const fs: NodeJSFileSystem = new NodeJSFileSystem();
 
 /**
  * Path to the test case sources.

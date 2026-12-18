@@ -15,7 +15,7 @@ let fs: FileSystem = new InvalidFileSystem();
 export function getFileSystem(): FileSystem {
   return fs;
 }
-export function setFileSystem(fileSystem: FileSystem) {
+export function setFileSystem(fileSystem: FileSystem): void {
   fs = fileSystem;
 }
 

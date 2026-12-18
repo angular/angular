@@ -320,20 +320,22 @@ interface DiagnosticContribution {
 export class HybridCompiler {
   readonly analyzer: IAnalyzer;
   /** Bound targets and TCBs per file, keyed by `AnalysisResult.filePath`. */
-  readonly fileCache = new Map<string, FileAnalysis>();
+  readonly fileCache: Map<string, FileAnalysis> = new Map<string, FileAnalysis>();
   /** Decides which files an incremental build has to re-emit. */
-  readonly incremental = new IncrementalEmitTracker((filePath) => this.isDeclarationFile(filePath));
+  readonly incremental: IncrementalEmitTracker = new IncrementalEmitTracker((filePath) =>
+    this.isDeclarationFile(filePath),
+  );
   readonly incrementalEnabled: boolean;
   /**
    * Persistent map of the latest `ProcessedFile` for every file in the program across incremental
    * builds, updated by `compile()`.
    */
-  readonly currentProcessedFiles = new Map<string, ProcessedFile>();
+  readonly currentProcessedFiles: Map<string, ProcessedFile> = new Map<string, ProcessedFile>();
   /** Errors thrown while processing individual files in the latest `compile()`. */
-  readonly currentProcessErrors = new Map<string, string>();
+  readonly currentProcessErrors: Map<string, string> = new Map<string, string>();
   readonly optimize: boolean;
   readonly compilationMode: CompilationMode;
-  readonly diagnosticsMap = new Map<string, nga.NgDiagnostic[]>();
+  readonly diagnosticsMap: Map<string, nga.NgDiagnostic[]> = new Map<string, nga.NgDiagnostic[]>();
   private readonly analysisDiagnosticsBySource = new Map<string, DiagnosticContribution[]>();
   private readonly processedDiagnosticsBySource = new Map<string, DiagnosticContribution[]>();
   readonly optionDiagnostics: nga.NgDiagnostic[] = [];
@@ -813,7 +815,7 @@ export class HybridCompiler {
     };
   }
 
-  async init() {
+  async init(): Promise<void> {
     const iterator = this.optimize ? this.analyzer.analyzeOptimized() : this.analyzer.analyze();
     for await (const _ of iterator) {
     }

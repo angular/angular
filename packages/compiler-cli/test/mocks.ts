@@ -80,7 +80,7 @@ export class MockAotContext {
     }
   }
 
-  override(files: Entry) {
+  override(files: Entry): MockAotContext {
     return new MockAotContext(this.currentDirectory, files, ...this.files);
   }
 }

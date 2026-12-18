@@ -39,7 +39,7 @@ export class MockFileSystemNative extends MockFileSystem {
     return NodeJSFileSystem.prototype.basename.call(this, filePath, extension);
   }
 
-  override isCaseSensitive() {
+  override isCaseSensitive(): boolean {
     return NodeJSFileSystem.prototype.isCaseSensitive.call(this);
   }
 

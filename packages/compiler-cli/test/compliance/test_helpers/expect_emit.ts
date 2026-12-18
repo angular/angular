@@ -149,7 +149,7 @@ export function expectEmit(
   description: string,
   assertIdentifiers?: {[name: string]: RegExp},
   options?: ExpectEmitOptions,
-) {
+): void {
   const isNgpMode = isNgpTestMode() || Boolean(options?.isNgpCompilation);
   const allowPartial = Boolean(options?.allowPartial);
   if (isNgpMode) {

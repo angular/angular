@@ -23,7 +23,7 @@ export abstract class MockFileSystem implements FileSystem {
     this._cwd = this.normalize(cwd);
   }
 
-  isCaseSensitive() {
+  isCaseSensitive(): boolean {
     return this._isCaseSensitive;
   }
 

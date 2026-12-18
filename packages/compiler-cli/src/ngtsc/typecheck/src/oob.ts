@@ -74,7 +74,7 @@ export class OutOfBandDiagnosticRecorderImpl implements OutOfBandDiagnosticRecor
     private getSourceFile: (fileName: string) => ts.SourceFile | undefined = (name) => undefined,
   ) {}
 
-  get diagnostics() {
+  get diagnostics(): TemplateDiagnostic[] {
     return this._diagnostics;
   }
 

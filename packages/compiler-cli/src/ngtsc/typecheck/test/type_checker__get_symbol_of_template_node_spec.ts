@@ -64,6 +64,7 @@ import {
   TestDirective,
   TypeCheckingTarget,
 } from '../testing';
+import {TsCreateProgramDriver} from '../../program_driver';
 
 runInEachFileSystem(() => {
   describe('TemplateTypeChecker.getSymbolOfNode', () => {
@@ -3016,7 +3017,11 @@ export function setup(
   targets: TypeCheckingTarget[],
   config?: Partial<TypeCheckingConfig>,
   parseOptions?: ParseTemplateOptions,
-) {
+): {
+  templateTypeChecker: TemplateTypeChecker;
+  program: ts.Program;
+  programStrategy: TsCreateProgramDriver;
+} {
   return baseTestSetup(targets, {
     inlining: false,
     config: {...config, enableTemplateTypeChecker: true, useInlineTypeConstructors: false},

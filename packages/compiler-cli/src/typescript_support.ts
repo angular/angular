@@ -53,7 +53,7 @@ export function restoreTypeScriptVersionForTesting(): void {
  *
  * @throws Will throw an error if the given version ∉ [minVersion, maxVersion[
  */
-export function checkVersion(version: string, minVersion: string, maxVersion: string) {
+export function checkVersion(version: string, minVersion: string, maxVersion: string): void {
   if (compareVersions(version, minVersion) < 0 || compareVersions(version, maxVersion) >= 0) {
     throw new Error(
       `The Angular Compiler requires TypeScript >=${minVersion} and <${maxVersion} but ${version} was found instead.`,

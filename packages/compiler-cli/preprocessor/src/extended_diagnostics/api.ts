@@ -30,7 +30,7 @@ import type {Diagnostic, DiagnosticRelatedInformation} from '../diagnostic.js';
 import type {TcbTargetInput} from '../tcb.js';
 
 const versionSubDomain = VERSION.major !== '0' ? `v${VERSION.major}.` : '';
-export const EXTENDED_ERROR_DETAILS_PAGE_BASE_URL = `https://${versionSubDomain}angular.dev/extended-diagnostics`;
+export const EXTENDED_ERROR_DETAILS_PAGE_BASE_URL: string = `https://${versionSubDomain}angular.dev/extended-diagnostics`;
 
 /**
  * Mirrors `formatExtendedError` in `ngtsc/typecheck/extended/api/format-extended-error.ts`.

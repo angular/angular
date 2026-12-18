@@ -227,7 +227,7 @@ export class ExpressionTranslatorVisitor<TFile, TStatement, TExpression, TType>
     );
   }
 
-  visitRegularExpressionLiteral(ast: o.RegularExpressionLiteralExpr, context: any) {
+  visitRegularExpressionLiteral(ast: o.RegularExpressionLiteralExpr, context: any): TExpression {
     return this.attachComments(
       this.setSourceMapRange(
         this.factory.createRegularExpressionLiteral(ast.body, ast.flags),
@@ -417,7 +417,7 @@ export class ExpressionTranslatorVisitor<TFile, TStatement, TExpression, TType>
     );
   }
 
-  visitDynamicImportExpr(ast: o.DynamicImportExpr, context: any) {
+  visitDynamicImportExpr(ast: o.DynamicImportExpr, context: any): TExpression {
     const urlExpression =
       typeof ast.url === 'string'
         ? this.factory.createLiteral(ast.url)
@@ -451,7 +451,7 @@ export class ExpressionTranslatorVisitor<TFile, TStatement, TExpression, TType>
     );
   }
 
-  visitArrowFunctionExpr(ast: o.ArrowFunctionExpr, context: any) {
+  visitArrowFunctionExpr(ast: o.ArrowFunctionExpr, context: any): TExpression {
     return this.attachComments(
       this.factory.createArrowFunctionExpression(
         this.translateParams(ast.params, context),
@@ -549,7 +549,7 @@ export class ExpressionTranslatorVisitor<TFile, TStatement, TExpression, TType>
     throw new Error('Method not implemented.');
   }
 
-  visitTemplateLiteralElementExpr(ast: o.TemplateLiteralElementExpr, context: any) {
+  visitTemplateLiteralElementExpr(ast: o.TemplateLiteralElementExpr, context: any): void {
     throw new Error('Method not implemented');
   }
 
@@ -594,7 +594,7 @@ export class ExpressionTranslatorVisitor<TFile, TStatement, TExpression, TType>
     );
   }
 
-  visitParenthesizedExpr(ast: o.ParenthesizedExpr, context: any) {
+  visitParenthesizedExpr(ast: o.ParenthesizedExpr, context: any): TExpression {
     const result = ast.expr.visitExpression(this, context);
     return this.attachComments(
       this.factory.createParenthesizedExpression(result),

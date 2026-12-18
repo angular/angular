@@ -60,7 +60,7 @@ export class ShimAdapter {
   /**
    * A `Set` of shim `ts.SourceFile`s which should not be emitted.
    */
-  readonly ignoreForEmit = new Set<ts.SourceFile>();
+  readonly ignoreForEmit: Set<ts.SourceFile> = new Set<ts.SourceFile>();
 
   /**
    * A list of extra filenames which should be considered inputs to program creation.

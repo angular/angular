@@ -7,7 +7,7 @@
  */
 
 /** Gets whether a symbol's name indicates it is an Angular-private API. */
-export function isAngularPrivateName(name: string) {
+export function isAngularPrivateName(name: string): boolean {
   const firstChar = name[0] ?? '';
   return firstChar === 'ɵ' || firstChar === '_';
 }

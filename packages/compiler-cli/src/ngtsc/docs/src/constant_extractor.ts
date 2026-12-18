@@ -60,7 +60,7 @@ export function extractConstant(
 }
 
 /** Gets whether a given constant is an Angular-added const that should be ignored for docs. */
-export function isSyntheticAngularConstant(declaration: ts.VariableDeclaration) {
+export function isSyntheticAngularConstant(declaration: ts.VariableDeclaration): boolean {
   return declaration.name.getText() === 'USED_FOR_NG_TYPE_CHECKING';
 }
 

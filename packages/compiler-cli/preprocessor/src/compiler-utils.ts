@@ -33,6 +33,7 @@ import {
   getSafePropertyAccessString,
   SelectorlessMatcher,
   ForeignComponentMeta,
+  ParsedTemplate,
 } from '@angular/compiler';
 import {ErrorCode} from './error_code.js';
 import * as nga from './types.js';
@@ -652,7 +653,7 @@ export function parseDirectInlineTemplate(
   filePath: string,
   contentSpan: nga.SpanMetadata,
   options: Partial<ParseTemplateOptions> = {},
-) {
+): ParsedTemplate {
   const {line, character} = offsetToPosition(sourceText, contentSpan.start);
   return parseTemplate(sourceText, filePath, {
     ...options,

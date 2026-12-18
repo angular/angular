@@ -175,7 +175,7 @@ export class DirectiveDecoratorHandler implements DecoratorHandler<
     );
   }
 
-  readonly precedence = HandlerPrecedence.PRIMARY;
+  readonly precedence: HandlerPrecedence.PRIMARY = HandlerPrecedence.PRIMARY;
   readonly name = 'DirectiveDecoratorHandler';
   private readonly undecoratedMetadataExtractor: UndecoratedMetadataExtractor;
 

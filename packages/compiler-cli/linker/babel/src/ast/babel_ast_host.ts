@@ -24,14 +24,14 @@ export class BabelAstHost implements AstHost<t.Expression> {
     }
   }
 
-  isStringLiteral = t.isStringLiteral;
+  isStringLiteral: typeof t.isStringLiteral = t.isStringLiteral;
 
   parseStringLiteral(str: t.Expression): string {
     assert(str, t.isStringLiteral, 'a string literal');
     return str.value;
   }
 
-  isNumericLiteral = t.isNumericLiteral;
+  isNumericLiteral: typeof t.isNumericLiteral = t.isNumericLiteral;
 
   parseNumericLiteral(num: t.Expression): number {
     assert(num, t.isNumericLiteral, 'a numeric literal');
@@ -56,7 +56,7 @@ export class BabelAstHost implements AstHost<t.Expression> {
     return t.isNullLiteral(node);
   }
 
-  isArrayLiteral = t.isArrayExpression;
+  isArrayLiteral: typeof t.isArrayExpression = t.isArrayExpression;
 
   parseArrayLiteral(array: t.Expression): t.Expression[] {
     assert(array, t.isArrayExpression, 'an array literal');
@@ -67,7 +67,7 @@ export class BabelAstHost implements AstHost<t.Expression> {
     });
   }
 
-  isObjectLiteral = t.isObjectExpression;
+  isObjectLiteral: typeof t.isObjectExpression = t.isObjectExpression;
 
   parseObjectLiteral(obj: t.Expression): Map<string, t.Expression> {
     assert(obj, t.isObjectExpression, 'an object literal');
@@ -126,7 +126,7 @@ export class BabelAstHost implements AstHost<t.Expression> {
     });
   }
 
-  isCallExpression = t.isCallExpression;
+  isCallExpression: typeof t.isCallExpression = t.isCallExpression;
   parseCallee(call: t.Expression): t.Expression {
     assert(call, t.isCallExpression, 'a call expression');
     assert(call.callee, t.isExpression, 'an expression');

@@ -102,7 +102,7 @@ export class PipeDecoratorHandler implements DecoratorHandler<
     private readonly implicitStandaloneValue: boolean,
   ) {}
 
-  readonly precedence = HandlerPrecedence.PRIMARY;
+  readonly precedence: HandlerPrecedence.PRIMARY = HandlerPrecedence.PRIMARY;
   readonly name = 'PipeDecoratorHandler';
 
   detect(

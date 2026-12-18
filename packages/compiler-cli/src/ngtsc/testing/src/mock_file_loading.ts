@@ -15,7 +15,7 @@ import {Folder, MockFileSystemPosix, TestFile} from '../../file_system/testing';
 
 import {getAngularPackagesFromRunfiles, resolveFromRunfiles} from './runfile_helpers';
 
-export function loadTestFiles(files: TestFile[]) {
+export function loadTestFiles(files: TestFile[]): void {
   const fs = getFileSystem();
   files.forEach((file) => {
     fs.ensureDir(fs.dirname(file.name));
@@ -76,7 +76,7 @@ export function loadStandardTestFiles({
   return tmpFs.dump();
 }
 
-export function loadTsLib(fs: FileSystem, basePath: string = '/') {
+export function loadTsLib(fs: FileSystem, basePath: string = '/'): void {
   loadTestDirectory(
     fs,
     resolveFromRunfiles('_main/node_modules/tslib'),
@@ -84,7 +84,7 @@ export function loadTsLib(fs: FileSystem, basePath: string = '/') {
   );
 }
 
-export function loadFakeCommon(fs: FileSystem, basePath: string = '/') {
+export function loadFakeCommon(fs: FileSystem, basePath: string = '/'): void {
   loadTestDirectory(
     fs,
     resolveFromRunfiles('_main/packages/compiler-cli/src/ngtsc/testing/fake_common/npm_package'),
@@ -92,7 +92,7 @@ export function loadFakeCommon(fs: FileSystem, basePath: string = '/') {
   );
 }
 
-export function loadAngularCore(fs: FileSystem, basePath: string = '/') {
+export function loadAngularCore(fs: FileSystem, basePath: string = '/'): void {
   loadTestDirectory(
     fs,
     resolveFromRunfiles('_main/packages/core/npm_package'),
@@ -100,7 +100,7 @@ export function loadAngularCore(fs: FileSystem, basePath: string = '/') {
   );
 }
 
-export function loadAngularForms(fs: FileSystem, basePath: string = '/') {
+export function loadAngularForms(fs: FileSystem, basePath: string = '/'): void {
   loadTestDirectory(
     fs,
     resolveFromRunfiles('_main/packages/forms/npm_package'),

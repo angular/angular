@@ -418,7 +418,7 @@ export class NgCompiler {
    * incrementally reuses state from a previous compilation, or it may represent a fresh
    * compilation entirely.
    */
-  static fromTicket(ticket: CompilationTicket, adapter: NgCompilerAdapter) {
+  static fromTicket(ticket: CompilationTicket, adapter: NgCompilerAdapter): NgCompiler {
     switch (ticket.kind) {
       case CompilationTicketKind.Fresh:
         return new NgCompiler(

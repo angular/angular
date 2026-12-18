@@ -10,7 +10,14 @@ import ts from 'typescript';
 
 import {ClassDeclaration} from '../../reflection';
 
-import {MemberEntry, MemberTags, MemberType, MethodEntry, PropertyEntry} from './entities';
+import {
+  GenericEntry,
+  MemberEntry,
+  MemberTags,
+  MemberType,
+  MethodEntry,
+  PropertyEntry,
+} from './entities';
 import {isAngularPrivateName} from './filters';
 import {FunctionExtractor} from './function_extractor';
 import {extractGenerics} from './generics_extractor';
@@ -50,7 +57,10 @@ export abstract class PropertiesExtractor {
   ) {}
 
   /** Extract docs info specific to classes. */
-  extract() {
+  extract(): {
+    members: MemberEntry[];
+    generics: GenericEntry[];
+  } {
     return {
       members: this.extractSignatures().concat(this.extractAllClassMembers()),
       generics: extractGenerics(this.declaration),

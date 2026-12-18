@@ -10,11 +10,14 @@ import {
   AbsoluteSourceSpan,
   AST,
   BoundTarget,
+  ClassPropertyMapping,
   CssSelector,
   DomElementSchemaRegistry,
   ExternalExpr,
   ForeignComponentMeta,
+  InputOrOutput,
   LiteralPrimitive,
+  MatchSource,
   ParseSourceSpan,
   PropertyRead,
   ReferenceTarget,
@@ -42,6 +45,8 @@ import {Reference, ReferenceEmitKind, ReferenceEmitter} from '../../imports';
 import {IncrementalBuild} from '../../incremental/api';
 import {
   DirectiveMeta,
+  InputMapping,
+  HostDirectiveMeta,
   MetadataReader,
   MetadataReaderWithIndex,
   MetaKind,
@@ -150,25 +155,25 @@ export class TypeCheckableDirectiveMetaAdapter implements SymbolDirectiveMeta {
     return ts.isClassDeclaration(this.meta.ref.node) ? this.meta.ref.node : null;
   }
 
-  get selector() {
+  get selector(): string | null {
     return this.meta.selector;
   }
-  get isComponent() {
+  get isComponent(): boolean {
     return this.meta.isComponent;
   }
-  get inputs() {
+  get inputs(): ClassPropertyMapping<InputMapping> {
     return this.meta.inputs;
   }
-  get outputs() {
+  get outputs(): ClassPropertyMapping<InputOrOutput> {
     return this.meta.outputs;
   }
-  get isStructural() {
+  get isStructural(): boolean {
     return this.meta.isStructural;
   }
-  get hostDirectives() {
+  get hostDirectives(): HostDirectiveMeta[] | null {
     return this.meta.hostDirectives;
   }
-  get matchSource() {
+  get matchSource(): MatchSource {
     return this.meta.matchSource;
   }
 }
@@ -215,7 +220,7 @@ export class BoundTargetAdapter implements SymbolBoundTarget {
     return consumer;
   }
 
-  getExpressionTarget(expr: AST) {
+  getExpressionTarget(expr: AST): TemplateEntity | null {
     return this.delegate.getExpressionTarget(expr);
   }
 }
@@ -602,7 +607,7 @@ export class TemplateTypeCheckerImpl implements TemplateTypeChecker {
     );
   }
 
-  generateAllTypeCheckBlocks() {
+  generateAllTypeCheckBlocks(): void {
     this.ensureAllShimsForAllFiles();
   }
 

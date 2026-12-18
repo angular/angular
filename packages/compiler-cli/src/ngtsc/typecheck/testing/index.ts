@@ -854,7 +854,10 @@ export class NoopOobRecorder implements OutOfBandDiagnosticRecorder<TemplateDiag
   conflictingHostDirectiveBinding(): void {}
 }
 
-export function createNgCompilerForFile(fileContent: string) {
+export function createNgCompilerForFile(fileContent: string): {
+  compiler: NgCompiler;
+  sourceFile: ts.SourceFile;
+} {
   const fs = getFileSystem();
   fs.ensureDir(absoluteFrom('/node_modules/@angular/core'));
   const FILE = absoluteFrom('/main.ts');

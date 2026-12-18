@@ -12,9 +12,9 @@ const RED = '\x1b[31m';
 const YELLOW = '\x1b[33m';
 const BLUE = '\x1b[36m';
 
-export const DEBUG = `${BLUE}Debug:${RESET}`;
-export const WARN = `${YELLOW}Warning:${RESET}`;
-export const ERROR = `${RED}Error:${RESET}`;
+export const DEBUG: '\u001B[36mDebug:\u001B[0m' = `${BLUE}Debug:${RESET}`;
+export const WARN: '\u001B[33mWarning:\u001B[0m' = `${YELLOW}Warning:${RESET}`;
+export const ERROR: '\u001B[31mError:\u001B[0m' = `${RED}Error:${RESET}`;
 
 /**
  * A simple logger that outputs directly to the Console.
@@ -24,16 +24,16 @@ export const ERROR = `${RED}Error:${RESET}`;
  */
 export class ConsoleLogger implements Logger {
   constructor(public level: LogLevel) {}
-  debug(...args: string[]) {
+  debug(...args: string[]): void {
     if (this.level <= LogLevel.debug) console.debug(DEBUG, ...args);
   }
-  info(...args: string[]) {
+  info(...args: string[]): void {
     if (this.level <= LogLevel.info) console.info(...args);
   }
-  warn(...args: string[]) {
+  warn(...args: string[]): void {
     if (this.level <= LogLevel.warn) console.warn(WARN, ...args);
   }
-  error(...args: string[]) {
+  error(...args: string[]): void {
     if (this.level <= LogLevel.error) console.error(ERROR, ...args);
   }
 }

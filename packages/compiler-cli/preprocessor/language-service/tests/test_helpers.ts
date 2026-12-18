@@ -36,6 +36,8 @@ import {fileURLToPath} from 'node:url';
 import {createRequire} from 'node:module';
 import {canonicalizePath} from '../src/utils.js';
 import {TestFileManager} from './test_file_manager.js';
+import {Writable, Readable} from 'stream';
+import {RenameInfo} from '../src/references_and_rename.js';
 
 /** Directory containing this file (and the spec files). */
 const TESTS_DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -188,7 +190,11 @@ export async function resolveTsGoPath(): Promise<string> {
   throw new Error('Could not find TypeScript 7 (tsc/tsgo) binary.');
 }
 
-export async function startTsgo(workspacePath: string) {
+export async function startTsgo(workspacePath: string): Promise<{
+  connection: rpc.MessageConnection;
+  serverProcess: cp.ChildProcessByStdio<Writable, Readable, null>;
+  cleanup: () => Promise<void>;
+}> {
   const binaryPath = await resolveTsGoPath();
   const isJs =
     binaryPath.endsWith('.js') ||
@@ -268,7 +274,11 @@ export async function startTsgo(workspacePath: string) {
   };
 }
 
-export async function startTestServer(workspacePath: string) {
+export async function startTestServer(workspacePath: string): Promise<{
+  facade: TsGoFacade;
+  connection: any;
+  cleanup: () => Promise<void>;
+}> {
   const {connection, cleanup: tsgoCleanup} = await startTsgo(workspacePath);
 
   const facade = new TsGoFacade(connection);
@@ -290,10 +300,10 @@ export class TestEnv {
   constructor(
     private facade: TsGoFacade,
     private fileManager: TestFileManager,
-    private connection?: rpc.MessageConnection,
+    private connection?: rpc.MessageConnection | undefined,
   ) {}
 
-  async openFile(filePath: string, text: string) {
+  async openFile(filePath: string, text: string): Promise<void> {
     if (this.connection) {
       const uri = await toUri(filePath);
       await this.connection.sendNotification('textDocument/didOpen', {
@@ -309,7 +319,7 @@ export class TestEnv {
     this.openedFiles.push(cleanPath);
   }
 
-  async closeFile(filePath: string) {
+  async closeFile(filePath: string): Promise<void> {
     const cleanPath = filePath.startsWith('file://') ? fileURLToPath(filePath) : filePath;
     this.openedFiles = this.openedFiles.filter((u) => u !== cleanPath && u !== filePath);
     this.fileManager.closeFile(cleanPath);
@@ -327,7 +337,11 @@ export class TestEnv {
     return filePath;
   }
 
-  async editFile(filePath: string, content: string, type: 'virtual' | 'physical' = 'physical') {
+  async editFile(
+    filePath: string,
+    content: string,
+    type: 'virtual' | 'physical' = 'physical',
+  ): Promise<void> {
     // A physical edit of a file that is not on disk yet creates it. The analyzer only re-reads
     // the project's file list for created and deleted files, so reporting a new file as merely
     // changed would leave it out of the program.
@@ -401,7 +415,11 @@ export class TestEnv {
     return {offset, position, fileContent, uri};
   }
 
-  async expectHoverAtCursor(ls: LanguageService, filePath: string, expectedTexts: string[] | null) {
+  async expectHoverAtCursor(
+    ls: LanguageService,
+    filePath: string,
+    expectedTexts: string[] | null,
+  ): Promise<void> {
     const {offset, position, fileContent} = await this.getCursorContext(filePath);
     const result = await ls.getHover(filePath, offset, position, fileContent);
 
@@ -416,7 +434,11 @@ export class TestEnv {
     }
   }
 
-  async expectDefinitionAtCursor(ls: LanguageService, filePath: string, expectedFileName: string) {
+  async expectDefinitionAtCursor(
+    ls: LanguageService,
+    filePath: string,
+    expectedFileName: string,
+  ): Promise<void> {
     const {offset, position, fileContent} = await this.getCursorContext(filePath);
     const result = await ls.getDefinition(filePath, offset, position, fileContent);
 
@@ -448,7 +470,7 @@ export class TestEnv {
     return await ls.getReferencesAtPosition(filePath, offset, position, fileContent);
   }
 
-  async getRenameInfo(ls: LanguageService, filePath: string) {
+  async getRenameInfo(ls: LanguageService, filePath: string): Promise<RenameInfo | null> {
     const {offset, position, fileContent} = await this.getCursorContext(filePath);
     return await ls.getRenameInfo(filePath, offset, position, fileContent);
   }
@@ -467,7 +489,7 @@ export class TestEnv {
     return await ls.getSignatureHelp(filePath, offset, position, fileContent, context);
   }
 
-  async cleanup() {
+  async cleanup(): Promise<void> {
     for (const uri of this.openedFiles) {
       await this.closeFile(uri);
     }
@@ -481,7 +503,7 @@ export class TestEnv {
     content: string,
     callback: (ls: LanguageService, filePath: string) => Promise<void>,
     options?: NgpCompilerOptions,
-  ) {
+  ): Promise<void> {
     try {
       const filePath = await this.createFile(name, content);
       const finalContent = await this.getFileContent(filePath);
@@ -526,7 +548,7 @@ export function expectContain(
   completions: CompletionList | null | undefined,
   kind: CompletionItemKind | string,
   names: string[],
-) {
+): void {
   expect(completions).toBeDefined();
   for (const name of names) {
     const found = completions!.items.some((e) => e.label === name && matchesKind(e.kind, kind));
@@ -556,7 +578,7 @@ export function expectDoesNotContain(
   completions: CompletionList | null | undefined,
   kind: CompletionItemKind | string,
   names: string[],
-) {
+): void {
   expect(completions).toBeDefined();
   for (const name of names) {
     const found = completions!.items.some((e) => e.label === name && matchesKind(e.kind, kind));
@@ -570,7 +592,7 @@ export function expectContainInsertTextWithSnippet(
   completions: CompletionList | null | undefined,
   kind: CompletionItemKind | string,
   insertTexts: string[],
-) {
+): void {
   expect(completions).toBeDefined();
   for (const insertText of insertTexts) {
     const found = completions!.items.some(
@@ -591,7 +613,7 @@ export function expectDoesNotContainInsertTextWithSnippet(
   completions: CompletionList | null | undefined,
   kind: CompletionItemKind | string,
   insertTexts: string[],
-) {
+): void {
   expect(completions).toBeDefined();
   for (const insertText of insertTexts) {
     const found = completions!.items.some(

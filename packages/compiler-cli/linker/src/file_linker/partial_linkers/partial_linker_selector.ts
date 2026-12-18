@@ -35,7 +35,7 @@ export const ɵɵngDeclareNgModule = 'ɵɵngDeclareNgModule';
 export const ɵɵngDeclarePipe = 'ɵɵngDeclarePipe';
 export const ɵɵngDeclareClassMetadataAsync = 'ɵɵngDeclareClassMetadataAsync';
 export const ɵɵngDeclareService = 'ɵɵngDeclareService';
-export const declarationFunctions = [
+export const declarationFunctions: string[] = [
   ɵɵngDeclareDirective,
   ɵɵngDeclareClassMetadata,
   ɵɵngDeclareComponent,

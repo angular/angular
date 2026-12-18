@@ -49,7 +49,7 @@ export class LocalCompilationExtraImportsTracker {
    * consumers of this tool to avoid generating extra imports for unrelated files (e.g., non-Angular
    * files)
    */
-  markFileForExtraImportGeneration(sf: ts.SourceFile) {
+  markFileForExtraImportGeneration(sf: ts.SourceFile): void {
     this.markedFilesSet.add(sf.fileName);
   }
 

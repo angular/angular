@@ -65,7 +65,7 @@ export function makeNotStandaloneDiagnostic(
 export function makeUnknownComponentImportDiagnostic(
   ref: Reference<ClassDeclaration>,
   rawExpr: ts.Expression,
-) {
+): ts.DiagnosticWithLocation {
   return makeDiagnostic(
     ErrorCode.COMPONENT_UNKNOWN_IMPORT,
     getDiagnosticNode(ref, rawExpr),
@@ -76,7 +76,7 @@ export function makeUnknownComponentImportDiagnostic(
 export function makeUnknownComponentDeferredImportDiagnostic(
   ref: Reference<ClassDeclaration>,
   rawExpr: ts.Expression,
-) {
+): ts.DiagnosticWithLocation {
   return makeDiagnostic(
     ErrorCode.COMPONENT_UNKNOWN_DEFERRED_IMPORT,
     getDiagnosticNode(ref, rawExpr),

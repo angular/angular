@@ -68,7 +68,7 @@ export class ServiceDecoratorHandler implements DecoratorHandler<
     private readonly compilationMode: CompilationMode,
   ) {}
 
-  readonly precedence = HandlerPrecedence.SHARED;
+  readonly precedence: HandlerPrecedence.SHARED = HandlerPrecedence.SHARED;
   readonly name = 'ServiceDecoratorHandler';
 
   detect(

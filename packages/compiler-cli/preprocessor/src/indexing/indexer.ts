@@ -21,6 +21,7 @@ import {
   TmplAstTextAttribute,
   TmplAstVariable,
   TcbDirectiveMetadata,
+  TemplateEntity,
 } from '@angular/compiler';
 import {
   ClassEntity,
@@ -47,8 +48,8 @@ export class IndexerBoundTemplate implements AbstractBoundTemplate<ClassEntity> 
   private readonly classEntityCache = new Map<unknown, ClassEntity>();
 
   constructor(
-    private readonly boundTarget?: BoundTarget<TcbDirectiveMetadata>,
-    private readonly pipes?: Map<string, ClassEntity>,
+    private readonly boundTarget?: BoundTarget<TcbDirectiveMetadata> | undefined,
+    private readonly pipes?: Map<string, ClassEntity> | undefined,
   ) {}
 
   getDirectivesOfNode(node: DirectiveHost): DirectiveRef[] | null {
@@ -83,7 +84,7 @@ export class IndexerBoundTemplate implements AbstractBoundTemplate<ClassEntity> 
     return this.toDirectiveRef(consumer);
   }
 
-  getExpressionTarget(ast: AST) {
+  getExpressionTarget(ast: AST): TemplateEntity | null {
     return this.boundTarget?.getExpressionTarget(ast) ?? null;
   }
 

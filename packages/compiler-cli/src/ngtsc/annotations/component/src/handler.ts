@@ -333,7 +333,7 @@ export class ComponentDecoratorHandler implements DecoratorHandler<
     preserveSignificantWhitespace?: boolean;
   };
 
-  readonly precedence = HandlerPrecedence.PRIMARY;
+  readonly precedence: HandlerPrecedence.PRIMARY = HandlerPrecedence.PRIMARY;
   readonly name = 'ComponentDecoratorHandler';
 
   detect(
@@ -1099,7 +1099,7 @@ export class ComponentDecoratorHandler implements DecoratorHandler<
     context: IndexingContext<DeclarationNode>,
     node: ClassDeclaration,
     analysis: Readonly<ComponentAnalysisData>,
-  ) {
+  ): null {
     if (analysis.isPoisoned && !this.usePoisonedData) {
       return null;
     }

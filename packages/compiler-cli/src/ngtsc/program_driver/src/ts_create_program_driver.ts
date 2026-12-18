@@ -32,32 +32,32 @@ export class DelegatingCompilerHost implements Omit<
   RequiredDelegations<ts.CompilerHost>,
   'getSourceFile' | 'fileExists' | 'writeFile'
 > {
-  createHash;
-  directoryExists;
-  getCancellationToken;
-  getCanonicalFileName;
-  getCurrentDirectory;
-  getDefaultLibFileName;
-  getDefaultLibLocation;
-  getDirectories;
-  getEnvironmentVariable;
-  getNewLine;
-  getParsedCommandLine;
-  getSourceFileByPath;
-  readDirectory;
-  readFile;
-  realpath;
-  resolveModuleNames;
-  resolveTypeReferenceDirectives;
-  trace;
-  useCaseSensitiveFileNames;
-  getModuleResolutionCache;
-  hasInvalidatedResolutions;
-  resolveModuleNameLiterals;
-  resolveTypeReferenceDirectiveReferences;
+  createHash: ts.CompilerHost['createHash'];
+  directoryExists: ts.CompilerHost['directoryExists'];
+  getCancellationToken: ts.CompilerHost['getCancellationToken'];
+  getCanonicalFileName: ts.CompilerHost['getCanonicalFileName'];
+  getCurrentDirectory: ts.CompilerHost['getCurrentDirectory'];
+  getDefaultLibFileName: ts.CompilerHost['getDefaultLibFileName'];
+  getDefaultLibLocation: ts.CompilerHost['getDefaultLibLocation'];
+  getDirectories: ts.CompilerHost['getDirectories'];
+  getEnvironmentVariable: ts.CompilerHost['getEnvironmentVariable'];
+  getNewLine: ts.CompilerHost['getNewLine'];
+  getParsedCommandLine: ts.CompilerHost['getParsedCommandLine'];
+  getSourceFileByPath: ts.CompilerHost['getSourceFileByPath'];
+  readDirectory: ts.CompilerHost['readDirectory'];
+  readFile: ts.CompilerHost['readFile'];
+  realpath: ts.CompilerHost['realpath'];
+  resolveModuleNames: ts.CompilerHost['resolveModuleNames'];
+  resolveTypeReferenceDirectives: ts.CompilerHost['resolveTypeReferenceDirectives'];
+  trace: ts.CompilerHost['trace'];
+  useCaseSensitiveFileNames: ts.CompilerHost['useCaseSensitiveFileNames'];
+  getModuleResolutionCache: ts.CompilerHost['getModuleResolutionCache'];
+  hasInvalidatedResolutions: ts.CompilerHost['hasInvalidatedResolutions'];
+  resolveModuleNameLiterals: ts.CompilerHost['resolveModuleNameLiterals'];
+  resolveTypeReferenceDirectiveReferences: ts.CompilerHost['resolveTypeReferenceDirectiveReferences'];
 
   // jsDocParsingMode is not a method like the other elements above
-  get jsDocParsingMode() {
+  get jsDocParsingMode(): ts.JSDocParsingMode | undefined {
     return this.delegate.jsDocParsingMode;
   }
   set jsDocParsingMode(mode) {
@@ -210,7 +210,7 @@ export class TsCreateProgramDriver implements ProgramDriver {
     this.program = this.originalProgram;
   }
 
-  inliningMode = InliningMode.InlineOps;
+  inliningMode: InliningMode = InliningMode.InlineOps;
 
   get supportsInlineOperations(): boolean {
     return (
