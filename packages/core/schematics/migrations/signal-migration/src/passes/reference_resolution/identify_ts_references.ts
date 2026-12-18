@@ -13,7 +13,7 @@ import {DebugElementComponentInstance} from '../../pattern_advisors/debug_elemen
 import {resolveBindingElement} from '../../utils/binding_elements';
 import {traverseAccess} from '../../utils/traverse_access';
 import {unwrapParent} from '../../utils/unwrap_parent';
-import {writeBinaryOperators} from '../../utils/write_operators';
+import {isWriteBinaryOperator} from '../../utils/write_operators';
 import {ReferenceResult} from './reference_result';
 import {ClassFieldDescriptor, KnownFields} from './known_fields';
 import {ReferenceKind} from './reference_kinds';
@@ -110,7 +110,7 @@ export function identifyPotentialTypeScriptReference<D extends ClassFieldDescrip
   const isWriteReference =
     ts.isBinaryExpression(accessParent) &&
     accessParent.left === access &&
-    writeBinaryOperators.includes(accessParent.operatorToken.kind);
+    isWriteBinaryOperator(accessParent.operatorToken.kind);
 
   // track accesses from source files to known fields.
   result.references.push({
