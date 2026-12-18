@@ -16,7 +16,10 @@ import {Project, ProjectFiles, TestableOptions} from './project';
  *
  * This assertion is independent of the order of either list.
  */
-export function assertFileNames(refs: Array<{fileName: string}>, expectedFileNames: string[]) {
+export function assertFileNames(
+  refs: Array<{fileName: string}>,
+  expectedFileNames: string[],
+): void {
   const actualPaths = refs.map((r) => r.fileName);
   const actualFileNames = actualPaths.map((p) => last(p.split('/')));
   expect(new Set(actualFileNames)).toEqual(new Set(expectedFileNames));
@@ -28,7 +31,7 @@ export function assertFileNames(refs: Array<{fileName: string}>, expectedFileNam
  *
  * This assertion is independent of the order of either list.
  */
-export function assertFilePaths(refs: Array<{fileName: string}>, expectedPaths: RegExp[]) {
+export function assertFilePaths(refs: Array<{fileName: string}>, expectedPaths: RegExp[]): void {
   const actualPaths = Array.from(new Set(refs.map((r) => r.fileName)));
 
   if (actualPaths.length !== expectedPaths.length) {
@@ -54,7 +57,10 @@ export function assertFilePaths(refs: Array<{fileName: string}>, expectedPaths: 
   }
 }
 
-export function assertTextSpans(items: Array<{textSpan: string}>, expectedTextSpans: string[]) {
+export function assertTextSpans(
+  items: Array<{textSpan: string}>,
+  expectedTextSpans: string[],
+): void {
   const actualSpans = items.map((item) => item.textSpan);
   expect(new Set(actualSpans)).toEqual(new Set(expectedTextSpans));
 }
@@ -157,7 +163,7 @@ export function humanizeDocumentSpanLike<T extends ts.DocumentSpan>(
 }
 type Stringy<T> = {[P in keyof T]: string};
 
-export function getText(contents: string, textSpan: ts.TextSpan) {
+export function getText(contents: string, textSpan: ts.TextSpan): string {
   return contents.slice(textSpan.start, textSpan.start + textSpan.length);
 }
 

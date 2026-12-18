@@ -273,7 +273,7 @@ function getPositionForDirective(
  * length. This allows us to de-duplicate template results when an item may appear several times
  * in the TCB but map back to the same template location.
  */
-export function createLocationKey(ds: ts.DocumentSpan) {
+export function createLocationKey(ds: ts.DocumentSpan): string {
   return ds.fileName + ds.textSpan.start + ds.textSpan.length;
 }
 

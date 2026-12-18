@@ -20,7 +20,7 @@ let patchedLanguageServiceProjectHost = false;
  * Updates `ts.server.Project` to use efficient test caching of source files
  * that aren't expected to be changed. E.g. the default libs.
  */
-export function patchLanguageServiceProjectsWithTestHost() {
+export function patchLanguageServiceProjectsWithTestHost(): void {
   if (patchedLanguageServiceProjectHost) {
     return;
   }
