@@ -75,7 +75,7 @@ export abstract class LocationStrategy {
  *
  * @publicApi
  */
-export const APP_BASE_HREF = new InjectionToken<string>(
+export const APP_BASE_HREF: InjectionToken<string> = new InjectionToken<string>(
   typeof ngDevMode !== 'undefined' && ngDevMode ? 'appBaseHref' : '',
 );
 
@@ -160,12 +160,12 @@ export class PathLocationStrategy extends LocationStrategy implements OnDestroy 
     return hash && includeHash ? `${pathname}${hash}` : pathname;
   }
 
-  override pushState(state: any, title: string, url: string, queryParams: string) {
+  override pushState(state: any, title: string, url: string, queryParams: string): void {
     const externalUrl = this.prepareExternalUrl(url + normalizeQueryParams(queryParams));
     this._platformLocation.pushState(state, title, externalUrl);
   }
 
-  override replaceState(state: any, title: string, url: string, queryParams: string) {
+  override replaceState(state: any, title: string, url: string, queryParams: string): void {
     const externalUrl = this.prepareExternalUrl(url + normalizeQueryParams(queryParams));
     this._platformLocation.replaceState(state, title, externalUrl);
   }

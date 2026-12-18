@@ -15,7 +15,7 @@
  *
  * @returns The joined URL string.
  */
-export function joinWithSlash(start: string, end: string) {
+export function joinWithSlash(start: string, end: string): string {
   // If `start` is an empty string, return `end` as the result.
   if (!start) return end;
   // If `end` is an empty string, return `start` as the result.

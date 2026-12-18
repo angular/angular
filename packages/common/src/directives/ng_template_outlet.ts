@@ -69,11 +69,11 @@ export class NgTemplateOutlet<C = unknown> implements OnChanges {
    */
   @Input() public ngTemplateOutletInjector: Injector | 'outlet' | null | undefined = null;
 
-  protected injector = inject(Injector);
+  protected injector: Injector = inject(Injector);
 
   constructor(private _viewContainerRef: ViewContainerRef) {}
 
-  ngOnChanges(changes: SimpleChanges) {
+  ngOnChanges(changes: SimpleChanges): void {
     if (this._shouldRecreateView(changes)) {
       const viewContainerRef = this._viewContainerRef;
 

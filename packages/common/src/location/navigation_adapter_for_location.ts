@@ -68,11 +68,11 @@ export class NavigationAdapterForLocation extends Location {
 
   // Navigation.back/forward differs from history in how it traverses the joint session history
   // https://github.com/WICG/navigation-api?tab=readme-ov-file#correspondence-with-the-joint-session-history
-  override back() {
+  override back(): void {
     this.navigation.back();
   }
 
-  override forward() {
+  override forward(): void {
     this.navigation.forward();
   }
 

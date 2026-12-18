@@ -312,7 +312,7 @@ export class Location implements OnDestroy {
   public static stripTrailingSlash: (url: string) => string = stripTrailingSlash;
 }
 
-export function createLocation() {
+export function createLocation(): Location {
   return new Location(ɵɵinject(LocationStrategy as any));
 }
 

@@ -20,7 +20,7 @@ const cldr = createCldr(
 /**
  * Returns the plural function for a locale.
  */
-export function getPluralFunction(localeData: CldrLocaleData, withTypes = true) {
+export function getPluralFunction(localeData: CldrLocaleData, withTypes = true): any {
   // We use the resolved bundle for extracting the plural function. This matches with the
   // lookup logic used by other extractions in the tool (using `cldrjs`), and also ensures
   // we follow the CLDR-specified bundle lookup algorithm. A language does not necessarily

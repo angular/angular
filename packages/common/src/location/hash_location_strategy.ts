@@ -76,14 +76,14 @@ export class HashLocationStrategy extends LocationStrategy implements OnDestroy 
     return url.length > 0 ? '#' + url : url;
   }
 
-  override pushState(state: any, title: string, path: string, queryParams: string) {
+  override pushState(state: any, title: string, path: string, queryParams: string): void {
     const url =
       this.prepareExternalUrl(path + normalizeQueryParams(queryParams)) ||
       this._platformLocation.pathname;
     this._platformLocation.pushState(state, title, url);
   }
 
-  override replaceState(state: any, title: string, path: string, queryParams: string) {
+  override replaceState(state: any, title: string, path: string, queryParams: string): void {
     const url =
       this.prepareExternalUrl(path + normalizeQueryParams(queryParams)) ||
       this._platformLocation.pathname;

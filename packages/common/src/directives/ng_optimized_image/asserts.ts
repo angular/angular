@@ -15,7 +15,7 @@ import {RuntimeErrorCode} from '../../errors';
  * production mode. This assert can be used to make sure that there is no dev-mode code invoked in
  * the prod mode accidentally.
  */
-export function assertDevMode(checkName: string) {
+export function assertDevMode(checkName: string): void {
   if (!ngDevMode) {
     throw new RuntimeError(
       RuntimeErrorCode.UNEXPECTED_DEV_MODE_CHECK_IN_PROD_MODE,

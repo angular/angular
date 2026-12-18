@@ -136,7 +136,7 @@ export class AngularJSUrlCodec implements UrlCodec {
   }
 
   // https://github.com/angular/angular.js/blob/864c7f0/src/ng/location.js#L44
-  encodeHash(hash: string) {
+  encodeHash(hash: string): string {
     hash = encodeUriSegment(hash);
     return hash ? '#' + hash : '';
   }
@@ -158,12 +158,14 @@ export class AngularJSUrlCodec implements UrlCodec {
   }
 
   // https://github.com/angular/angular.js/blob/864c7f0/src/ng/location.js#L72
-  decodeSearch(search: string) {
+  decodeSearch(search: string): {
+    [k: string]: unknown;
+  } {
     return parseKeyValue(search);
   }
 
   // https://github.com/angular/angular.js/blob/864c7f0/src/ng/location.js#L73
-  decodeHash(hash: string) {
+  decodeHash(hash: string): string {
     hash = decodeURIComponent(hash);
     return hash[0] === '#' ? hash.substring(1) : hash;
   }
@@ -209,12 +211,24 @@ export class AngularJSUrlCodec implements UrlCodec {
     }
   }
 
-  areEqual(valA: string, valB: string) {
+  areEqual(valA: string, valB: string): boolean {
     return this.normalize(valA) === this.normalize(valB);
   }
 
   // https://github.com/angular/angular.js/blob/864c7f0/src/ng/urlUtils.js#L60
-  parse(url: string, base?: string) {
+  parse(
+    url: string,
+    base?: string,
+  ): {
+    href: string;
+    protocol: string;
+    host: string;
+    search: string;
+    hash: string;
+    hostname: string;
+    port: string;
+    pathname: string;
+  } {
     try {
       // Safari 12 throws an error when the URL constructor is called with an undefined base.
       const parsed = !base ? new URL(url) : new URL(url, base);

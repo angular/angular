@@ -21,7 +21,7 @@ function plural(n: number): number {
   return 5;
 }
 
-export default [
+const locale: any[] = [
   'ff-CM',
   [['subaka', 'kikiiɗe'], u, u],
   u,
@@ -64,3 +64,4 @@ export default [
   {'JPY': ['JP¥', '¥'], 'USD': ['US$', '$']},
   plural,
 ];
+export default locale;

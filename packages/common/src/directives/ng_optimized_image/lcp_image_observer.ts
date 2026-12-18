@@ -93,7 +93,7 @@ export class LCPImageObserver implements OnDestroy {
     return observer;
   }
 
-  registerImage(rewrittenSrc: string, isPriority: boolean) {
+  registerImage(rewrittenSrc: string, isPriority: boolean): void {
     if (!this.observer) return;
     const url = getUrl(rewrittenSrc, this.window!).href;
     const existingState = this.images.get(url);
@@ -114,7 +114,7 @@ export class LCPImageObserver implements OnDestroy {
     }
   }
 
-  unregisterImage(rewrittenSrc: string) {
+  unregisterImage(rewrittenSrc: string): void {
     if (!this.observer) return;
     const url = getUrl(rewrittenSrc, this.window!).href;
     const existingState = this.images.get(url);
@@ -127,7 +127,7 @@ export class LCPImageObserver implements OnDestroy {
     }
   }
 
-  updateImage(originalSrc: string, newSrc: string) {
+  updateImage(originalSrc: string, newSrc: string): void {
     if (!this.observer) return;
     const originalUrl = getUrl(originalSrc, this.window!).href;
     const newUrl = getUrl(newSrc, this.window!).href;
@@ -168,7 +168,7 @@ export class LCPImageObserver implements OnDestroy {
     }
   }
 
-  ngOnDestroy() {
+  ngOnDestroy(): void {
     if (!this.observer) return;
     this.observer.disconnect();
     this.images.clear();

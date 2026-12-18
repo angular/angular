@@ -42,9 +42,9 @@ const INTERNAL_PRECONNECT_CHECK_BLOCKLIST = new Set(['localhost', '127.0.0.1', '
  *
  * @publicApi
  */
-export const PRECONNECT_CHECK_BLOCKLIST = new InjectionToken<Array<string | string[]>>(
-  typeof ngDevMode !== 'undefined' && ngDevMode ? 'PRECONNECT_CHECK_BLOCKLIST' : '',
-);
+export const PRECONNECT_CHECK_BLOCKLIST: InjectionToken<(string | string[])[]> = new InjectionToken<
+  Array<string | string[]>
+>(typeof ngDevMode !== 'undefined' && ngDevMode ? 'PRECONNECT_CHECK_BLOCKLIST' : '');
 
 /**
  * Contains the logic to detect whether an image, marked with the "priority" attribute
@@ -136,7 +136,7 @@ export class PreconnectLinkChecker implements OnDestroy {
     return preconnectUrls;
   }
 
-  ngOnDestroy() {
+  ngOnDestroy(): void {
     this.preconnectLinks?.clear();
     this.alreadySeen.clear();
   }

@@ -57,7 +57,7 @@ export type ImageLoader = (config: ImageLoaderConfig) => string;
  * @see {@link ImageLoader}
  * @see {@link NgOptimizedImage}
  */
-export const noopImageLoader = (config: ImageLoaderConfig) => config.src;
+export const noopImageLoader = (config: ImageLoaderConfig): string => config.src;
 
 /**
  * Metadata about the image loader.
@@ -74,7 +74,7 @@ export type ImageLoaderInfo = {
  * @see {@link NgOptimizedImage}
  * @publicApi
  */
-export const IMAGE_LOADER = new InjectionToken<ImageLoader>(
+export const IMAGE_LOADER: InjectionToken<ImageLoader> = new InjectionToken<ImageLoader>(
   typeof ngDevMode !== 'undefined' && ngDevMode ? 'ImageLoader' : '',
   {
     factory: () => noopImageLoader,
@@ -94,7 +94,7 @@ export function createImageLoader(
   buildUrlFn: (path: string, config: ImageLoaderConfig) => string,
   exampleUrls?: string[],
 ) {
-  return function provideImageLoader(path: string) {
+  return function provideImageLoader(path: string): Provider[] {
     if (!isValidPath(path)) {
       throwInvalidPathError(path, exampleUrls || []);
     }

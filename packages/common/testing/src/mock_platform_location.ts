@@ -100,9 +100,8 @@ export interface MockPlatformLocationConfig {
  *
  * @publicApi
  */
-export const MOCK_PLATFORM_LOCATION_CONFIG = new InjectionToken<MockPlatformLocationConfig>(
-  'MOCK_PLATFORM_LOCATION_CONFIG',
-);
+export const MOCK_PLATFORM_LOCATION_CONFIG: InjectionToken<MockPlatformLocationConfig> =
+  new InjectionToken<MockPlatformLocationConfig>('MOCK_PLATFORM_LOCATION_CONFIG');
 
 /**
  * Mock implementation of URL state.
@@ -140,25 +139,25 @@ export class MockPlatformLocation implements PlatformLocation {
     }
   }
 
-  get hostname() {
+  get hostname(): string {
     return this.urlChanges[this.urlChangeIndex].hostname;
   }
-  get protocol() {
+  get protocol(): string {
     return this.urlChanges[this.urlChangeIndex].protocol;
   }
-  get port() {
+  get port(): string {
     return this.urlChanges[this.urlChangeIndex].port;
   }
-  get pathname() {
+  get pathname(): string {
     return this.urlChanges[this.urlChangeIndex].pathname;
   }
-  get search() {
+  get search(): string {
     return this.urlChanges[this.urlChangeIndex].search;
   }
-  get hash() {
+  get hash(): string {
     return this.urlChanges[this.urlChangeIndex].hash;
   }
-  get state() {
+  get state(): unknown {
     return this.urlChanges[this.urlChangeIndex].state;
   }
 

@@ -52,7 +52,7 @@ export function getDayPeriods(
  */
 export function getDayPeriodRules(
   localeData: CldrLocaleData,
-  language = localeData.attributes.language,
+  language: any = localeData.attributes.language,
 ): Record<string, string | [string, string]> {
   const dayPeriodRules = localeData.get(`supplemental/dayPeriodRuleSet/${language}`);
   const rules: any = {};
@@ -83,14 +83,36 @@ export function getDayPeriodRules(
 /**
  * Returns the basic day periods (am/pm)
  */
-export function getDayPeriodsAmPm(localeData: CldrLocaleData) {
+export function getDayPeriodsAmPm(localeData: CldrLocaleData): {
+  format: {
+    narrow: Record<string, string>;
+    abbreviated: Record<string, string>;
+    wide: Record<string, string>;
+  };
+  'stand-alone': {
+    narrow: Record<string, string>;
+    abbreviated: Record<string, string>;
+    wide: Record<string, string>;
+  };
+} {
   return getDayPeriods(localeData, ['am', 'pm']);
 }
 
 /**
  * Returns the extra day periods (without am/pm)
  */
-export function getDayPeriodsNoAmPm(localeData: CldrLocaleData) {
+export function getDayPeriodsNoAmPm(localeData: CldrLocaleData): {
+  format: {
+    narrow: Record<string, string>;
+    abbreviated: Record<string, string>;
+    wide: Record<string, string>;
+  };
+  'stand-alone': {
+    narrow: Record<string, string>;
+    abbreviated: Record<string, string>;
+    wide: Record<string, string>;
+  };
+} {
   return getDayPeriods(localeData, [
     'noon',
     'midnight',

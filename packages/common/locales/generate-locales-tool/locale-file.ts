@@ -28,7 +28,8 @@ const u = undefined;
 
 ${getPluralFunction(localeData)}
 
-export default ${generateBasicLocaleString(locale, localeData, baseCurrencies)};
+const locale: any[] = ${generateBasicLocaleString(locale, localeData, baseCurrencies)};
+export default locale;
 `;
 }
 
@@ -40,7 +41,7 @@ export function generateBasicLocaleString(
   locale: string,
   localeData: CldrLocaleData,
   baseCurrencies: BaseCurrencies,
-) {
+): string {
   let data = stringify([
     locale,
     ...getDateTimeTranslations(localeData),

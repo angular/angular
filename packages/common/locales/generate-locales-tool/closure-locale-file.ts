@@ -215,9 +215,9 @@ if (l) {
 ${generateLocaleConstant(locale, dataConstantName)}
 ${generateLocaleExtraDataConstant(locale, extraDataConstantName)}
 
-${aliasDataConstantNames.map((d) => `export const ${d} = ${dataConstantName};`).join('\n')}
+${aliasDataConstantNames.map((d) => `export const ${d}: any[] = ${dataConstantName};`).join('\n')}
 ${aliasExtraDataConstantNames
-  .map((d) => `export const ${d} = ${extraDataConstantName};`)
+  .map((d) => `export const ${d}: any[] = ${extraDataConstantName};`)
   .join('\n')}`;
   }
 
@@ -225,7 +225,8 @@ ${aliasExtraDataConstantNames
   function generateLocaleConstant(locale: ClosureLocale, constantName: string): string {
     return generateLocale(locale.canonicalLocaleName, locale.data, baseCurrencies)
       .replace(`${fileHeader}\n`, '')
-      .replace('export default ', `export const ${constantName} = `)
+      .replace('const locale: any[] = ', `export const ${constantName}: any[] = `)
+      .replace(/\nexport default locale;\s*$/, '')
       .replace('function plural', `function plural_${constantName}`)
       .replace(/,\s+plural/, `, plural_${constantName}`)
       .replace(/\s*const u = undefined;\s*/, '')
@@ -234,7 +235,7 @@ ${aliasExtraDataConstantNames
 
   /** Creates a locale extra data constant for the given locale. */
   function generateLocaleExtraDataConstant(locale: ClosureLocale, constantName: string): string {
-    return `export const ${constantName} = ${generateLocaleExtraDataArrayCode(
+    return `export const ${constantName}: any[] = ${generateLocaleExtraDataArrayCode(
       locale.canonicalLocaleName,
       locale.data,
     )};`;

@@ -40,6 +40,7 @@ import {
   IMAGE_LOADER,
   ImageLoader,
   ImageLoaderConfig,
+  ImageLoaderInfo,
   noopImageLoader,
 } from './image_loaders/image_loader';
 import {imageKitLoaderInfo} from './image_loaders/imagekit_loader';
@@ -131,7 +132,7 @@ export const DATA_URL_WARN_LIMIT = 4000;
 export const DATA_URL_ERROR_LIMIT = 10000;
 
 /** Info about built-in loaders we can test for. */
-export const BUILT_IN_LOADERS = [
+export const BUILT_IN_LOADERS: ImageLoaderInfo[] = [
   imgixLoaderInfo,
   imageKitLoaderInfo,
   cloudinaryLoaderInfo,
@@ -153,7 +154,7 @@ let IMGS_WITH_PRIORITY_ATTR_COUNT = 0;
 /**
  * This function is for testing purpose.
  */
-export function resetImagePriorityCount() {
+export function resetImagePriorityCount(): void {
   IMGS_WITH_PRIORITY_ATTR_COUNT = 0;
 }
 
@@ -412,7 +413,7 @@ export class NgOptimizedImage implements OnInit, OnChanges {
   }
 
   /** @docs-private */
-  ngOnInit() {
+  ngOnInit(): void {
     performanceMarkFeature('NgOptimizedImage');
 
     if (ngDevMode) {
@@ -548,7 +549,7 @@ export class NgOptimizedImage implements OnInit, OnChanges {
   }
 
   /** @docs-private */
-  ngOnChanges(changes: SimpleChanges<NgOptimizedImage>) {
+  ngOnChanges(changes: SimpleChanges<NgOptimizedImage>): void {
     if (ngDevMode) {
       assertNoPostInitInputChange(this, changes, [
         'ngSrcset',
@@ -988,7 +989,7 @@ function assertNonEmptyInput(dir: NgOptimizedImage, name: string, value: unknown
 /**
  * Verifies that the `ngSrcset` is in a valid format, e.g. "100w, 200w" or "1x, 2x".
  */
-export function assertValidNgSrcset(dir: NgOptimizedImage, value: unknown) {
+export function assertValidNgSrcset(dir: NgOptimizedImage, value: unknown): void {
   if (value == null) return;
   assertNonEmptyInput(dir, 'ngSrcset', value);
   const stringVal = value as string;
