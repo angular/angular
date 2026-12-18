@@ -1,6 +1,5 @@
 // #docregion
 import {Component, computed, signal} from '@angular/core';
-import {$localize} from '@angular/localize/init';
 
 @Component({
   selector: 'app-root',

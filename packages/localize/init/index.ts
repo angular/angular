@@ -11,7 +11,7 @@ import {
   ɵTranslateFn as TranslateFn,
 } from '../index';
 
-export {$localize, LocalizeFn, TranslateFn};
+export {LocalizeFn, TranslateFn};
 
 // Attach $localize to the global context, as a side-effect of this module.
 (globalThis as any).$localize = $localize;
