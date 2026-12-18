@@ -5,12 +5,12 @@
 ```ts
 
 import { ComponentRef } from '@angular/core';
-import * as i0 from '@angular/core';
+import { InjectionToken } from '@angular/core';
 import { UpgradeModule } from '@angular/upgrade/static';
 
 // @public
 export const RouterUpgradeInitializer: {
-    provide: i0.InjectionToken<readonly ((compRef: ComponentRef<any>) => void)[]>;
+    provide: InjectionToken<readonly ((compRef: ComponentRef<any>) => void)[]>;
     multi: boolean;
     useFactory: () => () => void;
 };

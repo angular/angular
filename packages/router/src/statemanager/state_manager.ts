@@ -32,15 +32,15 @@ import {UrlSerializer, UrlTree} from '../url_tree';
 
 @Service({factory: () => inject(HistoryStateManager)})
 export abstract class StateManager {
-  protected readonly urlSerializer = inject(UrlSerializer);
+  protected readonly urlSerializer: UrlSerializer = inject(UrlSerializer);
   private readonly options = inject(ROUTER_CONFIGURATION, {optional: true}) || {};
-  protected readonly canceledNavigationResolution =
+  protected readonly canceledNavigationResolution: 'computed' | 'replace' =
     this.options.canceledNavigationResolution || 'replace';
-  protected location = inject(Location);
-  protected urlHandlingStrategy = inject(UrlHandlingStrategy);
-  protected urlUpdateStrategy = this.options.urlUpdateStrategy || 'deferred';
+  protected location: Location = inject(Location);
+  protected urlHandlingStrategy: UrlHandlingStrategy = inject(UrlHandlingStrategy);
+  protected urlUpdateStrategy: 'deferred' | 'eager' = this.options.urlUpdateStrategy || 'deferred';
 
-  protected currentUrlTree = new UrlTree();
+  protected currentUrlTree: UrlTree = new UrlTree();
   /**
    * Returns the currently activated `UrlTree`.
    *
@@ -54,7 +54,7 @@ export abstract class StateManager {
     return this.currentUrlTree;
   }
 
-  protected rawUrlTree = this.currentUrlTree;
+  protected rawUrlTree: UrlTree = this.currentUrlTree;
   /**
    * Returns a `UrlTree` that is represents what the browser is actually showing.
    *
@@ -114,7 +114,7 @@ export abstract class StateManager {
     }
   }
 
-  protected routerState = createEmptyState(null, inject(EnvironmentInjector));
+  protected routerState: RouterState = createEmptyState(null, inject(EnvironmentInjector));
 
   /** Returns the current RouterState. */
   getRouterState(): RouterState {
@@ -122,7 +122,11 @@ export abstract class StateManager {
   }
 
   private _stateMemento = this.createStateMemento();
-  get stateMemento() {
+  get stateMemento(): {
+    rawUrlTree: UrlTree;
+    currentUrlTree: UrlTree;
+    routerState: RouterState;
+  } {
     return this._stateMemento;
   }
 

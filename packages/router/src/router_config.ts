@@ -326,7 +326,7 @@ export interface ExtraOptions extends InMemoryScrollingOptions, RouterConfigOpti
  *
  * @publicApi
  */
-export const ROUTER_CONFIGURATION = new InjectionToken<ExtraOptions>(
+export const ROUTER_CONFIGURATION: InjectionToken<ExtraOptions> = new InjectionToken<ExtraOptions>(
   typeof ngDevMode === 'undefined' || ngDevMode ? 'router config' : '',
   {
     factory: () => ({}),

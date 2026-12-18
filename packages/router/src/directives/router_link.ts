@@ -16,9 +16,11 @@ import {
   ElementRef,
   HostAttributeToken,
   HostListener,
+  Inject,
   inject,
   Input,
   input,
+  InputSignal,
   linkedSignal,
   OnChanges,
   OnDestroy,
@@ -28,6 +30,7 @@ import {
   signal,
   SimpleChanges,
   untracked,
+  WritableSignal,
   ɵINTERNAL_APPLICATION_ERROR_HANDLER,
 } from '@angular/core';
 import {Subject} from 'rxjs';
@@ -49,9 +52,9 @@ import {isUrlTree, UrlSerializer, UrlTree} from '../url_tree';
 export class ReactiveRouterState {
   private readonly router = inject(Router);
   private readonly stateManager = inject(StateManager);
-  readonly fragment = signal<string | null>('');
-  readonly queryParams = signal<Params>({});
-  readonly path = signal<string>('');
+  readonly fragment: WritableSignal<string | null> = signal<string | null>('');
+  readonly queryParams: WritableSignal<Params> = signal<Params>({});
+  readonly path: WritableSignal<string> = signal<string>('');
   private readonly serializer = inject(UrlSerializer);
 
   constructor() {
@@ -200,7 +203,7 @@ export class ReactiveRouterState {
 export class RouterLink implements OnChanges, OnDestroy {
   private hrefAttributeValue = inject(new HostAttributeToken('href'), {optional: true});
   /** @docs-private */
-  protected readonly reactiveHref = linkedSignal(() => {
+  protected readonly reactiveHref: WritableSignal<string | null> = linkedSignal(() => {
     // Never change href for non-anchor elements
     if (!this.isAnchorElement) {
       return this.hrefAttributeValue;
@@ -383,7 +386,9 @@ export class RouterLink implements OnChanges, OnDestroy {
    * @see {@link NavigationBehaviorOptions#browserUrl}
    * @see {@link Router#navigateByUrl}
    */
-  browserUrl = input<UrlTree | string | undefined>(undefined);
+  browserUrl: InputSignal<string | UrlTree | undefined> = input<UrlTree | string | undefined>(
+    undefined,
+  );
 
   /**
    * Passed to {@link Router#navigateByUrl} as part of the
@@ -391,7 +396,8 @@ export class RouterLink implements OnChanges, OnDestroy {
    * @see {@link NavigationBehaviorOptions#scroll}
    * @see {@link Router#navigateByUrl}
    */
-  readonly scroll = input<NavigationBehaviorOptions['scroll']>(undefined);
+  readonly scroll: InputSignal<'after-transition' | 'manual' | undefined> =
+    input<NavigationBehaviorOptions['scroll']>(undefined);
 
   /**
    * Whether a host element is an `<a>`/`<area>` tag or a compatible custom
@@ -410,7 +416,7 @@ export class RouterLink implements OnChanges, OnDestroy {
     @Attribute('tabindex') private readonly tabIndexAttribute: string | null | undefined,
     private readonly renderer: Renderer2,
     private readonly el: ElementRef,
-    private locationStrategy?: LocationStrategy,
+    @Inject(LocationStrategy) private locationStrategy?: LocationStrategy | undefined,
   ) {
     const tagName = el.nativeElement.tagName?.toLowerCase();
     this.isAnchorElement =

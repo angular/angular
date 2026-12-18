@@ -30,7 +30,7 @@ import {
   TeamCmp,
 } from './integration_helpers';
 
-export async function routerLinkIntegrationSpec() {
+export async function routerLinkIntegrationSpec(): Promise<void> {
   describe('router links', () => {
     it('should support skipping location update for anchor router links', async () => {
       const router: Router = TestBed.inject(Router);

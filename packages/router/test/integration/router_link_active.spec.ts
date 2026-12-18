@@ -22,7 +22,7 @@ import {
   createRoot,
 } from './integration_helpers';
 
-export async function routerLinkActiveIntegrationSuite() {
+export async function routerLinkActiveIntegrationSuite(): Promise<void> {
   describe('routerLinkActive', () => {
     it('should set the class when the link is active (a tag)', async () => {
       const router: Router = TestBed.inject(Router);

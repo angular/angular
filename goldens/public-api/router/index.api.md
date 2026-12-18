@@ -16,6 +16,7 @@ import { EventEmitter } from '@angular/core';
 import * as i0 from '@angular/core';
 import { InjectionToken } from '@angular/core';
 import { Injector } from '@angular/core';
+import { InputSignal } from '@angular/core';
 import { LocationStrategy } from '@angular/common';
 import { ModuleWithProviders } from '@angular/core';
 import { NgModuleFactory } from '@angular/core';
@@ -34,6 +35,7 @@ import { Title } from '@angular/platform-browser';
 import { Type } from '@angular/core';
 import { Version } from '@angular/core';
 import { WritableResource } from '@angular/core';
+import { WritableSignal } from '@angular/core';
 
 // @public
 export class ActivatedRoute {
@@ -92,7 +94,7 @@ export class ActivationEnd {
     snapshot: ActivatedRouteSnapshot;
     toString(): string;
     // (undocumented)
-    readonly type = EventType.ActivationEnd;
+    readonly type: EventType.ActivationEnd;
 }
 
 // @public
@@ -103,7 +105,7 @@ export class ActivationStart {
     snapshot: ActivatedRouteSnapshot;
     toString(): string;
     // (undocumented)
-    readonly type = EventType.ActivationStart;
+    readonly type: EventType.ActivationStart;
 }
 
 // @public
@@ -172,7 +174,7 @@ export class ChildActivationEnd {
     snapshot: ActivatedRouteSnapshot;
     toString(): string;
     // (undocumented)
-    readonly type = EventType.ChildActivationEnd;
+    readonly type: EventType.ChildActivationEnd;
 }
 
 // @public
@@ -183,7 +185,7 @@ export class ChildActivationStart {
     snapshot: ActivatedRouteSnapshot;
     toString(): string;
     // (undocumented)
-    readonly type = EventType.ChildActivationStart;
+    readonly type: EventType.ChildActivationStart;
 }
 
 // @public
@@ -351,7 +353,7 @@ export class GuardsCheckEnd extends RouterEvent {
     state: RouterStateSnapshot;
     toString(): string;
     // (undocumented)
-    readonly type = EventType.GuardsCheckEnd;
+    readonly type: EventType.GuardsCheckEnd;
     // (undocumented)
     urlAfterRedirects: string;
 }
@@ -367,7 +369,7 @@ export class GuardsCheckStart extends RouterEvent {
     state: RouterStateSnapshot;
     toString(): string;
     // (undocumented)
-    readonly type = EventType.GuardsCheckStart;
+    readonly type: EventType.GuardsCheckStart;
     // (undocumented)
     urlAfterRedirects: string;
 }
@@ -460,7 +462,7 @@ export class NavigationCancel extends RouterEvent {
     reason: string;
     toString(): string;
     // (undocumented)
-    readonly type = EventType.NavigationCancel;
+    readonly type: EventType.NavigationCancel;
 }
 
 // @public
@@ -480,7 +482,7 @@ export class NavigationEnd extends RouterEvent {
     urlAfterRedirects: string);
     toString(): string;
     // (undocumented)
-    readonly type = EventType.NavigationEnd;
+    readonly type: EventType.NavigationEnd;
     // (undocumented)
     urlAfterRedirects: string;
 }
@@ -497,7 +499,7 @@ export class NavigationError extends RouterEvent {
     readonly target?: RouterStateSnapshot | undefined;
     toString(): string;
     // (undocumented)
-    readonly type = EventType.NavigationError;
+    readonly type: EventType.NavigationError;
 }
 
 // @public
@@ -517,7 +519,7 @@ export class NavigationSkipped extends RouterEvent {
     readonly code?: NavigationSkippedCode | undefined;
     reason: string;
     // (undocumented)
-    readonly type = EventType.NavigationSkipped;
+    readonly type: EventType.NavigationSkipped;
 }
 
 // @public
@@ -543,7 +545,7 @@ export class NavigationStart extends RouterEvent {
     } | null;
     toString(): string;
     // (undocumented)
-    readonly type = EventType.NavigationStart;
+    readonly type: EventType.NavigationStart;
 }
 
 // @public
@@ -655,7 +657,7 @@ export class ResolveEnd extends RouterEvent {
     state: RouterStateSnapshot;
     toString(): string;
     // (undocumented)
-    readonly type = EventType.ResolveEnd;
+    readonly type: EventType.ResolveEnd;
     // (undocumented)
     urlAfterRedirects: string;
 }
@@ -674,7 +676,7 @@ export class ResolveStart extends RouterEvent {
     state: RouterStateSnapshot;
     toString(): string;
     // (undocumented)
-    readonly type = EventType.ResolveStart;
+    readonly type: EventType.ResolveStart;
     // (undocumented)
     urlAfterRedirects: string;
 }
@@ -725,7 +727,7 @@ export class RouteConfigLoadEnd {
     route: Route;
     toString(): string;
     // (undocumented)
-    readonly type = EventType.RouteConfigLoadEnd;
+    readonly type: EventType.RouteConfigLoadEnd;
 }
 
 // @public
@@ -736,7 +738,7 @@ export class RouteConfigLoadStart {
     route: Route;
     toString(): string;
     // (undocumented)
-    readonly type = EventType.RouteConfigLoadStart;
+    readonly type: EventType.RouteConfigLoadStart;
 }
 
 // @public
@@ -841,7 +843,7 @@ export type RouterHashLocationFeature = RouterFeature<RouterFeatureKind.RouterHa
 // @public
 class RouterLink implements OnChanges, OnDestroy {
     constructor(router: Router, route: ActivatedRoute, tabIndexAttribute: string | null | undefined, renderer: Renderer2, el: ElementRef, locationStrategy?: LocationStrategy | undefined);
-    browserUrl: i0.InputSignal<string | UrlTree | undefined>;
+    browserUrl: InputSignal<string | UrlTree | undefined>;
     set fragment(value: string | undefined);
     // (undocumented)
     get fragment(): string | undefined;
@@ -868,7 +870,7 @@ class RouterLink implements OnChanges, OnDestroy {
     set queryParamsHandling(value: QueryParamsHandling | null | undefined);
     // (undocumented)
     get queryParamsHandling(): QueryParamsHandling | null | undefined;
-    protected readonly reactiveHref: i0.WritableSignal<string | null>;
+    protected readonly reactiveHref: WritableSignal<string | null>;
     set relativeTo(value: ActivatedRoute | null | undefined);
     // (undocumented)
     get relativeTo(): ActivatedRoute | null | undefined;
@@ -876,7 +878,7 @@ class RouterLink implements OnChanges, OnDestroy {
     // (undocumented)
     get replaceUrl(): boolean;
     set routerLink(commandsOrUrlTree: readonly any[] | string | UrlTree | null | undefined);
-    readonly scroll: i0.InputSignal<"after-transition" | "manual" | undefined>;
+    readonly scroll: InputSignal<'after-transition' | 'manual' | undefined>;
     set skipLocationChange(value: boolean);
     // (undocumented)
     get skipLocationChange(): boolean;
@@ -962,7 +964,7 @@ export class RouterOutlet implements OnDestroy, OnInit, RouterOutletContract {
     ngOnChanges(changes: SimpleChanges): void;
     ngOnDestroy(): void;
     ngOnInit(): void;
-    readonly routerOutletData: i0.InputSignal<unknown>;
+    readonly routerOutletData: InputSignal<unknown>;
     readonly supportsBindingToComponentInputs = true;
     // (undocumented)
     static ɵdir: i0.ɵɵDirectiveDeclaration<RouterOutlet, "router-outlet", ["outlet"], { "name": { "alias": "name"; "required": false; }; "routerOutletData": { "alias": "routerOutletData"; "required": false; "isSignal": true; }; }, { "activateEvents": "activate"; "deactivateEvents": "deactivate"; "attachEvents": "attach"; "detachEvents": "detach"; }, never, never, true, never>;
@@ -1036,7 +1038,7 @@ export class RoutesRecognized extends RouterEvent {
     state: RouterStateSnapshot;
     toString(): string;
     // (undocumented)
-    readonly type = EventType.RoutesRecognized;
+    readonly type: EventType.RoutesRecognized;
     // (undocumented)
     urlAfterRedirects: string;
 }
@@ -1061,7 +1063,7 @@ export class Scroll {
     readonly scrollBehavior?: "manual" | "after-transition" | undefined;
     toString(): string;
     // (undocumented)
-    readonly type = EventType.Scroll;
+    readonly type: EventType.Scroll;
 }
 
 // @public

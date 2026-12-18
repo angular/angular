@@ -18,7 +18,9 @@ import {
 } from './integration_helpers';
 import {childNodesAsList} from '@angular/private/testing';
 
-export async function redirectsIntegrationSuite(browserAPI: 'history' | 'navigation') {
+export async function redirectsIntegrationSuite(
+  browserAPI: 'history' | 'navigation',
+): Promise<void> {
   describe('redirects', () => {
     it('should work', async () => {
       const router = TestBed.inject(Router);

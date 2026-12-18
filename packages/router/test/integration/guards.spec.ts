@@ -76,7 +76,7 @@ import {
 } from './integration_helpers';
 import {timeout} from '@angular/private/testing';
 
-export async function guardsIntegrationSuite() {
+export async function guardsIntegrationSuite(): Promise<void> {
   describe('guards', () => {
     describe('CanActivate', () => {
       describe('guard completes before emitting a value', () => {

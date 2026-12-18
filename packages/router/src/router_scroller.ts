@@ -31,7 +31,7 @@ import {
 import {NavigationTransitions} from './navigation_transition';
 import {UrlSerializer} from './url_tree';
 
-export const ROUTER_SCROLLER = new InjectionToken<RouterScroller>(
+export const ROUTER_SCROLLER: InjectionToken<RouterScroller> = new InjectionToken<RouterScroller>(
   typeof ngDevMode !== 'undefined' && ngDevMode ? 'Router Scroller' : '',
 );
 
@@ -49,7 +49,7 @@ export class RouterScroller implements OnDestroy {
 
   private readonly urlSerializer = inject(UrlSerializer);
   private readonly zone = inject(NgZone);
-  readonly viewportScroller = inject(ViewportScroller);
+  readonly viewportScroller: ViewportScroller = inject(ViewportScroller);
   private readonly transitions = inject(NavigationTransitions);
 
   /** @docs-private */

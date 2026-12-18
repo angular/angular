@@ -16,10 +16,10 @@ import {TestBed} from '@angular/core/testing';
 
 export class Logger {
   logs: string[] = [];
-  add(thing: string) {
+  add(thing: string): void {
     this.logs.push(thing);
   }
-  empty() {
+  empty(): void {
     this.logs.length = 0;
   }
 }

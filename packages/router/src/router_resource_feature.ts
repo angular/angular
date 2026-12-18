@@ -23,6 +23,7 @@ export interface RouterResourcesFeatureImplementation {
   ) => {createdEffects: EffectRef[]; handledKeys: string[]};
 }
 
-export const ROUTER_RESOURCES_FEATURE = new InjectionToken<RouterResourcesFeatureImplementation>(
-  typeof ngDevMode === 'undefined' || ngDevMode ? 'Router Resources Feature' : '',
-);
+export const ROUTER_RESOURCES_FEATURE: InjectionToken<RouterResourcesFeatureImplementation> =
+  new InjectionToken<RouterResourcesFeatureImplementation>(
+    typeof ngDevMode === 'undefined' || ngDevMode ? 'Router Resources Feature' : '',
+  );

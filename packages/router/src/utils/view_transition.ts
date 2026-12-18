@@ -11,12 +11,17 @@ import {afterNextRender, InjectionToken, Injector, runInInjectionContext} from '
 
 import {ActivatedRouteSnapshot} from '../router_state';
 
-export const CREATE_VIEW_TRANSITION = new InjectionToken<typeof createViewTransition>(
-  typeof ngDevMode !== 'undefined' && ngDevMode ? 'view transition helper' : '',
+export const CREATE_VIEW_TRANSITION: InjectionToken<typeof createViewTransition> =
+  new InjectionToken<typeof createViewTransition>(
+    typeof ngDevMode !== 'undefined' && ngDevMode ? 'view transition helper' : '',
+  );
+export const VIEW_TRANSITION_OPTIONS: InjectionToken<
+  ViewTransitionsFeatureOptions & {
+    skipNextTransition: boolean;
+  }
+> = new InjectionToken<ViewTransitionsFeatureOptions & {skipNextTransition: boolean}>(
+  typeof ngDevMode !== 'undefined' && ngDevMode ? 'view transition options' : '',
 );
-export const VIEW_TRANSITION_OPTIONS = new InjectionToken<
-  ViewTransitionsFeatureOptions & {skipNextTransition: boolean}
->(typeof ngDevMode !== 'undefined' && ngDevMode ? 'view transition options' : '');
 
 /**
  * Options to configure the View Transitions integration in the Router.

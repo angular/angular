@@ -6,7 +6,7 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {Observable} from 'rxjs';
+import {MonoTypeOperatorFunction, Observable} from 'rxjs';
 import {takeUntil} from 'rxjs/operators';
 
 /**
@@ -30,6 +30,6 @@ export function abortSignalToObservable(signal: AbortSignal): Observable<void> {
   });
 }
 
-export function takeUntilAbort<T>(signal: AbortSignal) {
+export function takeUntilAbort<T>(signal: AbortSignal): MonoTypeOperatorFunction<T> {
   return takeUntil<T>(abortSignalToObservable(signal));
 }

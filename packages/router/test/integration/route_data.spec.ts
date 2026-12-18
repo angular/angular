@@ -41,7 +41,7 @@ import {
   advance,
 } from './integration_helpers';
 
-export async function routeDataIntegrationSuite() {
+export async function routeDataIntegrationSuite(): Promise<void> {
   describe('data', () => {
     class ResolveSix {
       resolve(route: ActivatedRouteSnapshot, state: RouterStateSnapshot): number {

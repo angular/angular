@@ -18,7 +18,11 @@ import {LocationUpgradeTestModule} from './upgrade_location_test_module';
 export function injectorFactory() {
   const rootScopeMock = new $rootScopeMock();
   const rootElementMock = {on: () => undefined};
-  return function $injectorGet(provider: string) {
+  return function $injectorGet(provider: string):
+    | $rootScopeMock
+    | {
+        on: () => undefined;
+      } {
     if (provider === '$rootScope') {
       return rootScopeMock;
     } else if (provider === '$rootElement') {
@@ -33,7 +37,7 @@ export class $rootScopeMock {
   private watchers: any[] = [];
   private events: {[k: string]: any[]} = {};
 
-  $watch(fn: any) {
+  $watch(fn: any): void {
     this.watchers.push(fn);
   }
 
@@ -45,22 +49,22 @@ export class $rootScopeMock {
     }
     return {
       defaultPrevented: false,
-      preventDefault() {
+      preventDefault(): void {
         this.defaultPrevented = true;
       },
     };
   }
 
-  $on(evt: string, fn: any) {
+  $on(evt: string, fn: any): void {
     this.events[evt] ??= [];
     this.events[evt].push(fn);
   }
 
-  $evalAsync(fn: any) {
+  $evalAsync(fn: any): void {
     fn();
   }
 
-  $digest() {
+  $digest(): void {
     this.watchers.forEach((fn) => fn());
   }
 }

@@ -181,7 +181,7 @@ export class RedirectCommand extends Error {
   constructor(
     // TODO(v23): Allow string destination in 3p as well.
     readonly redirectTo: UrlTree /* g3-only | `/${string}` */,
-    readonly navigationBehaviorOptions?: NavigationBehaviorOptions,
+    readonly navigationBehaviorOptions?: NavigationBehaviorOptions | undefined,
   ) {
     super();
     Object.setPrototypeOf(this, RedirectCommand.prototype);

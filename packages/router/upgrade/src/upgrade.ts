@@ -7,7 +7,7 @@
  */
 
 import {Location} from '@angular/common';
-import {APP_BOOTSTRAP_LISTENER, ComponentRef, inject} from '@angular/core';
+import {APP_BOOTSTRAP_LISTENER, ComponentRef, inject, InjectionToken} from '@angular/core';
 import {Router, ɵRestoredState as RestoredState} from '../../index';
 import {UpgradeModule} from '@angular/upgrade/static';
 
@@ -42,7 +42,11 @@ import {UpgradeModule} from '@angular/upgrade/static';
  *
  * @publicApi
  */
-export const RouterUpgradeInitializer = {
+export const RouterUpgradeInitializer: {
+  provide: InjectionToken<readonly ((compRef: ComponentRef<any>) => void)[]>;
+  multi: boolean;
+  useFactory: () => () => void;
+} = {
   provide: APP_BOOTSTRAP_LISTENER,
   multi: true,
   useFactory: locationSyncBootstrapListener as () => () => void,

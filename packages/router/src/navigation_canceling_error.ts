@@ -42,7 +42,7 @@ export function redirectingNavigationError(
 export function navigationCancelingError(
   message: string | null | false,
   code: NavigationCancellationCode,
-) {
+): NavigationCancelingError {
   const error = new Error(`NavigationCancelingError: ${message || ''}`) as NavigationCancelingError;
   error[NAVIGATION_CANCELING_ERROR] = true;
   error.cancellationCode = code;

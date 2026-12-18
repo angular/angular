@@ -54,7 +54,7 @@ export class RootFixtureService {
 })
 export class RootCmp {
   @ViewChild(RouterOutlet) outlet?: RouterOutlet;
-  readonly routerOutletData = signal<unknown>(undefined);
+  readonly routerOutletData: WritableSignal<unknown> = signal<unknown>(undefined);
 }
 
 /**

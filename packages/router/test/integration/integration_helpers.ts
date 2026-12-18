@@ -6,7 +6,7 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 import {CommonModule, Location} from '@angular/common';
-import {Component, NgModule, Type, signal} from '@angular/core';
+import {Component, NgModule, Type, WritableSignal, signal} from '@angular/core';
 import {ComponentFixture, TestBed} from '@angular/core/testing';
 import {
   ActivatedRoute,
@@ -26,13 +26,15 @@ import {Observable} from 'rxjs';
 import {map} from 'rxjs/operators';
 import {timeout} from '@angular/private/testing';
 
-export const ROUTER_DIRECTIVES = [RouterLink, RouterLinkActive, RouterOutlet];
+export const ROUTER_DIRECTIVES: (
+  typeof RouterOutlet | typeof RouterLink | typeof RouterLinkActive
+)[] = [RouterLink, RouterLinkActive, RouterOutlet];
 
 /**
  * Helper that normalizes differences between history and navigation APIs for testing
  * location changes _outside_ the Router APIs.
  */
-export function simulateLocationChange(url: string, browserAPI: 'history' | 'navigation') {
+export function simulateLocationChange(url: string, browserAPI: 'history' | 'navigation'): void {
   const location = TestBed.inject(Location);
   // With navigation API, this is intercepted by the Router. With History, this is unobservable and needs location.go for the popstate event
   location.go(url);
@@ -41,7 +43,7 @@ export function simulateLocationChange(url: string, browserAPI: 'history' | 'nav
   }
 }
 
-export function expectEvents(events: Event[], pairs: any[]) {
+export function expectEvents(events: Event[], pairs: any[]): void {
   expect(events.length).toEqual(pairs.length);
   for (let i = 0; i < events.length; ++i) {
     expect(events[i].constructor.name).toBe(pairs[i][0].name);
@@ -202,7 +204,7 @@ export class TeamCmp {
   id: Observable<string>;
   recordedParams: Params[] = [];
   snapshotParams: Params[] = [];
-  readonly routerLink = signal(['.']);
+  readonly routerLink: WritableSignal<string[]> = signal(['.']);
 
   constructor(public route: ActivatedRoute) {
     this.id = route.params.pipe(map((p: Params) => p['id']));
@@ -298,7 +300,7 @@ export class RouteCmp {
   imports: [CommonModule, ROUTER_DIRECTIVES],
 })
 export class RelativeLinkInIfCmp {
-  show = signal(false);
+  show: WritableSignal<boolean> = signal(false);
 }
 
 @Component({
