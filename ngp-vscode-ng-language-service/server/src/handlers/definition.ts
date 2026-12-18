@@ -9,7 +9,10 @@
 import {DefinitionParams, Definition, LocationLink} from 'vscode-languageserver';
 import {HandlerContext, getDocumentContext} from './utils.js';
 
-export async function onDefinition(params: DefinitionParams, context: HandlerContext) {
+export async function onDefinition(
+  params: DefinitionParams,
+  context: HandlerContext,
+): Promise<LocationLink[] | Definition | null> {
   const docContext = await getDocumentContext(context, params.textDocument.uri, params.position);
   if (!docContext) {
     return null;

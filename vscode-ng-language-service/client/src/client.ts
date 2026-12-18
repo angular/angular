@@ -328,7 +328,7 @@ export class AngularLanguageClient implements vscode.Disposable {
     };
   }
 
-  async applyWorkspaceEdits(workspaceEdits: lsp.WorkspaceEdit[]) {
+  async applyWorkspaceEdits(workspaceEdits: lsp.WorkspaceEdit[]): Promise<void> {
     for (const edit of workspaceEdits) {
       const workspaceEdit = await this.client?.protocol2CodeConverter.asWorkspaceEdit(edit);
       if (workspaceEdit === undefined) {
@@ -725,7 +725,7 @@ export class AngularLanguageClient implements vscode.Disposable {
     }
   }
 
-  dispose() {
+  dispose(): void {
     this.disposeSessionDisposables();
     for (let d = this.disposables.pop(); d !== undefined; d = this.disposables.pop()) {
       d.dispose();

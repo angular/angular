@@ -9,7 +9,24 @@
 import {fileURLToPath} from 'node:url';
 import {HandlerContext} from './utils.js';
 
-export async function onGetTcb(params: any, context: HandlerContext) {
+export async function onGetTcb(
+  params: any,
+  context: HandlerContext,
+): Promise<{
+  uri: any;
+  content: string;
+  selections: {
+    start: {
+      line: number;
+      character: number;
+    };
+    end: {
+      line: number;
+      character: number;
+    };
+    isDirective?: boolean;
+  }[];
+} | null> {
   if (!params.textDocument?.uri?.startsWith('file:')) {
     return null;
   }

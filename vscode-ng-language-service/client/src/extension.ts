@@ -12,7 +12,7 @@ import {AngularLanguageClient} from './client';
 import {registerCommands} from './commands';
 import {shouldRestartOnConfigurationChange} from './config_change';
 
-export function activate(context: vscode.ExtensionContext) {
+export function activate(context: vscode.ExtensionContext): void {
   const client = new AngularLanguageClient(context);
   context.subscriptions.push(client);
 

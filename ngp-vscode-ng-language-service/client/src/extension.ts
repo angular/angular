@@ -29,7 +29,7 @@ interface TsNativePreviewExtensionApi {
 
 let client: LanguageClient;
 
-export async function activate(context: vscode.ExtensionContext) {
+export async function activate(context: vscode.ExtensionContext): Promise<void> {
   const outputChannel = vscode.window.createOutputChannel(
     'Angular Hybrid Language Service Prototype',
     {log: true},

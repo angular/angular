@@ -15,7 +15,7 @@ export function onDidChangeWatchedFiles(
   params: lsp.DidChangeWatchedFilesParams,
   logger: ts.server.Logger,
   host: ServerHost,
-) {
+): void {
   for (const change of params.changes) {
     const filePath = uriToFilePath(change.uri);
     logger.info(`Received file change event for ${filePath} type ${change.type}`);

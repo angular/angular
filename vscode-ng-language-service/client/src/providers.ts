@@ -48,7 +48,7 @@ export class TcbContentProvider implements vscode.TextDocumentContentProvider {
    * update typecheck file. We do not automatically update the typecheck document
    * when the source file changes.
    */
-  readonly onDidChange = this.onDidChangeEmitter.event;
+  readonly onDidChange: vscode.Event<vscode.Uri> = this.onDidChangeEmitter.event;
 
   provideTextDocumentContent(
     uri: vscode.Uri,
@@ -60,13 +60,13 @@ export class TcbContentProvider implements vscode.TextDocumentContentProvider {
     return this.tcbContent;
   }
 
-  update(uri: vscode.Uri, content: string) {
+  update(uri: vscode.Uri, content: string): void {
     this.tcbFile = uri;
     this.tcbContent = content;
     this.onDidChangeEmitter.fire(uri);
   }
 
-  clear() {
+  clear(): void {
     this.tcbFile = null;
     this.tcbContent = null;
   }

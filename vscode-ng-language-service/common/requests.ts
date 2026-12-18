@@ -8,21 +8,25 @@
 
 import * as lsp from 'vscode-languageserver-protocol';
 
-export const GetComponentsWithTemplateFile = new lsp.RequestType<
+export const GetComponentsWithTemplateFile: lsp.RequestType<
   GetComponentsWithTemplateFileParams,
   lsp.Location[],
-  /* error */ void
->('angular/getComponentsWithTemplateFile');
+  void
+> = new lsp.RequestType<GetComponentsWithTemplateFileParams, lsp.Location[], /* error */ void>(
+  'angular/getComponentsWithTemplateFile',
+);
 
 export interface GetComponentsWithTemplateFileParams {
   textDocument: lsp.TextDocumentIdentifier;
 }
 
-export const GetTemplateLocationForComponent = new lsp.RequestType<
+export const GetTemplateLocationForComponent: lsp.RequestType<
   GetTemplateLocationForComponentParams,
   lsp.Location,
-  /* error */ void
->('angular/getTemplateLocationForComponent');
+  void
+> = new lsp.RequestType<GetTemplateLocationForComponentParams, lsp.Location, /* error */ void>(
+  'angular/getTemplateLocationForComponent',
+);
 
 export interface GetTemplateLocationForComponentParams {
   textDocument: lsp.TextDocumentIdentifier;
@@ -34,11 +38,8 @@ export interface GetTcbParams {
   position: lsp.Position;
 }
 
-export const GetTcbRequest = new lsp.RequestType<
-  GetTcbParams,
-  GetTcbResponse | null,
-  /* error */ void
->('angular/getTcb');
+export const GetTcbRequest: lsp.RequestType<GetTcbParams, GetTcbResponse | null, void> =
+  new lsp.RequestType<GetTcbParams, GetTcbResponse | null, /* error */ void>('angular/getTcb');
 
 export interface GetTcbResponse {
   uri: lsp.DocumentUri;
@@ -46,21 +47,22 @@ export interface GetTcbResponse {
   selections: lsp.Range[];
 }
 
-export const IsInAngularProject = new lsp.RequestType<
-  IsInAngularProjectParams,
-  boolean | null,
-  /* error */ void
->('angular/isAngularCoreInOwningProject');
+export const IsInAngularProject: lsp.RequestType<IsInAngularProjectParams, boolean | null, void> =
+  new lsp.RequestType<IsInAngularProjectParams, boolean | null, /* error */ void>(
+    'angular/isAngularCoreInOwningProject',
+  );
 
 export interface IsInAngularProjectParams {
   textDocument: lsp.TextDocumentIdentifier;
 }
 
-export const GetRenameInfoRequest = new lsp.RequestType<
+export const GetRenameInfoRequest: lsp.RequestType<
   GetRenameInfoParams,
   GetRenameInfoResponse,
-  /* error */ void
->('angular/getRenameInfo');
+  void
+> = new lsp.RequestType<GetRenameInfoParams, GetRenameInfoResponse, /* error */ void>(
+  'angular/getRenameInfo',
+);
 
 export interface GetRenameInfoParams {
   textDocument: lsp.TextDocumentIdentifier;

@@ -25,7 +25,7 @@ const originalRequire = require;
  * @param moduleName The module to resolve
  * @returns
  */
-export function requireOverride(moduleName: string) {
+export function requireOverride(moduleName: string): any {
   const TSSERVER = 'typescript/lib/tsserverlibrary';
   if (moduleName === 'typescript') {
     throw new Error(`Import '${TSSERVER}' instead of 'typescript'`);
@@ -35,6 +35,9 @@ export function requireOverride(moduleName: string) {
     moduleName = resolveTsServer(tsProbeLocations, tsdk).resolvedPath;
   }
   return originalRequire(moduleName);
+}
+export declare namespace requireOverride {
+  export var resolve: NodeJS.RequireResolve;
 }
 
 requireOverride.resolve = originalRequire.resolve;

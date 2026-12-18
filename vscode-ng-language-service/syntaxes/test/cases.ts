@@ -1,4 +1,9 @@
-export const cases = [
+export const cases: {
+  name: string;
+  scopeName: string;
+  grammarFiles: string[];
+  testFile: string;
+}[] = [
   {
     'name': 'inline template',
     'scopeName': 'inline-template.ng',
