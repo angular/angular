@@ -25,7 +25,7 @@ import {
   HostBindingReference,
   TemplateReference,
 } from '../signal-migration/src/passes/reference_resolution/reference_kinds';
-import {AST, PropertyRead} from '@angular/compiler';
+import {AST, Call, PropertyRead, SafeCall, SafePropertyRead} from '@angular/compiler';
 
 /** Type describing an extracted output query that can be migrated. */
 export interface ExtractedOutput {
@@ -161,14 +161,17 @@ export function isTestRunnerImport(node: ts.Node) {
 export function checkNonTsReferenceAccessesField(
   ref: HostBindingReference<ClassFieldDescriptor> | TemplateReference<ClassFieldDescriptor>,
   fieldName: string,
-): PropertyRead | null {
-  const readFromPath = ref.from.readAstPath.at(-1) as PropertyRead | AST | undefined;
-  const parentRead = ref.from.readAstPath.at(-2) as PropertyRead | AST | undefined;
+): PropertyRead | SafePropertyRead | null {
+  const readFromPath = ref.from.readAstPath.at(-1);
+  const parentRead = ref.from.readAstPath.at(-2);
 
   if (ref.from.read !== readFromPath) {
     return null;
   }
-  if (!(parentRead instanceof PropertyRead) || parentRead.name !== fieldName) {
+  if (
+    !(parentRead instanceof PropertyRead || parentRead instanceof SafePropertyRead) ||
+    parentRead.name !== fieldName
+  ) {
     return null;
   }
 
@@ -184,7 +187,7 @@ export function checkNonTsReferenceAccessesField(
 export function checkNonTsReferenceCallsField(
   ref: TemplateReference<ClassFieldDescriptor> | HostBindingReference<ClassFieldDescriptor>,
   fieldName: string,
-): PropertyRead | null {
+): PropertyRead | SafePropertyRead | null {
   const propertyAccess = checkNonTsReferenceAccessesField(ref, fieldName);
   if (propertyAccess === null) {
     return null;
@@ -197,5 +200,42 @@ export function checkNonTsReferenceCallsField(
   if (potentialRead === undefined) {
     return null;
   }
-  return potentialRead as PropertyRead;
+  return potentialRead as PropertyRead | SafePropertyRead;
+}
+
+/**
+ * Gets whether the given node calls `emit` or `next` with a value,
+ * e.g. `this.someChange.emit(value)`. Such calls require the migrated output
+ * of an untyped `EventEmitter` to keep accepting a value.
+ */
+export function isPotentialEmitWithValue(
+  node: ts.Node,
+): node is ts.CallExpression & {expression: ts.PropertyAccessExpression} {
+  return (
+    ts.isCallExpression(node) &&
+    node.arguments.length > 0 &&
+    ts.isPropertyAccessExpression(node.expression) &&
+    (node.expression.name.text === 'emit' || node.expression.name.text === 'next')
+  );
+}
+
+/**
+ * Gets whether the given template or host binding reference calls `emit`
+ * or `next` with a value, e.g. `someChange.emit($event)`.
+ */
+export function checkNonTsReferenceEmitsWithValue(
+  ref: HostBindingReference<ClassFieldDescriptor> | TemplateReference<ClassFieldDescriptor>,
+): boolean {
+  for (const fnName of ['emit', 'next']) {
+    const fnRead = checkNonTsReferenceAccessesField(ref, fnName);
+    if (fnRead !== null) {
+      const call = ref.from.readAstPath.at(-3);
+      return (
+        (call instanceof Call || call instanceof SafeCall) &&
+        call.receiver === fnRead &&
+        call.args.length > 0
+      );
+    }
+  }
+  return false;
 }

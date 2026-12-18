@@ -11,6 +11,7 @@ import ts from 'typescript';
 import {SymbolKind, TemplateTypeChecker} from '@angular/compiler-cli/private/migrations';
 import {
   AST,
+  ASTWithSource,
   Binary,
   BindingType,
   Conditional,
@@ -281,7 +282,7 @@ export class TemplateExpressionReferenceVisitor<
     this.detectedInputReferences = [];
     this.activeTmplAstNode = activeNode;
 
-    expressionNode.visit(this, []);
+    this.visit(expressionNode instanceof ASTWithSource ? expressionNode.ast : expressionNode, []);
     return this.detectedInputReferences;
   }
 
@@ -313,9 +314,9 @@ export class TemplateExpressionReferenceVisitor<
   override visitBinary(ast: Binary, context: AST[]) {
     if (ast.operation === '=') {
       this.isInsideAssignment = true;
-      this.visit(ast.left, [...context, ast]);
+      this.visit(ast.left, context);
       this.isInsideAssignment = false;
-      this.visit(ast.right, [...context, ast]);
+      this.visit(ast.right, context);
     } else {
       super.visitBinary(ast, context);
     }
