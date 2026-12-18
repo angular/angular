@@ -136,15 +136,7 @@ export function adaptTypeCheckBlockMetadata(
       animationTriggerNames: dir.animationTriggerNames,
       ngTemplateGuards: dir.ngTemplateGuards,
       hasNgTemplateContextGuard: dir.hasNgTemplateContextGuard,
-      hasNgFieldDirective:
-        ts.isClassDeclaration(dir.ref.node) &&
-        dir.ref.node.members.some(
-          (member: ts.Node) =>
-            ts.isPropertyDeclaration(member) &&
-            ts.isComputedPropertyName(member.name) &&
-            ts.isIdentifier(member.name.expression) &&
-            member.name.expression.text === 'ɵNgFieldDirective',
-        ),
+      hasNgFieldDirective: hasNgFieldDirective(dir.ref),
       coercedInputFields: dir.coercedInputFields,
       restrictedInputFields: dir.restrictedInputFields,
       stringLiteralInputFields: dir.stringLiteralInputFields,
@@ -415,4 +407,45 @@ export function extractNameFromExpr(node: ts.Node): string | null {
     return receiver !== null ? `${receiver}.${node.name.text}` : null;
   }
   return null;
+}
+
+function hasNgFieldDirective(ref: Reference<ClassDeclaration>): boolean {
+  if (!ts.isClassDeclaration(ref.node)) {
+    return false;
+  }
+
+  // Property is directly on the class.
+  const hasDirectProperty = ref.node.members.some(
+    (member: ts.Node) =>
+      ts.isPropertyDeclaration(member) &&
+      ts.isComputedPropertyName(member.name) &&
+      ts.isIdentifier(member.name.expression) &&
+      member.name.expression.text === 'ɵNgFieldDirective',
+  );
+
+  if (hasDirectProperty) {
+    return true;
+  }
+
+  if (ref.node.name == null) {
+    return false;
+  }
+
+  // Property is on a merged declaration.
+  const hasOnMergedDeclaration = ref.node
+    .getSourceFile()
+    .statements.some(
+      (stmt: ts.Statement) =>
+        ts.isInterfaceDeclaration(stmt) &&
+        stmt.name.text === ref.node.name!.text &&
+        stmt.members.some(
+          (member: ts.TypeElement) =>
+            ts.isPropertySignature(member) &&
+            ts.isComputedPropertyName(member.name) &&
+            ts.isIdentifier(member.name.expression) &&
+            member.name.expression.text === 'ɵNgFieldDirective',
+        ),
+    );
+
+  return hasOnMergedDeclaration;
 }
