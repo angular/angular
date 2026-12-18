@@ -9,7 +9,13 @@ For more information about the attacks and mitigations described below, see the 
 
 <docs-callout title="Reporting vulnerabilities">
 
-Angular is part of Google [Open Source Software Vulnerability Reward Program](https://bughunters.google.com/about/rules/6521337925468160/google-open-source-software-vulnerability-reward-program-rules). For vulnerabilities in Angular, please submit your report at [https://bughunters.google.com](https://bughunters.google.com/report).
+To report a security vulnerability in Angular, use GitHub Private Vulnerability Reporting on the relevant repository so fixes and advisories can be coordinated before public disclosure. Do not open public issues or pull requests for security vulnerabilities.
+
+- Angular Framework (`angular/angular`): [Report a vulnerability](https://github.com/angular/angular/security/advisories/new) ([security policy](https://github.com/angular/angular/blob/main/SECURITY.md))
+- Angular CLI and `@angular/ssr` (`angular/angular-cli`): [Report a vulnerability](https://github.com/angular/angular-cli/security/advisories/new) ([security policy](https://github.com/angular/angular-cli/blob/main/SECURITY.md))
+- Angular Material, CDK, and Aria (`angular/components`): [Report a vulnerability](https://github.com/angular/components/security/advisories/new) ([security policy](https://github.com/angular/components/blob/main/SECURITY.md))
+
+Google's [Open Source Software Vulnerability Reward Program](https://bughunters.google.com/about/rules/open-source/google-open-source-software-vulnerability-reward-program-rules) is currently paused for product vulnerabilities, though supply chain vulnerability reports can still be submitted [here](https://bughunters.google.com/report).
 
 For more information about how Google handles security issues, see [Google's security philosophy](https://www.google.com/about/appsecurity).
 
