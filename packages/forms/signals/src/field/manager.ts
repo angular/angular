@@ -8,6 +8,7 @@
 
 import {APP_ID, effect, Injector, untracked} from '@angular/core';
 import type {FormSubmitOptions} from '../api/types';
+import type {FieldNode} from './node';
 import type {FieldNodeStructure} from './structure';
 
 /**
@@ -40,6 +41,70 @@ export class FormFieldManager {
   readonly structures = new Set<FieldNodeStructure>();
 
   /**
+   * Optional hook attached lazily by `link()` rules to flush pending links synchronously
+   * (e.g. before `submit()`).
+   * @internal
+   */
+  flushLinks: (() => void) | undefined = undefined;
+
+  /**
+   * Optional hook attached lazily by `link()` rules to wrap writes to the root value signal,
+   * capturing pre-write baselines and flushing linked fields synchronously.
+   * @internal
+   */
+  onValueWrite: ((root: FieldNodeStructure, applyWrite: () => void) => void) | undefined =
+    undefined;
+
+  /**
+   * Optional hook attached lazily by `link()` rules to coordinate `reset()` with link baselining
+   * and synchronous flushing.
+   * @internal
+   */
+  onReset: ((node: FieldNode, doReset: () => void) => void) | undefined = undefined;
+
+  /**
+   * Optional cleanup hook attached lazily by `link()` rules when a field structure is destroyed.
+   * @internal
+   */
+  onStructureDestroy: ((structure: FieldNodeStructure) => void) | undefined = undefined;
+
+  /**
+   * Opaque slot used by `link()` to store its per-form coordinator without coupling this file to
+   * `link()`.
+   * @internal
+   */
+  linkCoordinator: unknown = undefined;
+
+  /**
+   * Whether the form's initial logic-bearing subtree has been materialized at least once.
+   * @internal
+   */
+  initialLogicMaterialized = false;
+
+  /**
+   * Materializes logic-bearing subtrees from `root` once prior to the first write/reset/submit
+   * so lazily constructed rules (such as nested `link()` targets) register before mutations occur.
+   * @internal
+   */
+  ensureInitialLogicMaterialized(root: FieldNodeStructure): void {
+    if (this.initialLogicMaterialized || !root.hasChildLogic()) {
+      return;
+    }
+    this.initialLogicMaterialized = true;
+    untracked(() => {
+      const visit = (structure: FieldNodeStructure): void => {
+        if (!structure.hasChildLogic()) {
+          return;
+        }
+        for (const child of structure.materializedChildren()) {
+          visit(child.structure);
+        }
+      };
+      visit(root);
+    });
+  }
+
+  /**
    * Creates an effect that runs when the form's structure changes and checks for structures that
    * have become unreachable to clean up.
    *
@@ -55,6 +120,7 @@ export class FormFieldManager {
   createFieldManagementEffect(root: FieldNodeStructure): void {
     effect(
       () => {
+        this.initialLogicMaterialized = true;
         const liveStructures = new Set<FieldNodeStructure>();
         this.markStructuresLive(root, liveStructures);
 
@@ -62,7 +128,10 @@ export class FormFieldManager {
         for (const structure of this.structures) {
           if (!liveStructures.has(structure)) {
             this.structures.delete(structure);
-            untracked(() => structure.destroy());
+            untracked(() => {
+              this.onStructureDestroy?.(structure);
+              structure.destroy();
+            });
           }
         }
       },

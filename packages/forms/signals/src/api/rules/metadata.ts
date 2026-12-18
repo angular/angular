@@ -171,6 +171,12 @@ export class MetadataKey<TRead, TWrite, TAcc> {
   /** @internal */
   [IS_ASYNC_VALIDATION_RESOURCE]?: true;
 
+  /**
+   * When `true`, `create` runs without allocating a per-field `DestroyableInjector`.
+   * @internal
+   */
+  noInjector?: true;
+
   /** Use {@link createMetadataKey}. */
   protected constructor(
     readonly reducer: MetadataReducer<TAcc, TWrite>,
