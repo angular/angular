@@ -40,7 +40,7 @@ export function patchFilteredProperties(
   onProperties: string[],
   ignoreProperties: IgnoreProperty[],
   prototype?: any,
-) {
+): void {
   // check whether target is available, sometimes target will be undefined
   // because different browser or some 3rd party plugin.
   if (!target) {
@@ -54,13 +54,13 @@ export function patchFilteredProperties(
  * Get all event name properties which the event name startsWith `on`
  * from the target object itself, inherited properties are not considered.
  */
-export function getOnEventNames(target: Object) {
+export function getOnEventNames(target: Object): string[] {
   return Object.getOwnPropertyNames(target)
     .filter((name) => name.startsWith('on') && name.length > 2)
     .map((name) => name.substring(2));
 }
 
-export function propertyDescriptorPatch(api: _ZonePrivate, _global: any) {
+export function propertyDescriptorPatch(api: _ZonePrivate, _global: any): void {
   if (isNode && !isMix) {
     return;
   }

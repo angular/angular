@@ -6,7 +6,7 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-export function patchCustomElements(_global: any, api: _ZonePrivate) {
+export function patchCustomElements(_global: any, api: _ZonePrivate): void {
   const {isBrowser, isMix} = api.getGlobalObjects()!;
   if ((!isBrowser && !isMix) || !_global['customElements'] || !('customElements' in _global)) {
     return;

@@ -11,7 +11,7 @@ export function patchCallbacks(
   targetName: string,
   method: string,
   callbacks: string[],
-) {
+): void {
   const symbol = Zone.__symbol__(method);
   if (target[symbol]) {
     return;

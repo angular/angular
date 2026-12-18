@@ -6,7 +6,7 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {ZoneType} from '../zone-impl';
+import {ZoneSpec, ZoneType} from '../zone-impl';
 
 declare let jest: any;
 
@@ -57,7 +57,7 @@ export class ProxyZoneSpec implements ZoneSpec {
     this.setDelegate(defaultSpecDelegate);
   }
 
-  setDelegate(delegateSpec: ZoneSpec | null) {
+  setDelegate(delegateSpec: ZoneSpec | null): void {
     const isNewDelegate = this._delegateSpec !== delegateSpec;
     this._delegateSpec = delegateSpec;
     this.propertyKeys && this.propertyKeys.forEach((key) => delete this.properties[key]);
@@ -76,16 +76,16 @@ export class ProxyZoneSpec implements ZoneSpec {
     }
   }
 
-  getDelegate() {
+  getDelegate(): ZoneSpec | null {
     return this._delegateSpec;
   }
 
-  resetDelegate() {
+  resetDelegate(): void {
     const delegateSpec = this.getDelegate();
     this.setDelegate(this.defaultSpecDelegate);
   }
 
-  tryTriggerHasTask(parentZoneDelegate: ZoneDelegate, currentZone: Zone, targetZone: Zone) {
+  tryTriggerHasTask(parentZoneDelegate: ZoneDelegate, currentZone: Zone, targetZone: Zone): void {
     if (this.isNeedToTriggerHasTask && this.lastTaskState) {
       // last delegateSpec has microTask or macroTask
       // should call onHasTask in current delegateSpec
@@ -94,7 +94,7 @@ export class ProxyZoneSpec implements ZoneSpec {
     }
   }
 
-  removeFromTasks(task: Task) {
+  removeFromTasks(task: Task): void {
     if (!this.tasks) {
       return;
     }
@@ -106,7 +106,7 @@ export class ProxyZoneSpec implements ZoneSpec {
     }
   }
 
-  getAndClearPendingTasksInfo() {
+  getAndClearPendingTasksInfo(): string {
     if (this.tasks.length === 0) {
       return '';
     }

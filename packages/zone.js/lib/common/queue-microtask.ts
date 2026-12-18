@@ -10,7 +10,7 @@
  * @suppress {missingRequire}
  */
 
-export function patchQueueMicrotask(global: any, api: _ZonePrivate) {
+export function patchQueueMicrotask(global: any, api: _ZonePrivate): void {
   api.patchMethod(global, 'queueMicrotask', (delegate) => {
     return function (self: any, args: any[]) {
       Zone.current.scheduleMicroTask('queueMicrotask', args[0]);

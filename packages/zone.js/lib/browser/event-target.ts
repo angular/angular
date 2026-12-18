@@ -6,7 +6,7 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-export function eventTargetPatch(_global: any, api: _ZonePrivate) {
+export function eventTargetPatch(_global: any, api: _ZonePrivate): true | undefined {
   if ((Zone as any)[api.symbol('patchEventTarget')]) {
     // EventTarget is already patched.
     return;
@@ -34,6 +34,6 @@ export function eventTargetPatch(_global: any, api: _ZonePrivate) {
   return true;
 }
 
-export function patchEvent(global: any, api: _ZonePrivate) {
+export function patchEvent(global: any, api: _ZonePrivate): void {
   api.patchEventPrototype(global, api);
 }
