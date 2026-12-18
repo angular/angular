@@ -59,24 +59,22 @@ describe('markdown to html', () => {
   describe('stateDiagram-v2', () => {
     // The custom styling is senstive to the generated SVG structure.
     // If one of those test breaks, make sure the styling is stil OK on both the light and dark theme
-    it('should have a marker with id mermaid-generated-diagram_stateDiagram-barbEnd', async () => {
+    it('should have a marker path inside .transition', () => {
       const stateDiagram = markdownDocument.querySelectorAll('svg')[2];
-      const marker = stateDiagram.querySelector('#mermaid-generated-diagram_stateDiagram-barbEnd');
+      const marker = stateDiagram.querySelector('.transition > path.marker');
       expect(marker).not.toBeNull();
-      expect(marker?.tagName).toBe('marker');
+      expect(marker?.tagName).toBe('path');
     });
 
     it('should have a structure .statediagram-state > rect', () => {
       const stateDiagram = markdownDocument.querySelectorAll('svg')[2];
-      const rect = stateDiagram.querySelector('.statediagram-state > rect.label-container');
+      const rect = stateDiagram.querySelector('.statediagram-state > rect');
       expect(rect).not.toBeNull();
       expect(rect?.tagName).toBe('rect');
 
-      const nodeLabel = stateDiagram.querySelector(
-        '.statediagram-state > g > foreignObject .nodeLabel',
-      );
+      const nodeLabel = stateDiagram.querySelector('.statediagram-state > text');
       expect(nodeLabel).not.toBeNull();
-      expect(nodeLabel?.tagName).toBe('SPAN');
+      expect(nodeLabel?.tagName).toBe('text');
     });
   });
 });
