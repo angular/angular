@@ -33,7 +33,7 @@ export class Title {
    * Set the title of the current HTML document.
    * @param newTitle
    */
-  setTitle(newTitle: string) {
+  setTitle(newTitle: string): void {
     this._doc.title = newTitle || '';
   }
 }

@@ -21,7 +21,7 @@ import {
 export class BrowserDomAdapter extends DomAdapter {
   override readonly supportsDOMEvents: boolean = true;
 
-  static makeCurrent() {
+  static makeCurrent(): void {
     setRootDomAdapter(new BrowserDomAdapter());
   }
 
@@ -31,7 +31,7 @@ export class BrowserDomAdapter extends DomAdapter {
       el.removeEventListener(evt, listener, options);
     };
   }
-  override dispatchEvent(el: Node, evt: any) {
+  override dispatchEvent(el: Node, evt: any): void {
     el.dispatchEvent(evt);
   }
   override remove(node: Node): void {

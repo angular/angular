@@ -19,14 +19,14 @@ export class DOMTestComponentRenderer extends TestComponentRenderer {
     super();
   }
 
-  override insertRootElement(rootElId: string, tagName = 'div') {
+  override insertRootElement(rootElId: string, tagName = 'div'): void {
     this.removeAllRootElementsImpl();
     const rootElement = getDOM().getDefaultDocument().createElement(tagName);
     rootElement.setAttribute('id', rootElId);
     this._doc.body.appendChild(rootElement);
   }
 
-  override removeAllRootElements() {
+  override removeAllRootElements(): void {
     // Check whether the `DOCUMENT` instance retrieved from DI contains
     // the necessary function to complete the cleanup. In tests that don't
     // interact with DOM, the `DOCUMENT` might be mocked and some functions
