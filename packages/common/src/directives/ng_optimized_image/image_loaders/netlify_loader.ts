@@ -45,7 +45,7 @@ function isNetlifyUrl(url: string): boolean {
  *
  * @publicApi
  */
-export function provideNetlifyLoader(path?: string) {
+export function provideNetlifyLoader(path?: string): Provider[] {
   if (path && !isValidPath(path)) {
     throw new RuntimeError(
       RuntimeErrorCode.INVALID_LOADER_ARGUMENTS,

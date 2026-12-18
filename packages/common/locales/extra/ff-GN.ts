@@ -15,4 +15,5 @@
 
 const u = undefined;
 
-export default [];
+const locale: any[] = [];
+export default locale;

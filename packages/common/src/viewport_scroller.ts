@@ -11,6 +11,7 @@ import {
   ɵɵdefineInjectable,
   DOCUMENT,
   ɵformatRuntimeError as formatRuntimeError,
+  ɵɵInjectableDeclaration,
 } from '@angular/core';
 import {RuntimeErrorCode} from './errors';
 
@@ -23,14 +24,15 @@ export abstract class ViewportScroller {
   // De-sugared tree-shakable injection
   // See #23917
   /** @nocollapse */
-  static ɵprov = /** @pureOrBreakMyCode */ /* @__PURE__ */ ɵɵdefineInjectable({
-    token: ViewportScroller,
-    providedIn: 'root',
-    factory: () =>
-      typeof ngServerMode !== 'undefined' && ngServerMode
-        ? new NullViewportScroller()
-        : new BrowserViewportScroller(inject(DOCUMENT), window),
-  });
+  static ɵprov: ɵɵInjectableDeclaration<BrowserViewportScroller | NullViewportScroller> =
+    /** @pureOrBreakMyCode */ /* @__PURE__ */ ɵɵdefineInjectable({
+      token: ViewportScroller,
+      providedIn: 'root',
+      factory: () =>
+        typeof ngServerMode !== 'undefined' && ngServerMode
+          ? new NullViewportScroller()
+          : new BrowserViewportScroller(inject(DOCUMENT), window),
+    });
 
   /**
    * Configures the top offset used when scrolling to an anchor.

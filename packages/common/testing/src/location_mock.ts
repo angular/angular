@@ -42,11 +42,11 @@ export class SpyLocation implements Location {
     this._urlChangeListeners = [];
   }
 
-  setInitialPath(url: string) {
+  setInitialPath(url: string): void {
     this._history[this._historyIndex].path = url;
   }
 
-  setBaseHref(url: string) {
+  setBaseHref(url: string): void {
     this._basePath = url;
   }
 
@@ -67,11 +67,11 @@ export class SpyLocation implements Location {
     return currPath == givenPath + (query.length > 0 ? '?' + query : '');
   }
 
-  simulateUrlPop(pathname: string) {
+  simulateUrlPop(pathname: string): void {
     this._subject.next({'url': pathname, 'pop': true, 'type': 'popstate'});
   }
 
-  simulateHashChange(pathname: string) {
+  simulateHashChange(pathname: string): void {
     const path = this.prepareExternalUrl(pathname);
     this.pushHistory(path, '', null);
 
@@ -89,7 +89,7 @@ export class SpyLocation implements Location {
     return this._basePath + url;
   }
 
-  go(path: string, query: string = '', state: any = null) {
+  go(path: string, query: string = '', state: any = null): void {
     path = this.prepareExternalUrl(path);
 
     this.pushHistory(path, query, state);
@@ -104,7 +104,7 @@ export class SpyLocation implements Location {
     this._notifyUrlChangeListeners(path + normalizeQueryParams(query), state);
   }
 
-  replaceState(path: string, query: string = '', state: any = null) {
+  replaceState(path: string, query: string = '', state: any = null): void {
     path = this.prepareExternalUrl(path);
 
     const history = this._history[this._historyIndex];
@@ -123,7 +123,7 @@ export class SpyLocation implements Location {
     this._notifyUrlChangeListeners(path + normalizeQueryParams(query), state);
   }
 
-  forward() {
+  forward(): void {
     if (this._historyIndex < this._history.length - 1) {
       this._historyIndex++;
       this._subject.next({
@@ -135,7 +135,7 @@ export class SpyLocation implements Location {
     }
   }
 
-  back() {
+  back(): void {
     if (this._historyIndex > 0) {
       this._historyIndex--;
       this._subject.next({

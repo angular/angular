@@ -149,7 +149,7 @@ export class NgComponentOutlet<T = any> implements OnChanges, DoCheck, OnDestroy
   }
 
   /** @docs-private */
-  ngOnChanges(changes: SimpleChanges) {
+  ngOnChanges(changes: SimpleChanges): void {
     if (this._needToReCreateComponentInstance(changes)) {
       this._viewContainerRef.clear();
       this._inputsUsed.clear();
@@ -182,7 +182,7 @@ export class NgComponentOutlet<T = any> implements OnChanges, DoCheck, OnDestroy
   }
 
   /** @docs-private */
-  ngDoCheck() {
+  ngDoCheck(): void {
     if (this._componentRef) {
       if (this.ngComponentOutletInputs) {
         for (const inputName of Object.keys(this.ngComponentOutletInputs)) {
@@ -195,7 +195,7 @@ export class NgComponentOutlet<T = any> implements OnChanges, DoCheck, OnDestroy
   }
 
   /** @docs-private */
-  ngOnDestroy() {
+  ngOnDestroy(): void {
     this._moduleRef?.destroy();
   }
 

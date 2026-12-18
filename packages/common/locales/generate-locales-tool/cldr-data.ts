@@ -48,11 +48,7 @@ export type CldrLocaleData = CldrStatic & {
  * https://unicode.org/reports/tr35/tr35-info.html#Appendix_Supplemental_Metadata.
  */
 export type CldrLocaleAliasReason =
-  | 'deprecated'
-  | 'overlong'
-  | 'macrolanguage'
-  | 'legacy'
-  | 'bibliographic';
+  'deprecated' | 'overlong' | 'macrolanguage' | 'legacy' | 'bibliographic';
 
 /**
  * Class that provides access to the CLDR JSON data downloaded as part of
@@ -60,7 +56,7 @@ export type CldrLocaleAliasReason =
  */
 export class CldrData {
   /** Path to the CLDR JSON data Bazel repository. i.e. `@cldr_json_data//`. */
-  readonly cldrDataDir = dirname(
+  readonly cldrDataDir: string = dirname(
     resolve(process.env['JS_BINARY__RUNFILES']!, process.env['CLDR_JSON_DATA_RUNFILES_PATH']!),
   );
 

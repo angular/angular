@@ -42,6 +42,7 @@ import { ɵNavigationReloadOptions } from '@angular/core';
 import { ɵNavigationResult } from '@angular/core';
 import { ɵNavigationTransition } from '@angular/core';
 import { ɵNavigationUpdateCurrentEntryOptions } from '@angular/core';
+import { ɵɵInjectableDeclaration } from '@angular/core';
 
 // @public
 export const APP_BASE_HREF: InjectionToken<string>;
@@ -138,7 +139,7 @@ export const DATE_PIPE_DEFAULT_TIMEZONE: InjectionToken<string>;
 
 // @public
 export class DatePipe implements PipeTransform {
-    constructor(locale: string, defaultTimezone?: string | null | undefined, defaultOptions?: (DatePipeConfig | null) | undefined);
+    constructor(locale: string, defaultTimezone?: string | null | undefined, defaultOptions?: DatePipeConfig | null | undefined);
     // (undocumented)
     transform(value: Date | string | number, format?: string, timezone?: string, locale?: string): string | null;
     // (undocumented)
@@ -1044,7 +1045,7 @@ export abstract class ViewportScroller {
     abstract setHistoryScrollRestoration(scrollRestoration: 'auto' | 'manual'): void;
     abstract setOffset(offset: [number, number] | (() => [number, number])): void;
     // (undocumented)
-    static ɵprov: i0.ɵɵInjectableDeclaration<BrowserViewportScroller | NullViewportScroller>;
+    static ɵprov: ɵɵInjectableDeclaration<BrowserViewportScroller | NullViewportScroller>;
 }
 
 // @public @deprecated

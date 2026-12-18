@@ -15,7 +15,10 @@ import {
 
 import {RuntimeErrorCode} from '../errors';
 
-export function invalidPipeArgumentError(type: Type<any>, value: Object) {
+export function invalidPipeArgumentError(
+  type: Type<any>,
+  value: Object,
+): RuntimeError<RuntimeErrorCode.INVALID_PIPE_ARGUMENT> {
   return new RuntimeError(
     RuntimeErrorCode.INVALID_PIPE_ARGUMENT,
     ngDevMode && `InvalidPipeArgument: '${value}' for pipe '${stringify(type)}'`,

@@ -40,7 +40,7 @@ export const CURRENCIES_EN: {[code: string]: CurrenciesSymbols | [string | undef
  * Generate a list of currencies to be used as a base for other currencies
  * e.g.: {'ARS': [, '$'], 'AUD': ['A$', '$'], ...}
  */
-export function generateBaseCurrencies(localeData: CldrLocaleData) {
+export function generateBaseCurrencies(localeData: CldrLocaleData): BaseCurrencies {
   const currenciesData = localeData.main('numbers/currencies');
   const fractions = localeData.get(`supplemental/currencyData/fractions`);
   const currencies: BaseCurrencies = {};

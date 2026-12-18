@@ -12,7 +12,7 @@ export function getDOM(): DomAdapter {
   return _DOM;
 }
 
-export function setRootDomAdapter(adapter: DomAdapter) {
+export function setRootDomAdapter(adapter: DomAdapter): void {
   _DOM ??= adapter;
 }
 

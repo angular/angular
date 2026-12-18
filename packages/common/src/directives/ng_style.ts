@@ -79,7 +79,7 @@ export class NgStyle implements DoCheck {
     }
   }
 
-  ngDoCheck() {
+  ngDoCheck(): void {
     if (this._differ) {
       const changes = this._differ.diff(this._ngStyle!);
       if (changes) {

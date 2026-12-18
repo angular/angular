@@ -392,7 +392,7 @@ export class $locationShim {
   onChange(
     fn: (url: string, state: unknown, oldUrl: string, oldState: unknown) => void,
     err: (e: Error) => void = (e: Error) => {},
-  ) {
+  ): void {
     this.$$changeListeners.push([fn, err]);
   }
 
@@ -417,7 +417,7 @@ export class $locationShim {
    *
    * @param url The URL string.
    */
-  $$parse(url: string) {
+  $$parse(url: string): void {
     let pathUrl: string | undefined;
     if (url.startsWith('/')) {
       pathUrl = url;
@@ -771,7 +771,7 @@ export class $locationShimProvider {
   /**
    * Factory method that returns an instance of the $locationShim
    */
-  $get() {
+  $get(): $locationShim {
     return new $locationShim(
       this.ngUpgrade.$injector,
       this.location,
@@ -785,7 +785,7 @@ export class $locationShimProvider {
    * Stub method used to keep API compatible with AngularJS. This setting is configured through
    * the LocationUpgradeModule's `config` method in your Angular app.
    */
-  hashPrefix(prefix?: string) {
+  hashPrefix(prefix?: string): void {
     throw new Error('Configure LocationUpgrade through LocationUpgradeModule.config method.');
   }
 
@@ -793,7 +793,7 @@ export class $locationShimProvider {
    * Stub method used to keep API compatible with AngularJS. This setting is configured through
    * the LocationUpgradeModule's `config` method in your Angular app.
    */
-  html5Mode(mode?: any) {
+  html5Mode(mode?: any): void {
     throw new Error('Configure LocationUpgrade through LocationUpgradeModule.config method.');
   }
 }

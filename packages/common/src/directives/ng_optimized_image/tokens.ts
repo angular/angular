@@ -21,7 +21,7 @@ export const DEFAULT_PRELOADED_IMAGES_LIMIT = 5;
  * identifies the rewritten image URL and its CORS mode, since preload tags with different CORS
  * modes are not interchangeable.
  */
-export const PRELOADED_IMAGES = new InjectionToken<Set<string>>(
+export const PRELOADED_IMAGES: InjectionToken<Set<string>> = new InjectionToken<Set<string>>(
   typeof ngDevMode === 'undefined' || ngDevMode ? 'NG_OPTIMIZED_PRELOADED_IMAGES' : '',
   {
     factory: () => new Set<string>(),

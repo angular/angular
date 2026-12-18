@@ -17,7 +17,7 @@ import {
   NumberSymbol,
 } from './locale_data_api';
 
-export const NUMBER_FORMAT_REGEXP = /^(\d+)?\.((\d+)(-(\d+))?)?$/;
+export const NUMBER_FORMAT_REGEXP: RegExp = /^(\d+)?\.((\d+)(-(\d+))?)?$/;
 const MAX_DIGITS = 22;
 const DECIMAL_SEP = '.';
 const ZERO_CHAR = '0';

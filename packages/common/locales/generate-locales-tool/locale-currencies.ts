@@ -15,7 +15,7 @@ import {BaseCurrencies} from './locale-base-currencies';
 export function generateLocaleCurrencies(
   localeData: CldrLocaleData,
   baseCurrencies: BaseCurrencies,
-) {
+): any {
   const currenciesData = localeData.main('numbers/currencies');
   const currencies: any = {};
 
@@ -54,7 +54,10 @@ export function generateLocaleCurrencies(
 /**
  * Returns the currency code, symbol and name for a locale
  */
-export function getCurrencySettings(localeName: string, localeData: CldrLocaleData) {
+export function getCurrencySettings(
+  localeName: string,
+  localeData: CldrLocaleData,
+): [string | undefined, string | undefined, string | undefined] {
   const currencyInfo = localeData.main(`numbers/currencies`);
   let currentCurrency = '';
 
@@ -81,7 +84,11 @@ export function getCurrencySettings(localeName: string, localeData: CldrLocaleDa
     }
   }
 
-  let currencySettings = [undefined, undefined, undefined];
+  let currencySettings: [string | undefined, string | undefined, string | undefined] = [
+    undefined,
+    undefined,
+    undefined,
+  ];
 
   if (currencyInfo[currentCurrency]) {
     currencySettings = [

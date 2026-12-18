@@ -36,11 +36,12 @@ export interface LocationUpgradeTestingConfig {
  *
  * @publicApi
  */
-export const LOC_UPGRADE_TEST_CONFIG = new InjectionToken<LocationUpgradeTestingConfig>(
-  'LOC_UPGRADE_TEST_CONFIG',
-);
+export const LOC_UPGRADE_TEST_CONFIG: InjectionToken<LocationUpgradeTestingConfig> =
+  new InjectionToken<LocationUpgradeTestingConfig>('LOC_UPGRADE_TEST_CONFIG');
 
-export const APP_BASE_HREF_RESOLVED = new InjectionToken<string>('APP_BASE_HREF_RESOLVED');
+export const APP_BASE_HREF_RESOLVED: InjectionToken<string> = new InjectionToken<string>(
+  'APP_BASE_HREF_RESOLVED',
+);
 
 /**
  * Module used for configuring Angular's LocationUpgradeService.
@@ -96,7 +97,7 @@ export function provide$location(
   urlCodec: UrlCodec,
   locationStrategy: LocationStrategy,
   config?: LocationUpgradeTestingConfig,
-) {
+): $locationShim {
   const $locationProvider = new $locationShimProvider(
     ngUpgrade,
     location,

@@ -37,7 +37,7 @@ export class SwitchView {
     this._viewContainerRef.clear();
   }
 
-  enforceState(created: boolean) {
+  enforceState(created: boolean): void {
     if (created && !this._created) {
       this.create();
     } else if (!created && this._created) {
@@ -230,7 +230,7 @@ export class NgSwitchCase implements DoCheck {
    * Performs case matching. For internal use only.
    * @docs-private
    */
-  ngDoCheck() {
+  ngDoCheck(): void {
     this._view.enforceState(this.ngSwitch._matchCase(this.ngSwitchCase));
   }
 }

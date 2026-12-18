@@ -72,7 +72,7 @@ export abstract class PlatformLocation {
  *
  * @publicApi
  */
-export const LOCATION_INITIALIZED = new InjectionToken<Promise<any>>(
+export const LOCATION_INITIALIZED: InjectionToken<Promise<any>> = new InjectionToken<Promise<any>>(
   typeof ngDevMode !== 'undefined' && ngDevMode ? 'Location Initialized' : '',
 );
 

@@ -45,7 +45,17 @@ export {
 /**
  * A collection of Angular pipes that are likely to be used in each and every application.
  */
-export const COMMON_PIPES = [
+export const COMMON_PIPES: (
+  | typeof AsyncPipe
+  | typeof DatePipe
+  | typeof I18nPluralPipe
+  | typeof I18nSelectPipe
+  | typeof KeyValuePipe
+  | typeof DecimalPipe
+  | typeof PercentPipe
+  | typeof CurrencyPipe
+  | typeof SlicePipe
+)[] = [
   AsyncPipe,
   UpperCasePipe,
   LowerCasePipe,

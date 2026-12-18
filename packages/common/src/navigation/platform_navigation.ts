@@ -25,14 +25,17 @@ import {
  * @see https://developer.mozilla.org/en-US/docs/Web/API/NavigationPrecommitController
  * @see https://developer.mozilla.org/en-US/docs/Web/API/NavigateEvent/intercept#precommithandler
  */
-export const PRECOMMIT_HANDLER_SUPPORTED = new InjectionToken<boolean>('', {
-  factory: () => {
-    return (
-      typeof window !== 'undefined' &&
-      typeof (window as any).NavigationPrecommitController !== 'undefined'
-    );
+export const PRECOMMIT_HANDLER_SUPPORTED: InjectionToken<boolean> = new InjectionToken<boolean>(
+  '',
+  {
+    factory: () => {
+      return (
+        typeof window !== 'undefined' &&
+        typeof (window as any).NavigationPrecommitController !== 'undefined'
+      );
+    },
   },
-});
+);
 
 /**
  * This class wraps the platform Navigation API which allows server-specific and test
@@ -60,8 +63,7 @@ export abstract class PlatformNavigation implements Navigation {
   abstract onnavigatesuccess: ((this: Navigation, ev: Event) => any) | null;
   abstract onnavigateerror: ((this: Navigation, ev: ErrorEvent) => any) | null;
   abstract oncurrententrychange:
-    | ((this: Navigation, ev: NavigationCurrentEntryChangeEvent) => any)
-    | null;
+    ((this: Navigation, ev: NavigationCurrentEntryChangeEvent) => any) | null;
   abstract addEventListener(type: unknown, listener: unknown, options?: unknown): void;
   abstract removeEventListener(type: unknown, listener: unknown, options?: unknown): void;
   abstract dispatchEvent(event: Event): boolean;

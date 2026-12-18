@@ -19,7 +19,8 @@ export function generateLocaleExtra(locale: string, localeData: CldrLocaleData) 
   return `${fileHeader}
 const u = undefined;
 
-export default ${generateLocaleExtraDataArrayCode(locale, localeData)};
+const localeExtra: any[] = ${generateLocaleExtraDataArrayCode(locale, localeData)};
+export default localeExtra;
 `;
 }
 
@@ -35,7 +36,10 @@ export default ${generateLocaleExtraDataArrayCode(locale, localeData)};
  * NOTE: Instances of `undefined` in the array have been replaced with the `u` identifier.
  *       This identifier is used to shorten the generated code of unprocessed locale files.
  */
-export function generateLocaleExtraDataArrayCode(locale: string, localeData: CldrLocaleData) {
+export function generateLocaleExtraDataArrayCode(
+  locale: string,
+  localeData: CldrLocaleData,
+): string {
   const dayPeriods = getDayPeriodsNoAmPm(localeData);
   const dayPeriodRules = getDayPeriodRules(localeData);
 

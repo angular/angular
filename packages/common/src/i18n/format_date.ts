@@ -30,7 +30,7 @@ import {
 } from './locale_data_api';
 import {RuntimeErrorCode} from '../errors';
 
-export const ISO8601_DATE_REGEX =
+export const ISO8601_DATE_REGEX: RegExp =
   /^(\d{4,})-?(\d\d)-?(\d\d)(?:T(\d\d)(?::?(\d\d)(?::?(\d\d)(?:\.(\d+))?)?)?(Z|([+-])(\d\d):?(\d\d))?)?$/;
 //    1        2       3         4          5          6          7          8  9     10      11
 // tslint:disable-next-line:no-toplevel-property-access
@@ -518,7 +518,7 @@ function getFirstThursdayOfYear(year: number) {
 /**
  *  ISO Week starts on day 1 (Monday) and ends with day 0 (Sunday)
  */
-export function getThursdayThisIsoWeek(datetime: Date) {
+export function getThursdayThisIsoWeek(datetime: Date): Date {
   // getDay returns 0-6 range with sunday as 0.
   const currentDay = datetime.getDay();
 
