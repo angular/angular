@@ -33,7 +33,7 @@ const ng1Versions = [
 
 let counter = 0;
 export function createWithEachNg1VersionFn(setNg1: typeof setAngularJSGlobal) {
-  return (specSuite: () => void) =>
+  return (specSuite: () => void): void =>
     ng1Versions.forEach(({label, files}) => {
       describe(`[AngularJS v${label}] ${counter++}`, () => {
         // Problem:
@@ -171,7 +171,7 @@ export function multiTrim(text: string | null | undefined, allSpace = false): st
   throw new Error('Argument can not be undefined.');
 }
 
-export function nodes(html: string) {
+export function nodes(html: string): any[] {
   const div = document.createElement('div');
   div.innerHTML = html.trim();
   return Array.prototype.slice.call(div.childNodes);

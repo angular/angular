@@ -25,7 +25,7 @@ import * as ng from '../../../src/common/src/angular1';
 /* START: Angular bits */
 @Injectable()
 export class Logger {
-  warn() {}
+  warn(): void {}
 }
 
 @Injectable()
@@ -33,7 +33,7 @@ export class Inventory {
   constructor(@Inject('serverRequest') public serverRequest: any) {}
 }
 
-export function serverRequestFactory(i: ng.IInjectorService) {
+export function serverRequestFactory(i: ng.IInjectorService): any {
   return i.get('serverRequest');
 }
 
@@ -51,7 +51,7 @@ export class AppModule {}
 export const serverRequestInstance: {logger?: Logger} = {};
 export const shoppingCartInstance: {inventory?: Inventory} = {};
 
-export function defineAppModule() {
+export function defineAppModule(): void {
   ng.module_('app', [])
     .factory('logger', downgradeInjectable(Logger))
     .factory('inventory', downgradeInjectable(Inventory))

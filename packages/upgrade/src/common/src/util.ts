@@ -25,7 +25,7 @@ import {
 const DIRECTIVE_PREFIX_REGEXP = /^(?:x|data)[:\-_]/i;
 const DIRECTIVE_SPECIAL_CHARS_REGEXP = /[:\-_]+(.)/g;
 
-export function onError(e: any) {
+export function onError(e: any): void {
   // TODO: (misko): We seem to not have a stack trace here!
   console.error(e, e.stack);
   throw e;
@@ -202,7 +202,7 @@ function supportsNgModel(component: any) {
  * Glue the AngularJS `NgModelController` (if it exists) to the component
  * (if it implements the needed subset of the `ControlValueAccessor` interface).
  */
-export function hookupNgModel(ngModel: INgModelController, component: any) {
+export function hookupNgModel(ngModel: INgModelController, component: any): void {
   if (ngModel && supportsNgModel(component)) {
     ngModel.$render = () => {
       component.writeValue(ngModel.$viewValue);
