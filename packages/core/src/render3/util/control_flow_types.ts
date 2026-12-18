@@ -13,6 +13,7 @@ import {LiveCollection} from '../list_reconciliation';
 export enum ControlFlowBlockType {
   Defer,
   For,
+  Boundary,
 }
 
 export interface ControlFlowBlockDataBase {
@@ -75,10 +76,27 @@ export interface ForLoopBlockData extends ControlFlowBlockDataBase {
   trackExpression: string;
 }
 
+/** Retrieved information about a `@boundary` block. */
+export interface BoundaryBlockData extends ControlFlowBlockDataBase {
+  type: ControlFlowBlockType.Boundary;
+
+  /** The intercepted error. */
+  error: any;
+
+  /** `@error` branches count. */
+  errorBranchesCount: number;
+}
+
+/** Retrieved information about `@boundary` branch block. */
+export interface BoundaryErrorBranchData extends ControlFlowBlockDataBase {
+  /** Determines whether the branch block is rendered. */
+  hasRenderedLView: boolean;
+}
+
 /**
  * A control flow block information object.
  */
-export type ControlFlowBlock = DeferBlockData | ForLoopBlockData;
+export type ControlFlowBlock = DeferBlockData | ForLoopBlockData | BoundaryBlockData;
 
 /**
  * A configuration object passed to a `ControlFlowBlockViewFinder` function.

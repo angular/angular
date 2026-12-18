@@ -296,6 +296,7 @@ export {
   ControlFlowBlockType as ɵControlFlowBlockType,
   DeferBlockData as ɵDeferBlockData,
   ForLoopBlockData as ɵForLoopBlockData,
+  BoundaryBlockData as ɵBoundaryBlockData,
 } from './render3/util/control_flow_types';
 export {
   ExternalCoreGlobalUtils as ɵExternalCoreGlobalUtils,

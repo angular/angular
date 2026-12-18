@@ -18,6 +18,7 @@ import {
   DeferBlock,
   RenderedDeferBlock,
   DevtoolsConfig,
+  BoundaryBlock,
 } from '../../../../../protocol';
 import {ComponentTreeNode} from '../../shared/interfaces';
 import {serializeValue} from '../../shared/state-serializer/state-serializer';
@@ -25,6 +26,7 @@ import {serializeValue} from '../../shared/state-serializer/state-serializer';
 const ELEMENT_NAME_MAP: {[key in ControlFlowBlockType]: string} = {
   [ControlFlowBlockType.Defer]: '@defer',
   [ControlFlowBlockType.For]: '@for',
+  [ControlFlowBlockType.Boundary]: '@boundary',
 };
 
 export function isControlFlowBlock(node: Node, iterator: ControlFlowBlocksIterator) {
@@ -65,6 +67,17 @@ export function mapToDevtoolsControlFlowModel(
           loadingBlock: block.loadingBlock,
         },
       } satisfies DeferBlock as DeferBlock;
+
+    case ControlFlowBlockTypeInternal.Boundary:
+      return {
+        id: `boundaryId-${rootId}-${iteratorCurrentIdx}`,
+        type: ControlFlowBlockType.Boundary,
+        // Check boundary_conditions.ts > generateBoundaryConditions.
+        // Only blocks with `null` errors are considered non-errored.
+        errored: block.error !== null,
+        printableError: serializeBoundaryError(block.error),
+        errorBranchesCount: block.errorBranchesCount,
+      } satisfies BoundaryBlock as BoundaryBlock;
   }
 }
 
@@ -116,6 +129,10 @@ export function blocksFilter(block: ControlFlowBlockInternal, config: DevtoolsCo
     return false;
   }
 
+  if (!config.boundaryBlocks && block.type === ControlFlowBlockTypeInternal.Boundary) {
+    return false;
+  }
+
   return true;
 }
 
@@ -144,4 +161,42 @@ function getRenderedBlock(deferBlock: DeferBlockDataInternal): RenderedDeferBloc
     return 'defer';
   }
   return null;
+}
+
+function serializeBoundaryError(error: unknown): string | undefined {
+  if (error === null) {
+    return undefined;
+  }
+
+  try {
+    if (isError(error)) {
+      const header = String(error);
+      if (!error.stack) {
+        return header;
+      }
+
+      // This should cover the case where Firefox won't include the header in the stack.
+      return error.stack.startsWith(header) ? error.stack : `${header}\n${error.stack}`;
+    }
+
+    const printable = String(error);
+
+    return printable === '[object Object]' ? stringifyObject(error, printable) : printable;
+  } catch {
+    return '[unprintable]';
+  }
+}
+
+// In addition to `instanceof`, this also detects errors created in another realm (e.g. iframe).
+function isError(value: unknown): value is Error {
+  return value instanceof Error || Object.prototype.toString.call(value) === '[object Error]';
+}
+
+function stringifyObject(value: unknown, fallback: string): string {
+  try {
+    return JSON.stringify(value, null, 2);
+  } catch {
+    // E.g. circular references.
+    return fallback;
+  }
 }
