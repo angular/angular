@@ -6,11 +6,11 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-const noop = function () {};
+const noop = function (): void {};
 let log: {zone: string; taskZone: undefined | string; toState: TaskState; fromState: TaskState}[] =
   [];
-const detectTask = Zone.current.scheduleMacroTask('detectTask', noop, undefined, noop, noop);
-const originalTransitionTo = detectTask.constructor.prototype._transitionTo;
+const detectTask: any = Zone.current.scheduleMacroTask('detectTask', noop, undefined, noop, noop);
+const originalTransitionTo: any = detectTask.constructor.prototype._transitionTo;
 // patch _transitionTo of ZoneTask to add log for test
 const logTransitionTo: Function = function (
   this: Task & {_state: TaskState},
@@ -28,7 +28,7 @@ const logTransitionTo: Function = function (
 };
 
 function testFnWithLoggedTransitionTo(testFn: Function) {
-  return function (this: unknown) {
+  return function (this: unknown): void {
     detectTask.constructor.prototype._transitionTo = logTransitionTo;
     testFn.apply(this, arguments);
     detectTask.constructor.prototype._transitionTo = originalTransitionTo;

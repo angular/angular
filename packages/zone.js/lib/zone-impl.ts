@@ -788,7 +788,7 @@ export type AmbientZone = Zone;
 const global = globalThis as any;
 
 // __Zone_symbol_prefix can be set globally to override the default zone symbol prefix.
-export function __symbol__(name: string) {
+export function __symbol__(name: string): string {
   const rawPrefix = global['__Zone_symbol_prefix'];
   // Guard against DOM clobbering: an attacker can set __Zone_symbol_prefix to an HTMLElement
   // via e.g. <input name="__Zone_symbol_prefix">, so we only trust it if it's actually a string.

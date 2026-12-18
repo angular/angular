@@ -17,29 +17,39 @@ import {__symbol__} from '../zone-impl';
 
 // issue #989, to reduce bundle size, use short name
 /** Object.getOwnPropertyDescriptor */
-export const ObjectGetOwnPropertyDescriptor = Object.getOwnPropertyDescriptor;
+export const ObjectGetOwnPropertyDescriptor: (
+  o: any,
+  p: PropertyKey,
+) => PropertyDescriptor | undefined = Object.getOwnPropertyDescriptor;
 /** Object.defineProperty */
-export const ObjectDefineProperty = Object.defineProperty;
+export const ObjectDefineProperty: <T>(
+  o: T,
+  p: PropertyKey,
+  attributes: PropertyDescriptor & ThisType<any>,
+) => T = Object.defineProperty;
 /** Object.getPrototypeOf */
-export const ObjectGetPrototypeOf = Object.getPrototypeOf;
+export const ObjectGetPrototypeOf: (o: any) => any = Object.getPrototypeOf;
 /** Object.create */
-export const ObjectCreate = Object.create;
+export const ObjectCreate: {
+  (o: object | null): any;
+  (o: object | null, properties: PropertyDescriptorMap & ThisType<any>): any;
+} = Object.create;
 /** Array.prototype.slice */
-export const ArraySlice = Array.prototype.slice;
+export const ArraySlice: (start?: number, end?: number) => any[] = Array.prototype.slice;
 /** addEventListener string const */
 export const ADD_EVENT_LISTENER_STR = 'addEventListener';
 /** removeEventListener string const */
 export const REMOVE_EVENT_LISTENER_STR = 'removeEventListener';
 /** zoneSymbol addEventListener */
-export const ZONE_SYMBOL_ADD_EVENT_LISTENER = __symbol__(ADD_EVENT_LISTENER_STR);
+export const ZONE_SYMBOL_ADD_EVENT_LISTENER: string = __symbol__(ADD_EVENT_LISTENER_STR);
 /** zoneSymbol removeEventListener */
-export const ZONE_SYMBOL_REMOVE_EVENT_LISTENER = __symbol__(REMOVE_EVENT_LISTENER_STR);
+export const ZONE_SYMBOL_REMOVE_EVENT_LISTENER: string = __symbol__(REMOVE_EVENT_LISTENER_STR);
 /** true string const */
 export const TRUE_STR = 'true';
 /** false string const */
 export const FALSE_STR = 'false';
 /** Zone symbol prefix string const. */
-export const ZONE_SYMBOL_PREFIX = __symbol__('');
+export const ZONE_SYMBOL_PREFIX: string = __symbol__('');
 
 export function wrapWithCurrentZone<T extends Function>(callback: T, source: string): T {
   return Zone.current.wrap(callback, source);
@@ -58,7 +68,7 @@ export function scheduleMacroTaskWithCurrentZone(
 // Hack since TypeScript isn't compiling this for a worker.
 declare const WorkerGlobalScope: any;
 
-export const zoneSymbol = __symbol__;
+export const zoneSymbol: typeof __symbol__ = __symbol__;
 const isWindowExists = typeof window !== 'undefined';
 const internalWindow: any = isWindowExists ? window : undefined;
 const _global: any = (isWindowExists && internalWindow) || globalThis;
@@ -74,7 +84,7 @@ export function bindArguments(args: any[], source: string): any[] {
   return args;
 }
 
-export function patchPrototype(prototype: any, fnNames: string[]) {
+export function patchPrototype(prototype: any, fnNames: string[]): void {
   const source = prototype.constructor['name'];
   for (let i = 0; i < fnNames.length; i++) {
     const name = fnNames[i];
@@ -95,7 +105,7 @@ export function patchPrototype(prototype: any, fnNames: string[]) {
   }
 }
 
-export function isPropertyWritable(propertyDesc: any) {
+export function isPropertyWritable(propertyDesc: any): boolean {
   if (!propertyDesc) {
     return true;
   }
@@ -194,7 +204,7 @@ const wrapFn = function (this: unknown, event: Event) {
   return result;
 };
 
-export function patchProperty(obj: any, prop: string, prototype?: any) {
+export function patchProperty(obj: any, prop: string, prototype?: any): void {
   let desc = ObjectGetOwnPropertyDescriptor(obj, prop);
   if (!desc && prototype) {
     // when patch window object, use prototype to check prop exist or not
@@ -299,7 +309,7 @@ export function patchProperty(obj: any, prop: string, prototype?: any) {
   obj[onPropPatchedSymbol] = true;
 }
 
-export function patchOnProperties(obj: any, properties: string[] | null, prototype?: any) {
+export function patchOnProperties(obj: any, properties: string[] | null, prototype?: any): void {
   if (properties) {
     for (let i = 0; i < properties.length; i++) {
       patchProperty(obj, 'on' + properties[i], prototype);
@@ -320,7 +330,7 @@ export function patchOnProperties(obj: any, properties: string[] | null, prototy
 const originalInstanceKey = zoneSymbol('originalInstance');
 
 // wrap some native API on `window`
-export function patchClass(className: string) {
+export function patchClass(className: string): void {
   const OriginalClass = _global[className];
   if (!OriginalClass) return;
   // keep original class in global
@@ -391,7 +401,7 @@ export function patchClass(className: string) {
   }
 }
 
-export function copySymbolProperties(src: any, dest: any) {
+export function copySymbolProperties(src: any, dest: any): void {
   if (typeof (Object as any).getOwnPropertySymbols !== 'function') {
     return;
   }
@@ -417,7 +427,7 @@ export function copySymbolProperties(src: any, dest: any) {
 
 let shouldCopySymbolProperties = false;
 
-export function setShouldCopySymbolProperties(flag: boolean) {
+export function setShouldCopySymbolProperties(flag: boolean): void {
   shouldCopySymbolProperties = flag;
 }
 
@@ -472,7 +482,7 @@ export function patchMacroTask(
   obj: any,
   funcName: string,
   metaCreator: (self: any, args: any[]) => MacroTaskMeta,
-) {
+): void {
   let setNative: Function | null = null;
 
   function scheduleTask(task: Task) {
@@ -511,7 +521,7 @@ export function patchMicroTask(
   obj: any,
   funcName: string,
   metaCreator: (self: any, args: any[]) => MicroTaskMeta,
-) {
+): void {
   let setNative: Function | null = null;
 
   function scheduleTask(task: Task) {
@@ -539,7 +549,7 @@ export function patchMicroTask(
   );
 }
 
-export function attachOriginToPatched(patched: Function, original: any) {
+export function attachOriginToPatched(patched: Function, original: any): void {
   (patched as any)[zoneSymbol('OriginalDelegate')] = original;
 }
 

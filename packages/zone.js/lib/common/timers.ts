@@ -18,14 +18,19 @@ import {
   zoneSymbol,
 } from './utils';
 
-export const taskSymbol = zoneSymbol('zoneTask');
+export const taskSymbol: string = zoneSymbol('zoneTask');
 
 interface TimerOptions extends TaskData {
   handleId?: number;
   args: any[];
 }
 
-export function patchTimer(window: any, setName: string, cancelName: string, nameSuffix: string) {
+export function patchTimer(
+  window: any,
+  setName: string,
+  cancelName: string,
+  nameSuffix: string,
+): void {
   let setNative: Function | null = null;
   let clearNative: Function | null = null;
   setName += nameSuffix;

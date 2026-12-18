@@ -17,7 +17,7 @@ let _getOwnPropertyDescriptor: any;
 let _create: any;
 let unconfigurablesKey: any;
 
-export function propertyPatch() {
+export function propertyPatch(): void {
   zoneSymbol = Zone.__symbol__;
   _defineProperty = (Object as any)[zoneSymbol('defineProperty')] = Object.defineProperty;
   _getOwnPropertyDescriptor = (Object as any)[zoneSymbol('getOwnPropertyDescriptor')] =
@@ -79,7 +79,7 @@ export function propertyPatch() {
   };
 }
 
-export function _redefineProperty(obj: any, prop: string, desc: any) {
+export function _redefineProperty(obj: any, prop: string, desc: any): any {
   const originalConfigurableFlag = desc.configurable;
   desc = rewriteDescriptor(obj, prop, desc);
   return _tryDefineProperty(obj, prop, desc, originalConfigurableFlag);

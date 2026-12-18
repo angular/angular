@@ -6,7 +6,7 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-export function supportFeature(Observable: any, method: string) {
+export function supportFeature(Observable: any, method: string): void {
   const func = function () {
     return !!Observable.prototype[method];
   };

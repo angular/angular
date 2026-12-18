@@ -6,7 +6,7 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-export function registerElementPatch(_global: any, api: _ZonePrivate) {
+export function registerElementPatch(_global: any, api: _ZonePrivate): void {
   const {isBrowser, isMix} = api.getGlobalObjects()!;
   if ((!isBrowser && !isMix) || !('registerElement' in (<any>_global).document)) {
     return;

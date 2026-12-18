@@ -11,7 +11,7 @@
  * is properly patched
  */
 
-function registerElement() {
+function registerElement(): boolean {
   return 'registerElement' in document && typeof customElements === 'undefined';
 }
 

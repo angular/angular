@@ -203,7 +203,7 @@ export function patchEventTarget(
   api: _ZonePrivate,
   apis: any[],
   patchOptions?: PatchEventTargetOptions,
-) {
+): any[] {
   const ADD_EVENT_LISTENER = (patchOptions && patchOptions.add) || ADD_EVENT_LISTENER_STR;
   const REMOVE_EVENT_LISTENER = (patchOptions && patchOptions.rm) || REMOVE_EVENT_LISTENER_STR;
 
@@ -938,7 +938,7 @@ export function findEventTasks(target: any, eventName: string): Task[] {
   }
 }
 
-export function patchEventPrototype(global: any, api: _ZonePrivate) {
+export function patchEventPrototype(global: any, api: _ZonePrivate): void {
   const Event = global['Event'];
   if (Event && Event.prototype) {
     api.patchMethod(

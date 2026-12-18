@@ -66,7 +66,7 @@ function _runTest(test: any, block: Function, otherwise?: Function, done?: Funct
   }
 }
 
-export function supportPatchXHROnProperty() {
+export function supportPatchXHROnProperty(): boolean {
   let desc = Object.getOwnPropertyDescriptor(XMLHttpRequest.prototype, 'onload');
   if (!desc && (window as any)['XMLHttpRequestEventTarget']) {
     desc = Object.getOwnPropertyDescriptor(global['XMLHttpRequestEventTarget'].prototype, 'onload');
@@ -79,7 +79,7 @@ export function supportPatchXHROnProperty() {
 
 let supportSetErrorStack = true;
 
-export function isSupportSetErrorStack() {
+export function isSupportSetErrorStack(): boolean {
   try {
     throw new Error('test');
   } catch (err: any) {
@@ -97,7 +97,7 @@ export function isSupportSetErrorStack() {
 
 export function asyncTest(this: unknown, testFn: Function, zone: Zone = Zone.current) {
   const AsyncTestZoneSpec = (Zone as any)['AsyncTestZoneSpec'];
-  return (done: Function) => {
+  return (done: Function): void => {
     let asyncTestZone: Zone = zone.fork(
       new AsyncTestZoneSpec(
         () => {},
@@ -111,7 +111,7 @@ export function asyncTest(this: unknown, testFn: Function, zone: Zone = Zone.cur
   };
 }
 
-export function isFirefox() {
+export function isFirefox(): boolean {
   const userAgent = navigator.userAgent.toLowerCase();
   if (userAgent.indexOf('firefox') != -1) {
     return true;
@@ -119,7 +119,7 @@ export function isFirefox() {
   return false;
 }
 
-export function isSafari() {
+export function isSafari(): boolean {
   const userAgent = navigator.userAgent.toLowerCase();
   if (userAgent.indexOf('safari') != -1) {
     return true;
@@ -127,7 +127,7 @@ export function isSafari() {
   return false;
 }
 
-export function isPhantomJS() {
+export function isPhantomJS(): boolean {
   if (isNode) {
     return false;
   }

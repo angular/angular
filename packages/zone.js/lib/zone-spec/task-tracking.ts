@@ -21,7 +21,7 @@ export class TaskTrackingZoneSpec implements ZoneSpec {
   eventTasks: Task[] = [];
   properties: {[key: string]: any} = {'TaskTrackingZone': this};
 
-  static get() {
+  static get(): any {
     return Zone.current.get('TaskTrackingZone');
   }
 
@@ -85,7 +85,7 @@ export class TaskTrackingZoneSpec implements ZoneSpec {
     return parentZoneDelegate.invokeTask(targetZone, task, applyThis, applyArgs);
   }
 
-  clearEvents() {
+  clearEvents(): void {
     while (this.eventTasks.length) {
       Zone.current.cancelTask(this.eventTasks[0]);
     }

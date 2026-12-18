@@ -918,7 +918,7 @@ let _sharedProxyZone: Zone | null = null;
  *
  * @experimental
  */
-export function resetFakeAsyncZone() {
+export function resetFakeAsyncZone(): void {
   if (_fakeAsyncTestZoneSpec) {
     _fakeAsyncTestZoneSpec.unlockDatePatch();
   }
