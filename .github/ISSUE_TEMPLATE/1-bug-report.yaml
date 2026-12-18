@@ -2,6 +2,11 @@ name: Bug Report
 description: Report a bug in the Angular Framework
 
 body:
+  - type: markdown
+    attributes:
+      value: |
+        **Reporting a security vulnerability?** Do not open a public issue. Report it through [GitHub Private Vulnerability Reporting](https://github.com/angular/angular/security/advisories/new) and review [SECURITY.md](https://github.com/angular/angular/blob/main/SECURITY.md).
+
   - type: dropdown
     id: affected-packages
     attributes:
