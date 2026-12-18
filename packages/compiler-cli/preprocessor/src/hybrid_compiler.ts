@@ -744,6 +744,9 @@ export class HybridCompiler {
     const fileIdToPath = new Map<number, string>(chunk.files.map((f) => [f.fileId, f.filePath]));
     const dynamicGraph = seedStaticChunkGraph(chunk, chunkFileIds);
 
+    // `boundFiles` preserves `chunk.files` order, which the analyzer sorts in TypeScript's
+    // `Program.getSourceFiles()` order so cycle breaking within the chunk visits components in the
+    // same order as `ngtsc`'s `TraitCompiler.resolve()`.
     for (const {file, analysis} of boundFiles) {
       if (!analysis) continue;
 

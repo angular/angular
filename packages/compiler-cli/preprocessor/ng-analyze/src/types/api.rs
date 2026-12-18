@@ -455,6 +455,8 @@ impl DeclarationMetadata {
 #[derive(Clone, Debug, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CompilationChunk {
+    /// Multi-file chunks are sorted in TypeScript's `Program.getSourceFiles()` order so cycle
+    /// breaking within the chunk visits components in the same order as `ngtsc`.
     pub files: Vec<AnalysisResult>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub static_edges: Option<HashMap<String, Vec<FileId>>>,

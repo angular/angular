@@ -2791,72 +2791,69 @@ async fn run_coordinator<S, LA, FutLA, P, FutP>(
             return;
         }
 
-        if pending_tasks.is_empty() {
-            while let Ok(event) = event_receiver.get_mut().try_recv() {
-                handle_coordinator_event(
-                    event,
-                    &engine,
-                    &cancel_token,
-                    &mut seen,
-                    &mut visited_file_ids,
-                    &mut pending_tasks,
-                    &spawn_file_task,
-                    &mut uf,
-                    &mut sent_declaration_files,
-                    &final_sender,
-                    group_chunks_by_ng_module,
-                );
+        let event = if pending_tasks.is_empty() {
+            match event_receiver.get_mut().try_recv() {
+                Ok(event) => event,
+                Err(_) => break,
             }
-            if pending_tasks.is_empty() {
-                break;
+        } else {
+            futures::select! {
+                _ = cancel_fut => {
+                    while pending_tasks.next().await.is_some() {}
+                    return;
+                }
+                _ = pending_tasks.select_next_some() => continue,
+                event = event_receiver.select_next_some() => event,
             }
-        }
+        };
 
-        futures::select! {
-            _ = cancel_fut => {
-                while pending_tasks.next().await.is_some() {}
-                return;
-            }
-            _ = pending_tasks.select_next_some() => {}
-            event = event_receiver.select_next_some() => {
-                handle_coordinator_event(
-                    event,
-                    &engine,
-                    &cancel_token,
-                    &mut seen,
-                    &mut visited_file_ids,
-                    &mut pending_tasks,
-                    &spawn_file_task,
-                    &mut uf,
-                    &mut sent_declaration_files,
-                    &final_sender,
-                    group_chunks_by_ng_module,
-                );
-            }
+        if let Some(chunk_files) = handle_coordinator_event(
+            event,
+            &engine,
+            &cancel_token,
+            &mut seen,
+            &mut visited_file_ids,
+            &mut pending_tasks,
+            &spawn_file_task,
+            &mut uf,
+            &mut sent_declaration_files,
+            &final_sender,
+            group_chunks_by_ng_module,
+        ) {
+            emit_grouped_chunk(
+                &engine,
+                chunk_files,
+                &cancel_token,
+                abandon_on_cancel,
+                &mut sent_declaration_files,
+                &final_sender,
+            )
+            .await;
         }
     }
 
     let mut remaining_states: Vec<_> = uf.states.drain().collect();
     remaining_states.sort_by_key(|(root, _)| *root);
     for (_, state) in remaining_states {
+        if cancel_token.is_cancelled() {
+            return;
+        }
         if !state.has_dirty {
             continue;
         }
-        if let Some(snd) = &final_sender {
-            let mut files: Vec<crate::AnalysisResult> = state.completed.into_values().collect();
-            files.sort_by_key(|f| f.file_id);
-            if !files.is_empty() {
-                let static_edges = compute_intra_chunk_static_edges(&engine, &files);
-                let declaration_files =
-                    take_unsent_declaration_files(&engine, &mut sent_declaration_files);
-                let _ = snd.unbounded_send(Ok(crate::CompilationChunk {
-                    files,
-                    static_edges,
-                    removed_files: None,
-                    declaration_files,
-                }));
-            }
-        }
+        emit_grouped_chunk(
+            &engine,
+            state.completed.into_values().collect(),
+            &cancel_token,
+            abandon_on_cancel,
+            &mut sent_declaration_files,
+            &final_sender,
+        )
+        .await;
+    }
+
+    if cancel_token.is_cancelled() {
+        return;
     }
 
     if delta_dirty_files.is_some() {
@@ -2992,7 +2989,7 @@ fn handle_coordinator_event(
         futures::channel::mpsc::UnboundedSender<Result<crate::CompilationChunk, String>>,
     >,
     group_chunks_by_ng_module: bool,
-) {
+) -> Option<Vec<crate::AnalysisResult>> {
     match event {
         CoordinatorEvent::DepsDiscovered { deps } => {
             for dep in deps {
@@ -3018,33 +3015,32 @@ fn handle_coordinator_event(
                     }
                 }
             }
+            None
         }
         CoordinatorEvent::SkippedNonRoot { file_id } => {
             visited_file_ids.remove(&file_id);
+            None
         }
         CoordinatorEvent::FileCompleted {
             file_id,
             result,
             chunk_info,
             is_dirty,
-        } => {
-            handle_completed_file(
-                engine,
-                file_id,
-                result,
-                chunk_info,
-                is_dirty,
-                uf,
-                sent_declaration_files,
-                final_sender,
-                group_chunks_by_ng_module,
-            );
-        }
+        } => handle_completed_file(
+            engine,
+            file_id,
+            result,
+            chunk_info,
+            is_dirty,
+            uf,
+            sent_declaration_files,
+            final_sender,
+            group_chunks_by_ng_module,
+        ),
     }
 }
 
 struct ChunkState {
-    members: HashSet<FileId>,
     expected: HashSet<FileId>,
     completed: HashMap<FileId, crate::AnalysisResult>,
     has_dirty: bool,
@@ -3080,7 +3076,6 @@ impl UnionFind {
     fn ensure_exists(&mut self, file_id: FileId) {
         let root = self.find(file_id);
         self.states.entry(root).or_insert_with(|| ChunkState {
-            members: [file_id].into_iter().collect(),
             expected: [file_id].into_iter().collect(),
             completed: HashMap::new(),
             has_dirty: false,
@@ -3097,20 +3092,17 @@ impl UnionFind {
         self.parents.insert(root2, root1);
 
         let state2 = self.states.remove(&root2).unwrap_or_else(|| ChunkState {
-            members: [root2].into_iter().collect(),
             expected: [root2].into_iter().collect(),
             completed: HashMap::new(),
             has_dirty: false,
         });
 
         let state1 = self.states.entry(root1).or_insert_with(|| ChunkState {
-            members: [root1].into_iter().collect(),
             expected: [root1].into_iter().collect(),
             completed: HashMap::new(),
             has_dirty: false,
         });
 
-        state1.members.extend(state2.members);
         state1.expected.extend(state2.expected);
         state1.completed.extend(state2.completed);
         state1.has_dirty |= state2.has_dirty;
@@ -3270,6 +3262,74 @@ fn take_unsent_declaration_files(
     (!unsent.is_empty()).then_some(unsent)
 }
 
+/// Emit a grouped NgModule chunk. When a chunk has non-standalone components across multiple
+/// files, sort those files in TypeScript's `Program.getSourceFiles()` order so cycle breaking
+/// visits components in the same order as `ngtsc`.
+async fn emit_grouped_chunk(
+    engine: &Arc<crate::QueryEngine>,
+    mut files: Vec<crate::AnalysisResult>,
+    cancel_token: &CancellationToken,
+    abandon_on_cancel: bool,
+    sent_declaration_files: &mut HashSet<String>,
+    final_sender: &Option<
+        futures::channel::mpsc::UnboundedSender<Result<crate::CompilationChunk, String>>,
+    >,
+) {
+    let Some(snd) = final_sender else {
+        return;
+    };
+    if files.is_empty() {
+        return;
+    }
+    let has_multiple_component_files = files
+        .iter()
+        .filter(|f| {
+            f.classes.iter().any(|c| {
+                c.class_name.is_some()
+                    && c.component
+                        .as_ref()
+                        .is_some_and(|comp| !comp.standalone || comp.declaring_ng_module.is_some())
+            })
+        })
+        .take(2)
+        .count()
+        > 1;
+    if has_multiple_component_files {
+        if cancel_token.is_cancelled() {
+            return;
+        }
+        let fut = engine.get_or_build_typescript_file_order();
+        let ts_order = if abandon_on_cancel {
+            futures::pin_mut!(fut);
+            match futures::future::select(fut, cancel_token.clone()).await {
+                futures::future::Either::Left((order, _)) => order,
+                futures::future::Either::Right(_) => return,
+            }
+        } else {
+            fut.await
+        };
+        if cancel_token.is_cancelled() {
+            return;
+        }
+        files.sort_by_key(|f| {
+            (
+                ts_order.get(&f.file_id).copied().unwrap_or(usize::MAX),
+                f.file_id,
+            )
+        });
+    } else {
+        files.sort_by_key(|f| f.file_id);
+    }
+    let static_edges = compute_intra_chunk_static_edges(engine, &files);
+    let declaration_files = take_unsent_declaration_files(engine, sent_declaration_files);
+    let _ = snd.unbounded_send(Ok(crate::CompilationChunk {
+        files,
+        static_edges,
+        removed_files: None,
+        declaration_files,
+    }));
+}
+
 #[allow(clippy::too_many_arguments)]
 fn handle_completed_file(
     engine: &Arc<crate::QueryEngine>,
@@ -3283,14 +3343,14 @@ fn handle_completed_file(
         futures::channel::mpsc::UnboundedSender<Result<crate::CompilationChunk, String>>,
     >,
     group_by_ng_module: bool,
-) {
+) -> Option<Vec<crate::AnalysisResult>> {
     let res = match result {
         Ok(res) => res,
         Err(e) => {
             if let Some(snd) = final_sender {
                 let _ = snd.unbounded_send(Err(e));
             }
-            return;
+            return None;
         }
     };
 
@@ -3307,7 +3367,7 @@ fn handle_completed_file(
                 }));
             }
         }
-        return;
+        return None;
     }
 
     uf.ensure_exists(file_id);
@@ -3356,29 +3416,17 @@ fn handle_completed_file(
     };
 
     if is_complete {
-        let Some(mut state) = uf.states.remove(&root) else {
-            return;
-        };
+        let state = uf.states.remove(&root)?;
+        // TODO(parity): Editing imports in an unrelated file outside a clean NgModule chunk clears
+        // `typescript_file_order` without dirtying this chunk's files, so a delta stream keeps the
+        // prior cached cycle-breaking output (still cycle-free); a full build recomputes the victim
+        // immediately.
         if !state.has_dirty {
-            return;
+            return None;
         }
-        let mut sorted_members: Vec<FileId> = state.members.into_iter().collect();
-        sorted_members.sort();
-        let files: Vec<_> = sorted_members
-            .iter()
-            .filter_map(|f| state.completed.remove(f))
-            .collect();
-        let static_edges = compute_intra_chunk_static_edges(engine, &files);
-        if let Some(snd) = final_sender {
-            let declaration_files = take_unsent_declaration_files(engine, sent_declaration_files);
-            let _ = snd.unbounded_send(Ok(crate::CompilationChunk {
-                files,
-                static_edges,
-                removed_files: None,
-                declaration_files,
-            }));
-        }
+        return Some(state.completed.into_values().collect());
     }
+    None
 }
 
 fn dedup_preserving_order(mut paths: Vec<String>) -> Vec<String> {
@@ -3464,9 +3512,10 @@ mod chunk_order_tests {
         let final_sender = Some(sender);
         let mut uf = UnionFind::new();
         let mut sent_declaration_files = HashSet::new();
+        let cancel_token = CancellationToken::new();
         for path in order {
             let (result, chunk_info) = optimized_result(&engine, path);
-            handle_completed_file(
+            if let Some(chunk_files) = handle_completed_file(
                 &engine,
                 engine.intern_path(path),
                 Ok(result),
@@ -3476,7 +3525,16 @@ mod chunk_order_tests {
                 &mut sent_declaration_files,
                 &final_sender,
                 true,
-            );
+            ) {
+                futures::executor::block_on(emit_grouped_chunk(
+                    &engine,
+                    chunk_files,
+                    &cancel_token,
+                    false,
+                    &mut sent_declaration_files,
+                    &final_sender,
+                ));
+            }
         }
         drop(final_sender);
 
@@ -3550,6 +3608,187 @@ mod chunk_order_tests {
                 "completion order {order:?}"
             );
         }
+    }
+
+    fn collect_streamed_chunks(
+        rx: futures::channel::mpsc::UnboundedReceiver<Result<CompilationChunk, String>>,
+    ) -> Vec<CompilationChunk> {
+        futures::executor::block_on(rx.collect::<Vec<_>>())
+            .into_iter()
+            .map(|c| c.expect("chunk ok"))
+            .collect()
+    }
+
+    /// A root file outside the NgModule chunk can reorder chunk files in TypeScript's
+    /// `Program.getSourceFiles()` order — even via `import type` — and editing that root must
+    /// invalidate the cached TypeScript file order.
+    #[test]
+    fn test_chunk_files_follow_typescript_order_through_type_only_imports_and_invalidate() {
+        let mut files = HashMap::new();
+        files.insert(
+            "/project/tsconfig.json".to_string(),
+            r#"{"files": ["entry.ts", "comp_a.ts", "comp_b.ts", "app.module.ts"]}"#.to_string(),
+        );
+        files.insert(
+            "/project/entry.ts".to_string(),
+            r#"
+import type {CompB} from './comp_b';
+import {CompA} from './comp_a';
+export type Ref = CompB;
+export const refA = CompA;
+"#
+            .to_string(),
+        );
+        files.insert(
+            "/project/comp_a.ts".to_string(),
+            r#"
+import {Component} from '@angular/core';
+
+@Component({standalone: false, selector: 'comp-a', template: '<comp-b></comp-b>'})
+export class CompA {}
+"#
+            .to_string(),
+        );
+        files.insert(
+            "/project/comp_b.ts".to_string(),
+            r#"
+import {Component} from '@angular/core';
+
+@Component({standalone: false, selector: 'comp-b', template: '<comp-a></comp-a>'})
+export class CompB {}
+"#
+            .to_string(),
+        );
+        files.insert(
+            "/project/app.module.ts".to_string(),
+            r#"
+import {NgModule} from '@angular/core';
+import {CompA} from './comp_a';
+import {CompB} from './comp_b';
+
+@NgModule({declarations: [CompA, CompB]})
+export class AppModule {}
+"#
+            .to_string(),
+        );
+
+        let analyzer = Analyzer::new(AnalyzerOptions {
+            tsconfig_path: Some("/project/tsconfig.json".to_string()),
+            optimize: Some(true),
+            virtual_files: Some(files),
+            ..Default::default()
+        })
+        .unwrap();
+
+        let chunks = collect_streamed_chunks(
+            analyzer
+                .analyze_optimized_core(get_global_pool().clone())
+                .unwrap(),
+        );
+        let chunk_paths = |chunks: &[CompilationChunk]| -> Vec<String> {
+            chunks
+                .iter()
+                .find(|c| c.files.len() > 1)
+                .expect("expected multi-file NgModule chunk")
+                .files
+                .iter()
+                .map(|f| f.file_path.clone())
+                .collect()
+        };
+        assert_eq!(
+            chunk_paths(&chunks),
+            vec![
+                "/project/comp_b.ts",
+                "/project/comp_a.ts",
+                "/project/app.module.ts",
+            ]
+        );
+
+        // Flip `entry.ts` so `comp_a.ts` is imported before `comp_b.ts` and verify the cached
+        // TypeScript file order is invalidated and recomputed.
+        analyzer
+            .update_file_content_core(vec![FileUpdate {
+                file_path: "/project/entry.ts".to_string(),
+                content: r#"
+import type {CompA} from './comp_a';
+import {CompB} from './comp_b';
+export type Ref = CompA;
+export const refB = CompB;
+"#
+                .to_string(),
+                id_kind: None,
+                format: None,
+            }])
+            .unwrap();
+        let chunks_after = collect_streamed_chunks(
+            analyzer
+                .analyze_optimized_core(get_global_pool().clone())
+                .unwrap(),
+        );
+        assert_eq!(
+            chunk_paths(&chunks_after),
+            vec![
+                "/project/comp_a.ts",
+                "/project/comp_b.ts",
+                "/project/app.module.ts",
+            ]
+        );
+    }
+
+    /// A single-component NgModule chunk cannot have a cross-file component cycle, so emitting it
+    /// must skip computing the full-program TypeScript file order.
+    #[test]
+    fn test_single_component_ngmodule_chunk_skips_typescript_file_order() {
+        let mut files = HashMap::new();
+        files.insert(
+            "/project/tsconfig.json".to_string(),
+            r#"{"files": ["comp_a.ts", "app.module.ts"]}"#.to_string(),
+        );
+        files.insert(
+            "/project/comp_a.ts".to_string(),
+            r#"
+import {Component} from '@angular/core';
+
+@Component({standalone: false, selector: 'comp-a', template: ''})
+export class CompA {}
+"#
+            .to_string(),
+        );
+        files.insert(
+            "/project/app.module.ts".to_string(),
+            r#"
+import {NgModule} from '@angular/core';
+import {CompA} from './comp_a';
+
+@NgModule({declarations: [CompA]})
+export class AppModule {}
+"#
+            .to_string(),
+        );
+
+        let analyzer = Analyzer::new(AnalyzerOptions {
+            tsconfig_path: Some("/project/tsconfig.json".to_string()),
+            optimize: Some(true),
+            virtual_files: Some(files),
+            ..Default::default()
+        })
+        .unwrap();
+
+        let chunks = collect_streamed_chunks(
+            analyzer
+                .analyze_optimized_core(get_global_pool().clone())
+                .unwrap(),
+        );
+        assert!(chunks.iter().any(|c| c.files.len() == 2));
+        assert!(
+            analyzer
+                .engine
+                .typescript_file_order
+                .read()
+                .unwrap()
+                .is_none(),
+            "single-component NgModule chunk should not trigger full-program TS file ordering"
+        );
     }
 }
 
