@@ -7,7 +7,7 @@
  */
 
 class HelloWorld {
-  greet() {
+  greet(): void {
     console.info('Hello!');
   }
 }

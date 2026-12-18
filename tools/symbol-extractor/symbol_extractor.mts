@@ -112,7 +112,7 @@ export class SymbolExtractor {
     this.eagerlyLoadedRelativeSpecifiers = res.eagerlyLoadedRelativeSpecifiers;
   }
 
-  expect(expectedSymbols: string[]) {
+  expect(expectedSymbols: string[]): void {
     expect(SymbolExtractor.diff(this.actual, expectedSymbols)).toEqual({});
   }
 
