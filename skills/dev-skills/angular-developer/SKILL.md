@@ -93,6 +93,7 @@ When implementing dependency injection in Angular, follow these guidelines:
 - **Defining Dependency Providers**: Automatic vs manual provision, `InjectionToken`, `useClass`, `useValue`, `useFactory`, and scopes. Read [defining-providers.md](references/defining-providers.md)
 - **Injection Context**: Where `inject()` is allowed, `runInInjectionContext`, and `assertInInjectionContext`. Read [injection-context.md](references/injection-context.md)
 - **Hierarchical Injectors**: The `EnvironmentInjector` vs `ElementInjector`, resolution rules, modifiers (`optional`, `skipSelf`), and `providers` vs `viewProviders`. Read [hierarchical-injectors.md](references/hierarchical-injectors.md)
+- **Lazy Loading Services**: Splitting heavy or rarely used services into separate chunks with `injectAsync` (v22+) and prefetching them with `onIdle`. Read [lazy-loading-services.md](references/lazy-loading-services.md)
 
 ## Pipes
 
