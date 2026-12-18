@@ -16,6 +16,7 @@ describe('NgStyle migration', () => {
   let runner: SchematicTestRunner;
   let host: TempScopedNodeJsSyncHost;
   let tree: UnitTestTree;
+  let logs: string[];
 
   function writeFile(filePath: string, contents: string) {
     host.sync.write(normalize(filePath), virtualFs.stringToFileBuffer(contents));
@@ -30,6 +31,8 @@ describe('NgStyle migration', () => {
     runner = new SchematicTestRunner('test', collectionJsonPath);
     host = new TempScopedNodeJsSyncHost();
     tree = new UnitTestTree(new HostTree(host));
+    logs = [];
+    runner.logger.subscribe((log) => logs.push(log.message));
     writeFile('/tsconfig.json', '{}');
     writeFile(
       '/angular.json',
@@ -74,6 +77,91 @@ describe('NgStyle migration', () => {
     const content = tree.readContent('/app.component.ts');
 
     expect(content).toContain(`<div [style.background]="'red'">`);
+  });
+
+  it('should migrate an external template shared by multiple components once', async () => {
+    writeFile(
+      '/a.component.ts',
+      `
+        import {Component} from '@angular/core';
+        import {NgStyle} from '@angular/common';
+        @Component({
+          imports: [NgStyle],
+          templateUrl: './shared.html',
+        })
+        export class A {}
+      `,
+    );
+    writeFile(
+      '/b.component.ts',
+      `
+        import {Component} from '@angular/core';
+        import {NgStyle} from '@angular/common';
+        @Component({
+          imports: [NgStyle],
+          templateUrl: './shared.html',
+        })
+        export class B {}
+      `,
+    );
+    writeFile('/shared.html', `<div [ngStyle]="{'background': 'red'}"></div>`);
+
+    await runMigration();
+
+    expect(tree.readContent('/shared.html')).toBe(`<div [style.background]="'red'"></div>`);
+    expect(tree.readContent('/a.component.ts')).not.toContain('NgStyle');
+    expect(tree.readContent('/b.component.ts')).not.toContain('NgStyle');
+    expect(logs.pop()).toBe('  -> Migrated 1 ngStyle to style bindings in 2 files.');
+  });
+
+  it('should migrate an external template shared by projects with different root dirs once', async () => {
+    writeFile(
+      '/tsconfig.json',
+      JSON.stringify({compilerOptions: {rootDir: './src'}, files: ['src/a.component.ts']}),
+    );
+    writeFile('/tsconfig-2.json', JSON.stringify({files: ['src/b.component.ts']}));
+    writeFile(
+      '/angular.json',
+      JSON.stringify({
+        version: 1,
+        projects: {
+          a: {root: '', architect: {build: {options: {tsConfig: './tsconfig.json'}}}},
+          b: {root: '', architect: {build: {options: {tsConfig: './tsconfig-2.json'}}}},
+        },
+      }),
+    );
+    writeFile(
+      '/src/a.component.ts',
+      `
+        import {Component} from '@angular/core';
+        import {NgStyle} from '@angular/common';
+        @Component({
+          imports: [NgStyle],
+          templateUrl: './shared.html',
+        })
+        export class A {}
+      `,
+    );
+    writeFile(
+      '/src/b.component.ts',
+      `
+        import {Component} from '@angular/core';
+        import {NgStyle} from '@angular/common';
+        @Component({
+          imports: [NgStyle],
+          templateUrl: './shared.html',
+        })
+        export class B {}
+      `,
+    );
+    writeFile('/src/shared.html', `<div [ngStyle]="{'background': 'red'}"></div>`);
+
+    await runMigration();
+
+    expect(tree.readContent('/src/shared.html')).toBe(`<div [style.background]="'red'"></div>`);
+    expect(tree.readContent('/src/a.component.ts')).not.toContain('NgStyle');
+    expect(tree.readContent('/src/b.component.ts')).not.toContain('NgStyle');
+    expect(logs.pop()).toBe('  -> Migrated 1 ngStyle to style bindings in 2 files.');
   });
 
   describe('No change cases', () => {
