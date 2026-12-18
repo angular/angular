@@ -11,7 +11,14 @@ import {MatIcon} from '@angular/material/icon';
 import {MatTooltip} from '@angular/material/tooltip';
 
 type Docs =
-  'view-encapsulation' | 'change-detection' | 'dependency-injection' | 'injector-hierarchies';
+  | 'view-encapsulation'
+  | 'change-detection'
+  | 'dependency-injection'
+  | 'injector-hierarchies'
+  | 'hydration'
+  | 'NG0500'
+  | 'NG0501'
+  | 'NG0502';
 
 const URLS: {[key in Docs]: string} = {
   'change-detection': 'https://angular.dev/api/core/ChangeDetectionStrategy',
@@ -19,6 +26,10 @@ const URLS: {[key in Docs]: string} = {
   'dependency-injection': 'https://angular.dev/guide/di',
   'injector-hierarchies':
     'https://angular.dev/guide/di/hierarchical-dependency-injection#types-of-injector-hierarchies',
+  'hydration': 'https://angular.dev/guide/hydration',
+  'NG0500': 'https://angular.dev/errors/NG0500',
+  'NG0501': 'https://angular.dev/errors/NG0501',
+  'NG0502': 'https://angular.dev/errors/NG0502',
 };
 
 @Component({
