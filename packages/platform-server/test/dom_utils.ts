@@ -85,7 +85,7 @@ function convertHtmlToDom(html: string, doc: Document): HTMLElement {
  * we would normally do when we hydrate on the client. Otherwise,
  * hydration info would not be applied to T data structures.
  */
-export function resetTViewsFor(...types: Type<unknown>[]) {
+export function resetTViewsFor(...types: Type<unknown>[]): void {
   for (const type of types) {
     getComponentDef(type)!.tView = null;
   }
@@ -98,7 +98,7 @@ export function hydrate(
     envProviders?: Provider[];
     hydrationFeatures?: () => HydrationFeature<HydrationFeatureKind>[];
   } = {},
-) {
+): Promise<ApplicationRef> {
   const {envProviders = [], hydrationFeatures = () => []} = options;
 
   // Apply correct reference to the `document` object,
@@ -119,7 +119,7 @@ export function hydrate(
   return bootstrapApplication(component, {providers});
 }
 
-export function insertDomInDocument(doc: Document, html: string) {
+export function insertDomInDocument(doc: Document, html: string): void {
   // Get HTML contents of the `<app>`, create a DOM element and append it into the body.
   const container = convertHtmlToDom(html, doc);
 
@@ -140,7 +140,7 @@ export function insertDomInDocument(doc: Document, html: string) {
  * @param html the server side rendered DOM string to be hydrated
  * @returns a promise with the application ref
  */
-export function prepareEnvironment(doc: Document, html: string) {
+export function prepareEnvironment(doc: Document, html: string): void {
   insertDomInDocument(doc, html);
   globalThis.document = doc;
   const scripts = doc.getElementsByTagName('script');
@@ -176,7 +176,7 @@ export async function prepareEnvironmentAndHydrate(
 /**
  * Clears document contents to have a clean state for the next test.
  */
-export function clearDocument(doc: Document) {
+export function clearDocument(doc: Document): void {
   doc.body.textContent = '';
   doc.body.removeAttribute(CLIENT_RENDER_MODE_FLAG);
 }

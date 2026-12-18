@@ -31,7 +31,9 @@ export interface PlatformConfig {
  *
  * @publicApi
  */
-export const INITIAL_CONFIG = new InjectionToken<PlatformConfig>('Server.INITIAL_CONFIG');
+export const INITIAL_CONFIG: InjectionToken<PlatformConfig> = new InjectionToken<PlatformConfig>(
+  'Server.INITIAL_CONFIG',
+);
 
 /**
  * A function that will be executed when calling `renderApplication` or
@@ -39,8 +41,9 @@ export const INITIAL_CONFIG = new InjectionToken<PlatformConfig>('Server.INITIAL
  *
  * @publicApi
  */
-export const BEFORE_APP_SERIALIZED = new InjectionToken<ReadonlyArray<() => void | Promise<void>>>(
-  'Server.RENDER_MODULE_HOOK',
-);
+export const BEFORE_APP_SERIALIZED: InjectionToken<readonly (() => void | Promise<void>)[]> =
+  new InjectionToken<ReadonlyArray<() => void | Promise<void>>>('Server.RENDER_MODULE_HOOK');
 
-export const ENABLE_DOM_EMULATION = new InjectionToken<boolean>('ENABLE_DOM_EMULATION');
+export const ENABLE_DOM_EMULATION: InjectionToken<boolean> = new InjectionToken<boolean>(
+  'ENABLE_DOM_EMULATION',
+);
