@@ -163,6 +163,46 @@ describe('type check blocks (ngtsc)', () => {
       expect(block).toContain('var _t2 = null! as i0.FormField;');
       expect(block).toContain('_t2.field = (((this).f));');
     });
+
+    it('should detect ɵNgFieldDirective on a declaration-merged interface', () => {
+      const {templateTypeChecker, program, programStrategy} = setup([
+        {
+          fileName: absoluteFrom('/test.ts'),
+          templates: {'AppComponent': '<input [formField]="f"/>'},
+          declarations: [
+            {
+              type: 'directive',
+              name: 'FormField',
+              selector: '[formField]',
+              inputs: {
+                field: 'formField',
+              },
+            },
+          ],
+          source: `
+            declare const ɵNgFieldDirective: unique symbol;
+            export class AppComponent { f: any; }
+            export class FormField { field: any; }
+            export interface FormField { readonly [ɵNgFieldDirective]: true; }
+          `,
+        },
+      ]);
+
+      templateTypeChecker.getDiagnosticsForFile(
+        getSourceFileOrError(program, absoluteFrom('/test.ts')),
+        OptimizeFor.WholeProgram,
+      );
+      const tcbText = getSourceFileOrError(
+        programStrategy.getProgram(),
+        absoluteFrom('/test.ngtypecheck.ts'),
+      ).text.replace(/\s*\/\*.*?\*\//g, '');
+      expect(tcbText).toContain(
+        'var _t1 = null! as { (): string; set: (v: string) => void; } | { (): number | null; set: (v: number | null) => void; };',
+      );
+      expect(tcbText).toContain('_t1 = ((this).f)().value;');
+      expect(tcbText).toContain('var _t2 = null! as i0.FormField;');
+      expect(tcbText).toContain('_t2.field = (((this).f));');
+    });
   });
 
   describe('import generation', () => {
