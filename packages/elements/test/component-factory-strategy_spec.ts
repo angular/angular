@@ -363,7 +363,7 @@ describe('ComponentFactoryNgElementStrategy', () => {
   selector: '[cdTracker]',
 })
 export class CdTrackerDir {
-  parent = inject(TestComponent);
+  parent: TestComponent = inject(TestComponent);
 
   ngDoCheck(): void {
     this.parent.cdCalls++;
@@ -380,9 +380,9 @@ export class CdTrackerDir {
   changeDetection: ChangeDetectionStrategy.Eager,
 })
 export class TestComponent {
-  @Output('templateOutput1') output1 = new Subject();
-  @Output('templateOutput2') output2 = new Subject();
-  @Output('templateOutput3') output3 = new OutputEmitterRef();
+  @Output('templateOutput1') output1: Subject<unknown> = new Subject();
+  @Output('templateOutput2') output2: Subject<unknown> = new Subject();
+  @Output('templateOutput3') output3: OutputEmitterRef<unknown> = new OutputEmitterRef();
 
   @Input() fooFoo: unknown;
   @Input({alias: 'my-bar-bar'}) barBar: unknown;
@@ -395,7 +395,7 @@ export class TestComponent {
   // Keep track of the simple changes passed to ngOnChanges
   simpleChanges: SimpleChanges[] = [];
 
-  ngOnChanges(simpleChanges: SimpleChanges) {
+  ngOnChanges(simpleChanges: SimpleChanges): void {
     this.simpleChanges.push(simpleChanges);
   }
 

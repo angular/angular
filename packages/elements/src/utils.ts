@@ -81,7 +81,9 @@ export function strictEquals(value1: any, value2: any): boolean {
 /** Gets a map of default set of attributes to observe and the properties they affect. */
 export function getDefaultAttributeToPropertyInputs(
   inputs: readonly {propName: string; templateName: string; transform?: (value: any) => any}[],
-) {
+): {
+  [key: string]: [propName: string, transform: ((value: any) => any) | undefined];
+} {
   const attributeToPropertyInputs: {
     [key: string]: [propName: string, transform: ((value: any) => any) | undefined];
   } = {};
