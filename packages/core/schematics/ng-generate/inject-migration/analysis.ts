@@ -73,7 +73,7 @@ const DECORATORS_SUPPORTING_DI = new Set([
 ]);
 
 /** Names of symbols used for DI on parameters. */
-export const DI_PARAM_SYMBOLS = new Set([
+export const DI_PARAM_SYMBOLS: Set<string> = new Set([
   'Inject',
   'Attribute',
   'Optional',
@@ -102,7 +102,14 @@ export function analyzeFile(
   sourceFile: ts.SourceFile,
   localTypeChecker: ts.TypeChecker,
   options: MigrationOptions,
-) {
+): {
+  classes: {
+    node: ts.ClassDeclaration;
+    constructor: ts.ConstructorDeclaration;
+    superCall: ts.CallExpression | null;
+  }[];
+  nonDecoratorReferences: Record<string, number | undefined>;
+} | null {
   const coreSpecifiers = getNamedImports(sourceFile, '@angular/core');
 
   // Exit early if there are no Angular imports.

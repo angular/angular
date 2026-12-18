@@ -46,7 +46,16 @@ export function prepareAnalysisInfo(
   userProgram: ts.Program,
   compiler: NgCompiler | null,
   programAbsoluteRootPaths?: string[],
-) {
+): {
+  metaRegistry: MetadataReader | null;
+  dtsMetadataReader: DtsMetadataReader;
+  evaluator: PartialEvaluator;
+  reflector: TypeScriptReflectionHost;
+  typeChecker: ts.TypeChecker;
+  refEmitter: ReferenceEmitter | null;
+  templateTypeChecker: TemplateTypeChecker | null;
+  resourceLoader: ResourceLoader | null;
+} {
   let refEmitter: ReferenceEmitter | null = null;
   let metaReader: MetadataReader | null = null;
   let templateTypeChecker: TemplateTypeChecker | null = null;

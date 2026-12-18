@@ -31,7 +31,7 @@ export function pass3__checkIncompatiblePatterns(
   checker: ts.TypeChecker,
   groupedTsAstVisitor: GroupedTsAstVisitor,
   knownInputs: KnownInputs,
-) {
+): void {
   checkIncompatiblePatterns(inheritanceGraph, checker, groupedTsAstVisitor, knownInputs, () =>
     knownInputs.getAllInputContainingClasses(),
   );

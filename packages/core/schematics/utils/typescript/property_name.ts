@@ -28,7 +28,10 @@ export function hasPropertyNameText(node: ts.PropertyName): node is PropertyName
 }
 
 /** Finds a property with a specific name in an object literal expression. */
-export function findLiteralProperty(literal: ts.ObjectLiteralExpression, name: string) {
+export function findLiteralProperty(
+  literal: ts.ObjectLiteralExpression,
+  name: string,
+): ts.ObjectLiteralElementLike | undefined {
   return literal.properties.find(
     (prop) => prop.name && ts.isIdentifier(prop.name) && prop.name.text === name,
   );

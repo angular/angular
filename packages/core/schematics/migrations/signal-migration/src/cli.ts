@@ -29,7 +29,7 @@ export async function main(
   absoluteTsconfigPath: string,
   bestEffortMode: boolean,
   insertTodosForSkippedFields: boolean,
-) {
+): Promise<void> {
   const migration = new SignalInputMigration({
     bestEffortMode,
     insertTodosForSkippedFields,

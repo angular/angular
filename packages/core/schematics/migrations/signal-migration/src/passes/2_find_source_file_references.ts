@@ -40,7 +40,7 @@ export function pass2_IdentifySourceFileReferences(
   knownInputs: KnownInputs,
   result: MigrationResult,
   fieldNamesToConsiderForReferenceLookup: Set<string> | null,
-) {
+): void {
   groupedTsAstVisitor.register(
     createFindAllSourceFileReferencesVisitor(
       programInfo,

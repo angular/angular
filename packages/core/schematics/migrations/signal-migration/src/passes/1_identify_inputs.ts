@@ -35,7 +35,7 @@ export function pass1__IdentifySourceFileAndDeclarationInputs(
   evaluator: PartialEvaluator,
   knownDecoratorInputs: KnownInputs,
   result: MigrationResult,
-) {
+): void {
   const visitor = (node: ts.Node) => {
     const decoratorInput = extractDecoratorInput(
       node,

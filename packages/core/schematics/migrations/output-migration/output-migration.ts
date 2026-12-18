@@ -385,7 +385,13 @@ export class OutputMigration extends TsurgeFunnelMigration<
     return confirmAsSerializable(combinedData);
   }
 
-  override async stats(globalMetadata: CompilationUnitData) {
+  override async stats(globalMetadata: CompilationUnitData): Promise<
+    Serializable<{
+      detectedOutputs: number;
+      problematicOutputs: number;
+      successRate: number;
+    }>
+  > {
     const detectedOutputs =
       new Set(Object.keys(globalMetadata.outputFields)).size +
       globalMetadata.problematicDeclarationCount;
@@ -403,7 +409,9 @@ export class OutputMigration extends TsurgeFunnelMigration<
     });
   }
 
-  override async migrate(globalData: CompilationUnitData) {
+  override async migrate(globalData: CompilationUnitData): Promise<{
+    replacements: Replacement[];
+  }> {
     const migratedFiles = new Set<ProjectFileID>();
     const problematicFiles = new Set<ProjectFileID>();
 

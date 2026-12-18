@@ -285,14 +285,14 @@ export class TemplateExpressionReferenceVisitor<
     return this.detectedInputReferences;
   }
 
-  override visit(ast: AST, context: AST[]) {
+  override visit(ast: AST, context: AST[]): void {
     super.visit(ast, [...context, ast]);
   }
 
   // Keep track when we are inside an object shorthand expression. This is
   // necessary as we need to expand the shorthand to invoke a potential new signal.
   // E.g. `{bla}` may be transformed to `{bla: bla()}`.
-  override visitLiteralMap(ast: LiteralMap, context: any) {
+  override visitLiteralMap(ast: LiteralMap, context: any): void {
     for (const [idx, key] of ast.keys.entries()) {
       this.isInsideObjectShorthandExpression =
         key.kind === 'property' && !!key.isShorthandInitialized;
@@ -301,16 +301,16 @@ export class TemplateExpressionReferenceVisitor<
     }
   }
 
-  override visitPropertyRead(ast: PropertyRead, context: AST[]) {
+  override visitPropertyRead(ast: PropertyRead, context: AST[]): void {
     this._inspectPropertyAccess(ast, context);
     super.visitPropertyRead(ast, context);
   }
-  override visitSafePropertyRead(ast: SafePropertyRead, context: AST[]) {
+  override visitSafePropertyRead(ast: SafePropertyRead, context: AST[]): void {
     this._inspectPropertyAccess(ast, context);
     super.visitPropertyRead(ast, context);
   }
 
-  override visitBinary(ast: Binary, context: AST[]) {
+  override visitBinary(ast: Binary, context: AST[]): void {
     if (ast.operation === '=') {
       this.isInsideAssignment = true;
       this.visit(ast.left, [...context, ast]);
@@ -321,7 +321,7 @@ export class TemplateExpressionReferenceVisitor<
     }
   }
 
-  override visitConditional(ast: Conditional, context: AST[]) {
+  override visitConditional(ast: Conditional, context: AST[]): void {
     this.visit(ast.condition, context);
     this.insideConditionalExpressionsWithReads.push(ast.condition);
     this.visit(ast.trueExp, context);

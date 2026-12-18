@@ -24,6 +24,6 @@ export function pass9__migrateTypeScriptTypeReferences<D extends ClassFieldDescr
   references: Reference<D>[],
   importManager: ImportManager,
   info: ProgramInfo,
-) {
+): void {
   migrateTypeScriptTypeReferences(host, references, importManager, info);
 }

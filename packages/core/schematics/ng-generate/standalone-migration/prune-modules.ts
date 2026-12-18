@@ -9,7 +9,7 @@
 import {NgtscProgram} from '@angular/compiler-cli';
 import ts from 'typescript';
 
-import {ChangeTracker, ImportRemapper} from '../../utils/change_tracker';
+import {ChangesByFile, ChangeTracker, ImportRemapper} from '../../utils/change_tracker';
 import {getAngularDecorators, NgDecorator} from '../../utils/ng_decorators';
 import {closestNode} from '../../utils/typescript/nodes';
 
@@ -55,7 +55,10 @@ export function pruneNgModules(
   importRemapper?: ImportRemapper,
   referenceLookupExcludedFiles?: RegExp,
   declarationImportRemapper?: DeclarationImportsRemapper,
-) {
+): {
+  pendingChanges: ChangesByFile;
+  filesToRemove: Set<ts.SourceFile>;
+} {
   const filesToRemove = new Set<ts.SourceFile>();
   const tracker = new ChangeTracker(printer, importRemapper);
   const tsProgram = program.getTsProgram();

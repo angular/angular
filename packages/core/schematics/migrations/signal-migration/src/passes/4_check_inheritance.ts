@@ -36,7 +36,7 @@ export function pass4__checkInheritanceOfInputs(
   inheritanceGraph: InheritanceGraph,
   metaRegistry: MetadataReader | null,
   knownInputs: KnownInputs,
-) {
+): void {
   checkInheritanceOfKnownFields(inheritanceGraph, metaRegistry, knownInputs, {
     isClassWithKnownFields: (clazz) => knownInputs.isInputContainingClass(clazz),
     getFieldsForClass: (clazz) => {

@@ -18,7 +18,7 @@ import {ReferenceMigrationHost} from './reference_migration_host';
 export function migrateTemplateReferences<D extends ClassFieldDescriptor>(
   host: ReferenceMigrationHost<D>,
   references: Reference<D>[],
-) {
+): void {
   const seenFileReferences = new Set<string>();
 
   for (const reference of references) {

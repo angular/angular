@@ -209,7 +209,13 @@ export function calculateImportReplacements(
   info: ProgramInfo,
   sourceFiles: Set<ts.SourceFile>,
   filesToRemoveCommonModule: Set<ProjectFileID>,
-) {
+): Record<
+  ProjectFileID,
+  {
+    add: Replacement[];
+    addAndRemove: Replacement[];
+  }
+> {
   const importReplacements: Record<
     ProjectFileID,
     {add: Replacement[]; addAndRemove: Replacement[]}
@@ -263,8 +269,8 @@ export class NgClassCollector extends RecursiveVisitor {
 
   constructor(
     template: string,
-    private componentNode?: ts.ClassDeclaration,
-    private typeChecker?: ts.TypeChecker,
+    private componentNode?: ts.ClassDeclaration | undefined,
+    private typeChecker?: ts.TypeChecker | undefined,
   ) {
     super();
     this.originalTemplate = template;
@@ -283,7 +289,7 @@ export class NgClassCollector extends RecursiveVisitor {
     }
   }
 
-  override visitElement(element: Element, config: MigrationConfig) {
+  override visitElement(element: Element, config: MigrationConfig): any {
     // If NgClass is not imported, do not attempt to migrate.
     if (!this.isNgClassImported) {
       return;

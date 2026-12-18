@@ -48,7 +48,10 @@ export function createFindAllSourceFileReferencesVisitor<D extends ClassFieldDes
   knownFields: KnownFields<D>,
   fieldNamesToConsiderForReferenceLookup: Set<string> | null,
   result: ReferenceResult<D>,
-) {
+): {
+  visitor: (node: ts.Node) => void;
+  debugPrintMetrics: () => void;
+} {
   const debugElComponentInstanceTracker = new DebugElementComponentInstance(checker);
   const partialDirectiveCatalystTracker = new PartialDirectiveTypeInCatalystTests(
     checker,
@@ -66,7 +69,7 @@ export function createFindAllSourceFileReferencesVisitor<D extends ClassFieldDes
   const currentTimeInMs = () =>
     typeof global.performance !== 'undefined' ? global.performance.now() : Date.now();
 
-  const visitor = (node: ts.Node) => {
+  const visitor = (node: ts.Node): void => {
     let lastTime = currentTimeInMs();
 
     // Note: If there is no template type checker and resource loader, we aren't processing
@@ -147,7 +150,7 @@ export function createFindAllSourceFileReferencesVisitor<D extends ClassFieldDes
 
   return {
     visitor,
-    debugPrintMetrics: () => {
+    debugPrintMetrics: (): void => {
       console.info('Source file analysis performance', perfCounters);
     },
   };

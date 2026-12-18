@@ -210,7 +210,14 @@ export class CommonToStandaloneMigration extends TsurgeFunnelMigration<
     return confirmAsSerializable(combinedData);
   }
 
-  override async stats(globalMetadata: CommonModuleCompilationUnitData) {
+  override async stats(globalMetadata: CommonModuleCompilationUnitData): Promise<
+    Serializable<{
+      counters: {
+        replacements: number;
+        references: number;
+      };
+    }>
+  > {
     const stats = {
       counters: {
         replacements: globalMetadata.replacements.length,
@@ -220,7 +227,9 @@ export class CommonToStandaloneMigration extends TsurgeFunnelMigration<
     return stats as Serializable<typeof stats>;
   }
 
-  override async migrate(globalData: CommonModuleCompilationUnitData) {
+  override async migrate(globalData: CommonModuleCompilationUnitData): Promise<{
+    replacements: Replacement[];
+  }> {
     return {
       replacements: globalData.replacements,
     };

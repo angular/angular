@@ -11,7 +11,7 @@
  * string literal. The smallest common indentation will be omitted.
  * Additionally, whitespace in empty lines is removed.
  */
-export function dedent(strings: TemplateStringsArray, ...values: any[]) {
+export function dedent(strings: TemplateStringsArray, ...values: any[]): string {
   let joinedString = '';
   for (let i = 0; i < values.length; i++) {
     joinedString += `${strings[i]}${values[i]}`;

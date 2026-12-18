@@ -17,7 +17,7 @@ import {isTemplateReference, Reference} from './reference_resolution/reference_k
 export function pass7__migrateTemplateReferences<D extends ClassFieldDescriptor>(
   host: ReferenceMigrationHost<D>,
   references: Reference<D>[],
-) {
+): void {
   const seenFileReferences = new Set<string>();
 
   for (const reference of references) {

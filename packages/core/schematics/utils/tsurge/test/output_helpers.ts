@@ -30,7 +30,10 @@ export function findOutputDeclarationsAndReferences(
   checker: ts.TypeChecker,
   reflector: ReflectionHost,
   dtsReader: DtsMetadataReader,
-) {
+): {
+  sourceOutputs: Map<OutputID, ts.PropertyDeclaration>;
+  problematicReferencedOutputs: Set<OutputID>;
+} {
   const {sourceFiles} = info;
   const sourceOutputs = new Map<OutputID, ts.PropertyDeclaration>();
   const problematicReferencedOutputs = new Set<OutputID>();

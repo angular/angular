@@ -42,7 +42,7 @@ export function identifyHostBindingReferences<D extends ClassFieldDescriptor>(
   result: ReferenceResult<D>,
   knownFields: KnownFields<D>,
   fieldNamesToConsiderForReferenceLookup: Set<string> | null,
-) {
+): void {
   if (node.name === undefined) {
     return;
   }

@@ -29,7 +29,7 @@ export function createMigrationProgram(
   basePath: string,
   fakeFileRead?: FakeReadFileFn,
   additionalFiles?: string[],
-) {
+): ts.Program {
   const {rootNames, options, host} = createProgramOptions(
     tree,
     tsconfigPath,
@@ -57,7 +57,11 @@ export function createProgramOptions(
   fakeFileRead?: FakeReadFileFn,
   additionalFiles?: string[],
   optionOverrides?: ts.CompilerOptions,
-) {
+): {
+  rootNames: string[];
+  options: ts.CompilerOptions;
+  host: ts.CompilerHost;
+} {
   // Resolve the tsconfig path to an absolute path. This is needed as TypeScript otherwise
   // is not able to resolve root directories in the given tsconfig. More details can be found
   // in the following issue: https://github.com/microsoft/TypeScript/issues/37731.

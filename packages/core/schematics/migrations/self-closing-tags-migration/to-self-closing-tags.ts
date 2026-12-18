@@ -87,7 +87,7 @@ export class AngularElementCollector extends RecursiveVisitor {
     super();
   }
 
-  override visitElement(element: Element) {
+  override visitElement(element: Element): any {
     if (
       !element.isSelfClosing &&
       !ALL_HTML_TAGS.includes(element.name) &&

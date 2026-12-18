@@ -56,7 +56,10 @@ export class KnownInputs
   /**
    * Known inputs from the whole program.
    */
-  knownInputIds = new Map<ClassFieldUniqueKey, KnownInputInfo>();
+  knownInputIds: Map<ClassFieldUniqueKey, KnownInputInfo> = new Map<
+    ClassFieldUniqueKey,
+    KnownInputInfo
+  >();
 
   /** Known container classes of inputs. */
   private _allClasses = new Set<ts.ClassDeclaration>();
@@ -94,7 +97,7 @@ export class KnownInputs
   }
 
   /** Registers an `@Input()` in the registry. */
-  register(data: {descriptor: InputDescriptor; node: InputNode; metadata: ExtractedInput}) {
+  register(data: {descriptor: InputDescriptor; node: InputNode; metadata: ExtractedInput}): void {
     if (!this._classToDirectiveInfo.has(data.node.parent)) {
       this._classToDirectiveInfo.set(data.node.parent, new DirectiveInfo(data.node.parent));
     }
@@ -122,7 +125,7 @@ export class KnownInputs
   }
 
   /** Marks the given input as incompatible for migration. */
-  markFieldIncompatible(input: InputDescriptor, incompatibility: FieldIncompatibility) {
+  markFieldIncompatible(input: InputDescriptor, incompatibility: FieldIncompatibility): void {
     if (!this.knownInputIds.has(input.key)) {
       throw new Error(`Input cannot be marked as incompatible because it's not registered.`);
     }
@@ -141,7 +144,10 @@ export class KnownInputs
   }
 
   /** Marks the given class as incompatible for migration. */
-  markClassIncompatible(clazz: ts.ClassDeclaration, incompatibility: ClassIncompatibilityReason) {
+  markClassIncompatible(
+    clazz: ts.ClassDeclaration,
+    incompatibility: ClassIncompatibilityReason,
+  ): void {
     if (!this._classToDirectiveInfo.has(clazz)) {
       throw new Error(`Class cannot be marked as incompatible because it's not known.`);
     }

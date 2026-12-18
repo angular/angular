@@ -46,7 +46,10 @@ export function isStandaloneComponent(
  * @param node Variable declaration being checked.
  * @param typeChecker
  */
-export function isAngularRoutesArray(node: ts.Node, typeChecker: ts.TypeChecker) {
+export function isAngularRoutesArray(
+  node: ts.Node,
+  typeChecker: ts.TypeChecker,
+): boolean | undefined {
   if (ts.isVariableDeclaration(node)) {
     const type = typeChecker.getTypeAtLocation(node);
     if (type && typeChecker.isArrayType(type)) {
@@ -70,7 +73,10 @@ export function isAngularRoutesArray(node: ts.Node, typeChecker: ts.TypeChecker)
  * - RouterModule.forRoot(routes)
  * - RouterModule.forChild(routes)
  */
-export function isRouterModuleCallExpression(node: ts.CallExpression, typeChecker: ts.TypeChecker) {
+export function isRouterModuleCallExpression(
+  node: ts.CallExpression,
+  typeChecker: ts.TypeChecker,
+): boolean {
   if (ts.isPropertyAccessExpression(node.expression)) {
     const propAccess = node.expression;
     const moduleSymbol = typeChecker.getSymbolAtLocation(propAccess.expression);
@@ -86,7 +92,10 @@ export function isRouterModuleCallExpression(node: ts.CallExpression, typeChecke
  * Checks whether a node is a call expression to a router method.
  * Example: this.router.resetConfig(routes)
  */
-export function isRouterCallExpression(node: ts.CallExpression, typeChecker: ts.TypeChecker) {
+export function isRouterCallExpression(
+  node: ts.CallExpression,
+  typeChecker: ts.TypeChecker,
+): boolean {
   if (
     ts.isCallExpression(node) &&
     ts.isPropertyAccessExpression(node.expression) &&
@@ -110,7 +119,7 @@ export function isRouterCallExpression(node: ts.CallExpression, typeChecker: ts.
 export function isProvideRouterCallExpression(
   node: ts.CallExpression,
   typeChecker: ts.TypeChecker,
-) {
+): boolean | undefined {
   if (ts.isIdentifier(node.expression)) {
     const moduleSymbol = typeChecker.getSymbolAtLocation(node.expression);
     return moduleSymbol && moduleSymbol.name === 'provideRouter';

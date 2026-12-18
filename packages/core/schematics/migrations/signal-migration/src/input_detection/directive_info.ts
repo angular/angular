@@ -23,13 +23,19 @@ export class DirectiveInfo {
    * Map of inputs detected in the given class.
    * Maps string-based input ids to the detailed input metadata.
    */
-  inputFields = new Map<
+  inputFields: Map<
     ClassFieldUniqueKey,
-    {descriptor: InputDescriptor; metadata: ExtractedInput}
-  >();
+    {
+      descriptor: InputDescriptor;
+      metadata: ExtractedInput;
+    }
+  > = new Map<ClassFieldUniqueKey, {descriptor: InputDescriptor; metadata: ExtractedInput}>();
 
   /** Map of input IDs and their incompatibilities. */
-  memberIncompatibility = new Map<ClassFieldUniqueKey, FieldIncompatibility>();
+  memberIncompatibility: Map<ClassFieldUniqueKey, FieldIncompatibility> = new Map<
+    ClassFieldUniqueKey,
+    FieldIncompatibility
+  >();
 
   /**
    * Whether the whole class is incompatible.

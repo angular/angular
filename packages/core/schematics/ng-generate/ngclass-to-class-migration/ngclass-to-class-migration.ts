@@ -233,7 +233,12 @@ export class NgClassMigration extends TsurgeFunnelMigration<
     });
   }
 
-  override async stats(globalMetadata: NgClassCompilationUnitData) {
+  override async stats(globalMetadata: NgClassCompilationUnitData): Promise<
+    Serializable<{
+      touchedFilesCount: number;
+      replacementCount: number;
+    }>
+  > {
     const touchedFilesCount = globalMetadata.ngClassReplacements.length;
     const replacementCount = globalMetadata.ngClassReplacements.reduce(
       (acc, cur) => acc + cur.replacementCount,
@@ -246,7 +251,9 @@ export class NgClassMigration extends TsurgeFunnelMigration<
     });
   }
 
-  override async migrate(globalData: NgClassCompilationUnitData) {
+  override async migrate(globalData: NgClassCompilationUnitData): Promise<{
+    replacements: Replacement[];
+  }> {
     const replacements: Replacement[] = [];
 
     replacements.push(...globalData.ngClassReplacements.flatMap(({replacements}) => replacements));

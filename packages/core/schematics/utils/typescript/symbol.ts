@@ -46,7 +46,7 @@ export function isReferenceToImport(
 }
 
 /** Checks whether a node's type is nullable (`null`, `undefined` or `void`). */
-export function isNullableType(typeChecker: ts.TypeChecker, node: ts.Node) {
+export function isNullableType(typeChecker: ts.TypeChecker, node: ts.Node): boolean {
   // Skip expressions in the form of `foo.bar!.baz` since the `TypeChecker` seems
   // to identify them as null, even though the user indicated that it won't be.
   if (node.parent && ts.isNonNullExpression(node.parent)) {

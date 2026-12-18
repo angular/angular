@@ -24,18 +24,27 @@ import {Reference} from './passes/reference_resolution/reference_kinds';
  *    - imports that may need to be updated.
  */
 export class MigrationResult implements ReferenceResult<InputDescriptor> {
-  printer = ts.createPrinter({newLine: ts.NewLineKind.LineFeed});
+  printer: ts.Printer = ts.createPrinter({newLine: ts.NewLineKind.LineFeed});
 
   // May be `null` if the input cannot be converted. This is also
   // signified by an incompatibility- but the input is tracked here as it
   // still is a "source input".
-  sourceInputs = new Map<InputDescriptor, ConvertInputPreparation | null>();
+  sourceInputs: Map<InputDescriptor, ConvertInputPreparation | null> = new Map<
+    InputDescriptor,
+    ConvertInputPreparation | null
+  >();
 
   references: Reference<InputDescriptor>[] = [];
 
   // Execution data
   replacements: Replacement[] = [];
-  inputDecoratorSpecifiers = new Map<
+  inputDecoratorSpecifiers: Map<
+    ts.SourceFile,
+    {
+      node: ts.ImportSpecifier;
+      kind: 'signal-input-import' | 'decorator-input-import';
+    }[]
+  > = new Map<
     ts.SourceFile,
     {node: ts.ImportSpecifier; kind: 'signal-input-import' | 'decorator-input-import'}[]
   >();

@@ -142,7 +142,7 @@ export function replaceImport(
   node: ts.NamedImports,
   existingImport: string,
   newImportName: string,
-) {
+): ts.NamedImports {
   const isAlreadyImported = findImportSpecifier(node.elements, newImportName);
   if (isAlreadyImported) {
     return node;
@@ -175,7 +175,10 @@ export function replaceImport(
  * @param symbol Symbol that should be removed.
  * @returns An updated node (ts.NamedImports).
  */
-export function removeSymbolFromNamedImports(node: ts.NamedImports, symbol: ts.ImportSpecifier) {
+export function removeSymbolFromNamedImports(
+  node: ts.NamedImports,
+  symbol: ts.ImportSpecifier,
+): ts.NamedImports {
   return ts.factory.updateNamedImports(node, [
     ...node.elements.filter((current) => current !== symbol),
   ]);

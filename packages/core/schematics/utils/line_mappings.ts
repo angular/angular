@@ -12,7 +12,13 @@ const LINE_SEP_CHAR = 8232;
 const PARAGRAPH_CHAR = 8233;
 
 /** Gets the line and character for the given position from the line starts map. */
-export function getLineAndCharacterFromPosition(lineStartsMap: number[], position: number) {
+export function getLineAndCharacterFromPosition(
+  lineStartsMap: number[],
+  position: number,
+): {
+  character: number;
+  line: number;
+} {
   const lineIndex = findClosestLineStartPosition(lineStartsMap, position);
   return {character: position - lineStartsMap[lineIndex], line: lineIndex};
 }

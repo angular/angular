@@ -79,7 +79,9 @@ export class RouterTestingModuleMigration extends TsurgeFunnelMigration<
     });
   }
 
-  override async migrate(globalData: CompilationUnitData) {
+  override async migrate(globalData: CompilationUnitData): Promise<{
+    replacements: Replacement[];
+  }> {
     return {
       replacements: globalData.replacements,
     };
@@ -111,7 +113,16 @@ export class RouterTestingModuleMigration extends TsurgeFunnelMigration<
     return confirmAsSerializable(combinedData);
   }
 
-  override async stats(globalMetadata: CompilationUnitData) {
+  override async stats(globalMetadata: CompilationUnitData): Promise<
+    Serializable<{
+      counters: {
+        replacements: number;
+        migratedUsages: number;
+        filesWithLocationMocks: number;
+        totalFiles: number;
+      };
+    }>
+  > {
     const stats = {
       counters: {
         replacements: globalMetadata.replacements.length,

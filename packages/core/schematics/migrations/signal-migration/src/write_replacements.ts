@@ -14,7 +14,7 @@ import {applyTextUpdates, Replacement} from '../../../utils/tsurge/replacement';
 export function writeMigrationReplacements(
   replacements: Replacement[],
   projectRoot: AbsoluteFsPath,
-) {
+): void {
   const fs = getFileSystem();
 
   for (const [projectRelativePath, updates] of groupReplacementsByFile(replacements)) {

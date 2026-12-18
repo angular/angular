@@ -23,7 +23,7 @@ export function migrateStandardTsReference(
   checker: ts.TypeChecker,
   info: ProgramInfo,
   replacements: Replacement[],
-) {
+): void {
   const nameGenerator = new UniqueNamesGenerator(['Value', 'Val', 'Input']);
 
   // TODO: Consider checking/properly handling optional chaining and narrowing.

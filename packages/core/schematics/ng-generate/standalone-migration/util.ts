@@ -32,7 +32,7 @@ export type ReferencesByFile = Map<string, ReferenceSpan[]>;
 export class UniqueItemTracker<K, V> {
   private _nodes = new Map<K, Set<V>>();
 
-  track(key: K, item: V) {
+  track(key: K, item: V): void {
     const set = this._nodes.get(key);
 
     if (set) {
@@ -70,7 +70,7 @@ export class ReferenceResolver {
     private _host: ts.CompilerHost,
     private _rootFileNames: string[],
     private _basePath: string,
-    private _excludedFiles?: RegExp,
+    private _excludedFiles?: RegExp | undefined,
   ) {}
 
   /** Finds all references to a node within the entire project. */
@@ -260,7 +260,10 @@ export function findClassDeclaration(
 }
 
 /** Finds a property with a specific name in an object literal expression. */
-export function findLiteralProperty(literal: ts.ObjectLiteralExpression, name: string) {
+export function findLiteralProperty(
+  literal: ts.ObjectLiteralExpression,
+  name: string,
+): ts.ObjectLiteralElementLike | undefined {
   return literal.properties.find(
     (prop) => prop.name && ts.isIdentifier(prop.name) && prop.name.text === name,
   );
@@ -280,7 +283,7 @@ export function getRelativeImportPath(fromFile: string, toFile: string): string 
 }
 
 /** Function used to remap the generated `imports` for a component to known shorter aliases. */
-export function knownInternalAliasRemapper(imports: PotentialImport[]) {
+export function knownInternalAliasRemapper(imports: PotentialImport[]): PotentialImport[] {
   return imports.map((current) =>
     current.moduleSpecifier === '@angular/common' && current.symbolName === 'NgForOf'
       ? {...current, symbolName: 'NgFor'}
@@ -340,7 +343,10 @@ export function isClassReferenceInAngularModule(
 /**
  * Finds the imports of testing libraries in a file.
  */
-export function getTestingImports(sourceFile: ts.SourceFile) {
+export function getTestingImports(sourceFile: ts.SourceFile): {
+  testBed: ts.ImportSpecifier | null;
+  catalyst: ts.ImportSpecifier | null;
+} {
   return {
     testBed: getImportSpecifier(sourceFile, '@angular/core/testing', 'TestBed'),
     catalyst: getImportSpecifier(sourceFile, /testing\/catalyst(\/(fake_)?async)?$/, 'setupModule'),

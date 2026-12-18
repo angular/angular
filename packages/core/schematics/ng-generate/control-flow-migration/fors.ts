@@ -24,12 +24,12 @@ export const ngfor = '*ngFor';
 export const nakedngfor = 'ngFor';
 const fors = [ngfor, nakedngfor];
 
-export const commaSeparatedSyntax = new Map([
+export const commaSeparatedSyntax: Map<string, string> = new Map([
   ['(', ')'],
   ['{', '}'],
   ['[', ']'],
 ]);
-export const stringPairs = new Map([
+export const stringPairs: Map<string, string> = new Map([
   [`"`, `"`],
   [`'`, `'`],
 ]);

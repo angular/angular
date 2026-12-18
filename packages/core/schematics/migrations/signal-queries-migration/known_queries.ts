@@ -38,7 +38,10 @@ export class KnownQueries
 {
   private readonly classToQueryFields = new Map<ts.ClassLikeDeclaration, ClassFieldDescriptor[]>();
 
-  readonly knownQueryIDs = new Map<ClassFieldUniqueKey, ClassFieldDescriptor>();
+  readonly knownQueryIDs: Map<ClassFieldUniqueKey, ClassFieldDescriptor> = new Map<
+    ClassFieldUniqueKey,
+    ClassFieldDescriptor
+  >();
 
   constructor(
     private readonly info: ProgramInfo,
@@ -65,7 +68,7 @@ export class KnownQueries
     });
   }
 
-  registerQueryField(queryField: ExtractedQuery['node'], id: ClassFieldUniqueKey) {
+  registerQueryField(queryField: ExtractedQuery['node'], id: ClassFieldUniqueKey): void {
     if (!this.classToQueryFields.has(queryField.parent)) {
       this.classToQueryFields.set(queryField.parent, []);
     }

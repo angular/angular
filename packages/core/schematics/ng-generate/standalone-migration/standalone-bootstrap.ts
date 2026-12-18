@@ -11,7 +11,7 @@ import {TemplateTypeChecker} from '@angular/compiler-cli/private/migrations';
 import {dirname, join} from 'path';
 import ts from 'typescript';
 
-import {ChangeTracker, ImportRemapper} from '../../utils/change_tracker';
+import {ChangesByFile, ChangeTracker, ImportRemapper} from '../../utils/change_tracker';
 import {getAngularDecorators} from '../../utils/ng_decorators';
 import {getImportSpecifier} from '../../utils/typescript/imports';
 import {closestNode} from '../../utils/typescript/nodes';
@@ -62,7 +62,7 @@ export function toStandaloneBootstrap(
   importRemapper?: ImportRemapper,
   referenceLookupExcludedFiles?: RegExp,
   declarationImportRemapper?: DeclarationImportsRemapper,
-) {
+): ChangesByFile {
   const tracker = new ChangeTracker(printer, importRemapper);
   const typeChecker = program.getTsProgram().getTypeChecker();
   const templateTypeChecker = program.compiler.getTemplateTypeChecker();

@@ -19,7 +19,7 @@ export function markFieldIncompatibleInMetadata(
   data: GlobalUnitData['problematicQueries'],
   id: ClassFieldUniqueKey,
   reason: FieldIncompatibilityReason,
-) {
+): void {
   const existing = data[id as ClassFieldUniqueKey];
   if (existing === undefined) {
     data[id as ClassFieldUniqueKey] = {
@@ -36,7 +36,7 @@ export function markFieldIncompatibleInMetadata(
   }
 }
 
-export function filterBestEffortIncompatibilities(knownQueries: KnownQueries) {
+export function filterBestEffortIncompatibilities(knownQueries: KnownQueries): void {
   for (const query of Object.values(knownQueries.globalMetadata.problematicQueries)) {
     if (
       query.fieldReason !== null &&

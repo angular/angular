@@ -22,7 +22,7 @@ export class SpyOnFieldPattern<D extends ClassFieldDescriptor> {
     private fields: KnownFields<D> & ProblematicFieldRegistry<D>,
   ) {}
 
-  detect(node: ts.Node) {
+  detect(node: ts.Node): void {
     if (
       ts.isCallExpression(node) &&
       ts.isIdentifier(node.expression) &&

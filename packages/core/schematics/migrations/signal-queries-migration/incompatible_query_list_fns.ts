@@ -28,7 +28,7 @@ const problematicQueryListMethods = [
 export function checkForIncompatibleQueryListAccesses(
   ref: Reference<ClassFieldDescriptor>,
   result: CompilationUnitData,
-) {
+): void {
   if (isTsReference(ref)) {
     for (const problematicFn of problematicQueryListMethods) {
       const access = checkTsReferenceAccessesField(ref, problematicFn);
