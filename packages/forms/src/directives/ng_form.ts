@@ -148,7 +148,7 @@ export class NgForm extends ControlContainer implements Form, AfterViewInit {
    * @description
    * Event emitter for the "ngSubmit" event
    */
-  ngSubmit = new EventEmitter();
+  ngSubmit: EventEmitter<any> = new EventEmitter();
 
   /**
    * @description
@@ -169,7 +169,7 @@ export class NgForm extends ControlContainer implements Form, AfterViewInit {
     asyncValidators: (AsyncValidator | AsyncValidatorFn)[],
     @Optional()
     @Inject(CALL_SET_DISABLED_STATE)
-    private callSetDisabledState?: SetDisabledStateOption,
+    private callSetDisabledState?: SetDisabledStateOption | undefined,
   ) {
     super();
     this.form = new FormGroup(
@@ -180,7 +180,7 @@ export class NgForm extends ControlContainer implements Form, AfterViewInit {
   }
 
   /** @docs-private */
-  ngAfterViewInit() {
+  ngAfterViewInit(): void {
     this._setUpdateStrategy();
   }
 

@@ -98,7 +98,7 @@ export function extractControlPropToSignal<T, R = T>(
 export const getControlStatusSignal = <T>(
   options: CompatFieldNodeOptions,
   getValue: (c: AbstractControl<unknown>) => T,
-) => {
+): Signal<T> => {
   return extractControlPropToSignal<unknown, T>(options, (c, destroy$) =>
     toSignal(
       c.statusChanges.pipe(
@@ -123,7 +123,7 @@ export const getControlStatusSignal = <T>(
 export const getControlEventsSignal = <T>(
   options: CompatFieldNodeOptions,
   getValue: (c: AbstractControl) => T,
-) => {
+): Signal<T> => {
   return extractControlPropToSignal<unknown, T>(options, (c, destroy$) =>
     toSignal(
       c.events.pipe(

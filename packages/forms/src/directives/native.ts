@@ -17,9 +17,7 @@ import {type Renderer2} from '@angular/core';
  * https://developer.mozilla.org/en-US/docs/Web/API/HTMLTextAreaElement/type
  */
 export type NativeFormControl =
-  | HTMLInputElement
-  | HTMLSelectElement
-  | (HTMLTextAreaElement & {type: 'textarea'});
+  HTMLInputElement | HTMLSelectElement | (HTMLTextAreaElement & {type: 'textarea'});
 
 export function isNativeFormElement(element: HTMLElement): element is NativeFormControl {
   return (
@@ -53,7 +51,7 @@ export function setNativeDomProperty(
   element: NativeFormControl,
   name: 'name' | 'disabled' | 'required' | 'readonly' | 'min' | 'max' | 'minLength' | 'maxLength',
   value: string | number | boolean | undefined,
-) {
+): void {
   switch (name) {
     case 'name':
       renderer.setAttribute(element, name, value as string);

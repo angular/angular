@@ -135,7 +135,7 @@ export class FormControlName extends NgControl implements OnChanges, OnDestroy {
   @Input('ngModel') model: any;
 
   /** @deprecated as of v6 */
-  @Output('ngModelChange') update = new EventEmitter();
+  @Output('ngModelChange') update: EventEmitter<any> = new EventEmitter();
 
   /**
    * @description
@@ -191,7 +191,7 @@ export class FormControlName extends NgControl implements OnChanges, OnDestroy {
   }
 
   /** @docs-private */
-  ngOnChanges(changes: SimpleChanges) {
+  ngOnChanges(changes: SimpleChanges): void {
     if (!this._added) this._setUpControl();
     if (isPropertyUpdated(changes, this.viewModel)) {
       if (typeof ngDevMode === 'undefined' || ngDevMode) {

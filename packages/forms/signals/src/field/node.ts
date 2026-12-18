@@ -444,7 +444,7 @@ export class FieldNode implements FieldState<unknown> {
   /**
    * If there is a pending sync, abort it and sync immediately.
    */
-  flushSync() {
+  flushSync(): void {
     if (untracked(this.structure.isOrphaned)) {
       return;
     }
@@ -533,7 +533,7 @@ export class FieldNode implements FieldState<unknown> {
     return adapter.newRoot(fieldManager, value, pathNode, adapter);
   }
 
-  createStructure(options: FieldNodeOptions) {
+  createStructure(options: FieldNodeOptions): ChildFieldNodeStructure | RootFieldNodeStructure {
     return options.kind === 'root'
       ? new RootFieldNodeStructure(
           this,

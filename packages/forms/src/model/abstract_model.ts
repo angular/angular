@@ -809,7 +809,7 @@ export abstract class AbstractControl<
    *
    * @see [Unified control state change events](guide/forms/reactive-forms#unified-control-state-change-events)
    */
-  public readonly events = this._events.asObservable();
+  public readonly events: Observable<ControlEvent<TValue>> = this._events.asObservable();
 
   /**
    * A multicasting observable that emits an event every time the value of the control changes, in

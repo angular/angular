@@ -75,7 +75,7 @@ export function bindingUpdated<TKey extends string>(
   bindings: {[K in TKey]?: unknown},
   key: TKey,
   value: unknown,
-) {
+): boolean {
   if (!Object.is(bindings[key], value)) {
     bindings[key] = value;
     return true;

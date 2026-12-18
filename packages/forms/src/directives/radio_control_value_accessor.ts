@@ -60,7 +60,7 @@ export class RadioControlRegistry {
    * @description
    * Adds a control to the internal registry. For internal use only.
    */
-  add(control: NgControl, accessor: RadioControlValueAccessor) {
+  add(control: NgControl, accessor: RadioControlValueAccessor): void {
     this._accessors.push([control, accessor]);
   }
 
@@ -68,7 +68,7 @@ export class RadioControlRegistry {
    * @description
    * Removes a control from the internal registry. For internal use only.
    */
-  remove(accessor: RadioControlValueAccessor) {
+  remove(accessor: RadioControlValueAccessor): void {
     for (let i = this._accessors.length - 1; i >= 0; --i) {
       if (this._accessors[i][1] === accessor) {
         this._accessors.splice(i, 1);
@@ -81,7 +81,7 @@ export class RadioControlRegistry {
    * @description
    * Selects a radio button. For internal use only.
    */
-  select(accessor: RadioControlValueAccessor) {
+  select(accessor: RadioControlValueAccessor): void {
     this._accessors.forEach((c) => {
       if (this._isSameGroup(c, accessor) && c[1] !== accessor) {
         c[1].fireUncheck(accessor.value);
@@ -147,7 +147,7 @@ export class RadioControlValueAccessor
    * `BaseControlValueAccessor` class.
    * @docs-private
    */
-  override onChange = () => {};
+  override onChange = (): void => {};
 
   /**
    * @description

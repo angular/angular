@@ -229,7 +229,7 @@ export interface FormOptions<TModel> {
 // @public
 export class FormRoot<T> {
     // (undocumented)
-    readonly fieldTree: i0.InputSignal<FieldTree<T>>;
+    readonly fieldTree: InputSignal<FieldTree<T>>;
     // (undocumented)
     protected onSubmit(event: SubmitEvent): void;
     // (undocumented)

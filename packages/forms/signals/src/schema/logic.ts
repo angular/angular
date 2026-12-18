@@ -25,7 +25,7 @@ import {isArray} from '../util/type_guards';
 export const DYNAMIC: unique symbol = Symbol();
 
 /** Represents a result that should be ignored because its predicate indicates it is not active. */
-const IGNORED = Symbol();
+const IGNORED: unique symbol = Symbol();
 
 /**
  * A predicate that indicates whether an `AbstractLogic` instance is currently active, or should be
@@ -98,7 +98,7 @@ export abstract class AbstractLogic<TReturn, TValue = TReturn> {
   abstract get defaultValue(): TReturn;
 
   /** Registers a logic function with this logic instance. */
-  push(logicFn: LogicFn<any, TValue>) {
+  push(logicFn: LogicFn<any, TValue>): void {
     this.fns.push(wrapWithPredicates(this.predicates, logicFn));
   }
 
@@ -106,7 +106,7 @@ export abstract class AbstractLogic<TReturn, TValue = TReturn> {
    * Merges in the logic from another logic instance, subject to the predicates of both the other
    * instance and this instance.
    */
-  mergeIn(other: AbstractLogic<TReturn, TValue>) {
+  mergeIn(other: AbstractLogic<TReturn, TValue>): void {
     const fns = this.predicates
       ? other.fns.map((fn) => wrapWithPredicates(this.predicates, fn))
       : other.fns;
@@ -142,7 +142,9 @@ export class ArrayMergeIgnoreLogic<TElement, TIgnore = never> extends AbstractLo
   TElement | readonly (TElement | TIgnore)[] | TIgnore | undefined | void
 > {
   /** Creates an instance of this class that ignores `null` values. */
-  static ignoreNull<TElement>(predicates: ReadonlyArray<BoundPredicate>) {
+  static ignoreNull<TElement>(
+    predicates: ReadonlyArray<BoundPredicate>,
+  ): ArrayMergeIgnoreLogic<TElement, null> {
     return new ArrayMergeIgnoreLogic<TElement, null>(predicates, (e: unknown) => e === null);
   }
 
@@ -153,7 +155,7 @@ export class ArrayMergeIgnoreLogic<TElement, TIgnore = never> extends AbstractLo
     super(predicates);
   }
 
-  override get defaultValue() {
+  override get defaultValue(): never[] {
     return [];
   }
 
@@ -184,7 +186,7 @@ export class ArrayMergeLogic<TElement> extends ArrayMergeIgnoreLogic<TElement, n
 
 /** Logic that combines metadata according to the keys's reduce function. */
 export class MetadataMergeLogic<TAcc, TItem> extends AbstractLogic<TAcc, TItem> {
-  override get defaultValue() {
+  override get defaultValue(): TAcc {
     return this.key.reducer.getInitial();
   }
 
@@ -304,7 +306,7 @@ export class LogicContainer {
   }
 
   /** Checks whether there is logic for the given metadata key. */
-  hasMetadata(key: MetadataKey<any, any, any>) {
+  hasMetadata(key: MetadataKey<any, any, any>): boolean {
     return this.metadata.has(key);
   }
 
@@ -316,7 +318,7 @@ export class LogicContainer {
    * Gets an iterable of [metadata key, logic function] pairs.
    * @returns An iterable of metadata keys.
    */
-  getMetadataKeys() {
+  getMetadataKeys(): MapIterator<MetadataKey<unknown, unknown, unknown>> {
     return this.metadata.keys();
   }
 
@@ -337,7 +339,7 @@ export class LogicContainer {
    * Merges logic from another `Logic` instance into this one.
    * @param other The `Logic` instance to merge from.
    */
-  mergeIn(other: LogicContainer) {
+  mergeIn(other: LogicContainer): void {
     this.hidden.mergeIn(other.hidden);
     this.disabledReasons.mergeIn(other.disabledReasons);
     this.readonly.mergeIn(other.readonly);

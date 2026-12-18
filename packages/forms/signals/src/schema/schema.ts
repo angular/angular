@@ -71,7 +71,7 @@ export class SchemaImpl {
   /**
    * Creates a SchemaImpl from the given SchemaOrSchemaFn.
    */
-  static create(schema: SchemaImpl | SchemaOrSchemaFn<any>) {
+  static create(schema: SchemaImpl | SchemaOrSchemaFn<any>): SchemaImpl {
     if (schema instanceof SchemaImpl) {
       return schema;
     }

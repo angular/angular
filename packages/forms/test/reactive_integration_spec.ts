@@ -6705,7 +6705,9 @@ class NativeDialogForm {
   `,
 })
 export class RadioForm {
-  form = new FormGroup({
+  form: FormGroup<{
+    choice: FormControl<string | null>;
+  }> = new FormGroup({
     choice: new FormControl('one'),
   });
 }

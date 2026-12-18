@@ -29,7 +29,7 @@ import {CompatValidationState} from './compat_validation_state';
  * that proxies FormControl state and value to a field.
  */
 export class CompatFieldAdapter implements FieldAdapter {
-  readonly basicAdapter = new BasicFieldAdapter();
+  readonly basicAdapter: BasicFieldAdapter = new BasicFieldAdapter();
 
   /**
    * Creates a regular or compat root node state based on whether the control is present.
@@ -116,7 +116,7 @@ export class CompatFieldAdapter implements FieldAdapter {
  * Creates a CompatFieldNode from options.
  * @param options
  */
-export function createCompatNode(options: FieldNodeOptions) {
+export function createCompatNode(options: FieldNodeOptions): CompatFieldNode {
   const control = (
     options.kind === 'root'
       ? options.value

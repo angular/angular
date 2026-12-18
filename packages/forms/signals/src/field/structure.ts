@@ -84,7 +84,7 @@ export abstract class FieldNodeStructure {
   /** Added to array elements for tracking purposes. */
   // TODO: given that we don't ever let a field move between parents, is it safe to just extract
   // this to a shared symbol for all fields, rather than having a separate one per parent?
-  readonly identitySymbol = Symbol();
+  readonly identitySymbol: symbol = Symbol();
 
   /** Lazily initialized injector. Use the getter when an injection context is needed. */
   private _injector: DestroyableInjector | undefined = undefined;
@@ -443,7 +443,7 @@ export class RootFieldNodeStructure extends FieldNodeStructure {
     return ROOT_KEY_IN_PARENT;
   }
 
-  override readonly isOrphaned = FALSE_SIGNAL;
+  override readonly isOrphaned: Signal<boolean> = FALSE_SIGNAL;
 
   /** @internal */
   override readonly childrenMap: Signal<ChildrenData | undefined>;

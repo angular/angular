@@ -132,7 +132,7 @@ export class FieldNodeContext implements FieldContext<unknown> {
     return this.node.structure.pathKeys;
   }
 
-  readonly index = computed(() => {
+  readonly index: Signal<number> = computed(() => {
     // Attempt to read the key first, this will throw an error if we're on a root field.
     const key = this.key();
     // Assert that the parent is actually an array.
@@ -165,7 +165,17 @@ export class FieldNodeContext implements FieldContext<unknown> {
   stateOf<TModel>(p: SchemaPath<TModel, SchemaPathRules> | CompatSchemaPath<any>): any {
     return this.resolve<TModel>(p as any)();
   }
-  readonly valueOf = <TValue>(p: SchemaPath<TValue, SchemaPathRules>) => {
+  readonly valueOf = <TValue>(
+    p: SchemaPath<TValue, SchemaPathRules>,
+  ):
+    | TValue
+    | (TValue extends infer T
+        ? T extends TValue
+          ? T extends AbstractControl<unknown, infer TValue_1 extends unknown, any>
+            ? TValue_1
+            : never
+          : never
+        : never) => {
     const result = this.resolve(p)().value();
 
     if (isAbstractControl(result)) {

@@ -113,7 +113,7 @@ export abstract class AbstractFormDirective
     asyncValidators: (AsyncValidator | AsyncValidatorFn)[],
     @Optional()
     @Inject(CALL_SET_DISABLED_STATE)
-    private callSetDisabledState?: SetDisabledStateOption,
+    private callSetDisabledState?: SetDisabledStateOption | undefined,
   ) {
     super();
     this._setValidators(validators);
@@ -126,7 +126,7 @@ export abstract class AbstractFormDirective
   }
 
   /** @nodoc */
-  ngOnDestroy() {
+  ngOnDestroy(): void {
     this.onDestroy();
   }
 
@@ -152,7 +152,7 @@ export abstract class AbstractFormDirective
   }
 
   /** @nodoc */
-  protected onDestroy() {
+  protected onDestroy(): void {
     if (this.form) {
       cleanUpValidators(this.form, this);
 

@@ -106,7 +106,7 @@ export function getNativeControlValue(
  * @param element The native control element.
  * @param value The new value to set.
  */
-export function setNativeControlValue(element: NativeFormControl, value: unknown) {
+export function setNativeControlValue(element: NativeFormControl, value: unknown): void {
   // Special cases for specific input types.
   switch (element.type) {
     case 'checkbox':
@@ -173,7 +173,7 @@ export function setNativeControlValue(element: NativeFormControl, value: unknown
 }
 
 /** Writes a value to a native <input type="number">. */
-export function setNativeNumberControlValue(element: HTMLInputElement, value: number) {
+export function setNativeNumberControlValue(element: HTMLInputElement, value: number): void {
   // Writing `NaN` causes a warning in the console, so we instead write `''`.
   // This allows the user to safely use `NaN` as a number value that means "clear the input".
   // Browsers throw when `valueAsNumber` is set to `Infinity` or `-Infinity`, so those

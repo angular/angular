@@ -43,7 +43,7 @@ export function maxLength<
   path: SchemaPath<TValue, SchemaPathRules.Supported, TPathKind>,
   maxLength: number | LogicFn<TValue, number | undefined, TPathKind>,
   config?: BaseValidatorConfig<TValue, TPathKind>,
-) {
+): void {
   const MAX_LENGTH_MEMO = metadata(path, createMetadataKey<number | undefined>(), (ctx) => {
     if (config?.when && !config.when(ctx)) {
       return undefined;

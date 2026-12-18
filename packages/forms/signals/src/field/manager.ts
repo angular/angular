@@ -37,7 +37,7 @@ export class FormFieldManager {
    * New child structures are automatically added when they are created.
    * Structures are destroyed and removed when they are no longer reachable from the root.
    */
-  readonly structures = new Set<FieldNodeStructure>();
+  readonly structures: Set<FieldNodeStructure> = new Set<FieldNodeStructure>();
 
   /**
    * Creates an effect that runs when the form's structure changes and checks for structures that

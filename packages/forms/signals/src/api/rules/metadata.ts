@@ -69,7 +69,20 @@ export interface MetadataReducer<TAcc, TItem> {
   /** Gets the initial accumulated value. */
   getInitial: () => TAcc;
 }
-export const MetadataReducer = {
+export const MetadataReducer: {
+  /** Creates a reducer that accumulates a list of its individual item values. */
+  readonly list: <TItem>() => MetadataReducer<TItem[], TItem | undefined>;
+  /** Creates a reducer that accumulates the min of its individual item values. */
+  readonly min: <T extends Date | number>() => MetadataReducer<T | undefined, T | undefined>;
+  /** Creates a reducer that accumulates a the max of its individual item values. */
+  readonly max: <T extends Date | number>() => MetadataReducer<T | undefined, T | undefined>;
+  /** Creates a reducer that logically or's its accumulated value with each individual item value. */
+  readonly or: () => MetadataReducer<boolean, boolean>;
+  /** Creates a reducer that logically and's its accumulated value with each individual item value. */
+  readonly and: () => MetadataReducer<boolean, boolean>;
+  /** Creates a reducer that always takes the next individual item value as the accumulated value. */
+  readonly override: typeof override;
+} = {
   /** Creates a reducer that accumulates a list of its individual item values. */
   list<TItem>(): MetadataReducer<TItem[], TItem | undefined> {
     return {

@@ -26,7 +26,7 @@ export class TestInputValidityMonitor extends InputValidityMonitor {
     return this.state.get(element)?.badInput ?? false;
   }
 
-  setInputState(element: HTMLInputElement, value: string, badInput: boolean) {
+  setInputState(element: HTMLInputElement, value: string, badInput: boolean): void {
     const currentState = this.state.get(element);
     const previousBadInput = currentState?.badInput ?? false;
     const valueChanged = element.value !== value;
