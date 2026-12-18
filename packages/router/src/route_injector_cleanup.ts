@@ -17,15 +17,16 @@ import {ActivatedRouteSnapshot, RouterState} from './router_state';
  *
  * Cleans up `EnvironmentInjector`s assigned to `Route`s that are no longer in use.
  */
-export const ROUTE_INJECTOR_CLEANUP = new InjectionToken<typeof routeInjectorCleanup>(
-  typeof ngDevMode === 'undefined' || ngDevMode ? 'RouteInjectorCleanup' : '',
-);
+export const ROUTE_INJECTOR_CLEANUP: InjectionToken<typeof routeInjectorCleanup> =
+  new InjectionToken<typeof routeInjectorCleanup>(
+    typeof ngDevMode === 'undefined' || ngDevMode ? 'RouteInjectorCleanup' : '',
+  );
 
 export function routeInjectorCleanup(
   routeReuseStrategy: RouteReuseStrategy,
   routerState: RouterState,
   config: Routes,
-) {
+): void {
   const activeRoutes = new Set<Route>();
   // Collect all active routes from the current state tree
   if (routerState.snapshot.root) {

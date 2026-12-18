@@ -18,6 +18,7 @@ import {
   Type,
   untracked,
   ɵWritable as Writable,
+  WritableSignal,
 } from '@angular/core';
 import {BehaviorSubject, combineLatest, EMPTY, from, Observable, of, Subject} from 'rxjs';
 import {
@@ -348,27 +349,33 @@ export interface NavigationTransition {
   beforeActivateHandler: {deferredHandle?: Promise<void>};
 }
 
-export const NAVIGATION_ERROR_HANDLER = new InjectionToken<
+export const NAVIGATION_ERROR_HANDLER: InjectionToken<
   (error: NavigationError) => unknown | RedirectCommand
->(typeof ngDevMode === 'undefined' || ngDevMode ? 'navigation error handler' : '');
+> = new InjectionToken<(error: NavigationError) => unknown | RedirectCommand>(
+  typeof ngDevMode === 'undefined' || ngDevMode ? 'navigation error handler' : '',
+);
 
 @Service()
 export class NavigationTransitions {
   // Some G3 targets expect the navigation object to be mutated (and not getting a new reference on changes).
-  currentNavigation = signal<Navigation | null>(null, {equal: () => false});
+  currentNavigation: WritableSignal<Navigation | null> = signal<Navigation | null>(null, {
+    equal: () => false,
+  });
 
   currentTransition: NavigationTransition | null = null;
-  lastSuccessfulNavigation = signal<Navigation | null>(null);
+  lastSuccessfulNavigation: WritableSignal<Navigation | null> = signal<Navigation | null>(null);
   /**
    * These events are used to communicate back to the Router about the state of the transition. The
    * Router wants to respond to these events in various ways. Because the `NavigationTransition`
    * class is not public, this event subject is not publicly exposed.
    */
-  readonly events = new Subject<Event | BeforeActivateRoutes | RedirectRequest>();
+  readonly events: Subject<BeforeActivateRoutes | RedirectRequest | Event> = new Subject<
+    Event | BeforeActivateRoutes | RedirectRequest
+  >();
   /**
    * Used to abort the current transition with an error.
    */
-  readonly transitionAbortWithErrorSubject = new Subject<Error>();
+  readonly transitionAbortWithErrorSubject: Subject<Error> = new Subject<Error>();
   private readonly configLoader = inject(RouterConfigLoader);
   private readonly environmentInjector = inject(EnvironmentInjector);
   private readonly destroyRef = inject(DestroyRef);
@@ -388,7 +395,7 @@ export class NavigationTransitions {
   });
 
   navigationId = 0;
-  get hasRequestedNavigation() {
+  get hasRequestedNavigation(): boolean {
     return this.navigationId !== 0;
   }
   private transitions?: BehaviorSubject<NavigationTransition | null>;
@@ -414,7 +421,7 @@ export class NavigationTransitions {
     });
   }
 
-  complete() {
+  complete(): void {
     this.destroyed = true;
     this.transitions?.complete();
   }
@@ -435,7 +442,7 @@ export class NavigationTransitions {
       | 'currentSnapshot'
       | 'currentRouterState'
     >,
-  ) {
+  ): void {
     const id = ++this.navigationId;
 
     // Navigation can happen as a side effect of template execution, as such we need to untrack signal updates
@@ -1072,7 +1079,9 @@ export class NavigationTransitions {
   }
 }
 
-export function isBrowserTriggeredNavigation(source: NavigationTrigger) {
+export function isBrowserTriggeredNavigation(
+  source: NavigationTrigger,
+): source is 'hashchange' | 'popstate' {
   return source !== IMPERATIVE_NAVIGATION;
 }
 

@@ -28,7 +28,7 @@ import {timeout} from '@angular/private/testing';
 
 export async function duplicateInFlightNavigationsIntegrationSuite(
   browserAPI: 'history' | 'navigation',
-) {
+): Promise<void> {
   describe('duplicate in-flight navigations', () => {
     @Injectable()
     class RedirectingGuard {

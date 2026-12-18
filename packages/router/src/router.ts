@@ -174,7 +174,8 @@ export class Router {
    *
    * Note: The current navigation becomes to null after the NavigationEnd event is emitted.
    */
-  readonly currentNavigation = this.navigationTransitions.currentNavigation.asReadonly();
+  readonly currentNavigation: Signal<Navigation | null> =
+    this.navigationTransitions.currentNavigation.asReadonly();
 
   constructor() {
     this.resetConfig(this.config);

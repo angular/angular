@@ -34,7 +34,7 @@ import {
 } from './integration_helpers';
 import {timeout} from '@angular/private/testing';
 
-export async function eagerUrlUpdateStrategyIntegrationSuite() {
+export async function eagerUrlUpdateStrategyIntegrationSuite(): Promise<void> {
   describe('"eager" urlUpdateStrategy', () => {
     @Injectable()
     class AuthGuard {

@@ -32,7 +32,7 @@ import {
   advance,
 } from './integration_helpers';
 
-export async function routeReuseIntegrationSuite() {
+export async function routeReuseIntegrationSuite(): Promise<void> {
   describe('Custom Route Reuse Strategy', () => {
     class AttachDetachReuseStrategy implements RouteReuseStrategy {
       stored: {[k: string]: DetachedRouteHandle} = {};

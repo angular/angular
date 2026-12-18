@@ -61,7 +61,9 @@ import {
 import {getLoadedComponent} from '../../src/utils/config';
 import {of, delay} from 'rxjs';
 
-export async function lazyLoadingIntegrationSuite(browserAPI: 'navigation' | 'history') {
+export async function lazyLoadingIntegrationSuite(
+  browserAPI: 'navigation' | 'history',
+): Promise<void> {
   describe('lazy loading', () => {
     it('works', async () => {
       const router = TestBed.inject(Router);

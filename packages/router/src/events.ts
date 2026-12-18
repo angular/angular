@@ -89,7 +89,7 @@ export class RouterEvent {
  * @publicApi
  */
 export class NavigationStart extends RouterEvent {
-  readonly type = EventType.NavigationStart;
+  readonly type: EventType.NavigationStart = EventType.NavigationStart;
 
   /**
    * Identifies the call or event that triggered the navigation.
@@ -151,7 +151,7 @@ export class NavigationStart extends RouterEvent {
  * @publicApi
  */
 export class NavigationEnd extends RouterEvent {
-  readonly type = EventType.NavigationEnd;
+  readonly type: EventType.NavigationEnd = EventType.NavigationEnd;
 
   constructor(
     /** @docsNotRequired */
@@ -233,7 +233,7 @@ export enum NavigationSkippedCode {
  * @publicApi
  */
 export class NavigationCancel extends RouterEvent {
-  readonly type = EventType.NavigationCancel;
+  readonly type: EventType.NavigationCancel = EventType.NavigationCancel;
 
   constructor(
     /** @docsNotRequired */
@@ -250,7 +250,7 @@ export class NavigationCancel extends RouterEvent {
      * the reason and can be relied on whereas the `reason` string could change and should not be
      * used in production.
      */
-    readonly code?: NavigationCancellationCode,
+    readonly code?: NavigationCancellationCode | undefined,
   ) {
     super(id, url);
   }
@@ -278,7 +278,7 @@ export function isRedirectingEvent(event: Event): boolean {
  * @publicApi
  */
 export class NavigationSkipped extends RouterEvent {
-  readonly type = EventType.NavigationSkipped;
+  readonly type: EventType.NavigationSkipped = EventType.NavigationSkipped;
 
   constructor(
     /** @docsNotRequired */
@@ -295,7 +295,7 @@ export class NavigationSkipped extends RouterEvent {
      * the reason and can be relied on whereas the `reason` string could change and should not be
      * used in production.
      */
-    readonly code?: NavigationSkippedCode,
+    readonly code?: NavigationSkippedCode | undefined,
   ) {
     super(id, url);
   }
@@ -311,7 +311,7 @@ export class NavigationSkipped extends RouterEvent {
  * @publicApi
  */
 export class NavigationError extends RouterEvent {
-  readonly type = EventType.NavigationError;
+  readonly type: EventType.NavigationError = EventType.NavigationError;
 
   constructor(
     /** @docsNotRequired */
@@ -326,7 +326,7 @@ export class NavigationError extends RouterEvent {
      * Note that this can be `undefined` because an error could have occurred before the
      * `RouterStateSnapshot` was created for the navigation.
      */
-    readonly target?: RouterStateSnapshot,
+    readonly target?: RouterStateSnapshot | undefined,
   ) {
     super(id, url);
   }
@@ -343,7 +343,7 @@ export class NavigationError extends RouterEvent {
  * @publicApi
  */
 export class RoutesRecognized extends RouterEvent {
-  readonly type = EventType.RoutesRecognized;
+  readonly type: EventType.RoutesRecognized = EventType.RoutesRecognized;
 
   constructor(
     /** @docsNotRequired */
@@ -372,7 +372,7 @@ export class RoutesRecognized extends RouterEvent {
  * @publicApi
  */
 export class GuardsCheckStart extends RouterEvent {
-  readonly type = EventType.GuardsCheckStart;
+  readonly type: EventType.GuardsCheckStart = EventType.GuardsCheckStart;
 
   constructor(
     /** @docsNotRequired */
@@ -401,7 +401,7 @@ export class GuardsCheckStart extends RouterEvent {
  * @publicApi
  */
 export class GuardsCheckEnd extends RouterEvent {
-  readonly type = EventType.GuardsCheckEnd;
+  readonly type: EventType.GuardsCheckEnd = EventType.GuardsCheckEnd;
 
   constructor(
     /** @docsNotRequired */
@@ -435,7 +435,7 @@ export class GuardsCheckEnd extends RouterEvent {
  * @publicApi
  */
 export class ResolveStart extends RouterEvent {
-  readonly type = EventType.ResolveStart;
+  readonly type: EventType.ResolveStart = EventType.ResolveStart;
 
   constructor(
     /** @docsNotRequired */
@@ -463,7 +463,7 @@ export class ResolveStart extends RouterEvent {
  * @publicApi
  */
 export class ResolveEnd extends RouterEvent {
-  readonly type = EventType.ResolveEnd;
+  readonly type: EventType.ResolveEnd = EventType.ResolveEnd;
 
   constructor(
     /** @docsNotRequired */
@@ -492,7 +492,7 @@ export class ResolveEnd extends RouterEvent {
  * @publicApi
  */
 export class RouteConfigLoadStart {
-  readonly type = EventType.RouteConfigLoadStart;
+  readonly type: EventType.RouteConfigLoadStart = EventType.RouteConfigLoadStart;
 
   constructor(
     /** @docsNotRequired */
@@ -513,7 +513,7 @@ export class RouteConfigLoadStart {
  * @publicApi
  */
 export class RouteConfigLoadEnd {
-  readonly type = EventType.RouteConfigLoadEnd;
+  readonly type: EventType.RouteConfigLoadEnd = EventType.RouteConfigLoadEnd;
 
   constructor(
     /** @docsNotRequired */
@@ -535,7 +535,7 @@ export class RouteConfigLoadEnd {
  * @publicApi
  */
 export class ChildActivationStart {
-  readonly type = EventType.ChildActivationStart;
+  readonly type: EventType.ChildActivationStart = EventType.ChildActivationStart;
 
   constructor(
     /** @docsNotRequired */
@@ -557,7 +557,7 @@ export class ChildActivationStart {
  * @publicApi
  */
 export class ChildActivationEnd {
-  readonly type = EventType.ChildActivationEnd;
+  readonly type: EventType.ChildActivationEnd = EventType.ChildActivationEnd;
 
   constructor(
     /** @docsNotRequired */
@@ -580,7 +580,7 @@ export class ChildActivationEnd {
  * @publicApi
  */
 export class ActivationStart {
-  readonly type = EventType.ActivationStart;
+  readonly type: EventType.ActivationStart = EventType.ActivationStart;
 
   constructor(
     /** @docsNotRequired */
@@ -603,7 +603,7 @@ export class ActivationStart {
  * @publicApi
  */
 export class ActivationEnd {
-  readonly type = EventType.ActivationEnd;
+  readonly type: EventType.ActivationEnd = EventType.ActivationEnd;
 
   constructor(
     /** @docsNotRequired */
@@ -623,7 +623,7 @@ export class ActivationEnd {
  * @publicApi
  */
 export class Scroll {
-  readonly type = EventType.Scroll;
+  readonly type: EventType.Scroll = EventType.Scroll;
 
   constructor(
     /** @docsNotRequired */

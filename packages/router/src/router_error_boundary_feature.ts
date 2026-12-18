@@ -48,6 +48,7 @@ export interface RouterErrorBoundaryHandler {
   ): void;
 }
 
-export const ROUTER_ERROR_BOUNDARY_HANDLER = new InjectionToken<RouterErrorBoundaryHandler>(
-  typeof ngDevMode === 'undefined' || ngDevMode ? 'Router Error Boundary Handler' : '',
-);
+export const ROUTER_ERROR_BOUNDARY_HANDLER: InjectionToken<RouterErrorBoundaryHandler> =
+  new InjectionToken<RouterErrorBoundaryHandler>(
+    typeof ngDevMode === 'undefined' || ngDevMode ? 'Router Error Boundary Handler' : '',
+  );

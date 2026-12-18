@@ -109,7 +109,7 @@ export class Recognizer {
     private paramsInheritanceStrategy: ParamsInheritanceStrategy,
     private readonly urlSerializer: UrlSerializer,
     private readonly abortSignal: AbortSignal,
-    private readonly componentLoadStrategy?: ComponentLoadStrategy,
+    private readonly componentLoadStrategy?: ComponentLoadStrategy | undefined,
   ) {
     this.applyRedirects = new ApplyRedirects(this.urlSerializer, this.urlTree);
     this.queryParams = Object.freeze({...this.urlTree.queryParams});

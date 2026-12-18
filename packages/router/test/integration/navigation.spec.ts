@@ -43,7 +43,9 @@ import {
   SimpleCmp,
 } from './integration_helpers';
 
-export async function navigationIntegrationTestSuite(browserAPI: 'history' | 'navigation') {
+export async function navigationIntegrationTestSuite(
+  browserAPI: 'history' | 'navigation',
+): Promise<void> {
   function setup(routes?: Routes): Router {
     TestBed.configureTestingModule({
       providers: [

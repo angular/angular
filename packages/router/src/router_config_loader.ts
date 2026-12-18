@@ -42,7 +42,7 @@ import {
  *
  * @publicApi
  */
-export const ROUTES = new InjectionToken<Route[][]>(
+export const ROUTES: InjectionToken<Route[][]> = new InjectionToken<Route[][]>(
   typeof ngDevMode !== 'undefined' && ngDevMode ? 'ROUTES' : '',
 );
 

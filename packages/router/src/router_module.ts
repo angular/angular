@@ -57,7 +57,7 @@ const ROUTER_DIRECTIVES = [RouterOutlet, RouterLink, RouterLinkActive, EmptyOutl
 /**
  * @docsNotRequired
  */
-export const ROUTER_FORROOT_GUARD = new InjectionToken<void>(
+export const ROUTER_FORROOT_GUARD: InjectionToken<void> = new InjectionToken<void>(
   typeof ngDevMode === 'undefined' || ngDevMode ? 'router duplicate forRoot guard' : '',
 );
 
@@ -248,9 +248,10 @@ function provideInitialNavigation(config: Pick<ExtraOptions, 'initialNavigation'
  *
  * @publicApi
  */
-export const ROUTER_INITIALIZER = new InjectionToken<(compRef: ComponentRef<any>) => void>(
-  typeof ngDevMode === 'undefined' || ngDevMode ? 'Router Initializer' : '',
-);
+export const ROUTER_INITIALIZER: InjectionToken<(compRef: ComponentRef<any>) => void> =
+  new InjectionToken<(compRef: ComponentRef<any>) => void>(
+    typeof ngDevMode === 'undefined' || ngDevMode ? 'Router Initializer' : '',
+  );
 
 function provideRouterInitializer(): Provider[] {
   return [

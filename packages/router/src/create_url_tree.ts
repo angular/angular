@@ -81,7 +81,7 @@ export function createUrlTreeFromSnapshot(
   commands: readonly any[],
   queryParams: Params | null = null,
   fragment: string | null = null,
-  urlSerializer = new DefaultUrlSerializer(),
+  urlSerializer: DefaultUrlSerializer = new DefaultUrlSerializer(),
 ): UrlTree {
   const relativeToUrlSegmentGroup = createSegmentGroupFromRoute(relativeTo);
   return createUrlTreeFromSegmentGroup(

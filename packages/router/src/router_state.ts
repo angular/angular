@@ -663,6 +663,6 @@ export function equalParamsAndUrlSegments(
   );
 }
 
-export function hasStaticTitle(config: Route) {
+export function hasStaticTitle(config: Route): boolean {
   return typeof config.title === 'string' || config.title === null;
 }

@@ -276,7 +276,7 @@ export function withExperimentalPlatformNavigation(): ExperimentalPlatformNaviga
 
 export function getBootstrapListener() {
   const injector = inject(Injector);
-  return (bootstrappedComponentRef: ComponentRef<unknown>) => {
+  return (bootstrappedComponentRef: ComponentRef<unknown>): void => {
     const ref = injector.get(ApplicationRef);
 
     if (bootstrappedComponentRef !== ref.components[0]) {

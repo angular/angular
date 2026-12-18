@@ -20,6 +20,7 @@ import {
   Injector,
   Input,
   input,
+  InputSignal,
   OnDestroy,
   OnInit,
   Output,
@@ -69,9 +70,9 @@ export function resetMissingErrorBoundariesWarning(): void {
  * @publicApi
  * @see [Page routerOutletData](guide/routing/show-routes-with-outlets#passing-contextual-data-to-routed-components)
  */
-export const ROUTER_OUTLET_DATA = new InjectionToken<Signal<unknown | undefined>>(
-  typeof ngDevMode !== 'undefined' && ngDevMode ? 'RouterOutlet data' : '',
-);
+export const ROUTER_OUTLET_DATA: InjectionToken<Signal<unknown>> = new InjectionToken<
+  Signal<unknown | undefined>
+>(typeof ngDevMode !== 'undefined' && ngDevMode ? 'RouterOutlet data' : '');
 
 /**
  * An interface that defines the contract for developing a component outlet for the `Router`.
@@ -245,27 +246,27 @@ export class RouterOutlet implements OnDestroy, OnInit, RouterOutletContract {
    * The name of the outlet
    *
    */
-  @Input() name = PRIMARY_OUTLET;
+  @Input() name: string = PRIMARY_OUTLET;
 
-  @Output('activate') activateEvents = new EventEmitter<any>();
-  @Output('deactivate') deactivateEvents = new EventEmitter<any>();
+  @Output('activate') activateEvents: EventEmitter<any> = new EventEmitter<any>();
+  @Output('deactivate') deactivateEvents: EventEmitter<any> = new EventEmitter<any>();
   /**
    * Emits an attached component instance when the `RouteReuseStrategy` instructs to re-attach a
    * previously detached subtree.
    **/
-  @Output('attach') attachEvents = new EventEmitter<unknown>();
+  @Output('attach') attachEvents: EventEmitter<unknown> = new EventEmitter<unknown>();
   /**
    * Emits a detached component instance when the `RouteReuseStrategy` instructs to detach the
    * subtree.
    */
-  @Output('detach') detachEvents = new EventEmitter<unknown>();
+  @Output('detach') detachEvents: EventEmitter<unknown> = new EventEmitter<unknown>();
 
   /**
    * Data that will be provided to the child injector through the `ROUTER_OUTLET_DATA` token.
    *
    * When unset, the value of the token is `undefined` by default.
    */
-  readonly routerOutletData = input<unknown>();
+  readonly routerOutletData: InputSignal<unknown> = input<unknown>();
 
   private parentContexts = inject(ChildrenOutletContexts);
   private location = inject(ViewContainerRef);
@@ -565,9 +566,10 @@ class OutletInjector implements Injector {
   }
 }
 
-export const INPUT_BINDER = new InjectionToken<RoutedComponentInputBinder>(
-  typeof ngDevMode !== 'undefined' && ngDevMode ? 'Router Input Binder' : '',
-);
+export const INPUT_BINDER: InjectionToken<RoutedComponentInputBinder> =
+  new InjectionToken<RoutedComponentInputBinder>(
+    typeof ngDevMode !== 'undefined' && ngDevMode ? 'Router Input Binder' : '',
+  );
 
 /**
  * Injectable used as a tree-shakable provider for opting in to binding router data to component
