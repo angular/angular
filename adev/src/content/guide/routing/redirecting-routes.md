@@ -146,7 +146,7 @@ import {Router, RedirectCommand} from '@angular/router';
 
 @Component({
   selector: 'app-account',
-  template: `<p>Account Details</p>`,
+  template: `<p>Account: {{ accountData.value()?.name }}</p>`,
 })
 export class AccountPage {
   private router = inject(Router);
@@ -155,7 +155,7 @@ export class AccountPage {
     loader: async () => {
       const response = await fetch('/api/account');
       if (response.status === 401) {
-        // Automatically redirects to /login when unauthorized
+        // Redirects to /login once the template reads `accountData.value()`
         throw new RedirectCommand(this.router.parseUrl('/login'));
       }
       return response.json();
@@ -165,6 +165,8 @@ export class AccountPage {
 ```
 
 When a `RedirectCommand` is thrown inside a routed component constructor, lifecycle hook, or route resource loader, the Angular Router intercepts the command and dispatches navigation to the target URL automatically.
+
+IMPORTANT: A component `resource()` stores the error from its loader and throws it when `value()` is read, so the redirect only happens if the template reads the value. Checking `hasValue()` first prevents the redirect, because it returns `false` for a failed resource. Redirects triggered while a component renders also require [`withErrorBoundaries()`](/guide/routing/error-boundaries#global-error-boundary-configuration).
 
 ## Next steps
 
