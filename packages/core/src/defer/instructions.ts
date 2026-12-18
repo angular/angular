@@ -315,17 +315,17 @@ export function ɵɵdeferHydrateWhen(rawValue: unknown) {
   const bindingIndex = nextBindingIndex();
 
   if (bindingUpdated(lView, bindingIndex, rawValue)) {
-    const tView = getTView();
-    const hydrateTriggers = getHydrateTriggers(tView, tNode);
-    hydrateTriggers.set(DeferBlockTrigger.When, null);
+    const prevConsumer = setActiveConsumer(null);
+    try {
+      const tView = getTView();
+      const hydrateTriggers = getHydrateTriggers(tView, tNode);
+      hydrateTriggers.set(DeferBlockTrigger.When, null);
 
-    if (typeof ngServerMode !== 'undefined' && ngServerMode) {
-      // We are on the server and SSR for defer blocks is enabled.
-      triggerDeferBlock(TriggerType.Hydrate, lView, tNode);
-    } else {
-      const injector = lView[INJECTOR];
-      const prevConsumer = setActiveConsumer(null);
-      try {
+      if (typeof ngServerMode !== 'undefined' && ngServerMode) {
+        // We are on the server and SSR for defer blocks is enabled.
+        triggerDeferBlock(TriggerType.Hydrate, lView, tNode);
+      } else {
+        const injector = lView[INJECTOR];
         const value = Boolean(rawValue); // handle truthy or falsy values
         if (value === true) {
           // The `when` condition has changed to `true`, trigger defer block loading
@@ -336,9 +336,9 @@ export function ɵɵdeferHydrateWhen(rawValue: unknown) {
           ngDevMode && assertSsrIdDefined(ssrUniqueId);
           triggerHydrationFromBlockName(injector, ssrUniqueId);
         }
-      } finally {
-        setActiveConsumer(prevConsumer);
       }
+    } finally {
+      setActiveConsumer(prevConsumer);
     }
   }
 }
