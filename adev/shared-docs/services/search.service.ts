@@ -75,29 +75,48 @@ export class Search {
 
   private getUniqueSearchResultItems(items: SearchResult[]): SearchResult[] {
     const uniqueUrls = new Set<string>();
+    const matchedPageUrls = new Set<string>();
+    const fallbackByPage = new Map<string, SearchResult>();
+    const results: SearchResult[] = [];
 
-    return items.filter((item) => {
+    for (const item of items) {
+      if (!item.url || typeof item.url !== 'string' || uniqueUrls.has(item.url)) {
+        continue;
+      }
+
       if (item.type === 'content' && !item._snippetResult.content) {
-        return false;
-      }
-      // Ensure that this result actually matched on the type.
-      // If not, this is going to be a duplicate. There should be another result in
-      // the list that already matched on its type.
-      // A lvl2 match will also return all its lvl3 results as well, even if those
-      // values don't also match the query.
-      if (
-        item.type.indexOf('lvl') === 0 &&
-        item._snippetResult.hierarchy?.[item.type as 'lvl1']?.matchLevel === 'none'
-      ) {
-        return false;
+        continue;
       }
 
-      if (item['url'] && typeof item['url'] === 'string' && !uniqueUrls.has(item['url'])) {
-        uniqueUrls.add(item['url']);
-        return true;
+      const baseUrl = getBaseUrl(item.url);
+      const isUnmatchedLevelHit =
+        item.type.startsWith('lvl') &&
+        item._snippetResult.hierarchy?.[item.type as 'lvl1']?.matchLevel === 'none';
+
+      // Drop child lvl* hits whose own heading did not match when another hit
+      // for the same page already matched directly (e.g. a lvl1 match returning
+      // all of its lvl2/lvl3 children). If no direct match for that page is
+      // present in the results, keep at most one hit for the page rather than
+      // discarding it completely.
+      if (isUnmatchedLevelHit) {
+        if (matchedPageUrls.has(baseUrl) || fallbackByPage.has(baseUrl)) {
+          continue;
+        }
+        fallbackByPage.set(baseUrl, item);
+      } else {
+        matchedPageUrls.add(baseUrl);
+        const fallback = fallbackByPage.get(baseUrl);
+        if (fallback) {
+          results.splice(results.indexOf(fallback), 1);
+          fallbackByPage.delete(baseUrl);
+        }
+        uniqueUrls.add(item.url);
       }
-      return false;
-    });
+
+      results.push(item);
+    }
+
+    return results;
   }
 
   private parseResult(response: SearchResponses<unknown>): SearchResultItem[] | undefined {
@@ -232,6 +251,11 @@ export class Search {
 
 function matched(snippet: SnippetResult | undefined): boolean {
   return snippet?.matchLevel !== undefined && snippet.matchLevel !== 'none';
+}
+
+function getBaseUrl(url: string): string {
+  const hashIndex = url.indexOf('#');
+  return hashIndex === -1 ? url : url.slice(0, hashIndex);
 }
 
 function extractPackageNameFromUrl(url: string): string | null {
