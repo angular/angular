@@ -37,6 +37,8 @@ If you would like to chat about the question in real-time, you can reach out via
 If you find a bug in the source code, you can help us by [submitting an issue](#submit-issue) to our [GitHub Repository][github].
 Even better, you can [submit a Pull Request](#submit-pr) with a fix.
 
+Do not open public issues or pull requests for security vulnerabilities. Report them privately through [GitHub Private Vulnerability Reporting](https://github.com/angular/angular/security/advisories/new) and review our [security policy](./SECURITY.md).
+
 ## <a name="feature"></a> Missing a Feature?
 
 You can _request_ a new feature by [submitting an issue](#submit-issue) to our GitHub Repository.
