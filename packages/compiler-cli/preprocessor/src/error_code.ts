@@ -187,6 +187,11 @@ export enum ErrorCode {
    */
   SERVICE_CONSTRUCTOR_DI = 2028,
 
+  /**
+   * Raised when a component has both `template` and `templateUrl`.
+   */
+  COMPONENT_CONFLICTING_TEMPLATES = 2029,
+
   SYMBOL_NOT_EXPORTED = 3001,
 
   /**

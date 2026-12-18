@@ -27,15 +27,9 @@ export class AppComp {
     /*@__PURE__*/ i0.ɵɵdefineComponent({
       type: AppComp,
       selectors: [['app-comp']],
-      decls: 2,
+      decls: 0,
       vars: 0,
-      template: function AppComp_Template(rf: number, ctx: any): any {
-        if (rf & 1) {
-          i0.ɵɵelementStart(0, 'div');
-          i0.ɵɵtext(1, 'External Template Content');
-          i0.ɵɵelementEnd();
-        }
-      },
+      template: function AppComp_Template(rf: number, ctx: any): any {},
       encapsulation: 2,
     });
   static {
@@ -48,7 +42,8 @@ export class AppComp {
             args: [
               {
                 selector: 'app-comp',
-                template: '<div>External Template Content</div>',
+                template: '',
+                templateUrl: './app.ng.html',
               },
             ],
           },
@@ -62,5 +57,25 @@ export class AppComp {
   (typeof ngDevMode === 'undefined' || ngDevMode) &&
     i0.ɵsetClassDebugInfo(AppComp, { className: 'AppComp', filePath: 'app.ts', lineNumber: 8 });
 })();
+
+```
+
+# /tsconfig.ngdiag.json
+```json
+{
+  "tsconfigPath": "/tsconfig.json",
+  "diagnostics": [
+    {
+      "filePath": "/app.ts",
+      "category": "error",
+      "code": 2029,
+      "messageText": "@Component cannot define both `template` and `templateUrl`. Use `template` for an inline template, or `templateUrl` for an external template.",
+      "span": {
+        "start": 112,
+        "end": 127
+      }
+    }
+  ]
+}
 
 ```

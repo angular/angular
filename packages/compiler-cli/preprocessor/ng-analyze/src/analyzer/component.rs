@@ -328,7 +328,17 @@ fn parse_component_metadata<'a>(
 
     let default_span = data.directive.args_span.unwrap_or(decorator_span);
     record_component_styles(style_url, style_urls, &mut data, default_span);
-    data.pending_template_url = template_url;
+    if data.template_span.is_some() && data.template_url_span.is_some() {
+        // Both `template` and `templateUrl` are present; `validate_template_declaration` will
+        // emit `COMPONENT_CONFLICTING_TEMPLATES`. Clear template/URL payloads and poison the
+        // component to match ngtsc's `isPoisoned = true` + `createEmptyTemplate` recovery
+        // without reading `templateUrl` from disk or emitting cascading template/TCB errors.
+        data.template = None;
+        data.template_content_span = None;
+        data.is_poisoned = true;
+    } else {
+        data.pending_template_url = template_url;
+    }
 
     Some(data)
 }

@@ -242,6 +242,9 @@ define_error_codes! {
     /// Raised when an `@Service` class is using constructor dependency injection.
     SERVICE_CONSTRUCTOR_DI = 2028,
 
+    /// Raised when a component has both `template` and `templateUrl`.
+    COMPONENT_CONFLICTING_TEMPLATES = 2029,
+
     SYMBOL_NOT_EXPORTED = 3001,
 
     /// Raised when a relationship between directives and/or pipes would cause a cyclic import to be
