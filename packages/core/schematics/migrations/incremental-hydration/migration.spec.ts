@@ -69,4 +69,50 @@ describe('IncrementalHydration migration', () => {
     expect(content).toContain('provideClientHydration(withNoIncrementalHydration())');
     expect(content).not.toContain('withIncrementalHydration()');
   });
+
+  it('should add withNoIncrementalHydration() after the existing features', async () => {
+    const {fs} = await runTsurgeMigration(new IncrementalHydrationMigration(), [
+      {
+        name: absoluteFrom('/index.ts'),
+        isProgramRootFile: true,
+        contents: `
+          import { provideClientHydration, withEventReplay } from '@angular/platform-browser';
+
+          provideClientHydration(withEventReplay());
+        `,
+      },
+    ]);
+
+    const content = fs.readFile(absoluteFrom('/index.ts'));
+    expect(content).toContain(
+      'provideClientHydration(withEventReplay(), withNoIncrementalHydration())',
+    );
+  });
+
+  it('should keep a trailing comma after the existing features', async () => {
+    const {fs} = await runTsurgeMigration(new IncrementalHydrationMigration(), [
+      {
+        name: absoluteFrom('/index.ts'),
+        isProgramRootFile: true,
+        contents: `
+          import {
+            provideClientHydration,
+            withEventReplay,
+            withHttpTransferCacheOptions,
+          } from '@angular/platform-browser';
+
+          provideClientHydration(
+            withEventReplay(),
+            withHttpTransferCacheOptions({includePostRequests: true}),
+          );
+        `,
+      },
+    ]);
+
+    const content = fs.readFile(absoluteFrom('/index.ts'));
+    expect(content).toContain(
+      'withHttpTransferCacheOptions({includePostRequests: true}), withNoIncrementalHydration(),\n',
+    );
+    expect(content).not.toContain(',,');
+  });
 });

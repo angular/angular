@@ -68,7 +68,10 @@ export class IncrementalHydrationMigration extends TsurgeFunnelMigration<
 
             const exprText = printer.printNode(ts.EmitHint.Unspecified, withNoIncrementalExpr, sf);
 
-            const insertPos = node.arguments.end;
+            // Insert after the last argument, rather than at the end of the list, so that a
+            // trailing comma stays after the new argument.
+            const lastArg = node.arguments[node.arguments.length - 1];
+            const insertPos = lastArg ? lastArg.getEnd() : node.arguments.end;
             const toInsert = node.arguments.length > 0 ? `, ${exprText}()` : `${exprText}()`;
 
             replacements.push(
