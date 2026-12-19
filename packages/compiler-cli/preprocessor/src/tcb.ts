@@ -552,7 +552,7 @@ export class TcbEnvironmentImpl implements TcbEnvironment {
         fnName,
         body: true,
         fields: {
-          inputs: dir.inputs,
+          inputs: dir.typeCtorInputs,
         },
         coercedInputFields: dir.coercedInputFields,
       };

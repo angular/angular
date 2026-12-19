@@ -296,7 +296,7 @@ export class TypeCheckContextImpl implements TypeCheckContext {
           // it comes from a .d.ts file. .d.ts declarations don't have bodies.
           body: !dirNode.getSourceFile().isDeclarationFile,
           fields: {
-            inputs: dir.inputs,
+            inputs: dir.unfilteredInputs ?? dir.inputs,
             // TODO(alxhub): support queries
           },
           coercedInputFields: dir.coercedInputFields,

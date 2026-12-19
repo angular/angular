@@ -95,37 +95,45 @@ export function adaptTypeCheckBlockMetadata(
     return result;
   };
 
+  const convertInputs = (
+    inputs: ClassPropertyMapping<InputMapping>,
+  ): ClassPropertyMapping<TcbInputMapping> =>
+    ClassPropertyMapping.fromMappedObject<TcbInputMapping>(
+      inputs.toJointMappedObject((input: InputMapping) => {
+        return {
+          classPropertyName: input.classPropertyName,
+          bindingPropertyName: input.bindingPropertyName,
+          required: input.required,
+          isSignal: input.isSignal,
+          transformType: (() => {
+            if (input.transform != null) {
+              const node = translateType(
+                new TransplantedType(input.transform.type),
+                env.contextFile,
+                reflector,
+                env.refEmitter,
+                env.importManager,
+              );
+              return tempPrint(node, env.contextFile);
+            }
+            return undefined;
+          })(),
+        };
+      }),
+    );
+
   const convertDir = (dir: TypeCheckableDirectiveMeta): TcbDirectiveMetadata => {
     if (dirCache.has(dir)) return dirCache.get(dir)!;
 
+    const inputs = convertInputs(dir.inputs);
     const tcbDir: TcbDirectiveMetadata = {
       isComponent: dir.isComponent,
       name: dir.name,
       selector: dir.selector,
       exportAs: dir.exportAs,
-      inputs: ClassPropertyMapping.fromMappedObject<TcbInputMapping>(
-        dir.inputs.toJointMappedObject((input: InputMapping) => {
-          return {
-            classPropertyName: input.classPropertyName,
-            bindingPropertyName: input.bindingPropertyName,
-            required: input.required,
-            isSignal: input.isSignal,
-            transformType: (() => {
-              if (input.transform != null) {
-                const node = translateType(
-                  new TransplantedType(input.transform.type),
-                  env.contextFile,
-                  reflector,
-                  env.refEmitter,
-                  env.importManager,
-                );
-                return tempPrint(node, env.contextFile);
-              }
-              return undefined;
-            })(),
-          };
-        }),
-      ),
+      inputs,
+      typeCtorInputs:
+        dir.isGeneric && dir.unfilteredInputs ? convertInputs(dir.unfilteredInputs) : inputs,
       outputs: dir.outputs,
       isStructural: dir.isStructural,
       isStandalone: dir.isStandalone,

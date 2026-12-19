@@ -118,6 +118,7 @@ export interface TcbDirectiveMetadata {
   /** Type parameters of the directive, if available. */
   typeParameters: TcbTypeParameter[] | null;
   inputs: ClassPropertyMapping<TcbInputMapping>;
+  typeCtorInputs: ClassPropertyMapping<TcbInputMapping>;
   outputs: ClassPropertyMapping;
   requiresInlineTypeCtor: boolean;
   ngTemplateGuards: TemplateGuardMeta[];
