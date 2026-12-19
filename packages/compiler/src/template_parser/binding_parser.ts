@@ -794,7 +794,7 @@ export class BindingParser {
   }
 
   private _parseAction(value: string, sourceSpan: ParseSourceSpan): ASTWithSource {
-    const absoluteOffset = sourceSpan && sourceSpan.start ? sourceSpan.fullStart.offset : 0;
+    const absoluteOffset = sourceSpan?.fullStart?.offset ?? 0;
 
     try {
       const ast = this._exprParser.parseAction(value, sourceSpan, absoluteOffset);
