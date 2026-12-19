@@ -7,6 +7,7 @@
  */
 
 import {Rule, Tree} from '@angular-devkit/schematics';
+import {getResolvedAngularCompilerOptions} from '../../utils/angular_compiler_options';
 import {getProjectTsConfigPaths} from '../../utils/project_tsconfig_paths';
 import {JSONFile} from '@schematics/angular/utility/json-file';
 
@@ -26,6 +27,13 @@ export function migrate(): Rule {
         typeof compilerOptions !== 'object' ||
         Object.keys(compilerOptions).length === 0
       ) {
+        continue;
+      }
+
+      // Extended diagnostics only run with `strictTemplates`, and configuring them without it is a
+      // compilation error (NG4003). The `strict-templates-default` migration sets
+      // `strictTemplates: false` when it isn't set, so only projects that enabled it are migrated.
+      if (getResolvedAngularCompilerOptions(tree, tsconfigPath)['strictTemplates'] !== true) {
         continue;
       }
 
