@@ -12,7 +12,7 @@ import {
   SourceFile,
   SourceFileLoader,
 } from '@angular/compiler-cli/private/localize';
-import {transformSync} from '@babel/core';
+import {transformSync, types as t} from '@babel/core';
 import {ɵParsedMessage, ɵSourceLocation} from '../../../index';
 
 import {makeEs2015ExtractPlugin} from './source_files/es2015_extract_plugin';
@@ -99,8 +99,18 @@ export class MessageExtractor {
           const placeholderNames = Object.keys(message.substitutionLocations);
           for (const placeholderName of placeholderNames) {
             const location = message.substitutionLocations[placeholderName];
+            const expression = message.substitutions[placeholderName] as t.Node;
+            // Compiler-generated i18n markers and ICU references map to entire template
+            // placeholders, not to corresponding characters. A bundler may omit their start
+            // mapping when it duplicates the preceding empty message part's source position.
+            const isIcuReference =
+              typeof message.associatedMessageIds?.[placeholderName] === 'string';
+            const isTemplateMarker =
+              t.isStringLiteral(expression) &&
+              /^\[?\uFFFD(?:\/?[#*])?\d+(?::\d+)?\uFFFD/.test(expression.value);
             message.substitutionLocations[placeholderName] =
-              location && this.getOriginalLocation(sourceFile, location);
+              location &&
+              this.getOriginalLocation(sourceFile, location, !isIcuReference && !isTemplateMarker);
           }
         }
       }
@@ -116,15 +126,24 @@ export class MessageExtractor {
    * @returns A new location that refers to the original source location mapped from the given
    *     `location` in the generated `sourceFile`.
    */
-  private getOriginalLocation(sourceFile: SourceFile, location: ɵSourceLocation): ɵSourceLocation {
+  private getOriginalLocation(
+    sourceFile: SourceFile,
+    location: ɵSourceLocation,
+    applyOffset = true,
+  ): ɵSourceLocation {
     const originalStart = sourceFile.getOriginalLocation(
       location.start.line,
       location.start.column,
+      applyOffset,
     );
     if (originalStart === null) {
       return location;
     }
-    const originalEnd = sourceFile.getOriginalLocation(location.end.line, location.end.column);
+    const originalEnd = sourceFile.getOriginalLocation(
+      location.end.line,
+      location.end.column,
+      applyOffset,
+    );
     const start = {line: originalStart.line, column: originalStart.column};
     // We check whether the files are the same, since the returned location can only have a single
     // `file` and it would not make sense to store the end position from a different source file.

@@ -103,10 +103,14 @@ export class SourceFile {
    * location. Then we compute the offset between the given location and the matching generated
    * segment. Finally we apply this offset to the original source segment to get the desired
    * original location.
+   *
+   * If `applyOffset` is false, return the mapped position itself. This is useful for synthetic
+   * generated code whose characters do not correspond to individual source characters.
    */
   getOriginalLocation(
     line: number,
     column: number,
+    applyOffset = true,
   ): {file: AbsoluteFsPath; line: number; column: number} | null {
     if (this.flattenedMappings.length === 0) {
       return null;
@@ -133,7 +137,7 @@ export class SourceFile {
     }
     const {originalSegment, originalSource, generatedSegment} =
       this.flattenedMappings[mappingIndex];
-    const offset = locationSegment.position - generatedSegment.position;
+    const offset = applyOffset ? locationSegment.position - generatedSegment.position : 0;
     const offsetOriginalSegment = offsetSegment(
       originalSource.startOfLinePositions,
       originalSegment,

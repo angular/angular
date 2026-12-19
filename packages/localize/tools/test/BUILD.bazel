@@ -10,6 +10,7 @@ ts_project(
     deps = [
         "//:node_modules/@babel/core",
         "//:node_modules/@babel/generator",
+        "//:node_modules/@jridgewell/sourcemap-codec",
         "//:node_modules/tinyglobby",
         "//packages:types",
         "//packages/compiler",
