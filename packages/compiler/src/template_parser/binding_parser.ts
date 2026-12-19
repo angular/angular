@@ -165,7 +165,7 @@ export class BindingParser {
    * This is used for parsing the switch expression in ICUs.
    */
   parseInterpolationExpression(expression: string, sourceSpan: ParseSourceSpan): ASTWithSource {
-    const absoluteOffset = sourceSpan.start.offset;
+    const absoluteOffset = sourceSpan.fullStart.offset;
 
     try {
       const ast = this._exprParser.parseInterpolationExpression(
@@ -794,7 +794,7 @@ export class BindingParser {
   }
 
   private _parseAction(value: string, sourceSpan: ParseSourceSpan): ASTWithSource {
-    const absoluteOffset = sourceSpan && sourceSpan.start ? sourceSpan.start.offset : 0;
+    const absoluteOffset = sourceSpan && sourceSpan.start ? sourceSpan.fullStart.offset : 0;
 
     try {
       const ast = this._exprParser.parseAction(value, sourceSpan, absoluteOffset);
