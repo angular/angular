@@ -6,6 +6,7 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
+import {LiteralMap} from '../expression_parser/ast';
 import * as html from '../ml_parser/ast';
 import {ParseError, ParseSourceSpan} from '../parse_util';
 import {BindingParser} from '../template_parser/binding_parser';
@@ -66,11 +67,11 @@ export function createDeferredBlock(
 ): {node: t.DeferredBlock; errors: ParseError[]} {
   const errors: ParseError[] = [];
   const {placeholder, loading, error} = parseConnectedBlocks(connectedBlocks, errors, visitor);
-  const {triggers, prefetchTriggers, hydrateTriggers, definedName} = parsePrimaryTriggers(
-    ast,
+  const {triggers, prefetchTriggers, hydrateTriggers, definedName} = parseDeferredBlockParameters(
+    ast.parameters,
+    ast.startSourceSpan,
     bindingParser,
     errors,
-    placeholder,
   );
 
   // The `defer` block has a main span encompassing all of the connected branches as well.
@@ -267,32 +268,33 @@ function parseErrorBlock(ast: html.Block, visitor: html.Visitor): t.DeferredBloc
   );
 }
 
-function parsePrimaryTriggers(
-  ast: html.Block,
+export function parseDeferredBlockParameters(
+  parameters: readonly html.BlockParameter[],
+  blockSpan: ParseSourceSpan,
   bindingParser: BindingParser,
   errors: ParseError[],
-  placeholder: t.DeferredBlockPlaceholder | null,
+  onViewportOptions?: (expression: LiteralMap, span: ParseSourceSpan) => void,
 ) {
   const triggers: t.DeferredBlockTriggers = {};
   const prefetchTriggers: t.DeferredBlockTriggers = {};
   const hydrateTriggers: t.DeferredBlockTriggers = {};
   let definedName: string | null = null;
 
-  for (const param of ast.parameters) {
+  for (const param of parameters) {
     // The lexer ignores the leading spaces so we can assume
     // that the expression starts with a keyword.
     if (WHEN_PARAMETER_PATTERN.test(param.expression)) {
       parseWhenTrigger(param, bindingParser, triggers, errors);
     } else if (ON_PARAMETER_PATTERN.test(param.expression)) {
-      parseOnTrigger(param, bindingParser, triggers, errors, placeholder);
+      parseOnTrigger(param, bindingParser, triggers, errors, onViewportOptions);
     } else if (PREFETCH_WHEN_PATTERN.test(param.expression)) {
       parseWhenTrigger(param, bindingParser, prefetchTriggers, errors);
     } else if (PREFETCH_ON_PATTERN.test(param.expression)) {
-      parseOnTrigger(param, bindingParser, prefetchTriggers, errors, placeholder);
+      parseOnTrigger(param, bindingParser, prefetchTriggers, errors, onViewportOptions);
     } else if (HYDRATE_WHEN_PATTERN.test(param.expression)) {
       parseWhenTrigger(param, bindingParser, hydrateTriggers, errors);
     } else if (HYDRATE_ON_PATTERN.test(param.expression)) {
-      parseOnTrigger(param, bindingParser, hydrateTriggers, errors, placeholder);
+      parseOnTrigger(param, bindingParser, hydrateTriggers, errors, onViewportOptions);
     } else if (HYDRATE_NEVER_PATTERN.test(param.expression)) {
       parseNeverTrigger(param, hydrateTriggers, errors);
     } else if (NAME_PARAMETER_PATTERN.test(param.expression)) {
@@ -323,7 +325,7 @@ function parsePrimaryTriggers(
   if (hydrateTriggers.never && Object.keys(hydrateTriggers).length > 1) {
     errors.push(
       new ParseError(
-        ast.startSourceSpan,
+        blockSpan,
         'Cannot specify additional `hydrate` triggers if `hydrate never` is present',
       ),
     );

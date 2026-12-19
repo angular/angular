@@ -130,6 +130,11 @@ export {
 export {JitEvaluator} from './output/output_jit';
 export {SourceMap} from './output/source_map';
 export * from './parse_util';
+export {
+  BlockParameterExpression,
+  ParsedBlockParameter,
+  parseBlockParameter,
+} from './render3/block_parameter';
 export * from './render3/partial/api';
 export {
   compileComponentDeclareClassMetadata,

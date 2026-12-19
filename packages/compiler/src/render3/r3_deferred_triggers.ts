@@ -109,6 +109,11 @@ export function parseWhenTrigger(
     errors.push(new ParseError(sourceSpan, `Could not find "when" keyword in expression`));
   } else {
     const start = getTriggerParametersStart(expression, whenIndex + 1);
+    if (start === -1) {
+      errors.push(new ParseError(sourceSpan, 'Missing expression after "when"'));
+      return;
+    }
+
     const parsed = bindingParser.parseBinding(
       expression.slice(start),
       false,
@@ -130,7 +135,7 @@ export function parseOnTrigger(
   bindingParser: BindingParser,
   triggers: t.DeferredBlockTriggers,
   errors: ParseError[],
-  placeholder: t.DeferredBlockPlaceholder | null,
+  onViewportOptions?: (expression: LiteralMap, span: ParseSourceSpan) => void,
 ): void {
   const onIndex = expression.indexOf('on');
   const onSourceSpan = new ParseSourceSpan(
@@ -146,6 +151,11 @@ export function parseOnTrigger(
     errors.push(new ParseError(sourceSpan, `Could not find "on" keyword in expression`));
   } else {
     const start = getTriggerParametersStart(expression, onIndex + 1);
+    if (start === -1) {
+      errors.push(new ParseError(sourceSpan, 'Missing trigger after "on"'));
+      return;
+    }
+
     const isHydrationTrigger = expression.startsWith('hydrate');
     const parser = new OnTriggerParser(
       expression,
@@ -161,6 +171,7 @@ export function parseOnTrigger(
       prefetchSpan,
       onSourceSpan,
       hydrateSpan,
+      onViewportOptions,
     );
     parser.parse();
   }
@@ -196,6 +207,7 @@ class OnTriggerParser {
     private prefetchSpan: ParseSourceSpan | null,
     private onSourceSpan: ParseSourceSpan,
     private hydrateSpan: ParseSourceSpan | null,
+    private onViewportOptions?: (expression: LiteralMap, span: ParseSourceSpan) => void,
   ) {
     this.tokens = new Lexer().tokenize(expression.slice(start));
   }
@@ -347,7 +359,7 @@ class OnTriggerParser {
           this.trackTrigger(
             'viewport',
             createViewportTrigger(
-              this.start,
+              this.span.start.offset + this.start,
               this.isHydrationTrigger,
               this.bindingParser,
               parameters,
@@ -357,6 +369,7 @@ class OnTriggerParser {
               this.onSourceSpan,
               this.hydrateSpan,
               this.validator,
+              this.onViewportOptions,
             ),
           );
           break;
@@ -603,7 +616,7 @@ function createInteractionTrigger(
 }
 
 function createViewportTrigger(
-  start: number,
+  parametersOffset: number,
   isHydrationTrigger: boolean,
   bindingParser: BindingParser,
   parameters: ParsedParameter[],
@@ -613,11 +626,13 @@ function createViewportTrigger(
   onSourceSpan: ParseSourceSpan | null,
   hydrateSpan: ParseSourceSpan | null,
   validator: ReferenceTriggerValidator,
+  onViewportOptions?: (expression: LiteralMap, span: ParseSourceSpan) => void,
 ): t.ViewportDeferredTrigger {
   validator(OnTriggerType.VIEWPORT, parameters);
 
   let reference: string | null;
   let options: LiteralMap | null;
+  let originalOptions: LiteralMap | null = null;
 
   if (parameters.length === 0) {
     reference = options = null;
@@ -629,7 +644,7 @@ function createViewportTrigger(
       parameters[0].expression,
       false,
       sourceSpan,
-      sourceSpan.start.offset + start + parameters[0].start,
+      parametersOffset + parameters[0].start,
     );
 
     if (!(parsed.ast instanceof LiteralMap)) {
@@ -642,6 +657,7 @@ function createViewportTrigger(
       );
     }
 
+    originalOptions = parsed.ast;
     const triggerIndex = parsed.ast.keys.findIndex(
       (key) => key.kind === 'property' && key.key === 'trigger',
     );
@@ -678,6 +694,10 @@ function createViewportTrigger(
           `literal containing only literal values, but "${dynamicNode.constructor.name}" was found`,
       );
     }
+  }
+
+  if (originalOptions !== null) {
+    onViewportOptions?.(originalOptions, new ParseSourceSpan(nameSpan.start, sourceSpan.end));
   }
 
   return new t.ViewportDeferredTrigger(

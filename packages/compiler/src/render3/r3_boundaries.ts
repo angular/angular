@@ -15,7 +15,34 @@ import * as t from './r3_ast';
 import {LET_PATTERN, parseLetParameters} from './util';
 
 /** Pattern used to identify a boundary `when` expression. */
-const WHEN_PATTERN = /^(when\s+)(.*)/;
+const WHEN_PATTERN = /^when\s+/;
+const ALIAS_PATTERN = /^\s*[$A-Z_][0-9A-Z_$]*\s*=/i;
+
+export function isBoundaryErrorVariableParameter(expression: string): boolean {
+  return LET_PATTERN.test(expression) || ALIAS_PATTERN.test(expression);
+}
+
+export function getBoundaryErrorConditionStart(expression: string): number | null {
+  if (isBoundaryErrorVariableParameter(expression)) {
+    return null;
+  }
+
+  const prefix = WHEN_PATTERN.exec(expression)?.[0];
+  return prefix && prefix.length < expression.length ? prefix.length : null;
+}
+
+export function parseBoundaryErrorCondition(
+  parameter: html.BlockParameter,
+  start: number,
+  bindingParser: BindingParser,
+): AST {
+  return bindingParser.parseBinding(
+    parameter.expression.slice(start),
+    false,
+    parameter.sourceSpan,
+    parameter.sourceSpan.start.offset + start,
+  ).ast;
+}
 
 export function isConnectedBoundaryErrorBlock(name: string): boolean {
   return name === 'error';
@@ -51,7 +78,7 @@ export function createBoundaryBlock(
 
     for (const param of block.parameters) {
       const letMatch = param.expression.match(LET_PATTERN);
-      const isAliasMatch = param.expression.match(/^\s*[$A-Z_][0-9A-Z_$]*\s*=/i) !== null;
+      const isAliasMatch = ALIAS_PATTERN.test(param.expression);
 
       if (letMatch !== null || isAliasMatch) {
         const expressionToParse = letMatch !== null ? letMatch[1] : param.expression;
@@ -89,22 +116,14 @@ export function createBoundaryBlock(
         continue;
       }
 
-      const whenMatch = param.expression.match(WHEN_PATTERN);
-      if (whenMatch) {
+      const conditionStart = getBoundaryErrorConditionStart(param.expression);
+      if (conditionStart !== null) {
         if (expression !== null) {
           errors.push(
             new ParseError(param.sourceSpan, '@error block can only have one "when" expression'),
           );
         } else {
-          const start = param.expression.indexOf(whenMatch[2]);
-          const end = start + whenMatch[2].length;
-          const expressionAST = bindingParser.parseBinding(
-            param.expression.slice(start, end),
-            false,
-            param.sourceSpan,
-            param.sourceSpan.start.offset + start,
-          );
-          expression = expressionAST.ast;
+          expression = parseBoundaryErrorCondition(param, conditionStart, bindingParser);
         }
         continue;
       }
