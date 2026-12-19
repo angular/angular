@@ -17,6 +17,7 @@ import {assertLContainer, assertTNodeForLView} from './assert';
 import {renderView} from './instructions/render';
 import {TNode} from './interfaces/node';
 import {DECLARATION_LCONTAINER, LView, LViewFlags, QUERIES} from './interfaces/view';
+import {abortViewCreation} from './node_manipulation';
 import {createLView} from './view/construction';
 
 export function createAndRenderEmbeddedLView<T>(
@@ -49,17 +50,22 @@ export function createAndRenderEmbeddedLView<T>(
       options?.dehydratedView ?? null,
     );
 
-    const declarationLContainer = declarationLView[templateTNode.index];
-    ngDevMode && assertLContainer(declarationLContainer);
-    embeddedLView[DECLARATION_LCONTAINER] = declarationLContainer;
+    try {
+      const declarationLContainer = declarationLView[templateTNode.index];
+      ngDevMode && assertLContainer(declarationLContainer);
+      embeddedLView[DECLARATION_LCONTAINER] = declarationLContainer;
 
-    const declarationViewLQueries = declarationLView[QUERIES];
-    if (declarationViewLQueries !== null) {
-      embeddedLView[QUERIES] = declarationViewLQueries.createEmbeddedView(embeddedTView);
+      const declarationViewLQueries = declarationLView[QUERIES];
+      if (declarationViewLQueries !== null) {
+        embeddedLView[QUERIES] = declarationViewLQueries.createEmbeddedView(embeddedTView);
+      }
+
+      // execute creation mode of a view
+      renderView(embeddedTView, embeddedLView, context);
+    } catch (e) {
+      abortViewCreation(embeddedLView);
+      throw e;
     }
-
-    // execute creation mode of a view
-    renderView(embeddedTView, embeddedLView, context);
 
     return embeddedLView;
   } finally {
