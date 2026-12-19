@@ -104,4 +104,57 @@ describe('http fetch backend migration', () => {
     );
     expect(actual).not.toContain('withFetch');
   });
+
+  it('should not update provideHttpClient with withRequestsMadeViaParent', async () => {
+    const {fs} = await runTsurgeMigration(new XhrBackendMigration(), [
+      {
+        name: absoluteFrom('/app.config.ts'),
+        isProgramRootFile: true,
+        contents: `
+        import {ApplicationConfig} from '@angular/core';
+        import {provideHttpClient} from '@angular/common/http';
+
+        export const appConfig: ApplicationConfig = {
+          providers: [provideHttpClient()],
+        };
+          `,
+      },
+      {
+        name: absoluteFrom('/admin.routes.ts'),
+        isProgramRootFile: true,
+        contents: `
+        import {Routes} from '@angular/router';
+        import {provideHttpClient, withInterceptors, withRequestsMadeViaParent} from '@angular/common/http';
+
+        export const routes: Routes = [
+          {
+            path: 'admin',
+            providers: [provideHttpClient(withRequestsMadeViaParent(), withInterceptors([]))],
+          },
+          {
+            path: 'reports',
+            providers: [provideHttpClient(withInterceptors([]), withRequestsMadeViaParent())],
+          },
+          {
+            path: 'settings',
+            providers: [provideHttpClient(withRequestsMadeViaParent())],
+          },
+        ];
+          `,
+      },
+    ]);
+
+    const appConfig = fs.readFile(absoluteFrom('/app.config.ts'));
+    expect(appConfig).toContain('provideHttpClient(withXhr())');
+    expect(appConfig).toMatch(/import \{.*withXhr.*\} from '@angular\/common\/http'/);
+    const routes = fs.readFile(absoluteFrom('/admin.routes.ts'));
+    expect(routes).toContain(
+      'provideHttpClient(withRequestsMadeViaParent(), withInterceptors([]))',
+    );
+    expect(routes).toContain(
+      'provideHttpClient(withInterceptors([]), withRequestsMadeViaParent())',
+    );
+    expect(routes).toContain('provideHttpClient(withRequestsMadeViaParent())');
+    expect(routes).not.toContain('withXhr');
+  });
 });

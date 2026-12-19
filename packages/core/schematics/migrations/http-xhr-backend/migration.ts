@@ -26,6 +26,7 @@ const provideHttpClient = 'provideHttpClient';
 
 const WITH_FETCH = 'withFetch';
 const WITH_XHR = 'withXhr';
+const WITH_REQUESTS_MADE_VIA_PARENT = 'withRequestsMadeViaParent';
 const HTTP_PACKAGE = '@angular/common/http';
 
 export interface CompilationUnitData {
@@ -42,7 +43,7 @@ export interface MigrationConfig {
 /**
  * Prior to v22, provideHttpClient() had a Xhr backend by default. In v22, the default was switched to a Fetch backend.
  * This migration adds the withXhr() option to any provideHttpClient() calls that do not already have either withFetch() or withXhr() specified,
- * to preserve the Xhr backend behavior.
+ * to preserve the Xhr backend behavior. Calls with withRequestsMadeViaParent() are skipped, since they use the backend of the parent injector.
  */
 export class XhrBackendMigration extends TsurgeFunnelMigration<
   CompilationUnitData,
@@ -91,8 +92,17 @@ export class XhrBackendMigration extends TsurgeFunnelMigration<
             arg.expression.text === WITH_XHR
           );
         });
+        // Requests are handed to the parent injector, so the backend is the one of the parent.
+        // Combining `withXhr()` with `withRequestsMadeViaParent()` throws a configuration error.
+        const withRequestsMadeViaParentNode = node.arguments.find((arg) => {
+          return (
+            ts.isCallExpression(arg) &&
+            ts.isIdentifier(arg.expression) &&
+            arg.expression.text === WITH_REQUESTS_MADE_VIA_PARENT
+          );
+        });
 
-        if (!withFetchNode && !withXhrNode) {
+        if (!withFetchNode && !withXhrNode && !withRequestsMadeViaParentNode) {
           replacements.push(
             new Replacement(
               projectFile(sourceFile, info),
