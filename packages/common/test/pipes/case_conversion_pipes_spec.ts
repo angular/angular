@@ -107,6 +107,19 @@ describe('TitleCasePipe', () => {
     expect(pipe.transform('éric')).toEqual('Éric');
   });
 
+  it('should not capitalize Georgian words', () => {
+    expect(pipe.transform('გიორგი ბერიძე')).toEqual('გიორგი ბერიძე');
+    expect(pipe.transform('თბილისი tbilisi')).toEqual('თბილისი Tbilisi');
+  });
+
+  it('should convert all-caps Georgian words to lower case', () => {
+    expect(pipe.transform('ᲒᲘᲝᲠᲒᲘ')).toEqual('გიორგი');
+  });
+
+  it('should handle astral-plane Unicode letters', () => {
+    expect(pipe.transform('𐐨𐐩')).toEqual('𐐀𐐩');
+  });
+
   it('should handle numbers at the beginning of words', () => {
     expect(pipe.transform('frodo was 1st and bilbo was 2nd')).toEqual(
       'Frodo Was 1st And Bilbo Was 2nd',
