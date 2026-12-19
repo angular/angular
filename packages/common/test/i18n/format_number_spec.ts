@@ -165,6 +165,11 @@ describe('Format number', () => {
         );
       });
 
+      it('should insert the currency as text', () => {
+        expect(formatCurrency(5, ɵDEFAULT_LOCALE_ID, "$'", 'USD')).toEqual("$'5.00");
+        expect(formatCurrency(5, 'fr', '$`', 'EUR')).toEqual('5,00\u00a0$`');
+      });
+
       it('should round to the default number of digits if no digitsInfo', () => {
         // GNF has a default number of digits of 0
         expect(formatCurrency(5.1234, ɵDEFAULT_LOCALE_ID, 'GNF', 'GNF')).toEqual('GNF5');
