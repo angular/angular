@@ -45,6 +45,7 @@ describe('strict-safe-navigation-narrow migration', () => {
       '/tsconfig.json',
       JSON.stringify({
         compilerOptions: {},
+        angularCompilerOptions: {strictTemplates: true},
       }),
     );
 
@@ -52,17 +53,20 @@ describe('strict-safe-navigation-narrow migration', () => {
     await runMigration(tree, {} as any);
 
     const tsconfig = parseConfig(tree, '/tsconfig.json');
-    expect(tsconfig.angularCompilerOptions).toBeUndefined();
+    expect(tsconfig.angularCompilerOptions).toEqual({strictTemplates: true});
   });
 
   it('should not add options if compilerOptions is missing', async () => {
-    tree.create('/tsconfig.json', JSON.stringify({}));
+    tree.create(
+      '/tsconfig.json',
+      JSON.stringify({angularCompilerOptions: {strictTemplates: true}}),
+    );
 
     const runMigration = migrate();
     await runMigration(tree, {} as any);
 
     const tsconfig = parseConfig(tree, '/tsconfig.json');
-    expect(tsconfig.angularCompilerOptions).toBeUndefined();
+    expect(tsconfig.angularCompilerOptions).toEqual({strictTemplates: true});
   });
 
   it('should add suppress options if compilerOptions is not empty', async () => {
@@ -71,6 +75,9 @@ describe('strict-safe-navigation-narrow migration', () => {
       JSON.stringify({
         compilerOptions: {
           target: 'es2020',
+        },
+        angularCompilerOptions: {
+          strictTemplates: true,
         },
       }),
     );
@@ -95,6 +102,7 @@ describe('strict-safe-navigation-narrow migration', () => {
           target: 'es2020',
         },
         angularCompilerOptions: {
+          strictTemplates: true,
           extendedDiagnostics: {
             checks: {
               somethingElse: 'warning',
@@ -126,6 +134,9 @@ describe('strict-safe-navigation-narrow migration', () => {
         // This is a comment
         "compilerOptions": {
           "target": "es2020"
+        },
+        "angularCompilerOptions": {
+          "strictTemplates": true
         }
       }`,
     );
@@ -167,8 +178,20 @@ describe('strict-safe-navigation-narrow migration', () => {
         },
       }),
     );
-    tree.create('/tsconfig.app.json', JSON.stringify({compilerOptions: {target: 'es2020'}}));
-    tree.create('/tsconfig.lib.json', JSON.stringify({compilerOptions: {target: 'es2020'}}));
+    tree.create(
+      '/tsconfig.app.json',
+      JSON.stringify({
+        compilerOptions: {target: 'es2020'},
+        angularCompilerOptions: {strictTemplates: true},
+      }),
+    );
+    tree.create(
+      '/tsconfig.lib.json',
+      JSON.stringify({
+        compilerOptions: {target: 'es2020'},
+        angularCompilerOptions: {strictTemplates: true},
+      }),
+    );
 
     const runMigration = migrate();
     await runMigration(tree, {} as any);
@@ -177,6 +200,145 @@ describe('strict-safe-navigation-narrow migration', () => {
     expect(
       appTsconfig.angularCompilerOptions.extendedDiagnostics.checks.nullishCoalescingNotNullable,
     ).toBe('suppress');
-    expect(parseConfig(tree, '/tsconfig.lib.json').angularCompilerOptions).toBeUndefined();
+    expect(parseConfig(tree, '/tsconfig.lib.json').angularCompilerOptions).toEqual({
+      strictTemplates: true,
+    });
+  });
+
+  it('should not add options if strictTemplates is not enabled', async () => {
+    // `strictTemplates: false` together with `extendedDiagnostics` is a compilation error (NG4003).
+    tree.create(
+      '/tsconfig.json',
+      JSON.stringify({
+        compilerOptions: {target: 'es2020'},
+        angularCompilerOptions: {strictTemplates: false},
+      }),
+    );
+    tree.create('/tsconfig.spec.json', JSON.stringify({compilerOptions: {target: 'es2020'}}));
+    tree.overwrite(
+      '/angular.json',
+      JSON.stringify({
+        version: 1,
+        projects: {
+          t: {
+            root: '',
+            architect: {
+              build: {
+                builder: '@angular/build:application',
+                options: {tsConfig: './tsconfig.json'},
+              },
+              test: {
+                builder: '@angular/build:unit-test',
+                options: {tsConfig: './tsconfig.spec.json'},
+              },
+            },
+          },
+        },
+      }),
+    );
+
+    const runMigration = migrate();
+    await runMigration(tree, {} as any);
+
+    expect(parseConfig(tree, '/tsconfig.json').angularCompilerOptions).toEqual({
+      strictTemplates: false,
+    });
+    expect(parseConfig(tree, '/tsconfig.spec.json').angularCompilerOptions).toBeUndefined();
+  });
+
+  it('should add options if strictTemplates is enabled in an extended tsconfig', async () => {
+    tree.create(
+      '/tsconfig.base.json',
+      JSON.stringify({
+        compilerOptions: {target: 'es2020'},
+        angularCompilerOptions: {strictTemplates: true},
+      }),
+    );
+    tree.create(
+      '/tsconfig.json',
+      JSON.stringify({extends: './tsconfig.base.json', compilerOptions: {outDir: './out'}}),
+    );
+
+    const runMigration = migrate();
+    await runMigration(tree, {} as any);
+
+    expect(parseConfig(tree, '/tsconfig.json').angularCompilerOptions).toEqual({
+      extendedDiagnostics: {
+        checks: {
+          nullishCoalescingNotNullable: 'suppress',
+          optionalChainNotNullable: 'suppress',
+        },
+      },
+    });
+  });
+
+  it('should not add options if strictTemplates is disabled over an extended tsconfig', async () => {
+    tree.create(
+      '/tsconfig.base.json',
+      JSON.stringify({
+        compilerOptions: {target: 'es2020'},
+        angularCompilerOptions: {strictTemplates: true},
+      }),
+    );
+    tree.create(
+      '/tsconfig.json',
+      JSON.stringify({
+        extends: './tsconfig.base.json',
+        compilerOptions: {outDir: './out'},
+        angularCompilerOptions: {strictTemplates: false},
+      }),
+    );
+
+    const runMigration = migrate();
+    await runMigration(tree, {} as any);
+
+    expect(parseConfig(tree, '/tsconfig.json').angularCompilerOptions).toEqual({
+      strictTemplates: false,
+    });
+  });
+
+  it('should resolve strictTemplates through an array of extended tsconfig files', async () => {
+    tree.create(
+      '/tsconfig.a.json',
+      JSON.stringify({angularCompilerOptions: {strictTemplates: false}}),
+    );
+    tree.create(
+      '/tsconfig.b.json',
+      JSON.stringify({angularCompilerOptions: {strictTemplates: true}}),
+    );
+    tree.create(
+      '/tsconfig.json',
+      JSON.stringify({
+        extends: ['./tsconfig.a.json', './tsconfig.b.json'],
+        compilerOptions: {target: 'es2020'},
+      }),
+    );
+
+    const runMigration = migrate();
+    await runMigration(tree, {} as any);
+
+    expect(
+      parseConfig(tree, '/tsconfig.json').angularCompilerOptions.extendedDiagnostics.checks
+        .nullishCoalescingNotNullable,
+    ).toBe('suppress');
+  });
+
+  it('should ignore extended tsconfig files outside of the workspace', async () => {
+    tree.create(
+      '/tsconfig.json',
+      JSON.stringify({
+        extends: '../tsconfig.base.json',
+        compilerOptions: {target: 'es2020'},
+        angularCompilerOptions: {strictTemplates: true},
+      }),
+    );
+
+    const runMigration = migrate();
+    await runMigration(tree, {} as any);
+
+    expect(
+      parseConfig(tree, '/tsconfig.json').angularCompilerOptions.extendedDiagnostics.checks
+        .nullishCoalescingNotNullable,
+    ).toBe('suppress');
   });
 });
