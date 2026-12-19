@@ -19,6 +19,7 @@ import {
   TsurgeFunnelMigration,
 } from '../../utils/tsurge';
 import {applyImportManagerChanges} from '../../utils/tsurge/helpers/apply_import_manager';
+import {getLeadingLineWhitespaceOfNode} from '../../utils/tsurge/helpers/ast/leading_space';
 import {getImportSpecifier, getNamedImports} from '../../utils/typescript/imports';
 
 const HTTP = '@angular/common/http';
@@ -28,6 +29,7 @@ const WITH_FETCH = 'withFetch';
 const WITH_XHR = 'withXhr';
 const WITH_REQUESTS_MADE_VIA_PARENT = 'withRequestsMadeViaParent';
 const HTTP_PACKAGE = '@angular/common/http';
+const PLATFORM_BROWSER = '@angular/platform-browser';
 
 export interface CompilationUnitData {
   replacements: Replacement[];
@@ -44,6 +46,10 @@ export interface MigrationConfig {
  * Prior to v22, provideHttpClient() had a Xhr backend by default. In v22, the default was switched to a Fetch backend.
  * This migration adds the withXhr() option to any provideHttpClient() calls that do not already have either withFetch() or withXhr() specified,
  * to preserve the Xhr backend behavior. Calls with withRequestsMadeViaParent() are skipped, since they use the backend of the parent injector.
+ *
+ * Since v21, HttpClient can also be used without provideHttpClient(), in which case the backend provided in root is used.
+ * When a compilation unit uses HttpClient but never configures it, provideHttpClient(withXhr()) is added to the providers
+ * of its bootstrapApplication() calls.
  */
 export class XhrBackendMigration extends TsurgeFunnelMigration<
   CompilationUnitData,
@@ -123,8 +129,116 @@ export class XhrBackendMigration extends TsurgeFunnelMigration<
       sourceFile.forEachChild(walk);
     }
 
+    if (usesUnconfiguredHttpClient(info.sourceFiles)) {
+      this.addXhrToBootstrapProviders(info, replacements, importManager);
+    }
+
     applyImportManagerChanges(importManager, replacements, info.sourceFiles, info);
     return confirmAsSerializable({replacements});
+  }
+
+  /**
+   * Adds `provideHttpClient(withXhr())` to the providers passed to `bootstrapApplication()`, either
+   * directly or through a variable such as the `appConfig` of `app.config.ts`.
+   */
+  private addXhrToBootstrapProviders(
+    info: ProgramInfo,
+    replacements: Replacement[],
+    importManager: ImportManager,
+  ): void {
+    const typeChecker = info.program.getTypeChecker();
+    // The same config can be passed to several calls, e.g. in `main.ts` and `main.server.ts`.
+    const migratedProviders = new Set<ts.ArrayLiteralExpression>();
+    const toInsert = `${provideHttpClient}(${WITH_XHR}())`;
+
+    const addImports = (sourceFile: ts.SourceFile) => {
+      for (const exportSymbolName of [provideHttpClient, WITH_XHR]) {
+        importManager.addImport({
+          exportModuleSpecifier: HTTP_PACKAGE,
+          exportSymbolName,
+          requestedFile: sourceFile,
+        });
+      }
+    };
+
+    for (const sourceFile of info.sourceFiles) {
+      const bootstrapImport = getImportSpecifier(
+        sourceFile,
+        PLATFORM_BROWSER,
+        'bootstrapApplication',
+      );
+      if (!bootstrapImport) {
+        continue;
+      }
+
+      const visit = (node: ts.Node): void => {
+        node.forEachChild(visit);
+
+        if (
+          !ts.isCallExpression(node) ||
+          !ts.isIdentifier(node.expression) ||
+          node.expression.text !== bootstrapImport.name.text ||
+          node.arguments.length === 0
+        ) {
+          return;
+        }
+
+        const config = node.arguments[1];
+        if (!config) {
+          if (!this.shouldMigrateFile(sourceFile, info)) {
+            return;
+          }
+          replacements.push(
+            new Replacement(
+              projectFile(sourceFile, info),
+              new TextUpdate({
+                position: node.arguments[0].getEnd(),
+                end: node.arguments[0].getEnd(),
+                toInsert: `, {providers: [${toInsert}]}`,
+              }),
+            ),
+          );
+          addImports(sourceFile);
+          return;
+        }
+
+        const providers = getProvidersArray(config, typeChecker);
+        if (providers === null || migratedProviders.has(providers)) {
+          return;
+        }
+        const providersFile = providers.getSourceFile();
+        if (
+          !info.sourceFiles.includes(providersFile) ||
+          !this.shouldMigrateFile(providersFile, info)
+        ) {
+          return;
+        }
+        migratedProviders.add(providers);
+
+        // Insert after the last provider, so that a trailing comma stays at the end of the list.
+        const lastProvider = providers.elements.at(-1);
+        let position = providers.elements.pos;
+        let text = toInsert;
+        if (lastProvider) {
+          position = lastProvider.getEnd();
+          text = providers.getText().includes('\n')
+            ? `,\n${getLeadingLineWhitespaceOfNode(lastProvider)}${toInsert}`
+            : `, ${toInsert}`;
+        }
+        replacements.push(
+          new Replacement(
+            projectFile(providersFile, info),
+            new TextUpdate({position, end: position, toInsert: text}),
+          ),
+        );
+        addImports(providersFile);
+      };
+      sourceFile.forEachChild(visit);
+    }
+  }
+
+  private shouldMigrateFile(sourceFile: ts.SourceFile, info: ProgramInfo): boolean {
+    return !this.config.shouldMigrate || this.config.shouldMigrate(projectFile(sourceFile, info));
   }
 
   override async combine(
@@ -150,4 +264,61 @@ export class XhrBackendMigration extends TsurgeFunnelMigration<
   }> {
     return {replacements: data.replacements};
   }
+}
+
+/**
+ * Whether the files use `HttpClient`, directly or through `httpResource()`, without configuring it
+ * with `provideHttpClient()` or `HttpClientModule`.
+ */
+function usesUnconfiguredHttpClient(sourceFiles: readonly ts.SourceFile[]): boolean {
+  const hasImport = (name: string) =>
+    sourceFiles.some((sourceFile) => getImportSpecifier(sourceFile, HTTP, name) !== null);
+  return (
+    (hasImport('HttpClient') || hasImport('httpResource')) &&
+    !hasImport(provideHttpClient) &&
+    !hasImport('HttpClientModule')
+  );
+}
+
+/**
+ * Returns the `providers` array of an application config, following a reference to a variable
+ * declared with an object literal.
+ */
+function getProvidersArray(
+  config: ts.Expression,
+  typeChecker: ts.TypeChecker,
+): ts.ArrayLiteralExpression | null {
+  let expression = config;
+  if (ts.isIdentifier(expression)) {
+    let symbol = typeChecker.getSymbolAtLocation(expression);
+    if (symbol && symbol.flags & ts.SymbolFlags.Alias) {
+      symbol = typeChecker.getAliasedSymbol(symbol);
+    }
+    const declaration = symbol?.valueDeclaration;
+    if (!declaration || !ts.isVariableDeclaration(declaration) || !declaration.initializer) {
+      return null;
+    }
+    expression = declaration.initializer;
+  }
+  while (
+    ts.isAsExpression(expression) ||
+    ts.isSatisfiesExpression(expression) ||
+    ts.isParenthesizedExpression(expression)
+  ) {
+    expression = expression.expression;
+  }
+  if (!ts.isObjectLiteralExpression(expression)) {
+    return null;
+  }
+  for (const property of expression.properties) {
+    if (
+      ts.isPropertyAssignment(property) &&
+      (ts.isIdentifier(property.name) || ts.isStringLiteral(property.name)) &&
+      property.name.text === 'providers' &&
+      ts.isArrayLiteralExpression(property.initializer)
+    ) {
+      return property.initializer;
+    }
+  }
+  return null;
 }

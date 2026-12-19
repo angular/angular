@@ -157,4 +157,242 @@ describe('http fetch backend migration', () => {
     expect(routes).toContain('provideHttpClient(withRequestsMadeViaParent())');
     expect(routes).not.toContain('withXhr');
   });
+
+  describe('when HttpClient is used without provideHttpClient', () => {
+    const uploadService = {
+      name: absoluteFrom('/upload.service.ts'),
+      isProgramRootFile: true,
+      contents: `
+        import {inject, Injectable} from '@angular/core';
+        import {HttpClient} from '@angular/common/http';
+
+        @Injectable({providedIn: 'root'})
+        export class UploadService {
+          private readonly http = inject(HttpClient);
+        }
+      `,
+    };
+
+    it('should add provideHttpClient(withXhr()) to the application config', async () => {
+      const {fs} = await runTsurgeMigration(new XhrBackendMigration(), [
+        uploadService,
+        {
+          name: absoluteFrom('/main.ts'),
+          isProgramRootFile: true,
+          contents: `
+            import {bootstrapApplication} from '@angular/platform-browser';
+            import {appConfig} from './app.config';
+            import {App} from './app';
+
+            bootstrapApplication(App, appConfig);
+          `,
+        },
+        {
+          name: absoluteFrom('/app.config.ts'),
+          contents: [
+            `import {ApplicationConfig, provideBrowserGlobalErrorListeners} from '@angular/core';`,
+            `import {provideRouter} from '@angular/router';`,
+            ``,
+            `export const appConfig: ApplicationConfig = {`,
+            `  providers: [`,
+            `    provideBrowserGlobalErrorListeners(),`,
+            `    provideRouter([])`,
+            `  ]`,
+            `};`,
+          ].join('\n'),
+        },
+        {
+          name: absoluteFrom('/app.ts'),
+          contents: `export class App {}`,
+        },
+      ]);
+
+      const appConfig = fs.readFile(absoluteFrom('/app.config.ts'));
+      expect(appConfig).toContain(
+        [
+          `  providers: [`,
+          `    provideBrowserGlobalErrorListeners(),`,
+          `    provideRouter([]),`,
+          `    provideHttpClient(withXhr())`,
+          `  ]`,
+        ].join('\n'),
+      );
+      expect(appConfig).toMatch(
+        /import \{.*provideHttpClient.*withXhr.*\} from ['"]@angular\/common\/http['"]/,
+      );
+      expect(fs.readFile(absoluteFrom('/main.ts'))).not.toContain('withXhr');
+    });
+
+    it('should keep a trailing comma in an inline config', async () => {
+      const {fs} = await runTsurgeMigration(new XhrBackendMigration(), [
+        uploadService,
+        {
+          name: absoluteFrom('/main.ts'),
+          isProgramRootFile: true,
+          contents: `
+            import {bootstrapApplication} from '@angular/platform-browser';
+            import {provideRouter} from '@angular/router';
+
+            class App {}
+
+            bootstrapApplication(App, {providers: [provideRouter([]),]});
+          `,
+        },
+      ]);
+
+      expect(fs.readFile(absoluteFrom('/main.ts'))).toContain(
+        'bootstrapApplication(App, {providers: [provideRouter([]), provideHttpClient(withXhr()),]});',
+      );
+    });
+
+    it('should add a config when bootstrapApplication has none', async () => {
+      const {fs} = await runTsurgeMigration(new XhrBackendMigration(), [
+        uploadService,
+        {
+          name: absoluteFrom('/main.ts'),
+          isProgramRootFile: true,
+          contents: `
+            import {bootstrapApplication} from '@angular/platform-browser';
+
+            class App {}
+
+            bootstrapApplication(App);
+          `,
+        },
+      ]);
+
+      const main = fs.readFile(absoluteFrom('/main.ts'));
+      expect(main).toContain(
+        'bootstrapApplication(App, {providers: [provideHttpClient(withXhr())]});',
+      );
+      expect(main).toMatch(
+        /import \{.*provideHttpClient.*withXhr.*\} from ['"]@angular\/common\/http['"]/,
+      );
+    });
+
+    it('should migrate a config shared by several bootstrapApplication calls once', async () => {
+      const {fs} = await runTsurgeMigration(new XhrBackendMigration(), [
+        uploadService,
+        {
+          name: absoluteFrom('/main.ts'),
+          isProgramRootFile: true,
+          contents: `
+            import {bootstrapApplication} from '@angular/platform-browser';
+            import {appConfig} from './app.config';
+            import {App} from './app';
+
+            bootstrapApplication(App, appConfig);
+          `,
+        },
+        {
+          name: absoluteFrom('/main.server.ts'),
+          isProgramRootFile: true,
+          contents: `
+            import {bootstrapApplication, BootstrapContext} from '@angular/platform-browser';
+            import {mergeApplicationConfig} from '@angular/core';
+            import {appConfig} from './app.config';
+            import {App} from './app';
+
+            const config = mergeApplicationConfig(appConfig, {providers: []});
+
+            export const bootstrap = (context: BootstrapContext) =>
+              bootstrapApplication(App, config, context);
+            export const bootstrapWithAppConfig = (context: BootstrapContext) =>
+              bootstrapApplication(App, appConfig, context);
+          `,
+        },
+        {
+          name: absoluteFrom('/app.config.ts'),
+          contents: `
+            import {ApplicationConfig} from '@angular/core';
+
+            export const appConfig: ApplicationConfig = {providers: []};
+          `,
+        },
+        {
+          name: absoluteFrom('/app.ts'),
+          contents: `export class App {}`,
+        },
+      ]);
+
+      expect(fs.readFile(absoluteFrom('/app.config.ts'))).toContain(
+        'export const appConfig: ApplicationConfig = {providers: [provideHttpClient(withXhr())]};',
+      );
+      expect(fs.readFile(absoluteFrom('/main.server.ts'))).not.toContain('withXhr');
+    });
+
+    it('should add provideHttpClient(withXhr()) when httpResource is used', async () => {
+      const {fs} = await runTsurgeMigration(new XhrBackendMigration(), [
+        {
+          name: absoluteFrom('/main.ts'),
+          isProgramRootFile: true,
+          contents: `
+            import {bootstrapApplication} from '@angular/platform-browser';
+            import {httpResource} from '@angular/common/http';
+
+            class App {
+              readonly user = httpResource(() => '/api/user');
+            }
+
+            bootstrapApplication(App, {providers: []});
+          `,
+        },
+      ]);
+
+      expect(fs.readFile(absoluteFrom('/main.ts'))).toContain(
+        'bootstrapApplication(App, {providers: [provideHttpClient(withXhr())]});',
+      );
+    });
+
+    it('should not add provideHttpClient when HttpClient is not used', async () => {
+      const {fs} = await runTsurgeMigration(new XhrBackendMigration(), [
+        {
+          name: absoluteFrom('/main.ts'),
+          isProgramRootFile: true,
+          contents: `
+            import {bootstrapApplication} from '@angular/platform-browser';
+
+            class App {}
+
+            bootstrapApplication(App, {providers: []});
+          `,
+        },
+      ]);
+
+      expect(fs.readFile(absoluteFrom('/main.ts'))).not.toContain('provideHttpClient');
+    });
+
+    it('should not add provideHttpClient when HttpClient is configured elsewhere', async () => {
+      const {fs} = await runTsurgeMigration(new XhrBackendMigration(), [
+        uploadService,
+        {
+          name: absoluteFrom('/main.ts'),
+          isProgramRootFile: true,
+          contents: `
+            import {bootstrapApplication} from '@angular/platform-browser';
+            import {provideCore} from './core';
+
+            class App {}
+
+            bootstrapApplication(App, {providers: [provideCore()]});
+          `,
+        },
+        {
+          name: absoluteFrom('/core.ts'),
+          contents: `
+            import {provideHttpClient, withInterceptors} from '@angular/common/http';
+
+            export function provideCore() {
+              return [provideHttpClient(withInterceptors([]))];
+            }
+          `,
+        },
+      ]);
+
+      expect(fs.readFile(absoluteFrom('/main.ts'))).not.toContain('provideHttpClient(');
+      expect(fs.readFile(absoluteFrom('/core.ts'))).toContain(
+        'provideHttpClient(withXhr(), withInterceptors([]))',
+      );
+    });
+  });
 });
