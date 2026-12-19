@@ -233,6 +233,84 @@ describe('SafeOptionalChainingMigration', () => {
     );
   });
 
+  it('should migrate operands of numeric operators whatever the parent sink', async () => {
+    const actual = await migrateExternalTemplate(`
+      @if (foo?.bar < 1) {}
+      <p *ngIf="foo?.bar <= 0"></p>
+      <div [class.low]="foo?.bar >= 0"></div>
+      @defer (when foo?.bar <= 0) {}
+      {{ foo?.bar * 2 }}
+      {{ 'Total: ' + foo?.bar }}
+      {{ -foo?.bar }}
+      {{ typeof foo?.bar }}
+      {{ \`Hi \${foo?.bar}\` }}
+      <button (click)="my = foo?.bar"></button>
+      <button (click)="my += foo?.bar"></button>
+      <button (click)="my ??= foo?.bar"></button>
+    `);
+
+    // null coerces to 0 but undefined to NaN: `null < 1` is true, `undefined < 1` is false.
+    expect(actual).toContain('@if ($safeNavigationMigration(foo?.bar) < 1) {}');
+    expect(actual).toContain('<p *ngIf="$safeNavigationMigration(foo?.bar) <= 0"></p>');
+    expect(actual).toContain('<div [class.low]="$safeNavigationMigration(foo?.bar) >= 0"></div>');
+    expect(actual).toContain('@defer (when $safeNavigationMigration(foo?.bar) <= 0) {}');
+    expect(actual).toContain('{{ $safeNavigationMigration(foo?.bar) * 2 }}');
+    expect(actual).toContain("{{ 'Total: ' + $safeNavigationMigration(foo?.bar) }}");
+    expect(actual).toContain('{{ -$safeNavigationMigration(foo?.bar) }}');
+    expect(actual).toContain('{{ typeof $safeNavigationMigration(foo?.bar) }}');
+    expect(actual).toContain('{{ `Hi ${$safeNavigationMigration(foo?.bar)}` }}');
+    // Assignments store the value as is.
+    expect(actual).toContain('<button (click)="my = $safeNavigationMigration(foo?.bar)"></button>');
+    expect(actual).toContain(
+      '<button (click)="my += $safeNavigationMigration(foo?.bar)"></button>',
+    );
+    expect(actual).toContain(
+      '<button (click)="my ??= $safeNavigationMigration(foo?.bar)"></button>',
+    );
+  });
+
+  it('should not migrate comparisons that are false for both null and undefined', async () => {
+    const actual = await migrateExternalTemplate(`
+      @if (foo?.length > 0) {}
+      @if (foo?.bar >= 1) {}
+      @if (0 < foo?.length) {}
+      @if (foo?.bar < -1) {}
+      @if (foo?.length > (0)) {}
+    `);
+
+    // `null > 0` and `undefined > 0` are both false.
+    expect(actual).toContain('@if (foo?.length > 0) {}');
+    expect(actual).toContain('@if (foo?.bar >= 1) {}');
+    expect(actual).toContain('@if (0 < foo?.length) {}');
+    expect(actual).toContain('@if (foo?.bar < -1) {}');
+    expect(actual).toContain('@if (foo?.length > (0)) {}');
+  });
+
+  it('should not wrap the targets of assignments and update operators', async () => {
+    const actual = await migrateExternalTemplate(`
+      <button (click)="foo?.bar.baz = foo?.qux"></button>
+      <button (click)="foo?.items[0] += 1"></button>
+      <button (click)="foo?.bar.count++"></button>
+      <button (click)="--foo?.bar.count"></button>
+    `);
+
+    // Wrapping a target would make the template invalid.
+    expect(actual).toContain(
+      '<button (click)="foo?.bar.baz = $safeNavigationMigration(foo?.qux)"></button>',
+    );
+    expect(actual).toContain('<button (click)="foo?.items[0] += 1"></button>');
+    expect(actual).toContain('<button (click)="foo?.bar.count++"></button>');
+    expect(actual).toContain('<button (click)="--foo?.bar.count"></button>');
+  });
+
+  it('should migrate numeric operators in a switch with literal cases', async () => {
+    const actual = await migrateExternalTemplate(`
+      @switch (foo?.bar + 1) { @case (1) {} }
+    `);
+
+    expect(actual).toContain('@switch ($safeNavigationMigration(foo?.bar) + 1) { @case (1) {} }');
+  });
+
   it('should not migrate binding expressions when not necessary', async () => {
     const actual = await migrateInlineTemplate(`
       <my-comp [userInput]="user?.name || 'default'"/>
@@ -463,7 +541,9 @@ describe('SafeOptionalChainingMigration', () => {
                 '[attr.data-id]': 'user?.id ?? foo',
                 '[attr.data-id]': 'user?.id || foo',
                 '[attr.data-id]': 'user?.id && foo',
-                '(click)': 'user?.save()' 
+                '(click)': 'user?.save()',
+                '(keydown)': 'user?.stats.count++',
+                '(focus)': 'user?.stats.total = 1',
               }
             })
             export class AppComponent { foo: any; compute(a: any) {} }
@@ -471,6 +551,9 @@ describe('SafeOptionalChainingMigration', () => {
       },
     ]);
     const content = fs.readFile(absoluteFrom('/app.component.ts'));
+
+    expect(content).toContain(`'(keydown)': 'user?.stats.count++',`);
+    expect(content).toContain(`'(focus)': 'user?.stats.total = 1',`);
 
     expect(content).toContain(`'[attr.data-id]': 'user?.id',`);
     expect(content).toContain(`'[attr.data-id]': 'user?.id ?? foo',`);

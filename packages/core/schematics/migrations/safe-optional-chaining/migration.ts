@@ -18,6 +18,7 @@ import {
   KeyedRead,
   LiteralPrimitive,
   NonNullAssert,
+  ParenthesizedExpression,
   parseTemplate,
   PrefixNot,
   PropertyRead,
@@ -25,6 +26,7 @@ import {
   SafeCall,
   SafeKeyedRead,
   SafePropertyRead,
+  TemplateLiteral,
   TmplAstBoundAttribute,
   TmplAstBoundDeferredTrigger,
   TmplAstBoundEvent,
@@ -40,6 +42,8 @@ import {
   TmplAstSwitchBlockCaseGroup,
   TmplAstTemplate,
   TmplAstTextAttribute,
+  TypeofExpression,
+  Unary,
 } from '@angular/compiler';
 import {AbsoluteFsPath} from '@angular/compiler-cli';
 import ts from 'typescript';
@@ -69,6 +73,12 @@ export interface MigrationConfig {
 }
 
 const SAFE_NAVIGATION_MIGRATION_FN = '$safeNavigationMigration';
+
+/** Arithmetic operators, which turn null into 0 (or 'null') but undefined into NaN. */
+const ARITHMETIC_OPERATORS = new Set(['+', '-', '*', '/', '%', '**']);
+
+/** Relational operators, which compare null as 0 but undefined as NaN. */
+const RELATIONAL_OPERATORS = new Set(['<', '>', '<=', '>=']);
 
 /**
  * This migration wraps optional chaining expressions in Angular templates with a call to the
@@ -287,6 +297,12 @@ class HostBindingVisitor extends TmplAstRecursiveVisitor {
  * Propagation rules:
  * - `||`, `&&`, `??`: children are **not** null-sensitive (both normalise null/undefined).
  * - `===` / `!==` with a nullish literal on one side: the other operand **is** null-sensitive.
+ * - Arithmetic operators (`+`, `-`, `*`, …), assigned values, unary `-` / `+`, `typeof` and
+ *   template literals: operands are **always** null-sensitive. Targets of assignments and of
+ *   `++` / `--` are not, since they can't be wrapped.
+ * - Relational operators (`<`, `>=`, …): operands are null-sensitive, except in a context that
+ *   isn't when the other side is a number for which the comparison with 0 is false
+ *   (`@if (foo?.length > 0)`).
  * - All other binary operators: propagate the parent's null-sensitivity.
  * - `!` (prefix not): operand is **not** null-sensitive (uses truthiness).
  * - Ternary condition: **not** null-sensitive; branches inherit the parent's null-sensitivity.
@@ -417,10 +433,32 @@ class ExpressionMigrator extends RecursiveAstVisitor {
       const rightIsNullish = isNullishLiteralAST(ast.right);
       this.visit(ast.left, rightIsNullish);
       this.visit(ast.right, leftIsNullish);
+    } else if (RELATIONAL_OPERATORS.has(ast.operation)) {
+      // null is compared as 0 but undefined as NaN, which compares false to anything, so the
+      // result can change even when the parent only checks truthiness (`null < 1` is true,
+      // `undefined < 1` is false). In a context that isn't null-sensitive, the operand isn't
+      // either when the other side is a number for which the comparison with 0 is false as well
+      // (e.g. `@if (foo?.length > 0)`).
+      this.visit(
+        ast.left,
+        nullSensitive || comparisonWithNullMayBeTrue(ast.operation, ast.right, false),
+      );
+      this.visit(
+        ast.right,
+        nullSensitive || comparisonWithNullMayBeTrue(ast.operation, ast.left, true),
+      );
+    } else if (Binary.isAssignmentOperation(ast.operation)) {
+      // The assigned value is stored as is. The target can't be wrapped, and a safe read in its
+      // receiver doesn't end up in the stored value.
+      this.visit(ast.left, false);
+      this.visit(ast.right, true);
+    } else if (ARITHMETIC_OPERATORS.has(ast.operation)) {
+      // Arithmetic turns null into 0 (or 'null' for string concatenation) but undefined into NaN
+      // (or 'undefined').
+      this.visit(ast.left, true);
+      this.visit(ast.right, true);
     } else {
-      // All other binary operators (<, >, +, -, …): propagate the parent's null-sensitivity
-      // because null and undefined can produce different numeric results (null → 0,
-      // undefined → NaN for arithmetic/comparison).
+      // All other binary operators (`in`, `instanceof`): propagate the parent's null-sensitivity.
       this.visit(ast.left, nullSensitive);
       this.visit(ast.right, nullSensitive);
     }
@@ -433,6 +471,17 @@ class ExpressionMigrator extends RecursiveAstVisitor {
   override visitPrefixNot(ast: PrefixNot, _nullSensitive: boolean): any {
     // Logical negation uses truthiness — null and undefined are both falsy.
     this.visit(ast.expression, false);
+  }
+
+  override visitUnary(ast: Unary, _nullSensitive: boolean): any {
+    // Unary `-` and `+` coerce null to 0 but undefined to NaN. The target of `++` and `--` can't be
+    // wrapped, like the target of an assignment.
+    this.visit(ast.expr, !Unary.isUpdateOperation(ast.operator));
+  }
+
+  override visitTypeofExpression(ast: TypeofExpression, _nullSensitive: boolean): any {
+    // `typeof null` is 'object', while `typeof undefined` is 'undefined'.
+    this.visit(ast.expression, true);
   }
 
   // ---------------------------------------------------------------------------
@@ -472,8 +521,13 @@ class ExpressionMigrator extends RecursiveAstVisitor {
     this.visitAll(ast.expressions, false);
   }
 
+  override visitTemplateLiteral(ast: TemplateLiteral, _nullSensitive: boolean): any {
+    // Template literals stringify null as 'null' and undefined as 'undefined'.
+    this.visitAll(ast.expressions, true);
+  }
+
   // ---------------------------------------------------------------------------
-  // All other nodes (LiteralArray, LiteralMap, Unary, …) use the default
+  // All other nodes (LiteralArray, LiteralMap, …) use the default
   // RecursiveAstVisitor which propagates the current context to every child —
   // the correct "inherit parent null-sensitivity" fallback.
   // ---------------------------------------------------------------------------
@@ -506,6 +560,46 @@ class ExpressionMigrator extends RecursiveAstVisitor {
 // ---------------------------------------------------------------------------
 // Helper utilities
 // ---------------------------------------------------------------------------
+
+/**
+ * Returns whether `null <op> other` (or `other <op> null` when `nullOnRight` is true) may be true.
+ * null is compared as 0 and undefined as NaN, which compares false to anything, so both give the
+ * same result when this returns false. Only number literals are resolved.
+ */
+function comparisonWithNullMayBeTrue(op: string, other: AST, nullOnRight: boolean): boolean {
+  const value = getNumberLiteralValue(other);
+  if (value === null) {
+    return true;
+  }
+  const [lhs, rhs] = nullOnRight ? [value, 0] : [0, value];
+  switch (op) {
+    case '<':
+      return lhs < rhs;
+    case '>':
+      return lhs > rhs;
+    case '<=':
+      return lhs <= rhs;
+    case '>=':
+      return lhs >= rhs;
+    default:
+      return true;
+  }
+}
+
+/** Returns the value of a number literal such as `1`, `-1` or `(1)`, or `null` for other nodes. */
+function getNumberLiteralValue(ast: AST): number | null {
+  if (ast instanceof ASTWithSource) {
+    return getNumberLiteralValue(ast.ast);
+  }
+  if (ast instanceof ParenthesizedExpression) {
+    return getNumberLiteralValue(ast.expression);
+  }
+  if (ast instanceof Unary && (ast.operator === '-' || ast.operator === '+')) {
+    const value = getNumberLiteralValue(ast.expr);
+    return value !== null && ast.operator === '-' ? -value : value;
+  }
+  return ast instanceof LiteralPrimitive && typeof ast.value === 'number' ? ast.value : null;
+}
 
 /** Returns true if the AST node is a literal `null` or `undefined`. */
 function isNullishLiteralAST(ast: AST): boolean {
@@ -751,6 +845,10 @@ class TmplVisitor extends TmplAstRecursiveVisitor {
       for (const switchCase of switchCases) {
         this.migratableSwitchCases.add(switchCase);
       }
+    } else {
+      // Still visit the expression, so that null-sensitive sinks inside of it (e.g. numeric
+      // operators, function arguments or pipes) are migrated, like for `[ngSwitch]`.
+      block.expression.visit(this.exprMigrator, false);
     }
 
     super.visitSwitchBlock(block);
