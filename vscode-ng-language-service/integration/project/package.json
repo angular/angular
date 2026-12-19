@@ -1,0 +1,17 @@
+{
+  "name": "angular-ls-integration-test-project",
+  "private": true,
+  "dependencies": {
+    "@angular/common": "workspace:*",
+    "@angular/core": "workspace:*",
+    "rxjs": "7.8.2",
+    "tslib": "2.9.1"
+  },
+  "devDependencies": {
+    "@angular/cli": "22.4.0-next.1",
+    "@angular/build": "22.4.0-next.1",
+    "@angular/compiler": "workspace:*",
+    "@angular/compiler-cli": "workspace:*",
+    "typescript": "6.0.3"
+  }
+}

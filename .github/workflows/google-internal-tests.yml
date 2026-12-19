@@ -1,0 +1,22 @@
+name: Google Internal Tests Enforcement
+
+on:
+  # zizmor: ignore[dangerous-triggers] - {Trigger is safe as workflow does not checkout untrusted code}
+  pull_request_target:
+    types: [opened, reopened, synchronize]
+
+permissions: {}
+
+jobs:
+  trigger:
+    permissions:
+      pull-requests: read
+      statuses: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: angular/dev-infra/github-actions/google-internal-tests@e06a4b5d27accc1c6a1c73501d8585b17ddf9b52 # main
+        with:
+          run-tests-guide-url: http://go/angular-g3sync-start
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          sync-config: ./.ng-dev/google-sync-config.json

@@ -1,0 +1,283 @@
+@if (routerDebugApiSupport()) {
+  <div class="header">
+    <ng-filter
+      #filterCmp
+      (filter)="onSearch($event)"
+      (nextMatched)="navigateMatchedRoute('next')"
+      (prevMatched)="navigateMatchedRoute('prev')"
+      [matchesCount]="searchMatches().length"
+      [currentMatch]="currentSearchMatchIdx() + 1"
+      [hideMatchesCount]="settings.routerTreeView() === RouterTreeView.Table"
+      placeholder="Search routes"
+      [debounce]="250"
+    />
+    <div class="options">
+      @if (settings.routerTreeView() === RouterTreeView.Tree) {
+        <div class="show-full-path">
+          <input
+            id="show-full-path"
+            type="checkbox"
+            (change)="togglePathSettings()"
+            [checked]="showFullPath()"
+          />
+          <label for="show-full-path">Show full path</label>
+        </div>
+        <div class="ver-ruler"></div>
+      }
+      <select
+        class="ng-select size-mid view-selector"
+        (change)="onViewChange($event)"
+        title="Change view"
+      >
+        @for (entry of ROUTER_TREE_VIEWS | keyvalue; track entry.key) {
+          <option [value]="entry.key" [selected]="settings.routerTreeView() === entry.key">
+            {{ entry.value }}
+          </option>
+        }
+      </select>
+    </div>
+  </div>
+
+  <as-split unit="percent" direction="horizontal" [gutterSize]="9" class="visualization">
+    @if (settings.routerTreeView() === RouterTreeView.Tree) {
+      <aside class="legend" aria-hidden="true">
+        <ul>
+          <li class="active">Active route</li>
+        </ul>
+      </aside>
+    }
+    <as-split-area size="70">
+      <as-split unit="percent" direction="vertical" [gutterSize]="9">
+        <as-split-area size="100">
+          @switch (settings.routerTreeView()) {
+            @case (RouterTreeView.Tree) {
+              <ng-router-tree-viz
+                [routes]="routes()"
+                [currentMatchedRoute]="currentSearchMatch()"
+                [showFullPath]="showFullPath()"
+                (routeSelect)="selectedRouteId.set($event.id)"
+              />
+            }
+            @case (RouterTreeView.Table) {
+              <ng-router-table-viz
+                [routes]="routes()"
+                [searchMatches]="searchMatches()"
+                [isFilterActive]="filter().hasFilterText()"
+                [selectedRoute]="selectedRoute()"
+                (routeSelect)="selectedRouteId.set($event.id)"
+              />
+            }
+          }
+        </as-split-area>
+      </as-split>
+    </as-split-area>
+
+    @let route = selectedRoute();
+
+    @if (route) {
+      <as-split-area size="30" minSize="20">
+        <div class="side-pane">
+          <h2 class="router-title">Routes Details</h2>
+          <button ng-button btnType="icon" class="close-btn" (click)="selectedRouteId.set(null)">
+            <mat-icon>close</mat-icon>
+          </button>
+
+          <!-- TODO: Convert to a description list (<dl>) -->
+          <div class="scrollable-wrapper">
+            <dl class="ng-dl">
+              @if (!route.matcher) {
+                <div
+                  ng-route-details-row
+                  label="Path"
+                  dataKey="path"
+                  [data]="route"
+                  actionBtnType="navigate"
+                  [actionBtnTooltip]="'Navigate to ' + route.path"
+                  (actionBtnClick)="navigateRoute(route)"
+                ></div>
+              } @else {
+                <div
+                  ng-route-details-row
+                  label="Matcher"
+                  dataKey="matcher"
+                  [data]="route"
+                  actionBtnType="view-source"
+                  actionBtnTooltip="View source"
+                  (actionBtnClick)="viewFunctionSource(route.matcher, 'matcher')"
+                ></div>
+              }
+
+              @if (!route.redirectTo) {
+                <div
+                  ng-route-details-row
+                  label="Component"
+                  dataKey="component"
+                  [data]="route"
+                  actionBtnType="view-source"
+                  actionBtnTooltip="View source"
+                  [actionBtnDisabled]="!!route?.isLazy"
+                  (actionBtnClick)="viewComponentSource(route.component)"
+                ></div>
+              } @else {
+                <div
+                  ng-route-details-row
+                  label="Redirect to"
+                  dataKey="redirectTo"
+                  [data]="route"
+                  actionBtnType="view-source"
+                  actionBtnTooltip="View source"
+                  (actionBtnClick)="viewFunctionSource(route.redirectTo, 'redirectTo')"
+                ></div>
+              }
+
+              @if (route.pathMatch) {
+                <div
+                  ng-route-details-row
+                  label="Path Match"
+                  dataKey="pathMatch"
+                  [data]="route"
+                ></div>
+              }
+              @if (route.data) {
+                <div
+                  ng-route-details-row
+                  label="Data"
+                  [renderValueAsJson]="true"
+                  dataKey="data"
+                  [data]="route"
+                ></div>
+              }
+              @if (route.resolvers) {
+                <div
+                  ng-route-details-row
+                  label="Resolvers"
+                  [renderValueAsJson]="true"
+                  dataKey="resolvers"
+                  [data]="route"
+                  actionBtnType="view-source"
+                  (actionBtnClick)="viewSourceFromRouter($event, 'resolvers')"
+                ></div>
+              }
+
+              @if (route.canActivateGuards && route.canActivateGuards.length > 0) {
+                <div
+                  ng-route-details-row
+                  label="Can Activate Guards"
+                  type="list"
+                  dataKey="canActivateGuards"
+                  [data]="route"
+                  actionBtnType="view-source"
+                  actionBtnTooltip="View source"
+                  (actionBtnClick)="viewSourceFromRouter($event, 'canActivate')"
+                ></div>
+              }
+              @if (route.canActivateChildGuards && route.canActivateChildGuards.length > 0) {
+                <div
+                  ng-route-details-row
+                  label="Can Activate Child Guards"
+                  type="list"
+                  dataKey="canActivateChildGuards"
+                  [data]="route"
+                  (actionBtnClick)="viewSourceFromRouter($event, 'canActivateChild')"
+                ></div>
+              }
+              @if (route.canDeactivateGuards && route.canDeactivateGuards.length > 0) {
+                <div
+                  ng-route-details-row
+                  label="Can DeActivate Guards"
+                  type="list"
+                  dataKey="canDeactivateGuards"
+                  [data]="route"
+                  actionBtnType="view-source"
+                  actionBtnTooltip="View source"
+                  (actionBtnClick)="viewSourceFromRouter($event, 'canDeactivate')"
+                ></div>
+              }
+              @if (route.canMatchGuards && route.canMatchGuards.length > 0) {
+                <div
+                  ng-route-details-row
+                  label="Can Match Guards"
+                  type="list"
+                  dataKey="canMatchGuards"
+                  [data]="route"
+                  actionBtnType="view-source"
+                  actionBtnTooltip="View source"
+                  (actionBtnClick)="viewSourceFromRouter($event, 'canMatch')"
+                ></div>
+              }
+
+              @if (route.providers && route.providers.length > 0) {
+                <div
+                  ng-route-details-row
+                  label="Providers"
+                  type="list"
+                  dataKey="providers"
+                  [data]="route"
+                  actionBtnType="view-source"
+                  actionBtnTooltip="View source"
+                  (actionBtnClick)="viewSourceFromRouter($event, 'providers')"
+                ></div>
+              }
+              @if (route.title) {
+                <div
+                  ng-route-details-row
+                  label="Title"
+                  dataKey="title"
+                  [data]="route"
+                  actionBtnType="view-source"
+                  actionBtnTooltip="View source"
+                  (actionBtnClick)="viewFunctionSource(route.title, 'title')"
+                ></div>
+              }
+
+              @if (route.runGuardsAndResolvers) {
+                <div
+                  ng-route-details-row
+                  label="RunGuardsAndResolvers"
+                  dataKey="runGuardsAndResolvers"
+                  [data]="route"
+                  actionBtnTooltip="View source"
+                  [actionBtnType]="hasStaticOptionRunGuardsAndResolvers() ? 'none' : 'view-source'"
+                  (actionBtnClick)="
+                    viewFunctionSource(route.runGuardsAndResolvers, 'runGuardsAndResolvers')
+                  "
+                ></div>
+              }
+
+              <div
+                ng-route-details-row
+                label="Active"
+                type="flag"
+                dataKey="isActive"
+                [data]="route"
+              ></div>
+              <div
+                ng-route-details-row
+                label="Auxiliary"
+                type="flag"
+                dataKey="isAux"
+                [data]="route"
+              ></div>
+              <div
+                ng-route-details-row
+                label="Lazy"
+                type="flag"
+                dataKey="isLazy"
+                [data]="route"
+              ></div>
+            </dl>
+          </div>
+        </div>
+      </as-split-area>
+    }
+  </as-split>
+} @else {
+  <div class="unsupported-version">
+    <ng-angie type="sad" size="lg" />
+    <p>
+      Router tree visualization is available for Angular applications using the latest Angular
+      20.3.5 release and above. Please upgrade your application to Angular 20.3.5 or newer to use
+      this feature.
+    </p>
+  </div>
+}

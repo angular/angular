@@ -1,0 +1,47 @@
+@use '../../../../../../styles/typography';
+
+mat-toolbar {
+  @extend %body-medium-01;
+  padding: 0.45rem 0.625rem;
+  justify-content: space-between;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  height: auto;
+
+  .button-wrapper {
+    display: flex;
+    gap: 0.75rem;
+  }
+}
+
+button {
+  opacity: 0.5;
+  width: 18px;
+  height: 18px;
+
+  mat-icon {
+    width: inherit;
+    height: inherit;
+    font-size: 18px;
+  }
+
+  &:hover {
+    opacity: 0.75;
+  }
+
+  &:active {
+    opacity: 1;
+  }
+
+  &:disabled {
+    cursor: not-allowed;
+    opacity: 1;
+  }
+
+  &.selected {
+    opacity: 1;
+    outline: 1px solid var(--dynamic-blue-02);
+    background: var(--dynamic-blue-02);
+    border-radius: 50%;
+  }
+}

@@ -1,0 +1,35 @@
+<div title="{{ title }}">{{ text }}</div>
+
+<!-- Interpolation directly after the opening brace of a block -->
+@for (item of items; track item) {{{ item.value }}}
+
+@if (a) { @for (item of items; track item) {{{ item.value }}} } @else {{{ fallback }}}
+
+<!-- Interpolation in an attribute of an element inside a block -->
+@if (a) { <div title="{{ title }}">{{ text }}</div> }
+
+@switch (a) {
+  @case (1) { <div title="{{ title }}"></div> }
+  @default {{{ text }}}
+}
+
+<!-- Interpolation directly after the opening brace of an ICU case -->
+{count, plural, one {{{count}} item} other {{{count}} items}}
+
+{count, plural,
+  one
+  {{{count}} item}
+  other
+  {{{count}} items}
+}
+
+{gender, select,
+  male
+  {{count, plural, one {{{count}} man} other {{{count}} men}}}
+  other {{{name}}}
+}
+
+<!-- Interpolation in an attribute of an element inside an ICU case -->
+{count, plural, other {{{count}} <b title="{{ title }}">items</b>}}
+
+@if (a) { {count, plural, other {{{count}} <b title="{{ title }}">items</b>}} }

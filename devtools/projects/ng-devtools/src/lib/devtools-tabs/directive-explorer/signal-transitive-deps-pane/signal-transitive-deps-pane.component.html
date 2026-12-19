@@ -1,0 +1,32 @@
+<ng-signal-viz-pane-wrapper
+  [title]="paneTitle()"
+  [expanded]="expanded()"
+  (close)="close.emit()"
+  (expand)="expand.emit($event)"
+>
+  @let data = this.data();
+  @let graph = this.graph();
+
+  @if (data && graph) {
+    <ng-signals-visualizer
+      #visualizer
+      [graph]="graph"
+      [selectedNodeId]="selectedNodeId()"
+      [focusedSelectedNodeId]="data.signalNode.id"
+      (nodeClick)="onNodeClick($event)"
+      (clusterCollapse)="detailsVisible.set(false)"
+    />
+
+    @let node = selectedNode();
+    @if (node && detailsVisible()) {
+      <ng-signal-details
+        [node]="node"
+        [graph]="graph"
+        [availableActions]="{gotoSource: false}"
+        [transitiveDepsNode]="data.signalNode"
+        (expandCluster)="expandCluster($event)"
+        (close)="detailsVisible.set(false)"
+      />
+    }
+  }
+</ng-signal-viz-pane-wrapper>

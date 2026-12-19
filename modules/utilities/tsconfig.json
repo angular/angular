@@ -1,0 +1,11 @@
+{
+  "compilerOptions": {
+    "lib": ["es2020", "dom"],
+    "types": ["node"],
+    "module": "esnext",
+    "moduleResolution": "nodenext",
+    "declaration": true,
+    "isolatedDeclarations": true,
+    "sourceMap": true
+  }
+}

@@ -1,0 +1,137 @@
+load("@aspect_rules_js//js:defs.bzl", "js_library")
+load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//tools:defaults.bzl", "copy_to_bin")
+load(":ng_analyze_wasm.bzl", "ng_analyze_wasm")
+
+package(default_visibility = ["//visibility:public"])
+
+_NG_ANALYZE_SRCS = glob(
+    include = ["src/**/*.rs"],
+    exclude = [
+        "src/bin/**",
+        "src/main.rs",
+    ],
+)
+
+_NG_ANALYZE_CORE_DEPS = [
+    "@crates//:futures",
+    "@crates//:oxc_allocator",
+    "@crates//:oxc_ast",
+    "@crates//:oxc_ast_visit",
+    "@crates//:oxc_diagnostics",
+    "@crates//:oxc_parser",
+    "@crates//:oxc_semantic",
+    "@crates//:oxc_span",
+    "@crates//:oxc_syntax",
+    "@crates//:pathdiff",
+    "@crates//:self_cell",
+    "@crates//:serde",
+    "@crates//:serde_json",
+    "@crates//:tracing",
+]
+
+_NG_ANALYZE_DEFAULT_FS_DEPS = [
+    "@crates//:glob",
+    "@crates//:json-strip-comments",
+    "@crates//:oxc_resolver",
+]
+
+# The default WebAssembly build: includes `DefaultFsHost` and its JavaScript filesystem bridge.
+ng_analyze_wasm(
+    name = "ng_analyze_wasm",
+    srcs = _NG_ANALYZE_SRCS,
+    crate_features = ["default-fs-host"],
+    crate_name = "ng_analyze",
+    deps = _NG_ANALYZE_CORE_DEPS + _NG_ANALYZE_DEFAULT_FS_DEPS + [
+        "@crates//:js-sys",
+    ],
+)
+
+# The host-only WebAssembly build: every resolution and load goes through an `AnalyzerHost`.
+ng_analyze_wasm(
+    name = "ng_analyze_wasm_host_only",
+    srcs = _NG_ANALYZE_SRCS,
+    crate_name = "ng_analyze_host_only",
+    deps = _NG_ANALYZE_CORE_DEPS,
+)
+
+copy_to_bin(
+    name = "package_json",
+    srcs = ["package.json"],
+)
+
+js_library(
+    name = "wasm",
+    srcs = [
+        ":ng_analyze_wasm",
+        ":package_json",
+    ],
+)
+
+js_library(
+    name = "wasm_host_only",
+    srcs = [
+        ":ng_analyze_wasm_host_only",
+        ":package_json",
+    ],
+)
+
+rust_library(
+    name = "ng_analyze",
+    srcs = _NG_ANALYZE_SRCS,
+    crate_features = ["default-fs-host"],
+    edition = "2021",
+    deps = _NG_ANALYZE_CORE_DEPS + _NG_ANALYZE_DEFAULT_FS_DEPS + select({
+        "@platforms//cpu:wasm32": [
+            "@crates//:js-sys",
+            "@crates//:wasm-bindgen",
+        ],
+        "//conditions:default": [
+            "@crates//:tracing-subscriber",
+        ],
+    }),
+)
+
+rust_binary(
+    name = "ng_analyze_bin",
+    srcs = ["src/main.rs"],
+    edition = "2021",
+    deps = [
+        ":ng_analyze",
+        "@crates//:futures",
+        "@crates//:serde",
+        "@crates//:serde_json",
+    ],
+)
+
+rust_binary(
+    name = "gen_error_code_ts",
+    srcs = [
+        "src/bin/gen_error_code_ts.rs",
+        "src/types/error_code.rs",
+    ],
+    crate_root = "src/bin/gen_error_code_ts.rs",
+    edition = "2021",
+)
+
+genrule(
+    name = "generated_error_code_ts",
+    outs = ["generated_error_code.ts"],
+    cmd = "$(execpath :gen_error_code_ts) > $@",
+    tools = [":gen_error_code_ts"],
+)
+
+rust_test(
+    name = "test",
+    crate = ":ng_analyze",
+    crate_features = ["default-fs-host"],
+    deps = [
+        "@crates//:tempfile",
+    ],
+)
+
+# `main.rs` is excluded from `:ng_analyze`, so its tests need their own target.
+rust_test(
+    name = "bin_test",
+    crate = ":ng_analyze_bin",
+)

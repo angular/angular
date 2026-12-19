@@ -1,0 +1,28 @@
+load("//devtools/tools:defaults.bzl", "ng_project", "sass_binary")
+
+package(default_visibility = ["//devtools:__subpackages__"])
+
+sass_binary(
+    name = "signal-viz-pane-wrapper_styles",
+    src = "signal-viz-pane-wrapper.component.scss",
+    deps = [
+        "//devtools/projects/ng-devtools/src/lib/shared/signals-visualizer:signals-viz-styles",
+    ],
+)
+
+ng_project(
+    name = "signal-viz-pane-wrapper",
+    srcs = [
+        "signal-viz-pane-wrapper.component.ts",
+    ],
+    angular_assets = [
+        "signal-viz-pane-wrapper.component.html",
+        ":signal-viz-pane-wrapper_styles",
+    ],
+    deps = [
+        "//:node_modules/@angular/core",
+        "//:node_modules/@angular/material",
+        "//devtools/projects/ng-devtools/src/lib/shared/angie",
+        "//devtools/projects/ng-devtools/src/lib/shared/button",
+    ],
+)

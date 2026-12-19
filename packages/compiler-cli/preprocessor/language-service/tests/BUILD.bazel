@@ -1,0 +1,43 @@
+load("//tools:defaults.bzl", "copy_to_bin", "jasmine_test", "ts_project")
+
+ts_project(
+    name = "test_lib",
+    testonly = True,
+    srcs = glob(["*.ts"]),
+    visibility = ["//ngp-vscode-ng-language-service/tests:__pkg__"],
+    deps = [
+        "//:node_modules/@types/jasmine",
+        "//:node_modules/@types/node",
+        "//packages/compiler-cli/preprocessor/language-service",
+        "//packages/compiler-cli/preprocessor/language-service:node_modules/vscode-jsonrpc",
+        "//packages/compiler-cli/preprocessor/language-service:node_modules/vscode-languageserver",
+        "//packages/compiler-cli/preprocessor/language-service:node_modules/vscode-languageserver-textdocument",
+        "//packages/compiler-cli/preprocessor/language-service:node_modules/vscode-uri",
+        "//packages/compiler/preprocessor",
+        "//packages/compiler/preprocessor:analysis",
+        "//packages/compiler/preprocessor:preprocessing",
+    ],
+)
+
+copy_to_bin(
+    name = "mock_packages",
+    testonly = True,
+    srcs = glob(["test-workspace/mock_packages/**"]),
+    visibility = ["//ngp-vscode-ng-language-service/tests:__pkg__"],
+)
+
+jasmine_test(
+    name = "test",
+    timeout = "long",
+    data = [
+        ":test_lib",
+        # Provides the `tsgo` binary that backs the language service.
+        "//packages/compiler-cli/preprocessor/language-service:node_modules/@typescript/native-preview",
+        "//packages/compiler/preprocessor/ng-analyze:ng_analyze_wasm",
+        "//packages/compiler/preprocessor/ng-analyze:package_json",
+    ] + glob(["test-workspace/**"]),
+    # The specs drive an external `tsgo` process over LSP and some rely on fixed
+    # sleeps, so they can occasionally fail under heavy machine load.
+    flaky = True,
+    shard_count = 4,
+)

@@ -1,0 +1,15 @@
+load("//tools:defaults.bzl", "ts_project")
+
+package(default_visibility = ["//visibility:public"])
+
+ts_project(
+    name = "perf_lib",
+    testonly = True,
+    srcs = ["ng_template_outlet_context.perf-spec.ts"],
+    tsconfig = "//modules/benchmarks:tsconfig_e2e",
+    deps = [
+        "//modules:node_modules/@types/selenium-webdriver",
+        "//modules:node_modules/selenium-webdriver",
+        "//modules/utilities",
+    ],
+)

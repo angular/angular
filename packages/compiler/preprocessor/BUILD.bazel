@@ -1,0 +1,106 @@
+load("@bazel_lib//lib:write_source_files.bzl", "write_source_file")
+load("//tools:defaults.bzl", "js_binary", "npm_package", "ts_config", "ts_project")
+
+package(default_visibility = ["//visibility:public"])
+
+# `src/error_code.ts` is generated from the Rust source of truth in
+# `ng-analyze/src/types/error_code.rs`. It is updated together with the `ngtsc` copy by
+# `//packages/compiler-cli/src/ngtsc/diagnostics:sync_error_code`.
+write_source_file(
+    name = "sync_error_code",
+    in_file = "//packages/compiler/preprocessor/ng-analyze:generated_error_code.ts",
+    out_file = "src/error_code.ts",
+    suggested_update_target = "//packages/compiler-cli/src/ngtsc/diagnostics:sync_error_code",
+)
+
+ts_config(
+    name = "tsconfig",
+    src = "tsconfig.json",
+    deps = [
+        "//packages:tsconfig_build",
+    ],
+)
+
+_ANALYSIS_SRCS = [
+    "src/analyzer.ts",
+    "src/analyzer_wasm.ts",
+    "src/compiler_options.ts",
+    "src/error_code.ts",
+    "src/tracer.ts",
+    "src/types.ts",
+]
+
+_NODE_SRCS = [
+    "api.ts",
+    "main.ts",
+    "ngp.ts",
+    "src/analyzer_loader.ts",
+    "src/analyzer_napi.ts",
+    "src/analyzer_sidecar.ts",
+    "src/perf.ts",
+    "src/wasm_host_fs.ts",
+    "src/workspace.ts",
+]
+
+# Runtime-agnostic analysis adapter and shared contract (no `@angular/compiler`, `magic-string`,
+# `@types/node`, or bundled WASM runtime). Uses `//packages:tsconfig_build` (`types: []`) to keep
+# Node globals from leaking in.
+ts_project(
+    name = "analysis",
+    srcs = _ANALYSIS_SRCS,
+    tsconfig = "//packages:tsconfig_build",
+)
+
+# Runtime-agnostic preprocessing core (no `@types/node` or bundled WASM runtime). Uses
+# `//packages:tsconfig_build` (`types: []`) for the same reason as `:analysis`.
+ts_project(
+    name = "preprocessing",
+    srcs = glob(
+        include = [
+            "src/**/*.ts",
+        ],
+        exclude = _ANALYSIS_SRCS + _NODE_SRCS + [
+            "src/diagnostics.ts",
+        ],
+    ),
+    tsconfig = "//packages:tsconfig_build",
+    deps = [
+        ":analysis",
+        "//:node_modules/magic-string",
+        "//packages/compiler",
+    ],
+)
+
+# Node-backed entrypoint, CLI, and engine/transport adapters.
+ts_project(
+    name = "preprocessor",
+    srcs = _NODE_SRCS,
+    tsconfig = ":tsconfig",
+    deps = [
+        ":analysis",
+        ":preprocessing",
+        "//:node_modules/@types/node",
+        "//packages/compiler/preprocessor/ng-analyze:wasm",
+    ],
+)
+
+js_binary(
+    name = "main",
+    data = [
+        ":preprocessor",
+        "//packages/compiler/preprocessor/ng-analyze:ng_analyze_wasm",
+        "//packages/compiler/preprocessor/ng-analyze:package_json",
+    ],
+    entry_point = "main.js",
+)
+
+npm_package(
+    srcs = [
+        "package.json",
+        ":analysis",
+        ":preprocessing",
+        ":preprocessor",
+        "//packages/compiler/preprocessor/ng-analyze:wasm",
+    ],
+    package = "@angular/compiler/preprocessor",
+)

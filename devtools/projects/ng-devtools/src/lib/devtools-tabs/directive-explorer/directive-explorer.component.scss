@@ -1,0 +1,57 @@
+:host {
+  height: 100%;
+}
+
+.forest-breadcrumbs {
+  display: flex;
+  flex-direction: column;
+
+  .hydration,
+  ng-breadcrumbs {
+    border-top: 1px solid var(--color-separator);
+  }
+
+  .hydration {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.25rem 0.375rem;
+  }
+}
+
+.prop-split {
+  display: flex;
+  flex-direction: column;
+}
+
+.property-tab-wrapper {
+  flex: 1;
+  overflow: auto;
+  width: 100%;
+
+  .no-selected-element {
+    text-align: center;
+    padding: 1rem;
+  }
+}
+
+.signal-pane-cont {
+  position: relative;
+  height: 100%;
+  overflow: hidden;
+
+  &.expanded {
+    position: initial;
+  }
+
+  ng-signal-graph-pane,
+  ng-signal-transitive-deps-pane {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: var(--color-background);
+    z-index: 1;
+  }
+}

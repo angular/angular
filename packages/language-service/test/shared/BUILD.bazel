@@ -1,0 +1,37 @@
+load("//tools:defaults.bzl", "jasmine_test", "ts_project")
+
+ts_project(
+    name = "ast_test_lib",
+    testonly = True,
+    srcs = [
+        "ast_shared_spec.ts",
+    ],
+    deps = [
+        "//packages/compiler",
+        "//packages/language-service/src/shared:ast",
+    ],
+)
+
+ts_project(
+    name = "tcb_test_lib",
+    testonly = True,
+    srcs = [
+        "tcb_shared_spec.ts",
+    ],
+    deps = [
+        "//:node_modules/typescript",
+        "//packages/compiler",
+        "//packages/compiler-cli/private",
+        "//packages/language-service:private",
+        "//packages/language-service/src/shared:ast",
+        "//packages/language-service/src/shared:tcb",
+    ],
+)
+
+jasmine_test(
+    name = "test",
+    data = [
+        ":ast_test_lib",
+        ":tcb_test_lib",
+    ],
+)

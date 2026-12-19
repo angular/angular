@@ -1,0 +1,81 @@
+<as-split
+  unit="percent"
+  [ngResponsiveSplit]="tabSplitConfig"
+  direction="horizontal"
+  [gutterSize]="9"
+>
+  <as-split-area size="60">
+    <as-split
+      [ngResponsiveSplit]="forestSplitConfig"
+      (directionChange)="onResponsiveSplitDirChange($event)"
+      direction="vertical"
+      [gutterSize]="9"
+      unit="percent"
+    >
+      <as-split-area class="forest-breadcrumbs" [size]="forestSplitSize()">
+        <ng-directive-forest
+          (selectNode)="handleNodeSelection($event)"
+          (selectDomElement)="handleSelectDomElement($event)"
+          (setParents)="handleSetParents($event)"
+          (highlightComponent)="highlightComponent($event)"
+          (removeComponentHighlight)="removeComponentHighlight()"
+          (toggleInspector)="toggleInspector.emit()"
+          [forest]="forest()"
+          [currentSelectedElement]="currentSelectedElement()!"
+          [showCommentNodes]="showCommentNodes()"
+          [cdData]="cdData() ?? undefined"
+        />
+        @if (parents()) {
+          <ng-breadcrumbs
+            (mouseLeaveNode)="unhighlight()"
+            (mouseOverNode)="highlight($event)"
+            (handleSelect)="handleSelect($event)"
+            [parents]="parents()!"
+          />
+        }
+      </as-split-area>
+      @if (signalPaneOpen()) {
+        <as-split-area [size]="signalGraphSplitSize()">
+          <div class="signal-pane-cont" [class.expanded]="signalPaneContExpanded()">
+            <!-- Note: Order matters. Signal panes are stacked on top of each other (position: absolute) -->
+            @if (signalGraphPaneOpen() && signalGraph.element()) {
+              <ng-signal-graph-pane
+                [externallySelectedNodeId]="externallySelectedSignalNodeId()"
+                [expanded]="signalPaneContExpanded()"
+                [elementName]="currentSelectedElement()?.tagName"
+                (showTransitiveDeps)="showSignalTransitiveDeps($event)"
+                (close)="signalGraphPaneOpen.set(false)"
+                (expand)="signalPaneContExpanded.set($event)"
+              />
+            }
+            @if (signalTransitiveDepsPaneOpen()) {
+              <ng-signal-transitive-deps-pane
+                [expanded]="signalPaneContExpanded()"
+                [data]="signalTransitiveDepsData()"
+                (close)="
+                  signalTransitiveDepsPaneOpen.set(false); signalTransitiveDepsData.set(null)
+                "
+                (expand)="signalPaneContExpanded.set($event)"
+              />
+            }
+          </div>
+        </as-split-area>
+      }
+    </as-split>
+  </as-split-area>
+  <as-split-area size="40" minSize="25" class="prop-split">
+    <div class="property-tab-wrapper">
+      @if (currentSelectedElement(); as currentSelectedElement) {
+        <ng-property-pane
+          [currentSelectedElement]="currentSelectedElement"
+          (showSignalGraph)="showSignalGraph($event)"
+          (showSignalTransitiveDeps)="showSignalTransitiveDeps($event)"
+          (inspect)="inspect($event)"
+          (viewSource)="viewSource($event)"
+        />
+      } @else {
+        <p class="no-selected-element">No selected element</p>
+      }
+    </div>
+  </as-split-area>
+</as-split>

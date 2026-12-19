@@ -1,0 +1,36 @@
+<ng-signal-viz-pane-wrapper
+  [title]="paneTitle()"
+  [expanded]="expanded()"
+  [empty]="empty()"
+  (close)="close.emit()"
+  (expand)="expand.emit($event)"
+>
+  <ng-signals-visualizer
+    #visualizer
+    [graph]="signalGraph.graph()"
+    [selectedNodeId]="selectedNodeId()"
+    [focusedSelectedNodeId]="externallySelectedNodeId()?.id ?? null"
+    [element]="signalGraph.element()"
+    (nodeClick)="onNodeClick($event)"
+    (clusterCollapse)="detailsVisible.set(false)"
+    (searchedNodeFound)="detailsVisible.set(false)"
+  />
+
+  @let node = selectedNode();
+  @if (node && detailsVisible()) {
+    <ng-signal-details
+      [node]="node"
+      [graph]="signalGraph.graph()!"
+      [element]="signalGraph.element()!"
+      [hasBreakpoint]="hasBreakpoint(node)"
+      [availableActions]="sigDetailsAvailableActions()"
+      (gotoSource)="gotoSource($event)"
+      (setBreakpoint)="setBreakpoint($event)"
+      (removeBreakpoint)="removeBreakpoint($event)"
+      (expandCluster)="expandCluster($event)"
+      (highlightDeps)="highlightDeps($event)"
+      (showTransitiveDeps)="showTransitiveDeps.emit($event)"
+      (close)="detailsVisible.set(false)"
+    />
+  }
+</ng-signal-viz-pane-wrapper>

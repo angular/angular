@@ -1,0 +1,36 @@
+load("//tools:defaults.bzl", "jasmine_test", "ts_project")
+
+ts_project(
+    name = "test_lib",
+    testonly = True,
+    srcs = ["declaration_only_emit_spec.ts"],
+    deps = [
+        "//packages/compiler-cli/src/ngtsc/file_system",
+        "//packages/compiler-cli/test/compliance/test_helpers",
+    ],
+)
+
+jasmine_test(
+    name = "declaration-only",
+    data = [
+        ":test_lib",
+        "//packages/compiler-cli/test/compliance/test_cases",
+        "//packages/core:npm_package",
+    ],
+    shard_count = 4,
+)
+
+jasmine_test(
+    name = "declaration-only_ngp",
+    data = [
+        ":test_lib",
+        "//packages/compiler-cli/test/compliance/test_cases",
+        "//packages/compiler/preprocessor/ng-analyze:wasm",
+        "//packages/core:npm_package",
+    ],
+    env = {
+        "NG_COMPILER_BACKEND": "ngp",
+        "NGP_SKIP_KNOWN_FAILURES": "1",
+    },
+    shard_count = 4,
+)
