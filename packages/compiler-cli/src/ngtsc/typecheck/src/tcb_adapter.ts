@@ -126,7 +126,17 @@ export function adaptTypeCheckBlockMetadata(
     if (dirCache.has(dir)) return dirCache.get(dir)!;
 
     const dirRef = extractRef(dir.ref as Reference<ClassDeclaration>);
-    if (dir.isGeneric && dir.unfilteredInputs && !env.hasTypeCtorInputs(dirRef.key)) {
+    const needsInlineTypeCtor = requiresInlineTypeCtor(
+      dir.ref.node as ClassDeclaration<ts.ClassDeclaration>,
+      reflector,
+      canReferenceType,
+    );
+    if (
+      dir.isGeneric &&
+      dir.unfilteredInputs &&
+      !needsInlineTypeCtor &&
+      !env.hasTypeCtorInputs(dirRef.key)
+    ) {
       env.registerTypeCtorInputs(dirRef.key, convertInputs(dir.unfilteredInputs));
     }
 
@@ -156,11 +166,7 @@ export function adaptTypeCheckBlockMetadata(
 
       ref: dirRef,
       isGeneric: dir.isGeneric,
-      requiresInlineTypeCtor: requiresInlineTypeCtor(
-        dir.ref.node as ClassDeclaration<ts.ClassDeclaration>,
-        reflector,
-        canReferenceType,
-      ),
+      requiresInlineTypeCtor: needsInlineTypeCtor,
       ...adaptGenerics(
         dir.ref.node as ClassDeclaration<ts.ClassDeclaration>,
         env,
