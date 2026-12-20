@@ -250,6 +250,33 @@ describe('NgStyle migration', () => {
 
       expect(content).toContain(`<div [style]="{ 'color': 'blue', 'font-weight': 'bold' }">`);
     });
+
+    it('should migrate multi-keys literals with units to individual style bindings', async () => {
+      writeFile(
+        '/app.component.ts',
+        `
+        import {Component} from '@angular/core';
+        import {NgStyle} from '@angular/common';
+        @Component({
+        imports: [NgStyle],
+        template: \`
+          <div [ngStyle]="{ 'width.px': width, 'font-size.em': 2, color: 'red' }"></div>
+        \` })
+        export class Cmp {
+          width = 10;
+        }
+      `,
+      );
+
+      await runMigration();
+
+      const content = tree.readContent('/app.component.ts');
+
+      expect(content).toContain(
+        `<div [style.width.px]="width" [style.font-size.em]="2" [style.color]="'red'"></div>`,
+      );
+      expect(content).not.toContain('NgStyle');
+    });
   });
 
   describe('Import array management', () => {

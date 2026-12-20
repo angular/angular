@@ -310,6 +310,13 @@ class NgStyleCollector extends RecursiveVisitor {
             // Normal single condition: use [style.styleName]="condition"
             replacement = `[style.${key}]="${value}"`;
           }
+        } else if (staticMatch.some(({key}) => key.includes('.'))) {
+          // Unlike `NgStyle`, `[style]` doesn't support keys with a unit (e.g. `width.px`) and
+          // would drop those styles, so each style gets a binding of its own instead.
+          replacement = staticMatch
+            .filter(({key}) => key !== '')
+            .map(({key, value}) => `[style.${key}]="${value}"`)
+            .join(' ');
         } else {
           replacement = `[style]="${expr}"`;
         }
