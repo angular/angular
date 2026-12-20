@@ -25,9 +25,18 @@ const inNotificationPhase: [boolean] = [false];
 export type Version = number & {__brand: 'Version'};
 
 /**
- * Global epoch counter. Incremented whenever a source signal is set.
+ * Global epoch counter. Incremented whenever a source signal is set and has observers.
  */
 let epoch: Version = 1 as Version;
+
+/**
+ * Producers that have been observed by a non-live consumer.
+ *
+ * Non-live consumers aren't tracked in a producer's `consumers` list, so they rely on the global
+ * epoch to detect changes. A producer must increment the epoch if it has ever been observed by a
+ * non-live consumer.
+ */
+const nonLiveProducers = new WeakSet<ReactiveNode>();
 
 export type ReactiveHookFn = (node: ReactiveNode) => void;
 
@@ -296,6 +305,8 @@ export function producerAccessed(node: ReactiveNode): void {
 
   if (isLive) {
     producerAddLiveConsumer(node, newLink);
+  } else {
+    nonLiveProducers.add(node);
   }
 }
 
@@ -306,6 +317,14 @@ export function producerAccessed(node: ReactiveNode): void {
  */
 export function producerIncrementEpoch(): void {
   epoch++;
+}
+
+/**
+ * Whether a write to this producer needs to increment the global epoch so non-live consumers can
+ * detect the change.
+ */
+export function producerHasObservers(node: ReactiveNode): boolean {
+  return node.consumers !== undefined || nonLiveProducers.has(node);
 }
 
 /**
@@ -567,6 +586,9 @@ function producerRemoveLiveConsumerLink(link: ReactiveLink): ReactiveLink | unde
     if (!consumerIsLive(producer)) {
       let producerLink = producer.producers;
       while (producerLink !== undefined) {
+        // The producer just lost its live status, but it remains a non-live consumer of its own
+        // producers. Mark them so writes to them still increment the global epoch.
+        nonLiveProducers.add(producerLink.producer);
         producerLink = producerRemoveLiveConsumerLink(producerLink);
       }
     }

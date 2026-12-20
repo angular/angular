@@ -10,6 +10,7 @@ import {defaultEquals, ValueEqualityFn} from './equality';
 import {throwInvalidWriteToSignalError} from './errors';
 import {
   producerAccessed,
+  producerHasObservers,
   producerIncrementEpoch,
   producerNotifyConsumers,
   producerUpdatesAllowed,
@@ -119,7 +120,9 @@ export const SIGNAL_NODE: SignalNode<unknown> = /* @__PURE__ */ (() => {
 
 function signalValueChanged<T>(node: SignalNode<T>): void {
   node.version++;
-  producerIncrementEpoch();
+  if (producerHasObservers(node)) {
+    producerIncrementEpoch();
+  }
   producerNotifyConsumers(node);
   postSignalSetFn?.(node);
 }

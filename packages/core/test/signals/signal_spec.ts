@@ -8,6 +8,7 @@
 
 import {computed, signal} from '../../src/core';
 import {
+  createWatch,
   ReactiveHookFn,
   ReactiveNode,
   setPostProducerCreatedFn,
@@ -146,6 +147,9 @@ describe('signals', () => {
   describe('optimizations', () => {
     it('should not repeatedly poll status of a non-live node if no signals have changed', () => {
       const unrelated = signal(0);
+      // Ensure that setting `unrelated` still increments the global epoch.
+      const unrelatedComputed = computed(() => unrelated());
+      expect(unrelatedComputed()).toBe(0);
       const source = signal(1);
       let computations = 0;
       const derived = computed(() => {
@@ -173,6 +177,71 @@ describe('signals', () => {
 
       expect(derived()).toBe(2);
       expect(computations).toBe(2);
+    });
+
+    it('should not poll a clean non-live computed when an unobserved signal is set', () => {
+      const unrelated = signal(0);
+      const deps = Array.from({length: 100}, (_, i) => signal(i));
+
+      // Instrument dependency version reads, which only happen when the computed polls its
+      // producer links for changes.
+      let versionReads = 0;
+      for (const dep of deps) {
+        const node = dep[SIGNAL] as ReactiveNode;
+        let version = node.version;
+        Object.defineProperty(node, 'version', {
+          configurable: true,
+          get: () => {
+            versionReads++;
+            return version;
+          },
+          set: (value: typeof version) => {
+            version = value;
+          },
+        });
+      }
+
+      let computations = 0;
+      const derived = computed(() => {
+        computations++;
+        return deps.reduce((total, dep) => total + dep(), 0);
+      });
+
+      expect(derived()).toBe(4950);
+      expect(computations).toBe(1);
+      versionReads = 0;
+
+      unrelated.set(1);
+
+      expect(derived()).toBe(4950);
+      expect(computations).toBe(1);
+      expect(versionReads).toBe(0);
+    });
+
+    it('should preserve freshness when a computed loses its last live consumer', () => {
+      const trigger = signal(false);
+      const a = signal(1);
+      const b = signal(2);
+      const derived = computed(() => {
+        return trigger() ? a() + b() : a();
+      });
+
+      const watch = createWatch(
+        () => {
+          derived();
+        },
+        () => {},
+        false,
+      );
+      watch.run();
+
+      trigger.set(true);
+      watch.run();
+      expect(derived()).toBe(3);
+
+      watch.destroy();
+      b.set(20);
+      expect(derived()).toBe(21);
     });
   });
 
