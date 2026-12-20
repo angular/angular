@@ -6350,6 +6350,59 @@ suppress
           const messages = env.driveDiagnostics().map((d) => d.messageText);
           expect(messages).toEqual([expectedError]);
         });
+
+        it('should infer the type across files when the host exposing fewer inputs comes first', () => {
+          env.write(
+            'items.ts',
+            `
+            import {Component, Directive, input, output} from '@angular/core';
+
+            @Directive()
+            export class Items<T> {
+              readonly items = input<T[]>();
+              readonly selected = input<T>();
+              readonly picked = output<T>();
+            }
+
+            @Component({
+              selector: 'output-only',
+              template: '',
+              hostDirectives: [{directive: Items, outputs: ['picked']}],
+            })
+            export class OutputOnly {}
+
+            @Component({
+              selector: 'with-items',
+              template: '',
+              hostDirectives: [{directive: Items, inputs: ['items'], outputs: ['picked']}],
+            })
+            export class WithItems {}
+          `,
+          );
+
+          env.write(
+            'test.ts',
+            `
+            import {Component} from '@angular/core';
+            import {OutputOnly, WithItems} from './items';
+
+            @Component({
+              template: \`${outputOnly + withItems}\`,
+              imports: [OutputOnly, WithItems],
+            })
+            export class App {
+              users: {name: string}[] = [];
+              noop() {}
+              takesString(value: string) {}
+            }
+          `,
+          );
+
+          const messages = env.driveDiagnostics().map((d) => d.messageText);
+          expect(messages).toEqual([
+            `Argument of type '{ name: string; }' is not assignable to parameter of type 'string'.`,
+          ]);
+        });
       });
     });
 
