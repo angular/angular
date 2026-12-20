@@ -6505,13 +6505,13 @@ Blog post: https://blog.angular.dev/meet-angular-v19-7b29dfd05b84
 - This change allows `Route.redirectTo` to be a function
   in addition to the previous string. Code which expects `redirectTo` to
   only be a string on `Route` objects will need to be adjusted.
-- When a a guard returns a `UrlTree` as a redirect, the
+- When a guard returns a `UrlTree` as a redirect, the
   redirecting navigation will now use `replaceUrl` if the initial
   navigation was also using the `replaceUrl` option. If this is not
   desirable, the redirect can configure new `NavigationBehaviorOptions` by
   returning a `RedirectCommand` with the desired options instead of `UrlTree`.
 - Providers available to the routed components always
-  come from the injector heirarchy of the routes and never inherit from
+  come from the injector hierarchy of the routes and never inherit from
   the `RouterOutlet`. This means that providers available only to the
   component that defines the `RouterOutlet` will no longer be available to
   route components in any circumstances. This was already the case
