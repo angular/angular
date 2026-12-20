@@ -3102,7 +3102,7 @@ No user facing changes in this release
 
 # 21.0.0 (2025-11-19)
 
-[Blog post "Announcing Angular v21"](http://goo.gle/angular-v21-blog).
+[Blog post "Announcing Angular v21"](https://goo.gle/angular-v21-blog).
 
 ## Breaking Changes
 
