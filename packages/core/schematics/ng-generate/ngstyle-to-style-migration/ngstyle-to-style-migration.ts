@@ -22,6 +22,7 @@ import {
   migrateNgStyleBindings,
   calculateImportReplacements,
   createNgStyleImportsArrayRemoval,
+  isNgStyleReferencedOutsideOfComponents,
 } from './util';
 import {AbsoluteFsPath} from '@angular/compiler-cli';
 import {NgComponentTemplateVisitor} from '../../utils/ng_component_template';
@@ -35,6 +36,7 @@ export interface NgStyleMigrationData {
 
 /** Result of migrating a single class declaration. */
 interface ClassMigrationResult {
+  node: ts.ClassDeclaration;
   replacements: Replacement[];
   replacementCount: number;
   /** Whether every `NgStyle` usage in this class's template(s) was migrated. */
@@ -117,21 +119,7 @@ export class NgStyleMigration extends TsurgeFunnelMigration<
       canRemoveCommonModule = canRemoveCommonModule && result.canRemoveCommonModule;
     }
 
-    // Handle the `@Component({ imports: [...] })` array. `NgStyle` can only be dropped from it
-    // once none of the component's bindings need it anymore.
-    if (replacements.length > 0 && canRemoveNgStyle) {
-      const importsRemoval = createNgStyleImportsArrayRemoval(
-        node,
-        file,
-        typeChecker,
-        canRemoveCommonModule,
-      );
-      if (importsRemoval) {
-        replacements.push(importsRemoval);
-      }
-    }
-
-    return {replacements, replacementCount, canRemoveNgStyle, canRemoveCommonModule};
+    return {node, replacements, replacementCount, canRemoveNgStyle, canRemoveCommonModule};
   }
 
   override async analyze(info: ProgramInfo): Promise<Serializable<NgStyleCompilationUnitData>> {
@@ -160,22 +148,50 @@ export class NgStyleMigration extends TsurgeFunnelMigration<
         }
       });
 
-      for (const {replacements, replacementCount} of classResults) {
-        if (replacements.length > 0) {
-          ngStyleReplacements.push({file, replacementCount, replacements});
-        }
-      }
+      const hasMigratedBindings = classResults.some((result) => result.replacements.length > 0);
 
       // The top-level `NgStyle` and `CommonModule` imports are shared by all the classes declared
       // in the file, so they can only be removed if something was migrated and none of the classes
       // still needs them.
-      if (classResults.some((result) => result.replacements.length > 0)) {
-        if (classResults.every((result) => result.canRemoveNgStyle)) {
-          filesWithNgStyleDeclarations.add(sf);
+      const removeNgStyleImport =
+        hasMigratedBindings &&
+        classResults.every((result) => result.canRemoveNgStyle) &&
+        !isNgStyleReferencedOutsideOfComponents(
+          sf,
+          classResults.map((result) => result.node),
+        );
+
+      for (const result of classResults) {
+        const replacements = [...result.replacements];
+
+        // Handle the `@Component({ imports: [...] })` array. A component that doesn't need `NgStyle`
+        // anymore drops it once its bindings were migrated, or when the file stops importing it.
+        if (result.canRemoveNgStyle && (replacements.length > 0 || removeNgStyleImport)) {
+          const importsRemoval = createNgStyleImportsArrayRemoval(
+            result.node,
+            file,
+            typeChecker,
+            result.canRemoveCommonModule,
+          );
+          if (importsRemoval) {
+            replacements.push(importsRemoval);
+          }
         }
-        if (classResults.every((result) => result.canRemoveCommonModule)) {
-          filesToRemoveCommonModule.add(file.id);
+
+        if (replacements.length > 0) {
+          ngStyleReplacements.push({
+            file,
+            replacementCount: result.replacementCount,
+            replacements,
+          });
         }
+      }
+
+      if (removeNgStyleImport) {
+        filesWithNgStyleDeclarations.add(sf);
+      }
+      if (hasMigratedBindings && classResults.every((result) => result.canRemoveCommonModule)) {
+        filesToRemoveCommonModule.add(file.id);
       }
     }
 

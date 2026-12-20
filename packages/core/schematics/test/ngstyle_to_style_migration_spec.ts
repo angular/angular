@@ -553,6 +553,98 @@ describe('NgStyle migration', () => {
       // Only the component that no longer uses `NgStyle` drops it from its `imports`.
       expect(content.match(/imports: \[NgStyle\]/g)?.length).toBe(1);
     });
+
+    it('should drop the NgStyle import from all components of a file once it is not needed anymore', async () => {
+      writeFile(
+        '/app.component.ts',
+        `
+        import {Component} from '@angular/core';
+        import {NgStyle} from '@angular/common';
+
+        @Component({
+          selector: 'migrated',
+          imports: [NgStyle],
+          template: \`<div [ngStyle]="{'background': 'red'}"></div>\`,
+        })
+        export class Migrated {}
+
+        @Component({
+          selector: 'unused',
+          imports: [NgStyle],
+          template: \`<div></div>\`,
+        })
+        export class Unused {}
+      `,
+      );
+
+      await runMigration();
+
+      const content = tree.readContent('/app.component.ts');
+
+      expect(content).toContain(`template: \`<div [style.background]="'red'"></div>\`,`);
+      expect(content).toContain('template: `<div></div>`,');
+      expect(content).not.toContain('NgStyle');
+    });
+
+    it('should keep the NgStyle import if it is referenced outside of a component', async () => {
+      writeFile(
+        '/app.component.ts',
+        `
+        import {Component, NgModule} from '@angular/core';
+        import {NgStyle} from '@angular/common';
+
+        @Component({
+          imports: [NgStyle],
+          template: \`<div [ngStyle]="{'background': 'red'}"></div>\`,
+        })
+        export class Cmp {}
+
+        @NgModule({exports: [NgStyle]})
+        export class SharedModule {}
+      `,
+      );
+
+      await runMigration();
+
+      const content = tree.readContent('/app.component.ts');
+
+      expect(content).toContain(`template: \`<div [style.background]="'red'"></div>\`,`);
+      expect(content).not.toContain('imports: [NgStyle]');
+      expect(content).toContain('@NgModule({exports: [NgStyle]})');
+      expect(content).toContain("import {NgStyle} from '@angular/common';");
+    });
+
+    it('should keep the NgStyle import used by a component whose template cannot be parsed', async () => {
+      writeFile(
+        '/app.component.ts',
+        `
+        import {Component} from '@angular/core';
+        import {NgStyle} from '@angular/common';
+
+        @Component({
+          selector: 'migrated',
+          imports: [NgStyle],
+          template: \`<div [ngStyle]="{'background': 'red'}"></div>\`,
+        })
+        export class Migrated {}
+
+        @Component({
+          selector: 'invalid',
+          imports: [NgStyle],
+          template: \`<div [ngStyle]="customObject"></span>\`,
+        })
+        export class Invalid {}
+      `,
+      );
+
+      await runMigration();
+
+      const content = tree.readContent('/app.component.ts');
+
+      expect(content).toContain(`template: \`<div [style.background]="'red'"></div>\`,`);
+      expect(content).toContain("import {NgStyle} from '@angular/common';");
+      expect(content.match(/imports: \[NgStyle\]/g)?.length).toBe(1);
+    });
   });
 });
 

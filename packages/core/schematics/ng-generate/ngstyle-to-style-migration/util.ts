@@ -44,7 +44,8 @@ export function migrateNgStyleBindings(
       migrated: template,
       changed: false,
       replacementCount: 0,
-      canRemoveNgStyle: true,
+      // A template that can't be parsed may still use `NgStyle`.
+      canRemoveNgStyle: parsed.tree !== undefined,
       canRemoveCommonModule: false,
     };
   }
@@ -189,6 +190,51 @@ function getPropertyRemovalRange(property: ts.ObjectLiteralElementLike): {
   }
 
   return {start: properties[propertyIndex - 1].getEnd(), end: property.getEnd()};
+}
+
+/**
+ * Whether `NgStyle` is referenced in a file anywhere other than in its import statement and in
+ * the `imports` array of one of the given components, e.g. by an `NgModule`.
+ */
+export function isNgStyleReferencedOutsideOfComponents(
+  sourceFile: ts.SourceFile,
+  components: ts.ClassDeclaration[],
+): boolean {
+  const visit = (node: ts.Node): boolean => {
+    if (ts.isImportDeclaration(node)) {
+      return false;
+    }
+    if (ts.isIdentifier(node) && node.text === ngStyleStr) {
+      return !isInComponentImportsArray(node, components);
+    }
+    return ts.forEachChild(node, visit) ?? false;
+  };
+
+  return visit(sourceFile);
+}
+
+/** Whether an identifier is an element of the `imports` array of one of the given components. */
+function isInComponentImportsArray(
+  node: ts.Identifier,
+  components: ts.ClassDeclaration[],
+): boolean {
+  const array = node.parent;
+  const property = array?.parent;
+  const metadata = property?.parent;
+  const call = metadata?.parent;
+  const decorator = call?.parent;
+
+  return (
+    ts.isArrayLiteralExpression(array) &&
+    ts.isPropertyAssignment(property) &&
+    property.initializer === array &&
+    ts.isIdentifier(property.name) &&
+    property.name.text === 'imports' &&
+    ts.isObjectLiteralExpression(metadata) &&
+    ts.isCallExpression(call) &&
+    ts.isDecorator(decorator) &&
+    components.includes(decorator.parent as ts.ClassDeclaration)
+  );
 }
 
 export function calculateImportReplacements(
