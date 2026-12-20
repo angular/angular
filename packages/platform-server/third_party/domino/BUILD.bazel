@@ -11,13 +11,12 @@ rollup.rollup(
     ],
     outs = [
         "bundled-domino.mjs",
-        "bundled-domino.mjs.map",
     ],
     args = [
         "--format=esm",
         "--plugin=@rollup/plugin-commonjs",
         "--input=node_modules/domino/lib/index.js",
-        "--sourcemap=true",
+        "--no-sourcemap",
         "--file=packages/platform-server/third_party/domino/bundled-domino.mjs",
     ],
     progress_message = "Bundling domino",
