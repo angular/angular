@@ -1,0 +1,17 @@
+load("//tools:defaults.bzl", "ts_project", "tsec_test")
+
+package(default_visibility = ["//visibility:public"])
+
+ts_project(
+    name = "preprocessing",
+    srcs = glob(["*.ts"]),
+    deps = [
+        "//packages/compiler/preprocessor:preprocessing",
+    ],
+)
+
+tsec_test(
+    name = "tsec_test",
+    target = ":preprocessing",
+    tsconfig = "//packages:tsconfig_build",
+)

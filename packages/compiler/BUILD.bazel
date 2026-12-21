@@ -22,6 +22,21 @@ ng_package(
     srcs = [
         "package.json",
     ],
+    externals = [
+        "magic-string",
+        "node:module",
+    ],
+    # The preprocessor entry points and the WebAssembly binary they load are left out of `:pkg`.
+    # `:pkg` is the `@angular/compiler` that `ngc` runs with in every `ng_project`. It does not
+    # use them, and with them every `ng_project` would depend on the Rust build and be rebuilt
+    # whenever the preprocessor changes.
+    npm_package_only_deps = [
+        "//packages/compiler/analysis",
+        "//packages/compiler/preprocessing",
+    ],
+    npm_package_only_nested_packages = [
+        "//packages/compiler/wasm",
+    ],
     package = "@angular/compiler",
     side_effect_entry_points = [
         "@angular/compiler",

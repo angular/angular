@@ -5,6 +5,8 @@
     "packages/*",
     "packages/bazel/**",
     "packages/compiler-cli/linker/**",
+    "packages/compiler/analysis/**",
+    "packages/compiler/preprocessing/**",
     "packages/compiler/preprocessor/**",
     "packages/compiler-cli/preprocessor/**",
     "packages/compiler-cli/src/ngtsc/sourcemaps/**",
