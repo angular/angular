@@ -175,6 +175,9 @@ export function provideProtractorTestingSupport(options?: {
 }): Provider[];
 
 // @public
+export function provideShadowRootOnlyStyles(): EnvironmentProviders;
+
+// @public
 export const REMOVE_STYLES_ON_COMPONENT_DESTROY: InjectionToken<boolean>;
 
 // @public
