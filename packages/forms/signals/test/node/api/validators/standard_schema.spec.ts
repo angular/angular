@@ -9,7 +9,14 @@
 import {ApplicationRef, computed, Injector, linkedSignal, signal} from '@angular/core';
 import {TestBed} from '@angular/core/testing';
 import * as z from 'zod';
-import {form, schema, validateHttp, validateStandardSchema} from '../../../../public_api';
+import {
+  disabled,
+  form,
+  hidden,
+  schema,
+  validateHttp,
+  validateStandardSchema,
+} from '../../../../public_api';
 
 interface Flight {
   id: number;
@@ -208,6 +215,319 @@ describe('standard schema integration', () => {
     );
 
     expect(f.age().errors()[0].message).toBe('Age must be non-negative');
+  });
+
+  it('should report an issue with an unknown path on the validated field', () => {
+    const model = signal({name: ''});
+    const f = form(
+      model,
+      (p) => {
+        validateStandardSchema(
+          p,
+          z.object({name: z.string()}).superRefine((_, ctx) => {
+            ctx.addIssue({code: 'custom', message: 'Wrong.', path: ['ghost']});
+          }),
+        );
+      },
+      {
+        injector: TestBed.inject(Injector),
+      },
+    );
+
+    expect(f().errors()).toEqual([
+      jasmine.objectContaining({kind: 'standardSchema', message: 'Wrong.', fieldTree: f}),
+    ]);
+  });
+
+  it('should report an issue whose path runs through an unknown key on the validated field', () => {
+    const model = signal({name: ''});
+    const f = form(
+      model,
+      (p) => {
+        validateStandardSchema(
+          p,
+          z.object({name: z.string()}).superRefine((_, ctx) => {
+            ctx.addIssue({code: 'custom', message: 'Wrong.', path: ['ghost', 'name']});
+          }),
+        );
+      },
+      {
+        injector: TestBed.inject(Injector),
+      },
+    );
+
+    expect(f().errors()).toEqual([
+      jasmine.objectContaining({kind: 'standardSchema', message: 'Wrong.', fieldTree: f}),
+    ]);
+    expect(f.name().errors()).toEqual([]);
+  });
+
+  it('should report an issue for a missing nested key on the deepest existing field', () => {
+    const model = signal<{address: {street?: string}; name: string}>({
+      address: {},
+      name: 'Alice',
+    });
+    const f = form(
+      model,
+      (p) => {
+        validateStandardSchema(
+          p,
+          z
+            .object({
+              address: z.object({street: z.string().optional()}),
+              name: z.string(),
+            })
+            .superRefine((_, ctx) => {
+              ctx.addIssue({
+                code: 'custom',
+                message: 'Street is required.',
+                path: ['address', 'street'],
+              });
+            }),
+        );
+      },
+      {
+        injector: TestBed.inject(Injector),
+      },
+    );
+
+    const expectedError = jasmine.objectContaining({
+      kind: 'standardSchema',
+      message: 'Street is required.',
+      fieldTree: f.address,
+    });
+    expect(f.address().errors()).toEqual([expectedError]);
+    expect(f.address().valid()).toBe(false);
+    expect(f().errors()).toEqual([]);
+    expect(f().errorSummary()).toEqual([expectedError]);
+  });
+
+  it('should suppress an issue for a missing nested key when its sub-group is disabled', () => {
+    const model = signal<{address: {street?: string}; name: string}>({
+      address: {},
+      name: 'Alice',
+    });
+    const f = form(
+      model,
+      (p) => {
+        disabled(p.address);
+        validateStandardSchema(
+          p,
+          z
+            .object({
+              address: z.object({street: z.string().optional()}),
+              name: z.string(),
+            })
+            .superRefine((_, ctx) => {
+              ctx.addIssue({
+                code: 'custom',
+                message: 'Street is required.',
+                path: ['address', 'street'],
+              });
+            }),
+        );
+      },
+      {
+        injector: TestBed.inject(Injector),
+      },
+    );
+
+    expect(f.address().errors()).toEqual([]);
+    expect(f().valid()).toBe(true);
+    expect(f().errorSummary()).toEqual([]);
+  });
+
+  it('should suppress an issue for a missing nested key when its sub-group is hidden', () => {
+    const model = signal<{address: {street?: string}; name: string}>({
+      address: {},
+      name: 'Alice',
+    });
+    const f = form(
+      model,
+      (p) => {
+        hidden(p.address);
+        validateStandardSchema(
+          p,
+          z
+            .object({
+              address: z.object({street: z.string().optional()}),
+              name: z.string(),
+            })
+            .superRefine((_, ctx) => {
+              ctx.addIssue({
+                code: 'custom',
+                message: 'Street is required.',
+                path: ['address', 'street'],
+              });
+            }),
+        );
+      },
+      {
+        injector: TestBed.inject(Injector),
+      },
+    );
+
+    expect(f.address().errors()).toEqual([]);
+    expect(f().valid()).toBe(true);
+    expect(f().errorSummary()).toEqual([]);
+  });
+
+  it('should move an issue to the nested field once the missing key appears', () => {
+    const model = signal<{address: {street?: string}}>({address: {}});
+    const f = form(
+      model,
+      (p) => {
+        validateStandardSchema(
+          p,
+          z
+            .object({
+              address: z.object({street: z.string().optional()}),
+            })
+            .superRefine((_, ctx) => {
+              ctx.addIssue({
+                code: 'custom',
+                message: 'Street is required.',
+                path: ['address', 'street'],
+              });
+            }),
+        );
+      },
+      {
+        injector: TestBed.inject(Injector),
+      },
+    );
+
+    expect(f.address().errors()).toEqual([
+      jasmine.objectContaining({
+        kind: 'standardSchema',
+        message: 'Street is required.',
+        fieldTree: f.address,
+      }),
+    ]);
+
+    model.set({address: {street: ''}});
+
+    expect(f.address().errors()).toEqual([]);
+    expect(f.address.street).toBeDefined();
+    expect(f.address.street!().errors()).toEqual([
+      jasmine.objectContaining({
+        kind: 'standardSchema',
+        message: 'Street is required.',
+        fieldTree: f.address.street,
+      }),
+    ]);
+  });
+
+  it('should report an issue targeting an array proxy property on the array field', () => {
+    const model = signal({items: ['a']});
+    const f = form(
+      model,
+      (p) => {
+        validateStandardSchema(
+          p,
+          z.object({items: z.array(z.string())}).superRefine((_, ctx) => {
+            ctx.addIssue({
+              code: 'custom',
+              message: 'Invalid length.',
+              path: ['items', 'length'],
+            });
+          }),
+        );
+      },
+      {
+        injector: TestBed.inject(Injector),
+      },
+    );
+
+    expect(f.items().errors()).toEqual([
+      jasmine.objectContaining({
+        kind: 'standardSchema',
+        message: 'Invalid length.',
+        fieldTree: f.items,
+      }),
+    ]);
+    expect(f().errors()).toEqual([]);
+    expect(f().valid()).toBe(false);
+  });
+
+  it('should handle path segments and symbol keys without throwing', () => {
+    const secretKey = Symbol('secret');
+    const customSchema = {
+      '~standard': {
+        version: 1 as const,
+        vendor: 'test',
+        validate: () => ({
+          issues: [
+            {message: 'Segment issue.', path: [{key: 'address'}, {key: 'street'}]},
+            {message: 'Symbol issue.', path: [secretKey, 'nested']},
+          ],
+        }),
+      },
+    };
+    const model = signal<{address: {street?: string}}>({address: {}});
+    const f = form(
+      model,
+      (p) => {
+        validateStandardSchema(p, () => customSchema);
+      },
+      {
+        injector: TestBed.inject(Injector),
+      },
+    );
+
+    expect(f.address().errors()).toEqual([
+      jasmine.objectContaining({
+        kind: 'standardSchema',
+        message: 'Segment issue.',
+        fieldTree: f.address,
+      }),
+    ]);
+    expect(f().errors()).toEqual([
+      jasmine.objectContaining({
+        kind: 'standardSchema',
+        message: 'Symbol issue.',
+        fieldTree: f,
+      }),
+    ]);
+  });
+
+  it('should report an async issue for a missing nested key on the deepest existing field', async () => {
+    const asyncSchema = {
+      '~standard': {
+        version: 1 as const,
+        vendor: 'test',
+        validate: () =>
+          Promise.resolve({
+            issues: [{message: 'Async missing street.', path: ['address', 'street']}],
+          }),
+      },
+    };
+    const model = signal<{address: {street?: string}; name: string}>({
+      address: {},
+      name: 'Alice',
+    });
+    const f = form(
+      model,
+      (p) => {
+        validateStandardSchema(p, () => asyncSchema);
+      },
+      {
+        injector: TestBed.inject(Injector),
+      },
+    );
+
+    expect(f.address().errors()).toEqual([]);
+
+    await TestBed.inject(ApplicationRef).whenStable();
+
+    expect(f.address().errors()).toEqual([
+      jasmine.objectContaining({
+        kind: 'standardSchema',
+        message: 'Async missing street.',
+        fieldTree: f.address,
+      }),
+    ]);
+    expect(f().errors()).toEqual([]);
   });
 
   it('should support reactive schema using computed signal', () => {

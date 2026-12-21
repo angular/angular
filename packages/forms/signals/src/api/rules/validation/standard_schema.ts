@@ -8,6 +8,7 @@
 
 import {resource, ɵisPromise} from '@angular/core';
 import type {StandardSchemaV1} from '@standard-schema/spec';
+import type {FieldNode} from '../../../field/node';
 import type {LogicFn, ReadonlyFieldTree, SchemaPath, SchemaPathTree} from '../../types';
 import {createMetadataKey, metadata} from '../metadata';
 import {validateAsync} from './validate_async';
@@ -169,10 +170,14 @@ function standardIssueToFormTreeError(
   fieldTree: ReadonlyFieldTree<unknown>,
   issue: StandardSchemaV1.Issue,
 ): StandardSchemaValidationError {
-  let target = fieldTree as ReadonlyFieldTree<Record<PropertyKey, unknown>>;
+  let target: ReadonlyFieldTree<unknown> = fieldTree;
   for (const pathPart of issue.path ?? []) {
     const pathKey = typeof pathPart === 'object' ? pathPart.key : pathPart;
-    target = target[pathKey] as ReadonlyFieldTree<Record<PropertyKey, unknown>>;
+    const child = (target() as FieldNode).structure.getChild(pathKey);
+    if (child === undefined) {
+      break;
+    }
+    target = child.fieldProxy;
   }
   return standardSchemaError(issue, {message: issue.message, fieldTree: target});
 }
