@@ -14,6 +14,8 @@ exports_files([
 ])
 
 APPLICATION_FILES = [
+    "src/robots.txt",
+    "src/llms.txt",
     "//adev/src/assets/images",
     "//adev/src/assets/images/v21-event:v21-event-images",
     "//adev/src/assets/images/v22-event:v22-event-images",
