@@ -160,4 +160,37 @@ describe('ChangeDetectionEager migration', () => {
     // Ideally it should reuse `CDS`.
     expect(content).toContain('changeDetection: CDS.Eager');
   });
+
+  it('should migrate components declared inside of functions', async () => {
+    const {fs} = await runTsurgeMigration(new ChangeDetectionEagerMigration(), [
+      {
+        name: absoluteFrom('/index.spec.ts'),
+        isProgramRootFile: true,
+        contents: `
+          import { Component, ChangeDetectionStrategy } from '@angular/core';
+
+          declare function describe(name: string, fn: () => void): void;
+
+          describe('host', () => {
+            @Component({
+              selector: 'test-host',
+              template: ''
+            })
+            class TestHost {}
+
+            @Component({
+              selector: 'test-default',
+              template: '',
+              changeDetection: ChangeDetectionStrategy.Default
+            })
+            class TestDefault {}
+          });
+        `,
+      },
+    ]);
+
+    const content = fs.readFile(absoluteFrom('/index.spec.ts'));
+    expect(content.match(/changeDetection: ChangeDetectionStrategy\.Eager/g)?.length).toBe(2);
+    expect(content).not.toContain('ChangeDetectionStrategy.Default');
+  });
 });

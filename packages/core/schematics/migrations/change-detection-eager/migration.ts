@@ -52,7 +52,11 @@ export class ChangeDetectionEagerMigration extends TsurgeFunnelMigration<
         continue;
       }
 
-      ts.forEachChild(sf, (node) => {
+      // Components aren't necessarily declared at the top level of a file, e.g. test components are
+      // often declared inside of a \`describe\` block.
+      const visit = (node: ts.Node): void => {
+        ts.forEachChild(node, visit);
+
         if (!ts.isClassDeclaration(node)) {
           return;
         }
@@ -172,7 +176,9 @@ export class ChangeDetectionEagerMigration extends TsurgeFunnelMigration<
             }),
           ),
         );
-      });
+      };
+
+      ts.forEachChild(sf, visit);
     }
 
     applyImportManagerChanges(importManager, replacements, sourceFiles, info);
