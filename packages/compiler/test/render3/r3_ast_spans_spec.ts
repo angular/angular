@@ -6,7 +6,7 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {ASTWithSource} from '../../src/expression_parser/ast';
+import {ASTWithSource, Interpolation} from '../../src/expression_parser/ast';
 import {ParseSourceSpan} from '../../src/parse_util';
 import * as t from '../../src/render3/r3_ast';
 
@@ -695,6 +695,30 @@ describe('R3 AST source spans', () => {
         ['BoundEvent', '(@name.done)="v"', 'name.done', 'v'],
       ]);
     });
+
+    it('should not throw off span of value in bound event when leading spaces are present', () => {
+      const assertValueSpan = (template: string, start: number, end: number) => {
+        const result = parse(template);
+        const boundEvent = (result.nodes[0] as t.Element).outputs[0];
+        const span = (boundEvent.handler as ASTWithSource).ast.sourceSpan;
+
+        expect(span.start).toBe(start);
+        expect(span.end).toBe(end);
+      };
+
+      assertValueSpan('<a (b)="helloWorld"></a>', 8, 18);
+      assertValueSpan('<a (b)=" helloWorld"></a>', 9, 19);
+      assertValueSpan('<a (b)="  helloWorld"></a>', 10, 20);
+      assertValueSpan('<a (b)="\n    helloWorld\n  "></a>', 13, 23);
+      assertValueSpan('<a (@name.done)="  helloWorld"></a>', 19, 29);
+      assertValueSpan('<a [(b)]="  helloWorld"></a>', 12, 22);
+
+      // A two-way binding produces an input and an output from the same value.
+      const twoWay = parse('<a [(b)]="  helloWorld"></a>').nodes[0] as t.Element;
+      const inputSpan = (twoWay.inputs[0].value as ASTWithSource).ast.sourceSpan;
+      const outputSpan = (twoWay.outputs[0].handler as ASTWithSource).ast.sourceSpan;
+      expect(inputSpan).toEqual(outputSpan);
+    });
   });
 
   describe('references', () => {
@@ -756,6 +780,23 @@ describe('R3 AST source spans', () => {
         ['Icu:Placeholder', '{{item.placeholder}}'],
         ['Icu:Placeholder', '{{nestedPlaceholder}}'],
       ]);
+    });
+
+    it('should not throw off span of the switch expression when leading spaces are present', () => {
+      const assertExpressionSpan = (template: string, start: number, end: number) => {
+        const result = parse(template);
+        const icu = (result.nodes[0] as t.Element).children[0] as t.Icu;
+        const value = Object.values(icu.vars)[0].value as ASTWithSource<Interpolation>;
+        const span = value.ast.expressions[0].sourceSpan;
+
+        expect(span.start).toBe(start);
+        expect(span.end).toBe(end);
+      };
+
+      assertExpressionSpan('<span i18n>{count, plural, other {x}}</span>', 12, 17);
+      assertExpressionSpan('<span i18n>{ count, plural, other {x}}</span>', 13, 18);
+      assertExpressionSpan('<span i18n>{  count, plural, other {x}}</span>', 14, 19);
+      assertExpressionSpan('<span i18n>{\n  count, plural,\n  other {x}\n}</span>', 15, 20);
     });
   });
 
