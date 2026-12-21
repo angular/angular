@@ -22,6 +22,7 @@ _NG_ANALYZE_CORE_DEPS = [
     "@crates//:oxc_parser",
     "@crates//:oxc_semantic",
     "@crates//:oxc_span",
+    "@crates//:oxc_str",
     "@crates//:oxc_syntax",
     "@crates//:pathdiff",
     "@crates//:self_cell",

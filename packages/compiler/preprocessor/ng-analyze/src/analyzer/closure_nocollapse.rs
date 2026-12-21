@@ -60,7 +60,10 @@ fn is_closure_static_property(element: &ClassElement<'_>) -> bool {
     }
     match key {
         PropertyKey::StaticIdentifier(_) => true,
-        PropertyKey::StringLiteral(literal) => is_valid_closure_property_name(&literal.value),
+        PropertyKey::StringLiteral(literal) => literal
+            .value
+            .as_str()
+            .is_some_and(is_valid_closure_property_name),
         _ => false,
     }
 }

@@ -1903,10 +1903,10 @@ impl QueryEngine {
                 .with_class_table(true)
                 .build(program);
 
-            // Only treat unrecoverable parse errors as fatal. When `ret.panicked` is false, the
+            // Only treat unrecoverable parse errors as fatal. When `ret.fatal_error` is false, the
             // parser has recovered and produced a complete AST that we can analyze.
             // We can rely on TS to perform the final verification downstream.
-            let errors = if ret.panicked {
+            let errors = if ret.fatal_error {
                 ret.diagnostics.into_iter().map(|e| e.to_string()).collect()
             } else {
                 Vec::new()
@@ -3606,7 +3606,7 @@ async fn resolve_ambient_module_member(
                 let oxc_ast::ast::Statement::TSExternalModuleDeclaration(decl) = stmt else {
                     continue;
                 };
-                if decl.id.value.as_str() != specifier {
+                if decl.id.value != specifier {
                     continue;
                 }
                 match resolve_in_ambient_module(decl, dep, member) {
