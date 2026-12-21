@@ -437,12 +437,12 @@ describe('DefaultDomRendererV2', () => {
         const fixture = TestBed.createComponent(CmpNamespaceShadow);
         await fixture.whenStable();
 
-        const styles = fixture.nativeElement.shadowRoot.querySelectorAll(
-          'style',
-        ) as NodeListOf<HTMLStyleElement>;
-        const css = Array.from(styles)
-          .map((s) => s.textContent)
-          .join('\n\n');
+        const shadowRoot = fixture.nativeElement.shadowRoot as ShadowRoot;
+        const inlineCss = Array.from(shadowRoot.querySelectorAll('style'), (s) => s.textContent);
+        const adoptedCss = Array.from(shadowRoot.adoptedStyleSheets ?? [], (sheet) =>
+          Array.from(sheet.cssRules, (r) => r.cssText).join('\n'),
+        );
+        const css = [...inlineCss, ...adoptedCss].join('\n\n');
         expect(css).toContain('var(--my-namespace_foo)');
       });
     });
@@ -511,12 +511,12 @@ describe('DefaultDomRendererV2', () => {
         const fixture = TestBed.createComponent(CmpNamespaceShadow);
         await fixture.whenStable();
 
-        const styles = fixture.nativeElement.shadowRoot.querySelectorAll(
-          'style',
-        ) as NodeListOf<HTMLStyleElement>;
-        const css = Array.from(styles)
-          .map((s) => s.textContent)
-          .join('\n\n');
+        const shadowRoot = fixture.nativeElement.shadowRoot as ShadowRoot;
+        const inlineCss = Array.from(shadowRoot.querySelectorAll('style'), (s) => s.textContent);
+        const adoptedCss = Array.from(shadowRoot.adoptedStyleSheets ?? [], (sheet) =>
+          Array.from(sheet.cssRules, (r) => r.cssText).join('\n'),
+        );
+        const css = [...inlineCss, ...adoptedCss].join('\n\n');
         expect(css).toContain('var(--foo)');
       });
     });

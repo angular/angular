@@ -296,13 +296,19 @@ describe('hot module replacement', () => {
     const fixture = TestBed.createComponent(RootCmp);
     fixture.detectChanges();
     const getShadowRoot = () => fixture.nativeElement.querySelector('child-cmp').shadowRoot;
+    const getAdoptedCss = () =>
+      Array.from((getShadowRoot() as ShadowRoot).adoptedStyleSheets, (sheet) =>
+        Array.from(sheet.cssRules, (r) => r.cssText).join('\n'),
+      ).join('\n');
 
     markNodesAsCreatedInitially(getShadowRoot());
-    expectHTML(getShadowRoot(), `<style>strong {color: red;}</style>Hello <strong>0</strong>`);
+    expectHTML(getShadowRoot(), `Hello <strong>0</strong>`);
+    expect(getAdoptedCss()).toContain('color: red');
 
     instance.state = 1;
     fixture.detectChanges();
-    expectHTML(getShadowRoot(), `<style>strong {color: red;}</style>Hello <strong>1</strong>`);
+    expectHTML(getShadowRoot(), `Hello <strong>1</strong>`);
+    expect(getAdoptedCss()).toContain('color: red');
 
     replaceMetadata(ChildCmp, {
       ...initialMetadata,
@@ -316,10 +322,8 @@ describe('hot module replacement', () => {
       ...childrenOf(getShadowRoot()),
     ]);
 
-    expectHTML(
-      getShadowRoot(),
-      `<style>strong {background: pink;}</style>Changed <strong>1</strong>!`,
-    );
+    expectHTML(getShadowRoot(), `Changed <strong>1</strong>!`);
+    expect(getAdoptedCss()).toContain('background: pink');
   });
 
   it('should continue binding inputs to a component that is replaced', () => {

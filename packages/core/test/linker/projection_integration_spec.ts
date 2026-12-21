@@ -547,8 +547,15 @@ describe('projection', () => {
       const main = TestBed.createComponent(MainComp);
 
       const childNodes = main.nativeElement.childNodes;
-      expect(childNodes[0]).toHaveText('div {color: red}SIMPLE1(A)');
-      expect(childNodes[1]).toHaveText('div {color: blue}SIMPLE2(B)');
+      const getAdoptedCss = (el: HTMLElement) =>
+        Array.from(el.shadowRoot!.adoptedStyleSheets, (sheet) =>
+          Array.from(sheet.cssRules, (r) => r.cssText).join('\n'),
+        ).join('\n');
+
+      expect(childNodes[0]).toHaveText('SIMPLE1(A)');
+      expect(getAdoptedCss(childNodes[0])).toContain('color: red');
+      expect(childNodes[1]).toHaveText('SIMPLE2(B)');
+      expect(getAdoptedCss(childNodes[1])).toContain('color: blue');
       main.destroy();
     });
   }

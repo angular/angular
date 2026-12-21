@@ -102,7 +102,13 @@ describe('CSP integration', () => {
       @Component({
         selector: 'uses-styles',
         template: '',
-        styles: [testStyles],
+        styles: [
+          testStyles,
+          `
+            @import url('about:blank');
+            ${testStyles}
+          `,
+        ],
         encapsulation: ViewEncapsulation.ShadowDom,
       })
       class UsesStyles {
@@ -120,7 +126,10 @@ describe('CSP integration', () => {
 
       const appRef = await bootstrapApplication(App);
 
+      // Regular inline styles use adoptedStyleSheets (no `<style>` tag needed for CSP);
+      // `@import` styles fall back to `<style>` and must receive the CSP nonce.
       expect(findTestNonces(usesStylesRootNode.shadowRoot!)).toEqual(['shadow-nonce']);
+      expect(usesStylesRootNode.shadowRoot!.adoptedStyleSheets.length).toBeGreaterThan(0);
 
       appRef.destroy();
     }),

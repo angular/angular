@@ -166,6 +166,7 @@ export class DomRendererFactory2 implements RendererFactory2, OnDestroy {
     string,
     EmulatedEncapsulationDomRenderer2 | NoneEncapsulationDomRenderer
   >();
+  private readonly shadowStyleSheets = new Map<string, CSSStyleSheet>();
   private readonly defaultRenderer: Renderer2;
   private readonly cssVarNamespace: string;
 
@@ -255,6 +256,7 @@ export class DomRendererFactory2 implements RendererFactory2, OnDestroy {
             this.nonce,
             tracingService,
             this.cssVarNamespace,
+            this.shadowStyleSheets,
             sharedStylesHost,
           );
         case ViewEncapsulation.ExperimentalIsolatedShadowDom:
@@ -267,6 +269,7 @@ export class DomRendererFactory2 implements RendererFactory2, OnDestroy {
             this.nonce,
             tracingService,
             this.cssVarNamespace,
+            this.shadowStyleSheets,
           );
 
         default:
@@ -291,6 +294,7 @@ export class DomRendererFactory2 implements RendererFactory2, OnDestroy {
 
   ngOnDestroy(): void {
     this.rendererByCompId.clear();
+    this.shadowStyleSheets.clear();
   }
 
   /**
@@ -580,6 +584,7 @@ class ShadowDomRenderer extends DefaultDomRenderer2 {
     nonce: string | null,
     tracingService: TracingService<TracingSnapshot> | null,
     cssVarNamespace: string,
+    shadowStyleSheets: Map<string, CSSStyleSheet>,
     private sharedStylesHost?: SharedStylesHost,
   ) {
     super(eventManager, doc, ngZone, tracingService, cssVarNamespace);
@@ -602,14 +607,25 @@ class ShadowDomRenderer extends DefaultDomRenderer2 {
     );
 
     for (const style of styles) {
-      const styleEl = document.createElement('style');
+      // `CSSStyleSheet.replaceSync()` ignores `@import` rules; fall back to `<style>`.
+      if (typeof CSSStyleSheet !== 'undefined' && !/@import\b/i.test(style)) {
+        let sheet = shadowStyleSheets.get(style);
+        if (!sheet) {
+          sheet = new CSSStyleSheet();
+          sheet.replaceSync(style);
+          shadowStyleSheets.set(style, sheet);
+        }
+        this.shadowRoot.adoptedStyleSheets.push(sheet);
+      } else {
+        const styleEl = document.createElement('style');
 
-      if (nonce) {
-        styleEl.setAttribute('nonce', nonce);
+        if (nonce) {
+          styleEl.setAttribute('nonce', nonce);
+        }
+
+        styleEl.textContent = style;
+        this.shadowRoot.appendChild(styleEl);
       }
-
-      styleEl.textContent = style;
-      this.shadowRoot.appendChild(styleEl);
     }
 
     // Apply any external component styles to the shadow root for the component's element.

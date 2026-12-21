@@ -28,6 +28,7 @@ const APP_ID_ATTRIBUTE_NAME = 'ng-app-id';
 interface UsageRecord<T> {
   elements: T[];
   usage: number;
+  sheet?: CSSStyleSheet;
 }
 
 /**
@@ -174,10 +175,15 @@ export class SharedStylesHost implements ɵSharedStylesHost, OnDestroy {
       record.usage++;
     } else {
       // Otherwise, create an entry to track the elements and add element for each host
-      usages.set(value, {
-        usage: 1,
-        elements: [...this.hosts].map((host) => this.addElement(host, creator(value, this.doc))),
-      });
+      const record: UsageRecord<T> = {usage: 1, elements: []};
+      usages.set(value, record);
+      for (const host of this.hosts) {
+        if (usages === (this.inline as unknown)) {
+          this.addInlineToHost(host, value, record as unknown as UsageRecord<HTMLStyleElement>);
+        } else {
+          record.elements.push(this.addElement(host, creator(value, this.doc)));
+        }
+      }
     }
   }
 
@@ -194,12 +200,30 @@ export class SharedStylesHost implements ɵSharedStylesHost, OnDestroy {
       record.usage--;
       if (record.usage <= 0) {
         removeElements(record.elements);
+        if (record.sheet) {
+          for (const host of this.hosts) {
+            if (typeof ShadowRoot !== 'undefined' && host instanceof ShadowRoot) {
+              const idx = host.adoptedStyleSheets.indexOf(record.sheet);
+              if (idx !== -1) host.adoptedStyleSheets.splice(idx, 1);
+            }
+          }
+        }
         usages.delete(value);
       }
     }
   }
 
   ngOnDestroy(): void {
+    for (const host of this.hosts) {
+      if (typeof ShadowRoot !== 'undefined' && host instanceof ShadowRoot) {
+        for (const {sheet} of this.inline.values()) {
+          if (sheet) {
+            const idx = host.adoptedStyleSheets.indexOf(sheet);
+            if (idx !== -1) host.adoptedStyleSheets.splice(idx, 1);
+          }
+        }
+      }
+    }
     for (const [, {elements}] of [...this.inline, ...this.external]) {
       removeElements(elements);
     }
@@ -212,8 +236,8 @@ export class SharedStylesHost implements ɵSharedStylesHost, OnDestroy {
     this.hosts.add(hostNode);
 
     // Add existing styles to new host
-    for (const [style, {elements}] of this.inline) {
-      elements.push(this.addElement(hostNode, createStyleElement(style, this.doc)));
+    for (const [style, record] of this.inline) {
+      this.addInlineToHost(hostNode, style, record);
     }
     for (const [url, {elements}] of this.external) {
       elements.push(this.addElement(hostNode, createLinkElement(url, this.doc)));
@@ -222,6 +246,15 @@ export class SharedStylesHost implements ɵSharedStylesHost, OnDestroy {
 
   removeHost(hostNode: Node): void {
     this.hosts.delete(hostNode);
+
+    if (typeof ShadowRoot !== 'undefined' && hostNode instanceof ShadowRoot) {
+      for (const {sheet} of this.inline.values()) {
+        if (sheet) {
+          const idx = hostNode.adoptedStyleSheets.indexOf(sheet);
+          if (idx !== -1) hostNode.adoptedStyleSheets.splice(idx, 1);
+        }
+      }
+    }
 
     for (const record of [...this.inline.values(), ...this.external.values()]) {
       const remaining: Array<HTMLStyleElement | HTMLLinkElement> = [];
@@ -234,6 +267,25 @@ export class SharedStylesHost implements ɵSharedStylesHost, OnDestroy {
       }
       record.elements = remaining;
     }
+  }
+
+  private addInlineToHost(host: Node, style: string, record: UsageRecord<HTMLStyleElement>): void {
+    if (
+      typeof ShadowRoot !== 'undefined' &&
+      host instanceof ShadowRoot &&
+      typeof CSSStyleSheet !== 'undefined' &&
+      !/@import\b/i.test(style)
+    ) {
+      if (!record.sheet) {
+        record.sheet = new CSSStyleSheet();
+        record.sheet.replaceSync(style);
+      }
+      if (!host.adoptedStyleSheets.includes(record.sheet)) {
+        host.adoptedStyleSheets.push(record.sheet);
+      }
+      return;
+    }
+    record.elements.push(this.addElement(host, createStyleElement(style, this.doc)));
   }
 
   private addElement<T extends HTMLElement>(host: Node, element: T): T {

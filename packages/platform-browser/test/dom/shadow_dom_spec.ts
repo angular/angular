@@ -232,6 +232,83 @@ describe('ShadowDOM Support', () => {
 
     appRef.destroy();
   });
+
+  it('should share constructable CSSStyleSheet instances across ShadowDom component instances', () => {
+    const fixture1 = TestBed.createComponent(StyledShadowComponent);
+    const fixture2 = TestBed.createComponent(StyledShadowComponent);
+    const root1 = fixture1.nativeElement.shadowRoot as ShadowRoot;
+    const root2 = fixture2.nativeElement.shadowRoot as ShadowRoot;
+
+    expect(root1.querySelectorAll('style').length).toBe(0);
+    expect(root2.querySelectorAll('style').length).toBe(0);
+    expect(root1.adoptedStyleSheets.length).toBeGreaterThan(0);
+    expect(root1.adoptedStyleSheets[0]).toBe(root2.adoptedStyleSheets[0]);
+  });
+
+  it('should share constructable CSSStyleSheet instances across multiple ShadowRoot hosts in SharedStylesHost', async () => {
+    @Component({
+      template: '<div class="shared">Hello</div>',
+      styles: `
+        .shared {
+          color: rgb(255, 0, 0);
+        }
+      `,
+    })
+    class SharedStyledRoot {}
+
+    const container1 = document.createElement('div');
+    const shadowRoot1 = container1.attachShadow({mode: 'open'});
+    const el1 = document.createElement('div');
+    shadowRoot1.append(el1);
+
+    const container2 = document.createElement('div');
+    const shadowRoot2 = container2.attachShadow({mode: 'open'});
+    const el2 = document.createElement('div');
+    shadowRoot2.append(el2);
+
+    document.body.append(container1, container2);
+
+    const appRef = await createApplication();
+    const ref1 = appRef.bootstrap(SharedStyledRoot, el1);
+    const ref2 = appRef.bootstrap(SharedStyledRoot, el2);
+
+    expect(getComputedStyle(el1.querySelector('.shared')!).color).toBe('rgb(255, 0, 0)');
+    expect(getComputedStyle(el2.querySelector('.shared')!).color).toBe('rgb(255, 0, 0)');
+    expect(shadowRoot1.querySelectorAll('style').length).toBe(0);
+    expect(shadowRoot2.querySelectorAll('style').length).toBe(0);
+    expect(shadowRoot1.adoptedStyleSheets.length).toBe(1);
+    expect(shadowRoot1.adoptedStyleSheets[0]).toBe(shadowRoot2.adoptedStyleSheets[0]);
+
+    ref1.destroy();
+    expect(shadowRoot1.adoptedStyleSheets.length).toBe(0);
+    expect(shadowRoot2.adoptedStyleSheets.length).toBe(1);
+
+    ref2.destroy();
+    expect(shadowRoot2.adoptedStyleSheets.length).toBe(0);
+    appRef.destroy();
+  });
+
+  it('should fall back to <style> elements for @import rules in ShadowDom components', () => {
+    @Component({
+      template: '<div>Import</div>',
+      encapsulation: ViewEncapsulation.ShadowDom,
+      styles: [
+        `
+          @import url('about:blank');
+          div {
+            color: red;
+          }
+        `,
+      ],
+    })
+    class ImportShadowComponent {}
+
+    const fixture = TestBed.createComponent(ImportShadowComponent);
+    const shadowRoot = fixture.nativeElement.shadowRoot as ShadowRoot;
+
+    expect(shadowRoot.querySelectorAll('style').length).toBe(1);
+    expect(shadowRoot.querySelector('style')!.textContent).toContain('@import');
+  });
 });
 
 @Component({
