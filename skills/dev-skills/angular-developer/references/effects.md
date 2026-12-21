@@ -48,7 +48,7 @@ Standard `effect` runs _before_ Angular updates the DOM. If you need to manually
 
 ### Render Phases
 
-To prevent reflows (forced layout thrashing), `afterRenderEffect` forces you to divide your DOM reads and writes into specific phases.
+To prevent reflows (forced layout thrashing), `afterRenderEffect` lets you divide your DOM reads and writes into specific phases (passing a single callback defaults to `mixedReadWrite`, and Angular does not enforce phase discipline at runtime).
 
 ```ts
 import { Component, afterRenderEffect, viewChild, ElementRef } from '@angular/core';

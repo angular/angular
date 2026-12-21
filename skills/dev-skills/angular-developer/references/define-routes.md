@@ -45,6 +45,7 @@ Pass a function to `redirectTo` to apply logic when redirecting.
 ```ts
 {
   path: 'restaurant/:location/menu',
+  pathMatch: 'full',
   redirectTo: ({ params }) => {
     const base = `/restaurant/${params['location']}/menu`;
     const hour = new Date().getHours();

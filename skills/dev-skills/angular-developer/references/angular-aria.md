@@ -511,7 +511,7 @@ The `[formField]` directive automatically detects directives like `ngCombobox` o
 **Imports:**
 
 ```ts
-import {form, schema, required} from '@angular/forms/signals';
+import {form, FormField, schema, required} from '@angular/forms/signals';
 import {Combobox, ComboboxPopup, ComboboxWidget} from '@angular/aria/combobox';
 import {Listbox, Option} from '@angular/aria/listbox';
 ```
@@ -572,7 +572,7 @@ Apply `ngCombobox` directly to a focusable `div` trigger and bind to `[formField
     [(expanded)]="isExpanded"
     class="select-trigger"
   >
-    <span class="select-text">{{ myForm.city.value() || 'Choose your city' }}</span>
+    <span class="select-text">{{ myForm.city().value() || 'Choose your city' }}</span>
     <span class="icon">▼</span>
   </div>
 

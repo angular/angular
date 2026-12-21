@@ -147,8 +147,9 @@ block across several matches.
 **Exhaustive Type Checking**: Use `@default never;` to ensure all cases of a union type are handled.
 
 ```html
-@switch (state) { @case ('on') { ... } @case ('off') { ... } @default never; // Errors if a new
-state like 'standby' is added }
+@switch (state) { @case ('on') { ... } @case ('off') { ... } @default never;
+<!-- Errors if a new state like 'standby' is added -->
+}
 ```
 
 ### Arrow Functions in Template Expressions
@@ -175,4 +176,4 @@ inside an arrow function's body, but an arrow function can be passed as an argum
 - **View**: The DOM rendered by the component's template inside the host element.
 - **Standalone**: By default, components are standalone (since Angular 19, `standalone: true` is default). For older versions, `standalone: true` must be explicit or the component must be part of an `NgModule`.
 - **Component Tree**: Angular applications are structured as a tree of components, where each component can host child components.
-- **Component Naming**: Do not add suffixes the `Component` suffix for Component classes (e.g., AppComponent) unless the project has been configured to use that naming configuration.
+- **Component Naming**: Do not add the `Component` suffix for Component classes (e.g., AppComponent) unless the project has been configured to use that naming configuration.

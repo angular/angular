@@ -41,9 +41,11 @@ Use `onViewTransitionCreated` to skip transitions or customize behavior based on
 
 ```ts
 withViewTransitions({
-  onViewTransitionCreated: ({transition, from, to}) => {
+  onViewTransitionCreated: ({transition}) => {
+    const router = inject(Router);
+    const targetUrl = router.currentNavigation()?.finalUrl;
     // Skip animation for specific routes
-    if (to.url === '/no-animation') {
+    if (targetUrl && router.serializeUrl(targetUrl) === '/no-animation') {
       transition.skipTransition();
     }
   },

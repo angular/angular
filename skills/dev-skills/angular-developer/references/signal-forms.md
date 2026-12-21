@@ -110,18 +110,18 @@ userForm = form(this.userModel, (schemaPath) => {
 });
 ```
 
-## FieldState vs FormField: The Parental Requirement
+## FieldState vs FieldTree: The Parental Requirement
 
-It's important to understand the difference between **FormField** (the structure) and **FieldState** (the actual data/signals).
+It's important to understand the difference between **FieldTree** (the structure returned by `form()`) and **FieldState** (the actual data/signals). (`FormField` is the `[formField]` directive that binds a field to a UI control.)
 
 **RULE**: You must **CALL** a field as a function to access its state signals (valid, touched, dirty, hidden, etc.).
 
 ```ts
-// f is a FormField (structural)
+// f is a FieldTree (structural)
 const f = form(signal({cat: {name: 'pirojok-the-cat', age: 5}}));
 
-f.cat.name; // FormField: You can't get flags from here!
-f.cat.name.touched(); // ERROR: touched() does not exist on FormField
+f.cat.name; // FieldTree: You can't get flags from here!
+f.cat.name.touched(); // ERROR: touched() does not exist on FieldTree
 
 f.cat.name(); // FieldState: Calling it gives you access to signals
 f.cat.name().touched(); // VALID: Accessing the signal
@@ -131,7 +131,7 @@ f.cat().name.touched(); // ERROR: f.cat() is state, it doesn't have children!
 Similarly in a template:
 
 ```html
-<!-- WRONG: Property 'hidden' does not exist on type 'FormField' -->
+<!-- WRONG: Property 'hidden' does not exist on type 'FieldTree' -->
 @if (bookingForm.hotelDetails.hidden()) { ... }
 
 <!-- RIGHT: Call it first -->
@@ -165,18 +165,17 @@ Import `FormField` and use the `[formField]` directive.
 import {FormField} from '@angular/forms/signals';
 ```
 
-All props on state, such as `disabled`, `hidden`, `readonly` and `name` are bound automatically.
+Native control props on state, such as `disabled`, `readonly`, `required`, `min`, `max`, `minLength`, `maxLength`, and `name`, are bound automatically. (`hidden` is NOT bound to native DOM elements — guard hidden fields manually with `@if (!field().hidden())`.)
 Do _NOT_ bind the `name` field.
 
 **CRITICAL: FORBIDDEN ATTRIBUTES**
 When using `[formField]`, you MUST NOT set the following attributes in the template (either static or bound):
 
-- `min`, `max` (Use validators in the schema instead)
-- `value`, `[value]`, `[attr.value]` on **text/number/date inputs** (Already handled by `[formField]`)
-- `[attr.min]`, `[attr.max]`
+- `min`, `max`, `[attr.min]`, `[attr.max]` on non-date/time inputs such as `number` or `range` (Use `min()`/`max()` validators in the schema instead; `min`/`max` are permitted on `date`/`time`/`month`/`week`/`datetime-local` inputs)
+- `value`, `[value]`, `[attr.value]` on native inputs other than `<input type="radio">` (Already handled by `[formField]`)
 - `[disabled]`, `[readonly]` (Already handled by `[formField]`)
 
-**Exception**: Static `value` on `<input type="radio">` and `<input type="checkbox">` is **allowed and required** — it identifies which option the input represents, not the bound field value.
+**Exception**: `value` (static or `[value]` bound to a `string`) on `<input type="radio">` is **allowed and required** — it identifies which option the radio button represents. Do **NOT** set `value` on `<input type="checkbox">` (checkboxes bind to `boolean` via `checked`, and setting `value` triggers `NG8022`).
 
 ```html
 <!-- CORRECT: value on radio specifies which option this button represents -->
@@ -305,12 +304,12 @@ Functions passed to rules like `validate()`, `disabled()`, `applyWhen` take a co
 validate(
   schemaPath.username,
   ({
-    value, // Signal<T>: Writable current value of the field
-    fieldTree, // FieldTree<T>: Sub-fields (if it's a group/array)
-    state, // FieldState<T>: Access flags like state.valid(), state.dirty()
+    value, // Signal<T>: Read-only current value of the field
+    fieldTree, // ReadonlyFieldTree<T>: Read-only sub-fields (if it's a group/array)
+    state, // ReadonlyFieldState<T>: Read-only state flags like state.valid(), state.dirty()
     valueOf, // (path) => T: Read values of OTHER fields (tracking dependencies), e.g. valueOf(schemaPath.password)
-    stateOf, // (path) => FieldState: Access state (valid/dirty) of OTHER fields, e.g. stateOf(schemaPath.password).valid()
-    pathKeys, // Signal<string[]>: Path from root to this field
+    stateOf, // (path) => ReadonlyFieldState: Read state (valid/dirty) of OTHER fields, e.g. stateOf(schemaPath.password).valid()
+    pathKeys, // Signal<readonly string[]>: Path from root to this field
   }) => {
     // WRONG: if (touched()) ... (touched is not in context)
     // RIGHT: if (state.touched()) ...
@@ -382,7 +381,7 @@ track $index) {
 ```html
 <button [disabled]="form().invalid() || form().pending()" />
 <!-- Or -->
-<button [disabled]="taxForm.invalid()" />
+<button [disabled]="taxForm().invalid()" />
 ```
 
 Do NOT use `[disabled]` on an input. `[formField]` will do this.
@@ -510,31 +509,31 @@ form(this.model, (path) => {
 
 ## Common Pitfalls (DO NOT DO THESE)
 
-| Error Scenario         | WRONG (Common Mistake)                        | RIGHT (Correct Way)                                                              |
-| :--------------------- | :-------------------------------------------- | :------------------------------------------------------------------------------- |
-| **Accessing Flags**    | `form.field.valid()`                          | `form.field().valid()`                                                           |
-| **Accessing value**    | `form.field.value()`                          | `form.field().value()`                                                           |
-| **Setting value**      | `form.field.set(x)`                           | Update model signal: `this.model.update(...)`                                    |
-| **Form root flags**    | `form.invalid()`                              | `form().invalid()`                                                               |
-| **Double-calling**     | `form.field()()`                              | `form.field().value()`                                                           |
-| **Rules Context**      | `({ touched }) => touched()`                  | `({ state }) => state.touched()`                                                 |
-| **Calling Paths**      | `applyWhen(p.foo, () => p.foo() === 'x')`     | `applyWhen(p.foo, ({ valueOf }) => valueOf(p.foo) === 'x')`                      |
-| **applyWhen args**     | `applyWhen(condition, () => {...})`           | `applyWhen(path, condition, schemaFn)` - needs 3 args                            |
-| **Array length**       | `form.items().length`                         | `form.items.length` (structural)                                                 |
-| **Multi-select array** | `<select multiple [formField]="form.labels">` | `<select multiple>` is unsupported. Use one boolean field + checkbox per option  |
-| **readonly attribute** | `<input readonly [formField]>`                | Use `readonly()` rule in schema                                                  |
-| **min/max attributes** | `<input min="1" max="10">`                    | Use `min()` and `max()` rules in schema                                          |
-| **value binding**      | `<input [value]="val">`                       | Do NOT use `[value]` with `[formField]` (static `value` on radio/checkbox is OK) |
-| **Submit callback**    | `submit(form, () => { ... })`                 | `submit(form, async () => { ... })`                                              |
-| **Async params**       | `params: s.field`                             | `params: ({ value }) => value()`                                                 |
-| **Async onError**      | Omitting `onError`                            | `onError` is REQUIRED in `validateAsync`                                         |
-| **resource() API**     | `request: signal`                             | `params: signal`                                                                 |
-| **applyEach args**     | `applyEach(s.items, (item, index) => ...)`    | `applyEach(s.items, (item) => ...)`                                              |
-| **Nested @for**        | `$parent.$index`                              | Use `let outerIndex = $index`                                                    |
-| **FormState import**   | `import { FormState }`                        | `FormState` does not exist, use `FieldState`                                     |
-| **Null in model**      | `signal({ name: null })`                      | `signal({ name: '' })` or `signal({ age: 0 })`                                   |
-| **Validate syntax**    | `validate(s.field, { value } => ...)`         | `validate(s.field, ({ value }) => ...)`                                          |
-| **Checkbox Array**     | `[formField]="form.tags"` (string[])          | Checkboxes ONLY bind to `boolean`: one boolean field per option                  |
+| Error Scenario         | WRONG (Common Mistake)                        | RIGHT (Correct Way)                                                                      |
+| :--------------------- | :-------------------------------------------- | :--------------------------------------------------------------------------------------- |
+| **Accessing Flags**    | `form.field.valid()`                          | `form.field().valid()`                                                                   |
+| **Accessing value**    | `form.field.value()`                          | `form.field().value()`                                                                   |
+| **Setting value**      | `form.field.set(x)`                           | Update model signal: `this.model.update(...)`                                            |
+| **Form root flags**    | `form.invalid()`                              | `form().invalid()`                                                                       |
+| **Double-calling**     | `form.field()()`                              | `form.field().value()`                                                                   |
+| **Rules Context**      | `({ touched }) => touched()`                  | `({ state }) => state.touched()`                                                         |
+| **Calling Paths**      | `applyWhen(p.foo, () => p.foo() === 'x')`     | `applyWhen(p.foo, ({ valueOf }) => valueOf(p.foo) === 'x')`                              |
+| **applyWhen args**     | `applyWhen(condition, () => {...})`           | `applyWhen(path, condition, schemaFn)` - needs 3 args                                    |
+| **Array length**       | `form.items().length`                         | `form.items.length` (structural)                                                         |
+| **Multi-select array** | `<select multiple [formField]="form.labels">` | `<select multiple>` is unsupported. Use one boolean field + checkbox per option          |
+| **readonly attribute** | `<input readonly [formField]>`                | Use `readonly()` rule in schema                                                          |
+| **min/max attributes** | `<input type="number" min="1" max="10">`      | Use `min()` and `max()` rules in schema (permitted on date/time inputs)                  |
+| **value binding**      | `<input [value]="val">`                       | Do NOT use `value`/`[value]` with `[formField]` (allowed only on `<input type="radio">`) |
+| **Submit callback**    | `submit(form, () => { ... })`                 | `submit(form, async () => { ... })`                                                      |
+| **Async params**       | `params: s.field`                             | `params: ({ value }) => value()`                                                         |
+| **Async onError**      | Omitting `onError`                            | `onError` is REQUIRED in `validateAsync`                                                 |
+| **resource() API**     | `request: signal`                             | `params: signal`                                                                         |
+| **applyEach args**     | `applyEach(s.items, (item, index) => ...)`    | `applyEach(s.items, (item) => ...)`                                                      |
+| **Nested @for**        | `$parent.$index`                              | Use `let outerIndex = $index`                                                            |
+| **FormState import**   | `import { FormState }`                        | `FormState` does not exist, use `FieldState`                                             |
+| **Null in model**      | `signal({ name: null })`                      | `signal({ name: '' })` or `signal({ age: 0 })`                                           |
+| **Validate syntax**    | `validate(s.field, { value } => ...)`         | `validate(s.field, ({ value }) => ...)`                                                  |
+| **Checkbox Array**     | `[formField]="form.tags"` (string[])          | Checkboxes ONLY bind to `boolean`: one boolean field per option                          |
 
 ## Big Form Example
 
@@ -783,12 +782,12 @@ this.form.address.street.set('Main St');
 this.model.update((m) => ({...m, address: {...m.address, street: 'Main St'}}));
 ```
 
-### `Type 'string[]' is not assignable to type 'string'`
+### `Type 'WritableSignal<string[]>' is not assignable to type '(() => string) | (() => number | null)'`
 
-**Problem**: Binding `[formField]` to an array field with a `<select>`. The native `<select>` control only supports a single string value, and `<select multiple>` is not supported by `[formField]`.
+**Problem**: Binding `[formField]` to an array field with a `<select>`. The native `<select>` control only supports a single `string` or `number | null` value, and `<select multiple>` is not supported by `[formField]`.
 
 ```html
-<!-- WRONG - assignees is string[], select expects string -->
+<!-- WRONG - assignees is string[], select expects string or number | null -->
 <select [formField]="form.assignees">
   ...
 </select>

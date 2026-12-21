@@ -50,11 +50,18 @@ export class CustomSlider {
 
 ## Binding Collisions
 
-If both the component (host binding) and the consumer (template binding) bind to the same property:
+How Angular resolves collisions between a component's host bindings and the consumer's template bindings depends on the binding type:
 
-1. **Static vs Static**: The instance (consumer) binding wins.
-2. **Static vs Dynamic**: The dynamic binding wins.
-3. **Dynamic vs Dynamic**: The component's host binding wins.
+- **Class and style bindings**: Template bindings take priority over host bindings in this order:
+  1. **Template bindings** (e.g., `[class.active]`, `[style.color]`)
+  2. **Static template values** (e.g., `class="..."`, `style="..."`)
+  3. **Directive host bindings**
+  4. **Component host bindings**
+  5. **Static host values** (e.g., `host: {class: '...'}`)
+- **Properties and attributes**:
+  - **Static vs Static**: The consumer template attribute wins.
+  - **Static vs Dynamic**: The dynamic binding wins.
+  - **Dynamic vs Dynamic**: Avoid binding to the same DOM property or attribute in both the template and host bindings; Angular does not reconcile duplicate property bindings, which can cause unexpected overwrites.
 
 ## Injecting Host Attributes
 
