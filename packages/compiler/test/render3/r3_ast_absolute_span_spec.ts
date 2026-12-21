@@ -486,4 +486,58 @@ describe('expression AST absolute source spans', () => {
       expect(spans).toContain(['foo', new AbsoluteSourceSpan(35, 38)]);
     });
   });
+
+  describe('deferred triggers', () => {
+    it('is correct for viewport trigger options as the first trigger', () => {
+      const template = "@defer (on viewport({threshold: 0.25, rootMargin: '1px'})) {}";
+      const spans = humanizeExpressionSource(parse(template).nodes);
+
+      expect(spans).toContain([
+        '{threshold: 0.25, rootMargin: "1px"}',
+        new AbsoluteSourceSpan(20, 56),
+      ]);
+      expect(spans).toContain(['0.25', new AbsoluteSourceSpan(32, 36)]);
+      expect(spans).toContain(['"1px"', new AbsoluteSourceSpan(50, 55)]);
+      expect(template.slice(20, 56)).toBe("{threshold: 0.25, rootMargin: '1px'}");
+    });
+
+    it('is correct for viewport trigger options following another trigger', () => {
+      const template = "@defer(on hover(chart), viewport({threshold:0.25, rootMargin:'1px'})) {}";
+      const spans = humanizeExpressionSource(parse(template).nodes);
+
+      expect(spans).toContain([
+        '{threshold: 0.25, rootMargin: "1px"}',
+        new AbsoluteSourceSpan(33, 67),
+      ]);
+      expect(spans).toContain(['0.25', new AbsoluteSourceSpan(44, 48)]);
+      expect(spans).toContain(['"1px"', new AbsoluteSourceSpan(61, 66)]);
+      expect(template.slice(33, 67)).toBe("{threshold:0.25, rootMargin:'1px'}");
+    });
+
+    it('is correct for viewport trigger options with a trigger property following another trigger', () => {
+      const template =
+        '@defer (on hover(chart), viewport({trigger: el, threshold: [0.25, 0.5]})) {}';
+      const spans = humanizeExpressionSource(parse(template).nodes);
+
+      expect(spans).toContain(['{threshold: [0.25, 0.5]}', new AbsoluteSourceSpan(34, 71)]);
+      expect(spans).toContain(['[0.25, 0.5]', new AbsoluteSourceSpan(59, 70)]);
+      expect(spans).toContain(['0.25', new AbsoluteSourceSpan(60, 64)]);
+      expect(spans).toContain(['0.5', new AbsoluteSourceSpan(66, 69)]);
+      expect(template.slice(34, 71)).toBe('{trigger: el, threshold: [0.25, 0.5]}');
+    });
+
+    it('is correct for prefetch and hydrate viewport trigger options following another trigger', () => {
+      const template =
+        "@defer (prefetch on hover(chart), viewport({rootMargin: '10px'}); hydrate on interaction, viewport({threshold: 0.5})) {}";
+      const spans = humanizeExpressionSource(parse(template).nodes);
+
+      expect(spans).toContain(['{rootMargin: "10px"}', new AbsoluteSourceSpan(43, 63)]);
+      expect(spans).toContain(['"10px"', new AbsoluteSourceSpan(56, 62)]);
+      expect(template.slice(43, 63)).toBe("{rootMargin: '10px'}");
+
+      expect(spans).toContain(['{threshold: 0.5}', new AbsoluteSourceSpan(99, 115)]);
+      expect(spans).toContain(['0.5', new AbsoluteSourceSpan(111, 114)]);
+      expect(template.slice(99, 115)).toBe('{threshold: 0.5}');
+    });
+  });
 });

@@ -187,7 +187,7 @@ class ExpressionSourceHumanizer extends e.RecursiveAstVisitor implements t.Visit
     if (trigger instanceof t.BoundDeferredTrigger) {
       this.recordAst(trigger.value);
     } else if (trigger instanceof t.ViewportDeferredTrigger && trigger.options !== null) {
-      this.recordAst(trigger.options);
+      trigger.options.visit(this);
     }
   }
 
