@@ -788,6 +788,12 @@ pub fn collect_ng_field_directive_interfaces<'a>(
                 oxc_ast::ast::Declaration::TSInterfaceDeclaration(iface) => Some(iface.as_ref()),
                 _ => None,
             },
+            oxc_ast::ast::Statement::ExportDefaultDeclaration(export) => match &export.declaration {
+                oxc_ast::ast::ExportDefaultDeclarationKind::TSInterfaceDeclaration(iface) => {
+                    Some(iface.as_ref())
+                }
+                _ => None,
+            },
             _ => None,
         };
         let Some(iface) = iface else {

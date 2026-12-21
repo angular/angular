@@ -194,6 +194,9 @@ fn test_collect_ng_field_directive_interfaces() {
     export interface ExportedField<T> {
         readonly [ɵNgFieldDirective]: true;
     }
+    export default interface DefaultExportedField<T> {
+        readonly [ɵNgFieldDirective]: true;
+    }
     interface LocalField {
         [ɵNgFieldDirective]: true;
     }
@@ -212,6 +215,7 @@ fn test_collect_ng_field_directive_interfaces() {
 
     let names = collect_ng_field_directive_interfaces(&ret.program);
     assert!(names.contains("ExportedField"));
+    assert!(names.contains("DefaultExportedField"));
     assert!(names.contains("LocalField"));
     assert!(!names.contains("NonComputed"));
     assert!(!names.contains("OtherInterface"));
