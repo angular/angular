@@ -98,14 +98,16 @@ Properties on your form model should match the data types expected by your UI co
 
 For example, consider a beverage order form with a `size` field (6, 12, or 24 pack) and a `quantity` field. The UI uses a dropdown (`<select>`) for size and a number input (`<input type="number">`) for quantity.
 
-Although the size options look numeric, `<select>` elements work with string values, so `size` should be modeled as a string. An `<input type="number">` on the other hand, does work with numbers, so `quantity` can be modeled as a number. Clearing a number input sets the value to `null`, so include `null` in the type.
+Both controls work with numbers, so `size` and `quantity` can be modeled as numbers. When a field holds a number or `null`, Signal Forms converts the selected option's value to a number for you. Selecting an empty option (`<option value="">`) or clearing a number input sets the value to `null`, so include `null` in the types.
 
 ```ts {prefer, header: 'Appropriate data types for the bound UI controls'}
 interface BeverageOrderFormModel {
-  size: string; // Bound to: <select> (option values: "6", "12", "24")
+  size: number | null; // Bound to: <select> (option values: "", "6", "12", "24")
   quantity: number | null; // Bound to: <input type="number">
 }
 ```
+
+If the option values are text, such as `"small"` and `"large"`, model the field as a string instead. A `<select>` doesn't support types that mix strings with numbers or `null`, such as `string | null`.
 
 ### Avoid `undefined`
 
@@ -164,9 +166,9 @@ createAccountForm = form<CreateAccountFormModel>(
 Using this representation, all of the subfields we need now exist, and we can bind them using the `[formField]` directive in our template.
 
 ```html
-First: <input [formField]="createAccountForm.name.first" />
-Last: <input [formField]="createAccountForm.name.last" />
-Username: <input [formField]="createAccountForm.username" />
+First: <input [formField]="createAccountForm.name.first" /> Last:
+<input [formField]="createAccountForm.name.last" /> Username:
+<input [formField]="createAccountForm.username" />
 ```
 
 #### Fields that are conditionally hidden or unavailable
@@ -178,22 +180,19 @@ Name: <input type="text" />
 
 <section>
   <h2>Payment Info</h2>
-  <input type="radio" /> Credit Card
-  @if (/* credit card selected */) {
-    <section>
-      Card Number
-      <input type="text" /> Security Code
-      <input type="text" /> Expiration
-      <input type="text" />
-    </section>
+  <input type="radio" /> Credit Card @if (/* credit card selected */) {
+  <section>
+    Card Number
+    <input type="text" /> Security Code <input type="text" /> Expiration
+    <input type="text" />
+  </section>
   }
-  <input type="radio" /> Bank Account
-  @if (/* bank account selected */) {
-    <section>
-      Account Number
-      <input type="text" /> Routing Number
-      <input type="text" />
-    </section>
+  <input type="radio" /> Bank Account @if (/* bank account selected */) {
+  <section>
+    Account Number
+    <input type="text" /> Routing Number
+    <input type="text" />
+  </section>
   }
 </section>
 ```
