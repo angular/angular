@@ -1,0 +1,20 @@
+load("//tools:defaults.bzl", "ts_project", "tsec_test")
+
+package(default_visibility = ["//visibility:public"])
+
+ts_project(
+    name = "analysis",
+    srcs = glob(["*.ts"]),
+    data = [
+        "//packages/compiler/wasm",
+    ],
+    deps = [
+        "//packages/compiler/preprocessor:analysis",
+    ],
+)
+
+tsec_test(
+    name = "tsec_test",
+    target = ":analysis",
+    tsconfig = "//packages:tsconfig_build",
+)

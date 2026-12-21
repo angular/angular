@@ -1,0 +1,45 @@
+load("//tools:defaults.bzl", "copy_to_bin", "js_library")
+
+genrule(
+    name = "ng_analyze_wasm_host_only_files",
+    srcs = ["//packages/compiler/preprocessor/ng-analyze:ng_analyze_wasm_host_only"],
+    outs = [
+        "ng_analyze_wasm_host_only.js",
+        "ng_analyze_wasm_host_only_bg.wasm",
+    ],
+    cmd = """
+        for f in $(locations //packages/compiler/preprocessor/ng-analyze:ng_analyze_wasm_host_only); do
+            if [ -d "$$f" ]; then
+                if [ -f "$$f/ng_analyze_wasm_host_only.js" ]; then
+                    cp "$$f/ng_analyze_wasm_host_only.js" "$(location ng_analyze_wasm_host_only.js)"
+                fi
+                if [ -f "$$f/ng_analyze_wasm_host_only_bg.wasm" ]; then
+                    cp "$$f/ng_analyze_wasm_host_only_bg.wasm" "$(location ng_analyze_wasm_host_only_bg.wasm)"
+                fi
+            else
+                case "$$f" in
+                    */ng_analyze_wasm_host_only.js)
+                        cp "$$f" "$(location ng_analyze_wasm_host_only.js)"
+                        ;;
+                    */ng_analyze_wasm_host_only_bg.wasm)
+                        cp "$$f" "$(location ng_analyze_wasm_host_only_bg.wasm)"
+                        ;;
+                esac
+            fi
+        done
+    """,
+)
+
+copy_to_bin(
+    name = "package_json",
+    srcs = ["package.json"],
+)
+
+js_library(
+    name = "wasm",
+    srcs = [
+        ":ng_analyze_wasm_host_only_files",
+        ":package_json",
+    ],
+    visibility = ["//packages/compiler:__subpackages__"],
+)

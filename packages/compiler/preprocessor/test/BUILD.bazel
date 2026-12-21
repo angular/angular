@@ -42,6 +42,8 @@ ts_project(
         "//packages/compiler",
         "//packages/compiler-cli/src/ngtsc/file_system",
         "//packages/compiler-cli/test/compliance/test_helpers",
+        "//packages/compiler/analysis",
+        "//packages/compiler/preprocessing",
         "//packages/compiler/preprocessor",
         "//packages/compiler/preprocessor:analysis",
         "//packages/compiler/preprocessor:preprocessing",

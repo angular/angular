@@ -1180,6 +1180,9 @@ importers:
 
   packages/compiler:
     dependencies:
+      magic-string:
+        specifier: ^1.0.0
+        version: 1.4.5
       tslib:
         specifier: ^2.3.0
         version: 2.9.1

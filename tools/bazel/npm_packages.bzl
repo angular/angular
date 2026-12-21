@@ -32,7 +32,32 @@ PKG_GROUP_REPLACEMENTS = {
     ]""" % ",\n      ".join(["\"%s\"" % s for s in ANGULAR_SCOPED_PACKAGES]),
 }
 
-def ng_package(readme_md = None, license_banner = None, license = None, deps = [], use_no_sub = False, **kwargs):
+def ng_package(
+        readme_md = None,
+        license_banner = None,
+        license = None,
+        deps = [],
+        use_no_sub = False,
+        npm_package_only_deps = [],
+        npm_package_only_nested_packages = [],
+        **kwargs):
+    """Declares the npm package of an Angular package.
+
+    This creates `npm_package`, the package as it is published, and `npm_package_nosub`, the
+    same package without the version substitutions. `pkg` is an alias of one of them.
+
+    Args:
+      readme_md: The readme of the package.
+      license_banner: The banner at the top of the bundles.
+      license: The license of the package.
+      deps: The entry points of the package.
+      use_no_sub: Whether `pkg` is `npm_package_nosub` instead of `npm_package`.
+      npm_package_only_deps: Entry points that are in `npm_package` but not in
+        `npm_package_nosub`.
+      npm_package_only_nested_packages: Nested packages that are in `npm_package` but not in
+        `npm_package_nosub`.
+      **kwargs: Further attributes of both packages.
+    """
     if not readme_md:
         readme_md = "//packages:README.md"
     if not license_banner:
@@ -41,6 +66,7 @@ def ng_package(readme_md = None, license_banner = None, license = None, deps = [
         license = "//:LICENSE"
     visibility = kwargs.pop("visibility", None)
     tags = kwargs.pop("tags", [])
+    nested_packages = kwargs.pop("nested_packages", [])
 
     common_substitutions = dict(kwargs.pop("substitutions", {}), **PKG_GROUP_REPLACEMENTS)
     substitutions = dict(common_substitutions, **{
@@ -61,7 +87,8 @@ def ng_package(readme_md = None, license_banner = None, license = None, deps = [
 
     _ng_package(
         name = "npm_package",
-        deps = deps,
+        deps = deps + npm_package_only_deps,
+        nested_packages = nested_packages + npm_package_only_nested_packages,
         readme_md = readme_md,
         license = license,
         rollup_runtime_deps = rollup_runtime_deps,
@@ -78,6 +105,7 @@ def ng_package(readme_md = None, license_banner = None, license = None, deps = [
     _ng_package(
         name = "npm_package_nosub",
         deps = deps,
+        nested_packages = nested_packages,
         readme_md = readme_md,
         license = license,
         rollup_runtime_deps = rollup_runtime_deps,
