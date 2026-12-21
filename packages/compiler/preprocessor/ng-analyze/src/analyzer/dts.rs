@@ -1672,6 +1672,44 @@ export declare class NotAField {
     }
 
     #[test]
+    fn test_ng_field_directive_on_default_exported_merged_interface_propagates_to_registration() {
+        let source = r#"
+import * as i0 from "@angular/core";
+declare const ɵNgFieldDirective: unique symbol;
+export default class FormField<T> {
+    static ɵdir: i0.ɵɵDirectiveDeclaration<FormField<any>, "[formField]", never, { "formField": { "alias": "formField"; "required": true; "isSignal": true; }; }, {}, never, never, true, never>;
+}
+export default interface FormField<T> {
+    readonly [ɵNgFieldDirective]: true;
+}
+export declare class NotAField {
+    static ɵdir: i0.ɵɵDirectiveDeclaration<NotAField, "[notAField]", never, {}, {}, never, never, true, never>;
+}
+"#;
+        let result = run_analyze_dts(source);
+        let find_class = |name: &str| {
+            result
+                .classes
+                .iter()
+                .find(|c| c.class_name.as_deref() == Some(name))
+                .unwrap()
+        };
+        let find_registration = |name: &str| {
+            result
+                .registrations
+                .iter()
+                .find(|r| r.class_name == name)
+                .unwrap()
+        };
+
+        assert!(find_class("FormField").has_ng_field_directive);
+        assert!(find_registration("FormField").has_ng_field_directive);
+
+        assert!(!find_class("NotAField").has_ng_field_directive);
+        assert!(!find_registration("NotAField").has_ng_field_directive);
+    }
+
+    #[test]
     fn test_reexports_extraction() {
         let source = r#"
 export { NgIf, NgFor } from './directives';
