@@ -12,29 +12,21 @@ use oxc_syntax::module_record::{ExportEntry, ExportExportName, ModuleRecord};
 use oxc_syntax::operator::BinaryOperator;
 use oxc_syntax::scope::ScopeId;
 use std::borrow::Cow;
-use std::fmt::Write;
 
 /// Converts an Oxc JavaScript string value into a Rust string.
 ///
-/// Values that are valid UTF-8 are borrowed as is. Rust strings cannot represent lone
-/// surrogates, so each one is encoded as U+FFFD followed by its code unit in lowercase hex
-/// (e.g. `\u{FFFD}d83d`), matching how Oxc stored them before 0.155.
-///
-/// TODO: Decide how lone surrogates should be handled.
+/// Values that are valid UTF-8 are borrowed as is. Lone surrogates cannot be represented
+/// in a Rust `str` and are replaced with `U+FFFD` (`char::REPLACEMENT_CHARACTER`).
 pub fn js_str_to_string_lossy(value: JSStr<'_>) -> Cow<'_, str> {
     if let Some(value) = value.as_str() {
         return Cow::Borrowed(value);
     }
-    let mut out = String::with_capacity(value.len());
-    for c in value.chars() {
-        match c.to_char() {
-            Some(ch) => out.push(ch),
-            None => {
-                let _ = write!(out, "\u{FFFD}{:04x}", c.to_u32());
-            }
-        }
-    }
-    Cow::Owned(out)
+    Cow::Owned(
+        value
+            .chars()
+            .map(|c| c.to_char().unwrap_or(char::REPLACEMENT_CHARACTER))
+            .collect(),
+    )
 }
 
 /// Converts a statically known property name into a Rust string. See [`js_str_to_string_lossy`].

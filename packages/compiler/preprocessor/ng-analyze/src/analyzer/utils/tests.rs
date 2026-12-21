@@ -904,7 +904,7 @@ fn test_js_str_to_string_lossy() {
     // Well-formed values, including surrogate pairs, are borrowed unchanged.
     assert!(matches!(&values[0], Cow::Borrowed("a\u{FFFD}b")));
     assert!(matches!(&values[1], Cow::Borrowed("a\u{1F600}b")));
-    // Lone surrogates are encoded as U+FFFD followed by the code unit in hex.
-    assert_eq!(values[2], "a\u{FFFD}d83db");
-    assert_eq!(values[3], "a\u{FFFD}de00b");
+    // Lone surrogates are replaced with U+FFFD.
+    assert_eq!(values[2], "a\u{FFFD}b");
+    assert_eq!(values[3], "a\u{FFFD}b");
 }
