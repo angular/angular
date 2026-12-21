@@ -18,7 +18,7 @@ import {
 import ts from 'typescript';
 import {applyImportManagerChanges} from '../../utils/tsurge/helpers/apply_import_manager';
 import {MigrationConfig} from './types';
-import {getImportSpecifiers} from '../../utils/typescript/imports';
+import {getImportSpecifier, getImportSpecifiers} from '../../utils/typescript/imports';
 import {
   ImportManager,
   PartialEvaluator,
@@ -88,6 +88,7 @@ export function createNgClassImportsArrayRemoval(
   file: ProjectFile,
   typeChecker: ts.TypeChecker,
   removeCommonModule: boolean,
+  removedElements: Set<ts.Node>,
 ): Replacement | null {
   const reflector = new TypeScriptReflectionHost(typeChecker);
   const evaluator = new PartialEvaluator(reflector, typeChecker, null);
@@ -135,9 +136,10 @@ export function createNgClassImportsArrayRemoval(
   }
 
   const importsArray = importsProperty.initializer;
-  const elementsToRemove = new Set<string>([ngClassStr]);
+  const sourceFile = classNode.getSourceFile();
+  const elementsToRemove = new Set<string>([getLocalImportName(sourceFile, ngClassStr)]);
   if (removeCommonModule) {
-    elementsToRemove.add(commonModuleImportsStr);
+    elementsToRemove.add(getLocalImportName(sourceFile, commonModuleImportsStr));
   }
 
   const originalElements = importsArray.elements;
@@ -147,6 +149,12 @@ export function createNgClassImportsArrayRemoval(
 
   if (filteredElements.length === originalElements.length) {
     return null; // No changes needed.
+  }
+
+  for (const element of originalElements) {
+    if (!filteredElements.includes(element)) {
+      removedElements.add(element);
+    }
   }
 
   // If the array becomes empty, remove the entire `imports` property.
@@ -207,19 +215,21 @@ function getPropertyRemovalRange(property: ts.ObjectLiteralElementLike): {
 }
 
 /**
- * Whether `NgClass` is referenced in a file anywhere other than in its import statement and in
- * the `imports` array of one of the given components, e.g. by an `NgModule`.
+ * Whether a symbol imported from `@angular/common` is still referenced in a file, other than by
+ * its import and by the given references, which are being removed.
  */
-export function isNgClassReferencedOutsideOfComponents(
+export function isCommonSymbolReferenced(
   sourceFile: ts.SourceFile,
-  components: ts.ClassDeclaration[],
+  exportName: string,
+  removedReferences: ReadonlySet<ts.Node>,
 ): boolean {
+  const localName = getLocalImportName(sourceFile, exportName);
   const visit = (node: ts.Node): boolean => {
     if (ts.isImportDeclaration(node)) {
       return false;
     }
-    if (ts.isIdentifier(node) && node.text === ngClassStr) {
-      return !isInComponentImportsArray(node, components);
+    if (ts.isIdentifier(node) && node.text === localName) {
+      return !removedReferences.has(node);
     }
     return ts.forEachChild(node, visit) ?? false;
   };
@@ -227,28 +237,9 @@ export function isNgClassReferencedOutsideOfComponents(
   return visit(sourceFile);
 }
 
-/** Whether an identifier is an element of the `imports` array of one of the given components. */
-function isInComponentImportsArray(
-  node: ts.Identifier,
-  components: ts.ClassDeclaration[],
-): boolean {
-  const array = node.parent;
-  const property = array?.parent;
-  const metadata = property?.parent;
-  const call = metadata?.parent;
-  const decorator = call?.parent;
-
-  return (
-    ts.isArrayLiteralExpression(array) &&
-    ts.isPropertyAssignment(property) &&
-    property.initializer === array &&
-    ts.isIdentifier(property.name) &&
-    property.name.text === 'imports' &&
-    ts.isObjectLiteralExpression(metadata) &&
-    ts.isCallExpression(call) &&
-    ts.isDecorator(decorator) &&
-    components.includes(decorator.parent as ts.ClassDeclaration)
-  );
+/** Gets the name under which a symbol from `@angular/common` is imported, e.g. if it's aliased. */
+function getLocalImportName(sourceFile: ts.SourceFile, exportName: string): string {
+  return getImportSpecifier(sourceFile, commonModuleStr, exportName)?.name.text ?? exportName;
 }
 
 export function calculateImportReplacements(

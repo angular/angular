@@ -21,7 +21,7 @@ import {
 import {
   calculateImportReplacements,
   createNgClassImportsArrayRemoval,
-  isNgClassReferencedOutsideOfComponents,
+  isCommonSymbolReferenced,
   migrateNgClassBindings,
 } from './util';
 import {AbsoluteFsPath} from '@angular/compiler-cli';
@@ -36,7 +36,6 @@ export interface NgClassMigrationData {
 
 /** Result of migrating a single class declaration. */
 interface ClassMigrationResult {
-  node: ts.ClassDeclaration;
   replacements: Replacement[];
   replacementCount: number;
   /** Whether every `[ngClass]` binding in this class's template(s) was migrated. */
@@ -107,6 +106,7 @@ export class NgClassMigration extends TsurgeFunnelMigration<
     file: ProjectFile,
     info: ProgramInfo,
     typeChecker: ts.TypeChecker,
+    removedImportElements: Set<ts.Node>,
   ): ClassMigrationResult | null {
     const templateVisitor = new NgComponentTemplateVisitor(typeChecker);
     templateVisitor.visitNode(node);
@@ -137,13 +137,14 @@ export class NgClassMigration extends TsurgeFunnelMigration<
         file,
         typeChecker,
         canRemoveCommonModule,
+        removedImportElements,
       );
       if (importsRemoval) {
         replacements.push(importsRemoval);
       }
     }
 
-    return {node, replacements, replacementCount, canRemoveNgClass, canRemoveCommonModule};
+    return {replacements, replacementCount, canRemoveNgClass, canRemoveCommonModule};
   }
 
   override async analyze(info: ProgramInfo): Promise<Serializable<NgClassCompilationUnitData>> {
@@ -156,6 +157,8 @@ export class NgClassMigration extends TsurgeFunnelMigration<
     for (const sf of sourceFiles) {
       const file = projectFile(sf, info);
       const classResults: ClassMigrationResult[] = [];
+      // Elements of `imports` arrays that are removed by the migration.
+      const removedImportElements = new Set<ts.Node>();
 
       ts.forEachChild(sf, (node: ts.Node) => {
         if (!ts.isClassDeclaration(node)) {
@@ -165,7 +168,7 @@ export class NgClassMigration extends TsurgeFunnelMigration<
           return;
         }
 
-        const result = this.processClass(node, file, info, typeChecker);
+        const result = this.processClass(node, file, info, typeChecker, removedImportElements);
         if (result !== null) {
           classResults.push(result);
         }
@@ -184,17 +187,17 @@ export class NgClassMigration extends TsurgeFunnelMigration<
       // A single source file may declare multiple classes/components. The top-level
       // `NgClass`/`CommonModule` import statements are shared across all of them, so they can
       // only be removed once every class in the file no longer needs them. Classes without a
-      // template, like an `NgModule` exporting `NgClass`, may still reference it as well.
+      // template, like an `NgModule` exporting `NgClass`, may still reference them as well.
       if (
         classResults.every((result) => result.canRemoveNgClass) &&
-        !isNgClassReferencedOutsideOfComponents(
-          sf,
-          classResults.map((result) => result.node),
-        )
+        !isCommonSymbolReferenced(sf, 'NgClass', removedImportElements)
       ) {
         filesWithNgClassDeclarations.add(sf);
       }
-      if (classResults.every((result) => result.canRemoveCommonModule)) {
+      if (
+        classResults.every((result) => result.canRemoveCommonModule) &&
+        !isCommonSymbolReferenced(sf, 'CommonModule', removedImportElements)
+      ) {
         filesToRemoveCommonModule.add(file.id);
       }
     }

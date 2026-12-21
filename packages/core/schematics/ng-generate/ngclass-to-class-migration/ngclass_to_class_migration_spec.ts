@@ -303,10 +303,80 @@ describe('NgClass migration', () => {
     await runMigration();
 
     const content = tree.readContent('/app.component.ts');
+    const invalidIndex = content.indexOf("selector: 'invalid'");
+    const migratedSection = content.slice(0, invalidIndex);
+    const invalidSection = content.slice(invalidIndex);
+
+    expect(migratedSection).toContain('[class.active]="isActive"');
+    expect(migratedSection).not.toContain('imports:');
+
+    expect(invalidSection).toContain('imports: [NgClass]');
+    expect(invalidSection).toContain('template: `<div [ngClass]="dynamicVar"></span>`');
+
+    expect(content).toContain("import {NgClass} from '@angular/common';");
+  });
+
+  it('should preserve the CommonModule import when it is referenced outside of a component', async () => {
+    writeFile(
+      '/app.component.ts',
+      `
+        import {Component, NgModule} from '@angular/core';
+        import {CommonModule} from '@angular/common';
+
+        @Component({
+          imports: [CommonModule],
+          template: \`<div [ngClass]="{ active: isActive }"></div>\`,
+        })
+        export class Cmp {
+          isActive = true;
+        }
+
+        @NgModule({imports: [CommonModule], exports: [CommonModule]})
+        export class SharedModule {}
+      `,
+    );
+
+    await runMigration();
+
+    const content = tree.readContent('/app.component.ts');
+
+    const componentSection = content.slice(0, content.indexOf('@NgModule'));
+
+    expect(componentSection).toContain('[class.active]="isActive"');
+    expect(componentSection).not.toContain('imports:');
+    expect(content).toContain('@NgModule({imports: [CommonModule], exports: [CommonModule]})');
+    expect(content).toContain("import {CommonModule} from '@angular/common';");
+  });
+
+  it('should handle an aliased NgClass import', async () => {
+    writeFile(
+      '/app.component.ts',
+      `
+        import {Component, NgModule} from '@angular/core';
+        import {NgClass as MyNgClass} from '@angular/common';
+
+        @Component({
+          selector: 'migrated',
+          imports: [MyNgClass],
+          template: \`<div [ngClass]="{ active: isActive }"></div>\`,
+        })
+        export class Cmp {
+          isActive = true;
+        }
+
+        @NgModule({exports: [MyNgClass]})
+        export class SharedModule {}
+      `,
+    );
+
+    await runMigration();
+
+    const content = tree.readContent('/app.component.ts');
 
     expect(content).toContain('[class.active]="isActive"');
-    expect(content).toContain("import {NgClass} from '@angular/common';");
-    expect(content.match(/imports: \[NgClass\]/g)?.length).toBe(1);
+    expect(content).not.toContain('imports: [MyNgClass]');
+    expect(content).toContain('@NgModule({exports: [MyNgClass]})');
+    expect(content).toContain("import {NgClass as MyNgClass} from '@angular/common';");
   });
 
   describe('No change cases', () => {
