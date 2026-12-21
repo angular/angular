@@ -35,11 +35,19 @@ export function migrateNgStyleBindings(
   replacementCount: number;
   migrated: string;
   changed: boolean;
+  canRemoveNgStyle: boolean;
   canRemoveCommonModule: boolean;
 } {
   const parsed = parseTemplate(template);
   if (!parsed.tree || !parsed.tree.rootNodes.length) {
-    return {migrated: template, changed: false, replacementCount: 0, canRemoveCommonModule: false};
+    return {
+      migrated: template,
+      changed: false,
+      replacementCount: 0,
+      // A template that can't be parsed may still use `NgStyle`.
+      canRemoveNgStyle: parsed.tree !== undefined,
+      canRemoveCommonModule: false,
+    };
   }
 
   const visitor = new NgStyleCollector(template, componentNode, typeChecker);
@@ -62,6 +70,7 @@ export function migrateNgStyleBindings(
     migrated: newTemplate,
     changed,
     replacementCount,
+    canRemoveNgStyle: visitor.skippedNgStyleCount === 0,
     canRemoveCommonModule: changed ? canRemoveCommonModule(newTemplate) : false,
   };
 }
@@ -183,6 +192,51 @@ function getPropertyRemovalRange(property: ts.ObjectLiteralElementLike): {
   return {start: properties[propertyIndex - 1].getEnd(), end: property.getEnd()};
 }
 
+/**
+ * Whether `NgStyle` is referenced in a file anywhere other than in its import statement and in
+ * the `imports` array of one of the given components, e.g. by an `NgModule`.
+ */
+export function isNgStyleReferencedOutsideOfComponents(
+  sourceFile: ts.SourceFile,
+  components: ts.ClassDeclaration[],
+): boolean {
+  const visit = (node: ts.Node): boolean => {
+    if (ts.isImportDeclaration(node)) {
+      return false;
+    }
+    if (ts.isIdentifier(node) && node.text === ngStyleStr) {
+      return !isInComponentImportsArray(node, components);
+    }
+    return ts.forEachChild(node, visit) ?? false;
+  };
+
+  return visit(sourceFile);
+}
+
+/** Whether an identifier is an element of the `imports` array of one of the given components. */
+function isInComponentImportsArray(
+  node: ts.Identifier,
+  components: ts.ClassDeclaration[],
+): boolean {
+  const array = node.parent;
+  const property = array?.parent;
+  const metadata = property?.parent;
+  const call = metadata?.parent;
+  const decorator = call?.parent;
+
+  return (
+    ts.isArrayLiteralExpression(array) &&
+    ts.isPropertyAssignment(property) &&
+    property.initializer === array &&
+    ts.isIdentifier(property.name) &&
+    property.name.text === 'imports' &&
+    ts.isObjectLiteralExpression(metadata) &&
+    ts.isCallExpression(call) &&
+    ts.isDecorator(decorator) &&
+    components.includes(decorator.parent as ts.ClassDeclaration)
+  );
+}
+
 export function calculateImportReplacements(
   info: ProgramInfo,
   sourceFiles: Set<ts.SourceFile>,
@@ -235,6 +289,8 @@ function replaceTemplate(
  */
 class NgStyleCollector extends RecursiveVisitor {
   readonly replacements: {start: number; end: number; replacement: string}[] = [];
+  /** Number of `NgStyle` usages that were left as they are. */
+  skippedNgStyleCount = 0;
   private isNgStyleImported: boolean = true; // Default to true (permissive)
 
   constructor(
@@ -287,6 +343,8 @@ class NgStyleCollector extends RecursiveVisitor {
               end: attr.valueSpan.start.offset,
               replacement: keyReplacement,
             });
+          } else {
+            this.skippedNgStyleCount++;
           }
           continue;
         }
@@ -329,7 +387,10 @@ class NgStyleCollector extends RecursiveVisitor {
           end: attr.sourceSpan.end.offset,
           replacement: `style="${attr.value}"`,
         });
+        continue;
       }
+
+      this.skippedNgStyleCount++;
     }
 
     return super.visitElement(element, config);
