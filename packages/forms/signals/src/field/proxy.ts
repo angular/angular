@@ -23,7 +23,7 @@ export const FIELD_PROXY_HANDLER: ProxyHandler<() => FieldNode> = {
     const tgt = getTgt();
 
     // Forward `Function.prototype` invocation methods when they are not child fields of the model
-    // value, so downleveled optional chaining (e.g. `f.opt?.()` ->
+    // value, so downleveled optional chaining (for example by JSCompiler: `f.opt?.()` ->
     // `(_a = f.opt) == null ? void 0 : _a.call(f)`) and direct `call`/`apply`/`bind` invocations
     // work without materializing `childrenMap` or creating ephemeral reactive readers.
     if (property === 'call' || property === 'apply' || property === 'bind') {
