@@ -22,6 +22,23 @@ export const FIELD_PROXY_HANDLER: ProxyHandler<() => FieldNode> = {
 
     const tgt = getTgt();
 
+    // Forward `Function.prototype` invocation methods when they are not child fields of the model
+    // value, so downleveled optional chaining (e.g. `f.opt?.()` ->
+    // `(_a = f.opt) == null ? void 0 : _a.call(f)`) and direct `call`/`apply`/`bind` invocations
+    // work without materializing `childrenMap` or creating ephemeral reactive readers.
+    if (property === 'call' || property === 'apply' || property === 'bind') {
+      const value = untracked(tgt.structure.isOrphaned) ? undefined : untracked(tgt.value);
+      if (
+        !isObject(value) ||
+        !Object.prototype.propertyIsEnumerable.call(value, property) ||
+        value[property] === undefined
+      ) {
+        return property === 'bind'
+          ? Function.prototype.bind.bind(getTgt)
+          : Function.prototype[property];
+      }
+    }
+
     // First, check whether the requested property is a defined child node of this node.
     const child = tgt.structure.getChild(property);
     if (child !== undefined) {
@@ -78,7 +95,10 @@ export const FIELD_PROXY_HANDLER: ProxyHandler<() => FieldNode> = {
   },
 
   getOwnPropertyDescriptor(getTgt: () => FieldNode, prop: string | symbol) {
-    const value = untracked(getTgt().value) as Object;
+    const value = untracked(getTgt().value);
+    if (typeof value !== 'object' || value === null) {
+      return undefined;
+    }
     const desc = Reflect.getOwnPropertyDescriptor(value, prop);
     // In order for `Object.keys` to function properly, keys must be reported as configurable.
     if (desc && !desc.configurable) {
