@@ -56,7 +56,7 @@ interface ParsedParameter {
   /** Expression of the parameter. */
   expression: string;
 
-  /** Index within the trigger at which the parameter starts. */
+  /** Index within the template at which the parameter starts. */
   start: number;
 }
 
@@ -347,7 +347,6 @@ class OnTriggerParser {
           this.trackTrigger(
             'viewport',
             createViewportTrigger(
-              this.start,
               this.isHydrationTrigger,
               this.bindingParser,
               parameters,
@@ -390,7 +389,7 @@ class OnTriggerParser {
       // into string tokens.
       if (token.isCharacter(chars.$RPAREN) && commaDelimStack.length === 0) {
         if (tokens.length) {
-          parameters.push({expression: this.tokenRangeText(tokens), start: tokens[0].index});
+          parameters.push(this.createParameter(tokens));
         }
         break;
       }
@@ -415,7 +414,7 @@ class OnTriggerParser {
       // If we hit a comma outside of a comma-delimited syntax, it means
       // that we're at the top level and we're starting a new parameter.
       if (commaDelimStack.length === 0 && token.isCharacter(chars.$COMMA) && tokens.length > 0) {
-        parameters.push({expression: this.tokenRangeText(tokens), start: tokens[0].index});
+        parameters.push(this.createParameter(tokens));
         this.advance();
         tokens = [];
         continue;
@@ -438,6 +437,13 @@ class OnTriggerParser {
     }
 
     return parameters;
+  }
+
+  private createParameter(tokens: Token[]): ParsedParameter {
+    return {
+      expression: this.tokenRangeText(tokens),
+      start: this.span.start.offset + this.start + tokens[0].index,
+    };
   }
 
   private tokenRangeText(tokens: Token[]): string {
@@ -603,7 +609,6 @@ function createInteractionTrigger(
 }
 
 function createViewportTrigger(
-  start: number,
   isHydrationTrigger: boolean,
   bindingParser: BindingParser,
   parameters: ParsedParameter[],
@@ -629,7 +634,7 @@ function createViewportTrigger(
       parameters[0].expression,
       false,
       sourceSpan,
-      sourceSpan.start.offset + start + parameters[0].start,
+      parameters[0].start,
     );
 
     if (!(parsed.ast instanceof LiteralMap)) {
