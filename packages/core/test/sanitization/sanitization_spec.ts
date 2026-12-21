@@ -6,8 +6,18 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {ENVIRONMENT, LView} from '../../src/render3/interfaces/view';
-import {enterView, leaveView} from '../../src/render3/state';
+import {TNodeName, TNodeType} from '../../src/render3/interfaces/node';
+import {
+  DECLARATION_COMPONENT_VIEW,
+  ENVIRONMENT,
+  HEADER_OFFSET,
+  LView,
+  TVIEW,
+  TViewType,
+} from '../../src/render3/interfaces/view';
+import {enterView, leaveView, setSelectedIndex} from '../../src/render3/state';
+import {createTNode} from '../../src/render3/tnode_manipulation';
+import {createTView} from '../../src/render3/view/construction';
 
 import {
   bypassSanitizationTrustHtml,
@@ -26,6 +36,7 @@ import {
   ɵɵsanitizeUrlOrResourceUrl,
   ɵɵtrustConstantHtml,
   ɵɵtrustConstantResourceUrl,
+  ɵɵvalidateAttribute,
 } from '../../src/sanitization/sanitization';
 import {SECURITY_SCHEMA, SecurityContext} from '../../src/sanitization/dom_security_schema';
 
@@ -33,6 +44,37 @@ function fakeLView(): LView {
   const fake = [null, {}] as LView;
   fake[ENVIRONMENT] = {} as any;
   return fake;
+}
+
+function enterViewWithElement(
+  element: unknown,
+  tagName: string,
+  namespace: string | null = null,
+  nodeType: TNodeType = TNodeType.Element,
+): void {
+  const tView = createTView(
+    TViewType.Component,
+    null,
+    null,
+    1,
+    0,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+  );
+  const tNode = createTNode(tView, null, nodeType, HEADER_OFFSET, tagName, null);
+  tNode.namespace = namespace;
+  tView.data[HEADER_OFFSET] = tNode;
+  const lView: any[] = new Array(HEADER_OFFSET + 1).fill(null);
+  lView[TVIEW] = tView;
+  lView[ENVIRONMENT] = {};
+  lView[DECLARATION_COMPONENT_VIEW] = lView;
+  lView[HEADER_OFFSET] = element;
+  enterView(lView as LView);
+  setSelectedIndex(HEADER_OFFSET);
 }
 
 describe('sanitization', () => {
@@ -221,5 +263,108 @@ describe('sanitization', () => {
     expect(() => (ɵɵtrustConstantResourceUrl as any)`http://${'evil'}.com`).toThrowError(
       /Unexpected interpolation in trusted URL constant/,
     );
+  });
+
+  it('should resolve namespaced :ns:tag inputs in getUrlSanitizer and ɵɵsanitizeHtml', () => {
+    expect(getUrlSanitizer(':svg:a', 'href')).toBe(ɵɵsanitizeUrl);
+    expect(getUrlSanitizer(':SVG:a', 'xlink:href')).toBe(ɵɵsanitizeUrl);
+    expect(getUrlSanitizer(':svg:rect', 'href')).toBeNull();
+    expect(getUrlSanitizer(':svg:a', 'data-foo')).toBeNull();
+    expect(getUrlSanitizer(':math:mi', 'href')).toBe(ɵɵsanitizeUrl);
+    expect(getUrlSanitizer(':math:base', 'href')).toBe(ɵɵsanitizeResourceUrl);
+    expect(getUrlSanitizer(':a', 'href')).toBeNull();
+    expect(getUrlSanitizer('::a', 'href')).toBeNull();
+
+    const html = '<script>evil</script><p>safe</p>';
+    expect(ɵɵsanitizeHtml(html, ':svg:div', 'srcdoc')).toBe(html);
+    expect(ɵɵsanitizeHtml(html, ':svg:div', 'data-foo')).toBe(html);
+    expect(ɵɵsanitizeHtml(html, ':svg:div', 'innerHTML').toString()).toBe('<p>safe</p>');
+  });
+
+  describe('ɵɵvalidateAttribute', () => {
+    it('should validate :ns:tag names without a selected TNode', () => {
+      expect(ɵɵvalidateAttribute('safe', ':svg:rect', 'values')).toBe('safe');
+      expect(ɵɵvalidateAttribute('safe', ':svg:animate', 'data-foo')).toBe('safe');
+      expect(ɵɵvalidateAttribute('safe', '::animate', 'values')).toBe('safe');
+      expect(() =>
+        ɵɵvalidateAttribute('javascript:alert(1)', ':svg:animate', 'values'),
+      ).toThrowError(
+        /NG0910: Angular has detected that the `values` was applied as a binding to the <animate> element\./,
+      );
+      expect(() => ɵɵvalidateAttribute('javascript:alert(1)', ':SVG:set', 'to')).toThrowError(
+        /NG0910: Angular has detected that the `to` was applied as a binding to the <set> element\./,
+      );
+    });
+
+    it('should validate dynamic host elements and reuse resolved tag/element', () => {
+      const safeAnimate = {
+        localName: 'animate',
+        namespaceURI: 'http://www.w3.org/2000/svg',
+        attributes: [{name: 'attributeName', value: 'opacity'}],
+      };
+      enterViewWithElement(safeAnimate, TNodeName.DynamicHost);
+      try {
+        expect(ɵɵvalidateAttribute('0;1', TNodeName.DynamicHost, 'values')).toBe('0;1');
+        expect(() => ɵɵvalidateAttribute('0;1', TNodeName.DynamicHost, ':to')).toThrowError(
+          /NG0910: Angular has detected that the `:to` was applied as a binding to the <animate> element/,
+        );
+        expect(() => ɵɵvalidateAttribute('0;1', TNodeName.DynamicHost, '::values')).toThrowError(
+          /NG0910: Angular has detected that the `::values` was applied as a binding to the <animate> element/,
+        );
+      } finally {
+        leaveView();
+      }
+
+      const unsafeAnimate = {
+        localName: 'animate',
+        namespaceURI: 'http://www.w3.org/2000/svg',
+        attributes: [{name: 'attributeName', value: 'foo:href'}],
+      };
+      enterViewWithElement(unsafeAnimate, TNodeName.DynamicHost);
+      try {
+        expect(() =>
+          ɵɵvalidateAttribute('javascript:alert(1)', TNodeName.DynamicHost, 'values'),
+        ).toThrowError(
+          /NG0910: Angular has detected that the `values` was applied as a binding to the <animate> element/,
+        );
+      } finally {
+        leaveView();
+      }
+    });
+
+    it('should validate :ns:tag with a selected Element TNode and skip non-Element TNodes', () => {
+      const safeAnimate = {
+        attributes: [{name: 'attributeName', value: 'opacity'}],
+      };
+      enterViewWithElement(safeAnimate, 'animate', null);
+      try {
+        expect(ɵɵvalidateAttribute('0;1', ':svg:animate', 'values')).toBe('0;1');
+      } finally {
+        leaveView();
+      }
+
+      const unsafeAnimate = {
+        attributes: [{name: 'attributeName', value: 'xlink:href'}],
+      };
+      enterViewWithElement(unsafeAnimate, 'animate', null);
+      try {
+        expect(() =>
+          ɵɵvalidateAttribute('javascript:alert(1)', ':svg:animate', 'values'),
+        ).toThrowError(
+          /NG0910: Angular has detected that the `values` was applied as a binding to the <animate> element/,
+        );
+      } finally {
+        leaveView();
+      }
+
+      enterViewWithElement({}, 'animate', 'svg', TNodeType.Container);
+      try {
+        expect(ɵɵvalidateAttribute('javascript:alert(1)', ':svg:animate', 'values')).toBe(
+          'javascript:alert(1)',
+        );
+      } finally {
+        leaveView();
+      }
+    });
   });
 });

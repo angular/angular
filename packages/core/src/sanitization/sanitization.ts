@@ -12,11 +12,11 @@ import {getTemplateLocationDetails} from '../render3/instructions/element_valida
 import {getDocument} from '../render3/interfaces/document';
 import {TNode, TNodeName, TNodeType} from '../render3/interfaces/node';
 import {RElement} from '../render3/interfaces/renderer_dom';
-import {ENVIRONMENT} from '../render3/interfaces/view';
+import {ENVIRONMENT, LView} from '../render3/interfaces/view';
 import {getLView, getSelectedIndex, getSelectedTNode} from '../render3/state';
 import {renderStringify} from '../render3/util/stringify_utils';
 import {getNativeByTNode} from '../render3/util/view_utils';
-import {NAMESPACE_URIS} from '../render3/namespaces';
+import {getNamespaceFromURI} from '../render3/namespaces';
 import {TrustedHTML, TrustedScript, TrustedScriptURL} from '../util/security/trusted_type_defs';
 import {trustedHTMLFromString, trustedScriptURLFromString} from '../util/security/trusted_types';
 import {
@@ -29,9 +29,8 @@ import {allowSanitizationBypassAndThrow, BypassType, unwrapSafeValue} from './by
 import {_sanitizeHtml} from './html_sanitizer';
 import {enforceIframeSecurity} from './iframe_attrs_validation';
 import {Sanitizer} from './sanitizer';
-import {checkSecurityContext, SecurityContext, SVG_NAMESPACE} from './dom_security_schema';
+import {checkSecurityContext, SecurityContext} from './dom_security_schema';
 import {_sanitizeUrl} from './url_sanitizer';
-import {splitNsName} from '../render3/util/tags';
 
 /**
  * An `html` sanitizer which converts untrusted `html` **string** into trusted string by removing
@@ -293,16 +292,21 @@ function getSanitizer(): Sanitizer | null {
   return lView && lView[ENVIRONMENT].sanitizer;
 }
 
-function getSecurityContext(tagName: string, propName: string): SecurityContext {
-  const [namespace, resolvedTagName] = resolveElement(tagName);
-  return checkSecurityContext(resolvedTagName, propName, namespace);
+function getElementLocalName(element: RElement & {localName?: string}): string | undefined {
+  if (element.localName) {
+    return element.localName;
+  }
+  const elTag = element.tagName;
+  if (elTag) {
+    const colonIdx = elTag.lastIndexOf(':');
+    return colonIdx === -1 ? elTag : elTag.slice(colonIdx + 1);
+  }
+  return undefined;
 }
 
-function resolveElement(tagName: string): [namespace: string | null | undefined, tagName: string] {
-  tagName = tagName.toLowerCase();
-  const splitResult = splitNsName(tagName, false);
-  if (splitResult[0]) {
-    return splitResult;
+function getSecurityContext(tagName: string, propName: string): SecurityContext {
+  if (tagName.charCodeAt(0) === 58 /* ':' */ && tagName.indexOf(':', 1) > 1) {
+    return checkSecurityContext(tagName, propName);
   }
 
   const index = getSelectedIndex();
@@ -310,40 +314,25 @@ function resolveElement(tagName: string): [namespace: string | null | undefined,
   let namespace = tNode?.namespace;
 
   if (tagName === TNodeName.DynamicHost && tNode?.type === TNodeType.Element) {
-    const element = getNativeByTNode(tNode, getLView()) as RElement;
-    if (element.tagName) {
-      tagName = element.tagName.toLowerCase();
-    }
-
+    const element = getNativeByTNode(tNode, getLView()) as RElement & {
+      localName?: string;
+      namespaceURI?: string | null;
+    };
+    tagName = getElementLocalName(element) ?? tagName;
     if (namespace == null) {
-      const namespaceURI = (element as RElement & {namespaceURI?: string | null}).namespaceURI;
-      namespace = namespaceURI && NAMESPACE_URIS[namespaceURI];
+      namespace = getNamespaceFromURI(element.namespaceURI);
     }
   }
 
-  return [namespace, tagName];
+  return checkSecurityContext(tagName, propName, namespace);
 }
 
 /**
- * Set of attributes that are sensitive and should be sanitized.
+ * Matches standalone `href` (with optional whitespace) or `href` as any colon-delimited segment
+ * after a namespace prefix (e.g. `xlink:href`, `foo:href`, `foo:href:x`), while allowing `href`
+ * purely as a namespace prefix (e.g. `href:opacity`).
  */
-const SECURITY_SENSITIVE_ATTRIBUTE_NAMES: ReadonlySet<string> = new Set(['href', 'xlink:href']);
-
-/**
- * @remarks Keep this in sync with DOM Security Schema.
- * @see [SECURITY_SCHEMA](../../../compiler/src/schema/dom_security_schema.ts)
- */
-const SVG_ANIMATION_SENSITIVE_STATIC_VALUES: Record<
-  string,
-  Record<string, ReadonlySet<string>> | undefined
-> = {
-  'animate': {
-    'to': SECURITY_SENSITIVE_ATTRIBUTE_NAMES,
-    'values': SECURITY_SENSITIVE_ATTRIBUTE_NAMES,
-    'from': SECURITY_SENSITIVE_ATTRIBUTE_NAMES,
-  },
-  'set': {'to': SECURITY_SENSITIVE_ATTRIBUTE_NAMES},
-};
+const SENSITIVE_SVG_ANIMATION_ATTR_REGEX = /^\s*href\s*$|:\s*href\s*(?::|$)/i;
 
 /**
  * Validates that the attribute binding is safe to use.
@@ -359,33 +348,66 @@ export function ɵɵvalidateAttribute<T = any>(value: T, tagName: string, attrib
     return value;
   }
 
-  const [namespace, resolvedTagName] = resolveElement(tagName);
-  const securityContext = checkSecurityContext(resolvedTagName, attributeName, namespace);
+  let lView: LView | undefined;
+  let element: (RElement & {localName?: string; namespaceURI?: string | null}) | undefined;
+  let namespace: string | null | undefined;
+  let resolvedTagName = tagName;
 
-  if (securityContext !== SecurityContext.ATTRIBUTE_NO_BINDING) {
+  if (tagName.charCodeAt(0) === 58 /* ':' */) {
+    const colonIdx = tagName.indexOf(':', 1);
+    if (colonIdx > 1) {
+      namespace = tagName.slice(1, colonIdx);
+      resolvedTagName = tagName.slice(colonIdx + 1);
+    }
+  }
+  if (namespace === undefined) {
+    namespace = tNode?.namespace;
+    if (tagName === TNodeName.DynamicHost && tNode) {
+      lView = getLView();
+      element = getNativeByTNode(tNode, lView) as RElement & {
+        localName?: string;
+        namespaceURI?: string | null;
+      };
+      resolvedTagName = getElementLocalName(element) ?? tagName;
+      if (namespace == null) {
+        namespace = getNamespaceFromURI(element.namespaceURI);
+      }
+    }
+  }
+
+  if (
+    checkSecurityContext(resolvedTagName, attributeName, namespace) !==
+    SecurityContext.ATTRIBUTE_NO_BINDING
+  ) {
     return value;
   }
 
-  const lView = getLView();
+  const tagLower = resolvedTagName.toLowerCase();
   if (tNode) {
-    if (resolvedTagName === 'iframe') {
-      const element = getNativeByTNode(tNode, lView) as RElement;
+    if (tagLower === 'iframe') {
+      lView ??= getLView();
+      element ??= getNativeByTNode(tNode, lView) as RElement;
       enforceIframeSecurity(element as HTMLIFrameElement);
-    } else if (namespace === SVG_NAMESPACE || !namespace) {
-      const config =
-        SVG_ANIMATION_SENSITIVE_STATIC_VALUES[resolvedTagName]?.[attributeName.toLowerCase()];
-      if (config) {
-        const element = getNativeByTNode(tNode, lView) as SVGAnimateElement;
-        const attributeNameValue = getSecuritySensitiveSVGAnimationAttributeName(element, config);
+    } else if (tagLower === 'animate' || tagLower === 'set') {
+      const attrLower = attributeName.toLowerCase();
+      if (
+        attrLower === 'to' ||
+        (tagLower === 'animate' && (attrLower === 'values' || attrLower === 'from'))
+      ) {
+        lView ??= getLView();
+        element ??= getNativeByTNode(tNode, lView) as RElement;
+        const attributeNameValue = getSecuritySensitiveSVGAnimationAttributeName(
+          element as SVGAnimateElement,
+        );
 
         if (attributeNameValue) {
           const errorMessage =
             ngDevMode &&
             `Angular has detected that the \`${attributeName}\` was applied ` +
-              `as a binding to the <${resolvedTagName}> element${getTemplateLocationDetails(lView)}. ` +
-              `For security reasons, the \`${attributeName}\` can be set on the <${resolvedTagName}> element ` +
+              `as a binding to the <${tagLower}> element${getTemplateLocationDetails(lView)}. ` +
+              `For security reasons, the \`${attributeName}\` can be set on the <${tagLower}> element ` +
               `as a static attribute only when the "attributeName" is set to \'${attributeNameValue}\'. \n` +
-              `To fix this, switch the \`${attributeNameValue}\` binding to a static attribute ` +
+              `To fix this, switch the \`${attributeName}\` binding to a static attribute ` +
               `in a template or in host bindings section.`;
 
           throw new RuntimeError(RuntimeErrorCode.UNSAFE_ATTRIBUTE_BINDING, errorMessage);
@@ -399,8 +421,8 @@ export function ɵɵvalidateAttribute<T = any>(value: T, tagName: string, attrib
   const errorMessage =
     ngDevMode &&
     `Angular has detected that the \`${attributeName}\` was applied ` +
-      `as a binding to the <${resolvedTagName}> element${tNode ? getTemplateLocationDetails(lView) : ''}. ` +
-      `For security reasons, the \`${attributeName}\` can be set on the <${resolvedTagName}> element ` +
+      `as a binding to the <${tagLower}> element${tNode ? getTemplateLocationDetails(lView ?? getLView()) : ''}. ` +
+      `For security reasons, the \`${attributeName}\` can be set on the <${tagLower}> element ` +
       `as a static attribute only. \n` +
       `To fix this, switch the \`${attributeName}\` binding to a static attribute ` +
       `in a template or in host bindings section.`;
@@ -408,18 +430,17 @@ export function ɵɵvalidateAttribute<T = any>(value: T, tagName: string, attrib
   throw new RuntimeError(RuntimeErrorCode.UNSAFE_ATTRIBUTE_BINDING, errorMessage);
 }
 
-function getSecuritySensitiveSVGAnimationAttributeName(
-  element: SVGAnimateElement,
-  validationConfig: ReadonlySet<string>,
-): string | null {
-  for (const attributeName of element.getAttributeNames()) {
-    if (attributeName.toLowerCase() !== 'attributename') {
-      continue;
-    }
-
-    const attributeNameValue = element.getAttribute(attributeName);
-    if (attributeNameValue !== null && validationConfig.has(attributeNameValue.toLowerCase())) {
-      return attributeNameValue;
+function getSecuritySensitiveSVGAnimationAttributeName(element: SVGAnimateElement): string | null {
+  const attributes = element.attributes;
+  for (let i = 0, len = attributes.length; i < len; i++) {
+    const attr = attributes[i];
+    const name = attr.name;
+    if (
+      (name === 'attributeName' ||
+        (name.length === 13 && name.toLowerCase() === 'attributename')) &&
+      SENSITIVE_SVG_ANIMATION_ATTR_REGEX.test(attr.value)
+    ) {
+      return attr.value;
     }
   }
 

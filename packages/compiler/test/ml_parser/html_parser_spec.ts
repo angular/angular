@@ -8,6 +8,7 @@
 
 import * as html from '../../src/ml_parser/ast';
 import {HtmlParser} from '../../src/ml_parser/html_parser';
+import {getHtmlTagDefinition} from '../../src/ml_parser/html_tags';
 import {TokenizeOptions} from '../../src/ml_parser/lexer';
 import {ParseTreeResult, TreeError} from '../../src/ml_parser/parser';
 import {ParseError} from '../../src/parse_util';
@@ -297,6 +298,20 @@ describe('HtmlParser', () => {
       it('should parse element with JavaScript keyword tag name', () => {
         expect(humanizeDom(parser.parse('<constructor></constructor>', 'TestComp'))).toEqual([
           [html.Element, 'constructor', 0],
+        ]);
+      });
+
+      it('should not prematurely close <p> on Object.prototype child tag names', () => {
+        const pDef = getHtmlTagDefinition('p');
+        expect(pDef.isClosedByChild('constructor')).toBe(false);
+        expect(pDef.isClosedByChild('toString')).toBe(false);
+        expect(pDef.isClosedByChild('__proto__')).toBe(false);
+
+        const parsed = parser.parse('<p><constructor></constructor></p>', 'TestComp');
+        expect(parsed.errors).toEqual([]);
+        expect(humanizeDom(parsed)).toEqual([
+          [html.Element, 'p', 0],
+          [html.Element, 'constructor', 1],
         ]);
       });
     });

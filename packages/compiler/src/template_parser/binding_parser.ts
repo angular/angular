@@ -898,7 +898,8 @@ export function calcPossibleSecurityContexts(
   isAttribute: boolean,
 ): SecurityContext[] {
   let ctxs: SecurityContext[];
-  const [namespaceKey, baseSelector] = selector ? splitNsName(selector, false) : [null, selector];
+  const [namespaceKey, baseSelector] =
+    selector && !selector.startsWith(':not(') ? splitNsName(selector, false) : [null, selector];
   const nameToContext = (elName: string) => {
     const [nsStr, name] = splitNsName(elName, false);
     const ns = nsStr ?? namespaceKey;
@@ -912,8 +913,9 @@ export function calcPossibleSecurityContexts(
   } else {
     ctxs = [];
     CssSelector.parse(baseSelector).forEach((selector) => {
-      let elementNames = selector.element ? [selector.element] : allKnownElements;
-      if (selector.element && !registry.hasElement(selector.element, [])) {
+      const hasElement = selector.element !== null && selector.element !== '*';
+      let elementNames = hasElement ? [selector.element!] : allKnownElements;
+      if (!namespaceKey && hasElement && !registry.hasElement(selector.element!, [])) {
         const svgElement = `:${SVG_NAMESPACE}:${selector.element}`;
         const mathElement = `:${MATH_ML_NAMESPACE}:${selector.element}`;
         if (registry.hasElement(svgElement, [])) {
