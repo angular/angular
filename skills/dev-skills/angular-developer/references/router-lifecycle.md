@@ -6,7 +6,7 @@ Angular Router emits events through the `Router.events` observable, allowing you
 
 1. **`NavigationStart`**: Navigation begins.
 2. **`RoutesRecognized`**: Router matches the URL to a route.
-3. **`GuardsCheckStart` / `End`**: Evaluation of `canActivate`, `canMatch`, etc.
+3. **`GuardsCheckStart` / `End`**: Evaluation of `canDeactivate`, `canActivateChild`, and `canActivate` guards (`canMatch` runs earlier during route recognition, before `RoutesRecognized`).
 4. **`ResolveStart` / `End`**: Data resolution phase (fetching data via resolvers).
 5. **`NavigationEnd`**: Navigation completed successfully.
 6. **`NavigationCancel`**: Navigation canceled (e.g., guard returned `false`).
@@ -17,8 +17,11 @@ Angular Router emits events through the `Router.events` observable, allowing you
 Inject the `Router` and filter the `events` observable.
 
 ```ts
-import {Router, NavigationStart, NavigationEnd} from '@angular/router';
+import {inject, Service} from '@angular/core';
+import {NavigationEnd, Router} from '@angular/router';
+import {filter} from 'rxjs';
 
+@Service()
 export class MyService {
   private router = inject(Router);
 

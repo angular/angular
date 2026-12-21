@@ -5,7 +5,7 @@ Angular's dependency injection system is hierarchical, meaning services can be s
 ## Types of Injector Hierarchies
 
 1. **`EnvironmentInjector` Hierarchy**: Configured via `@Service()`, `@Injectable({ providedIn: 'root' })` or `ApplicationConfig.providers` during bootstrap. These are global singletons.
-2. **`ElementInjector` Hierarchy**: Created implicitly at each DOM element. Configured via the `providers` or `viewProviders` array in `@Component()` or `@Directive()`.
+2. **`ElementInjector` Hierarchy**: Created implicitly at each DOM element. Configured via the `providers` array in `@Component()` or `@Directive()`, or the `viewProviders` array in `@Component()`.
 
 ## Resolution Rules
 
@@ -20,8 +20,8 @@ When a dependency is requested, Angular resolves it in two phases:
 You can alter how Angular searches for a dependency using the options object in `inject()`:
 
 - **`optional`**: If the dependency isn't found, return `null` instead of throwing an error.
-- **`self`**: Only check the current `ElementInjector`. Do not look up the parent tree.
-- **`skipSelf`**: Start searching in the parent `ElementInjector`, skipping the current element.
+- **`self`**: Only query the current injector (`ElementInjector` or `EnvironmentInjector`). Do not fall back to parent injectors.
+- **`skipSelf`**: Start searching in the parent of the current injector, skipping the current injector itself.
 - **`host`**: Stop searching when reaching the host component's view boundary.
 
 ```ts

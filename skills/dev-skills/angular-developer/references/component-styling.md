@@ -88,4 +88,4 @@ You can use `<style>` elements directly in a component's template. View encapsul
 
 ## External Styles
 
-Using `<link>` or `@import` in CSS is treated as external styles. **External styles are not affected by emulated view encapsulation.**
+Using `<link rel="stylesheet">` with an absolute or root-relative URL (e.g., `https://...` or `/...`) or CSS `@import` loads external styles directly in the browser. **External styles are not affected by emulated view encapsulation.** Note that a `<link rel="stylesheet">` in a component template with a relative `href` (e.g., `./photo.css`) is resolved at compile time like `styleUrls` and _does_ receive emulated view encapsulation.

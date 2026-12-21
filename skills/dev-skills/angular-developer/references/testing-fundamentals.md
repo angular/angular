@@ -57,7 +57,7 @@ describe('MyComponent', () => {
 
 ## TestBed and ComponentFixture
 
-- **`TestBed`**: The primary utility for creating a test-specific Angular module. Use `TestBed.configureTestingModule({...})` in your `beforeEach` to declare components, provide services, and set up imports needed for your test.
+- **`TestBed`**: The primary utility for configuring the Angular testing environment. Use `TestBed.configureTestingModule({...})` in your `beforeEach` to provide services, set up `imports` (for standalone components, directives, pipes, or NgModules), or `declarations` (only for non-standalone `standalone: false` components).
 - **`ComponentFixture`**: A handle on the created component instance and its environment.
   - `fixture.componentInstance`: Access the component's class instance.
   - `fixture.nativeElement`: Access the component's root DOM element.

@@ -9,7 +9,7 @@ To view all available schematics for the installed version of the core framework
 
 ## Common Migration Schematics
 
-Use the following commands to apply specific syntax updates. You can scope these commands to a specific project or directory using the `--project <name>` or `--path <dir>` flags.
+Use the following commands to apply specific syntax updates. You can scope these commands to a specific directory using the `--path <dir>` flag.
 
 | Feature to Modernize      | Command to Execute                                          |
 | :------------------------ | :---------------------------------------------------------- |
