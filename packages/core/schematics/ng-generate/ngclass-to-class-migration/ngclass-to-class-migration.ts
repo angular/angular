@@ -21,6 +21,7 @@ import {
 import {
   calculateImportReplacements,
   createNgClassImportsArrayRemoval,
+  isNgClassReferencedOutsideOfComponents,
   migrateNgClassBindings,
 } from './util';
 import {AbsoluteFsPath} from '@angular/compiler-cli';
@@ -35,6 +36,7 @@ export interface NgClassMigrationData {
 
 /** Result of migrating a single class declaration. */
 interface ClassMigrationResult {
+  node: ts.ClassDeclaration;
   replacements: Replacement[];
   replacementCount: number;
   /** Whether every `[ngClass]` binding in this class's template(s) was migrated. */
@@ -141,7 +143,7 @@ export class NgClassMigration extends TsurgeFunnelMigration<
       }
     }
 
-    return {replacements, replacementCount, canRemoveNgClass, canRemoveCommonModule};
+    return {node, replacements, replacementCount, canRemoveNgClass, canRemoveCommonModule};
   }
 
   override async analyze(info: ProgramInfo): Promise<Serializable<NgClassCompilationUnitData>> {
@@ -181,8 +183,15 @@ export class NgClassMigration extends TsurgeFunnelMigration<
 
       // A single source file may declare multiple classes/components. The top-level
       // `NgClass`/`CommonModule` import statements are shared across all of them, so they can
-      // only be removed once every class in the file no longer needs them.
-      if (classResults.every((result) => result.canRemoveNgClass)) {
+      // only be removed once every class in the file no longer needs them. Classes without a
+      // template, like an `NgModule` exporting `NgClass`, may still reference it as well.
+      if (
+        classResults.every((result) => result.canRemoveNgClass) &&
+        !isNgClassReferencedOutsideOfComponents(
+          sf,
+          classResults.map((result) => result.node),
+        )
+      ) {
         filesWithNgClassDeclarations.add(sf);
       }
       if (classResults.every((result) => result.canRemoveCommonModule)) {

@@ -239,6 +239,76 @@ describe('NgClass migration', () => {
     expect(content).toContain("import {NgClass} from '@angular/common';");
   });
 
+  it('should preserve the NgClass import when it is referenced outside of a component', async () => {
+    writeFile(
+      '/app.component.ts',
+      `
+        import {Component, Directive, NgModule} from '@angular/core';
+        import {NgClass} from '@angular/common';
+
+        @Component({
+          imports: [NgClass],
+          template: \`<div [ngClass]="{ active: isActive }"></div>\`,
+        })
+        export class Cmp {
+          isActive = true;
+        }
+
+        @Directive({selector: '[highlight]', hostDirectives: [NgClass]})
+        export class Highlight {}
+
+        @NgModule({exports: [NgClass]})
+        export class SharedModule {}
+      `,
+    );
+
+    await runMigration();
+
+    const content = tree.readContent('/app.component.ts');
+
+    expect(content).toContain('[class.active]="isActive"');
+    expect(content).not.toContain('imports: [NgClass]');
+    expect(content).toContain('hostDirectives: [NgClass]');
+    expect(content).toContain('@NgModule({exports: [NgClass]})');
+    expect(content).toContain("import {NgClass} from '@angular/common';");
+  });
+
+  it('should preserve the NgClass import of a component whose template cannot be parsed', async () => {
+    writeFile(
+      '/app.component.ts',
+      `
+        import {Component} from '@angular/core';
+        import {NgClass} from '@angular/common';
+
+        @Component({
+          selector: 'migrated',
+          imports: [NgClass],
+          template: \`<div [ngClass]="{ active: isActive }"></div>\`,
+        })
+        export class Migrated {
+          isActive = true;
+        }
+
+        @Component({
+          selector: 'invalid',
+          imports: [NgClass],
+          template: \`<div [ngClass]="dynamicVar"></span>\`,
+        })
+        export class Invalid {
+          dynamicVar = 'class-a';
+        }
+      `,
+    );
+
+    await runMigration();
+
+    const content = tree.readContent('/app.component.ts');
+
+    expect(content).toContain('[class.active]="isActive"');
+    expect(content).toContain("import {NgClass} from '@angular/common';");
+    expect(content.match(/imports: \[NgClass\]/g)?.length).toBe(1);
+  });
+
   describe('No change cases', () => {
     it('should not change static HTML elements', async () => {
       writeFile(
