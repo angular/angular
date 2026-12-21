@@ -24,6 +24,7 @@ import {Subject, SubscriptionLike} from 'rxjs';
 import {
   BeforeActivateRoutes,
   BeforeRoutesRecognized,
+  Event,
   isRedirectingEvent,
   NavigationCancel,
   NavigationCancellationCode,
@@ -33,6 +34,7 @@ import {
   NavigationStart,
   NavigationTrigger,
   PrivateRouterEvents,
+  ReadyToActivateRoutes,
 } from '../events';
 import {
   NavigationExtras,
@@ -157,10 +159,7 @@ export class NavigationStateManager extends StateManager {
    * @param e The router event (e.g., `NavigationStart`, `NavigationEnd`).
    * @param transition The Angular Router's internal navigation object.
    */
-  override async handleRouterEvent(
-    e: Event | PrivateRouterEvents,
-    transition: RouterNavigation,
-  ): Promise<void> {
+  override handleRouterEvent(e: Event | PrivateRouterEvents, transition: RouterNavigation): void {
     this.currentNavigation = {...this.currentNavigation, routerTransition: transition};
     if (e instanceof NavigationStart) {
       this.updateStateMemento();
@@ -173,38 +172,14 @@ export class NavigationStateManager extends StateManager {
       this.finishNavigation();
       this.commitTransition(transition);
     } else if (e instanceof BeforeRoutesRecognized) {
-      transition.routesRecognizeHandler.deferredHandle = new Promise<void>(async (resolve) => {
-        if (this.urlUpdateStrategy === 'eager') {
-          try {
-            this.maybeCreateNavigationForTransition(transition);
-            await this.currentNavigation.commitUrl?.();
-          } catch {
-            // If commit fails (e.g., precommitHandler rejects), abort.
-            // The AbortSignal will notify
-            return;
-          }
-        }
-        resolve();
-      });
+      transition.routesRecognizeHandler.deferredHandle = this.updateBrowserUrl(transition, 'eager');
     } else if (e instanceof BeforeActivateRoutes) {
-      transition.beforeActivateHandler.deferredHandle = new Promise<void>(async (resolve) => {
-        // If URL update strategy is 'deferred', commit the URL now (before activation).
-        if (this.urlUpdateStrategy === 'deferred') {
-          try {
-            this.maybeCreateNavigationForTransition(transition);
-            await this.currentNavigation.commitUrl?.();
-          } catch {
-            return;
-          }
-        }
-        // Do not commit router state if the transition was canceled or superseded while awaiting commitUrl.
-        if (this.currentNavigation.routerTransition !== transition) {
-          return;
-        }
-        // Commit the internal router state.
-        this.commitTransition(transition);
-        resolve();
-      });
+      transition.beforeActivateHandler.deferredHandle = this.updateBrowserUrl(
+        transition,
+        'deferred',
+      );
+    } else if (e instanceof ReadyToActivateRoutes) {
+      this.commitTransition(transition);
     } else if (e instanceof NavigationCancel || e instanceof NavigationError) {
       // If redirecting and the URL hasn't been committed yet (via precommmitHandler),
       // the redirect will be handled by `commitUrl` using `controller.redirect` and
@@ -239,6 +214,16 @@ export class NavigationStateManager extends StateManager {
       // is what _causes_ the render to happen with ZoneJS...
       // Resolve handler after next render to defer scroll and focus reset.
       afterNextRender({read: () => resolveHandler?.()}, {injector: this.injector});
+    }
+  }
+
+  private async updateBrowserUrl(
+    transition: RouterNavigation,
+    strategy: 'eager' | 'deferred',
+  ): Promise<void> {
+    if (this.urlUpdateStrategy === strategy) {
+      this.maybeCreateNavigationForTransition(transition);
+      await this.currentNavigation.commitUrl?.();
     }
   }
 

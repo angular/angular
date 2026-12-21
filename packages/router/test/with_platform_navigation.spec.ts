@@ -460,13 +460,19 @@ describe('withPlatformNavigation feature', () => {
           ],
         });
         const router = TestBed.inject(Router);
+        let urlBeforeAbort: string | undefined;
         router.events.subscribe((event) => {
           if (event instanceof ResolveEnd) {
-            queueMicrotask(router.currentNavigation()!.abort);
+            const navigation = router.currentNavigation()!;
+            queueMicrotask(() => {
+              urlBeforeAbort = router.url;
+              navigation.abort();
+            });
           }
         });
 
         await expectAsync(router.navigateByUrl('/target')).toBeResolvedTo(false);
+        expect(urlBeforeAbort).toBe('/');
         expect(router.url).toBe('/');
       });
     }
