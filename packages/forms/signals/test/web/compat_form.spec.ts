@@ -12,6 +12,8 @@ import {FormControl} from '@angular/forms';
 import {compatForm} from '../../compat';
 import {FormField} from '../../public_api';
 import {act} from '@angular/private/testing';
+import {InputValidityMonitor} from '../../src/directive/input_validity_monitor';
+import {TestInputValidityMonitor} from './test_input_validity_monitor';
 
 describe('compatForm with [formField] directive', () => {
   it('should bind compat form to input with [formField] directive', () => {
@@ -80,5 +82,40 @@ describe('compatForm with [formField] directive', () => {
     expect(nameInput.value).toBe('fluffy');
     expect(ageInput.value).toBe('3');
     expect(fixture.componentInstance.f().value().species).toBe('cat');
+  });
+
+  it('should surface parse errors from a bound number input', () => {
+    TestBed.configureTestingModule({
+      providers: [
+        TestInputValidityMonitor,
+        {provide: InputValidityMonitor, useExisting: TestInputValidityMonitor},
+      ],
+    });
+    const validityMonitor = TestBed.inject(TestInputValidityMonitor);
+
+    @Component({
+      imports: [FormField],
+      template: `<input type="number" [formField]="f.age" />`,
+    })
+    class TestCmp {
+      readonly cat = signal({
+        age: new FormControl<number | null>(30),
+      });
+      readonly f = compatForm(this.cat);
+    }
+
+    const fixture = act(() => TestBed.createComponent(TestCmp));
+    const input = fixture.nativeElement.querySelector('input') as HTMLInputElement;
+    expect(fixture.componentInstance.f.age().invalid()).toBe(false);
+
+    act(() => {
+      validityMonitor.setInputState(input, '30e', true);
+    });
+
+    expect(fixture.componentInstance.f.age().errors()).toEqual([
+      jasmine.objectContaining({kind: 'parse'}),
+    ]);
+    expect(fixture.componentInstance.f.age().invalid()).toBe(true);
+    expect(fixture.componentInstance.f().invalid()).toBe(true);
   });
 });

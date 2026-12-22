@@ -9,11 +9,9 @@
 import {computed, Signal} from '@angular/core';
 import {AbstractControl} from '@angular/forms';
 import {ValidationError} from '../../src/api/rules';
+import {extractNestedReactiveErrors} from '../../src/compat/validation_errors';
 import {calculateValidationSelfStatus, ValidationState} from '../../src/field/validation';
-import {
-  extractNestedReactiveErrors,
-  type CompatValidationError,
-} from '../../src/compat/validation_errors';
+import {shallowArrayEquals} from '../../src/util/array';
 import {CompatFieldNode, getControlStatusSignal} from './compat_field_node';
 import {CompatFieldNodeOptions} from './compat_structure';
 
@@ -28,28 +26,41 @@ export class CompatValidationState implements ValidationState {
   /**
    * All validation errors for this field.
    */
-  readonly errors: Signal<CompatValidationError[]>;
+  readonly errors: Signal<ValidationError.WithFieldTree[]>;
   readonly pending: Signal<boolean>;
   readonly invalid: Signal<boolean>;
   readonly valid: Signal<boolean>;
 
-  readonly parseErrors: Signal<ValidationError.WithFormField[]> = computed(() => []);
+  readonly parseErrors: Signal<ValidationError.WithFormField[]>;
 
   constructor(
     private readonly node: CompatFieldNode,
     options: CompatFieldNodeOptions,
   ) {
-    this.syncValid = getControlStatusSignal(options, (c: AbstractControl) => c.status === 'VALID');
-    this.errors = getControlStatusSignal(options, extractNestedReactiveErrors);
+    // `[formField]` reports parse errors on the binding, not on the wrapped `FormControl`.
+    this.parseErrors = computed(() => this.node.boundParseErrors(), {
+      equal: shallowArrayEquals,
+    });
+
+    const controlErrors = getControlStatusSignal(options, extractNestedReactiveErrors);
+    this.errors = computed(() => [...this.parseErrors(), ...controlErrors()], {
+      equal: shallowArrayEquals,
+    });
+
+    const hasParseErrors = computed(() => this.parseErrors().length > 0);
+    const controlSyncValid = getControlStatusSignal(
+      options,
+      (c: AbstractControl) => c.status === 'VALID',
+    );
+    this.syncValid = computed(() => controlSyncValid() && !hasParseErrors());
+
     this.pending = getControlStatusSignal(options, (c) => c.pending);
 
-    this.valid = getControlStatusSignal(options, (c) => {
-      return c.valid;
-    });
+    const controlValid = getControlStatusSignal(options, (c) => c.valid);
+    this.valid = computed(() => controlValid() && !hasParseErrors());
 
-    this.invalid = getControlStatusSignal(options, (c) => {
-      return c.invalid;
-    });
+    const controlInvalid = getControlStatusSignal(options, (c) => c.invalid);
+    this.invalid = computed(() => controlInvalid() || hasParseErrors());
   }
 
   asyncErrors: Signal<(ValidationError.WithFieldTree | 'pending')[]> = EMPTY_ARRAY_SIGNAL;

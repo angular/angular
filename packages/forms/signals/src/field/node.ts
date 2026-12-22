@@ -257,6 +257,11 @@ export class FieldNode implements FieldState<unknown> {
     return this.nodeState.formFieldBindings;
   }
 
+  /** Parse errors reported by `[formField]` bindings on this node. */
+  boundParseErrors(): ValidationError.WithFormField[] {
+    return this.formFieldBindings().flatMap((field) => field.parseErrors());
+  }
+
   get submitting(): Signal<boolean> {
     return this.submitState.submitting;
   }

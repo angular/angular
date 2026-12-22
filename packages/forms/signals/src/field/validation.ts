@@ -256,7 +256,7 @@ export class FieldValidationState implements ValidationState {
   );
 
   readonly parseErrors: Signal<ValidationError.WithFormField[]> = computed(
-    () => this.node.formFieldBindings().flatMap((field) => field.parseErrors()),
+    () => this.node.boundParseErrors(),
     {equal: shallowArrayEquals},
   );
 
