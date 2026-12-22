@@ -64,7 +64,9 @@ fn imports_signal_package(program: &Program<'_>) -> bool {
         let oxc_ast::ast::Statement::ImportDeclaration(decl) = stmt else {
             return false;
         };
-        let specifier = decl.source.value.as_str();
+        let Some(specifier) = decl.source.value.as_str() else {
+            return false;
+        };
         is_package_or_entry_point(specifier, crate::utils::ANGULAR_CORE)
             || is_package_or_entry_point(specifier, "@angular/common")
     })

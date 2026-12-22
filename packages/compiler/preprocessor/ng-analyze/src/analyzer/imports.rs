@@ -1,4 +1,4 @@
-use crate::analyzer::utils::unwrap_forward_ref_evaluated;
+use crate::analyzer::utils::{js_str_to_string_lossy, unwrap_forward_ref_evaluated};
 use oxc_ast::ast::{
     ArrayExpression, ArrayExpressionElement, BindingPattern, Declaration, Expression,
     ImportDeclaration, ImportDeclarationSpecifier, Program, Statement,
@@ -174,7 +174,9 @@ pub fn extract_imports(
     for stmt in &program.body {
         match stmt {
             Statement::ImportDeclaration(decl) => {
-                let spec = decl.source.value.as_str();
+                let Some(spec) = decl.source.value.as_str() else {
+                    continue;
+                };
                 if requested.contains(spec) && seen_specifiers.insert(spec) {
                     ordered_specifiers.push(spec);
                 }
@@ -190,7 +192,9 @@ pub fn extract_imports(
                 }
             }
             Statement::ExportFromDeclaration(decl) => {
-                let spec = decl.source.value.as_str();
+                let Some(spec) = decl.source.value.as_str() else {
+                    continue;
+                };
                 if requested.contains(spec) && seen_specifiers.insert(spec) {
                     ordered_specifiers.push(spec);
                 }
@@ -206,7 +210,9 @@ pub fn extract_imports(
                 }
             }
             Statement::ExportAllDeclaration(decl) => {
-                let spec = decl.source.value.as_str();
+                let Some(spec) = decl.source.value.as_str() else {
+                    continue;
+                };
                 if requested.contains(spec) && seen_specifiers.insert(spec) {
                     ordered_specifiers.push(spec);
                 }
@@ -316,7 +322,7 @@ pub fn extract_dynamic_imports(semantic: &Semantic<'_>) -> Vec<ExtractedDependen
                 })
             }
             AstKind::TSImportType(import_type) => Some(ExtractedDependency {
-                specifier: import_type.source.value.to_string(),
+                specifier: js_str_to_string_lossy(import_type.source.value).into_owned(),
                 kind: crate::host::ImportKind::TypeImport,
                 type_only: true,
                 span: Some(import_type.source.span),
@@ -624,7 +630,7 @@ pub fn collect_import_declarations(
                 decl.span.start,
                 extend_past_line_end(source_text, decl.span.end),
             ),
-            specifier: decl.source.value.to_string(),
+            specifier: js_str_to_string_lossy(decl.source.value).into_owned(),
             bindings: collect_import_bindings(decl, semantic, dependency_refs),
         })
         .collect()
