@@ -6,7 +6,8 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {Component, input, InputSignal} from '@angular/core';
+import {Component, computed, inject, input, InputSignal, Signal} from '@angular/core';
+import {DomSanitizer, SafeResourceUrl} from '@angular/platform-browser';
 
 export type IconName = 'graph_downstream' | 'graph_upstream';
 
@@ -14,11 +15,15 @@ export type IconName = 'graph_downstream' | 'graph_upstream';
   selector: 'ng-icon',
   template: `
     <svg class="svg">
-      <use [attr.xlink:href]="'assets/sprite.svg#' + name()"></use>
+      <use [attr.xlink:href]="href()"></use>
     </svg>
   `,
   styleUrl: './icon.component.scss',
 })
 export class IconComponent {
   name: InputSignal<IconName> = input.required<IconName>();
+  private readonly sanitizer = inject(DomSanitizer);
+  protected readonly href: Signal<SafeResourceUrl> = computed(() =>
+    this.sanitizer.bypassSecurityTrustResourceUrl(`assets/sprite.svg#${this.name()}`),
+  );
 }

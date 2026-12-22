@@ -261,6 +261,21 @@ If 'svg:onclick' is a directive input, make sure the directive is imported by th
     expect(registry.securityContext(':svg:a', 'xlink:href', false)).toBe(SecurityContext.URL);
     expect(registry.securityContext(':svg:a', 'href', true)).toBe(SecurityContext.URL);
     expect(registry.securityContext(':svg:a', 'xlink:href', true)).toBe(SecurityContext.URL);
+    // SVG external resource references
+    expect(registry.securityContext(':svg:use', 'href', false)).toBe(SecurityContext.RESOURCE_URL);
+    expect(registry.securityContext(':svg:use', 'xlink:href', false)).toBe(
+      SecurityContext.RESOURCE_URL,
+    );
+    expect(registry.securityContext(':svg:image', 'href', false)).toBe(
+      SecurityContext.RESOURCE_URL,
+    );
+    expect(registry.securityContext(':svg:feImage', 'xlink:href', false)).toBe(
+      SecurityContext.RESOURCE_URL,
+    );
+    expect(registry.securityContext(':svg:use', 'href', true)).toBe(SecurityContext.RESOURCE_URL);
+    expect(registry.securityContext(':svg:image', 'xlink:href', true)).toBe(
+      SecurityContext.RESOURCE_URL,
+    );
 
     // MathML link attributes
     expect(registry.securityContext(':math:math', 'href', false)).toBe(SecurityContext.URL);

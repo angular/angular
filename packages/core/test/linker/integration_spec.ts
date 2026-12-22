@@ -7,6 +7,7 @@
  */
 
 import {CommonModule, DOCUMENT, ɵgetDOM as getDOM} from '@angular/common';
+import {DomSanitizer} from '@angular/platform-browser';
 import {createMouseEvent, dispatchEvent, el, isCommentNode} from '@angular/private/testing';
 import {expect} from '@angular/private/testing/matchers';
 import {ChangeDetectorRef, PipeTransform} from '../../src/change_detection/change_detection';
@@ -2425,7 +2426,7 @@ describe('integration tests', function () {
         const cmp = fixture.componentInstance;
         const useEl = fixture.nativeElement.firstChild;
 
-        cmp.value = '#id';
+        cmp.value = TestBed.inject(DomSanitizer).bypassSecurityTrustResourceUrl('#id');
         fixture.changeDetectorRef.markForCheck();
         fixture.detectChanges();
 

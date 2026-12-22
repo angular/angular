@@ -912,6 +912,16 @@ describe('host binding sanitization', () => {
     });
   });
 
+  it('should reject untrusted href host bindings on SVG use elements', async () => {
+    await expectHostBinding({
+      tagName: 'use',
+      attrName: 'href',
+      value: HOST_BINDING_URL,
+      expectedError: resourceUrlError,
+      namespace: SVG_NAMESPACE_URI,
+    });
+  });
+
   it('should sanitize xlink:href host bindings on SVG links', async () => {
     await expectHostBinding({
       tagName: 'a',
@@ -1313,7 +1323,7 @@ describe('<script> elements in templates', () => {
   });
 });
 
-describe('SVG <a> link sanitization', () => {
+describe('SVG sanitization', () => {
   it('should sanitize dynamic `href` bindings on <svg:a>', () => {
     @Component({
       template: '<svg><a [attr.href]="url"></a></svg>',
@@ -1342,6 +1352,36 @@ describe('SVG <a> link sanitization', () => {
 
     const link = fixture.nativeElement.querySelector('a');
     expect(link.getAttribute('xlink:href')).toEqual('unsafe:javascript:alert(1)');
+  });
+
+  it('should reject untrusted `href` bindings on <svg:use>', () => {
+    @Component({
+      template: '<svg><use [attr.href]="url"></use></svg>',
+    })
+    class TestCmp {
+      url = 'https://evil.test/sprite.svg#icon';
+    }
+
+    expect(() => {
+      const fixture = TestBed.createComponent(TestCmp);
+      fixture.detectChanges();
+    }).toThrowError(/NG0904: unsafe value used in a resource URL context.*/);
+  });
+
+  it('should allow trusted `href` bindings on <svg:use>', () => {
+    @Component({
+      template: '<svg><use [attr.href]="url"></use></svg>',
+    })
+    class TestCmp {
+      private sanitizer = inject(DomSanitizer);
+      url = this.sanitizer.bypassSecurityTrustResourceUrl('#icon');
+    }
+
+    const fixture = TestBed.createComponent(TestCmp);
+    fixture.detectChanges();
+
+    const use = fixture.nativeElement.querySelector('use');
+    expect(use.getAttribute('href')).toEqual('#icon');
   });
 
   it('should allow static unsafe `href` and `xlink:href` on <svg:a>', () => {

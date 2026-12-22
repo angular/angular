@@ -191,6 +191,18 @@ describe('sanitization', () => {
     ).toEqual('javascript:true');
   });
 
+  it('should treat SVG use href as a resource URL', () => {
+    const ERROR = /NG0904: unsafe value used in a resource URL context.*/;
+    expect(() => ɵɵsanitizeUrlOrResourceUrl('#id', 'use', 'href')).toThrowError(ERROR);
+    expect(
+      ɵɵsanitizeUrlOrResourceUrl(
+        bypassSanitizationTrustResourceUrl('#id'),
+        'use',
+        'href',
+      ).toString(),
+    ).toEqual('#id');
+  });
+
   it('should sanitize urls via sanitizeUrlOrResourceUrl', () => {
     expect(ɵɵsanitizeUrlOrResourceUrl('http://server', 'a', 'href')).toEqual('http://server');
     expect(ɵɵsanitizeUrlOrResourceUrl(new Wrap('http://server'), 'a', 'href')).toEqual(
