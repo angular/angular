@@ -86,6 +86,12 @@ export abstract class FieldNodeStructure {
   // this to a shared symbol for all fields, rather than having a separate one per parent?
   readonly identitySymbol: symbol = Symbol();
 
+  /** Identity for non-extensible array items that cannot store `identitySymbol`. */
+  private readonly frozenIdentity = new WeakMap<object, TrackingKey>();
+
+  /** Array item objects that have already been assigned a field identity. */
+  private readonly trackedArrayItems = new WeakSet<object>();
+
   /** Lazily initialized injector. Use the getter when an injection context is needed. */
   private _injector: DestroyableInjector | undefined = undefined;
 
@@ -333,11 +339,18 @@ export abstract class FieldNodeStructure {
     // Remove fields that have disappeared since the last time this map was computed.
     if (prevData !== undefined) {
       if (parentIsArray) {
-        materializedChildren = maybeRemoveStaleArrayFields(prevData, value, this.identitySymbol);
+        materializedChildren = maybeRemoveStaleArrayFields(prevData, value, (child) =>
+          this.readIdentity(child),
+        );
       } else {
         materializedChildren = maybeRemoveStaleObjectFields(prevData, value);
       }
     }
+
+    const claimedArrayIdentities = parentIsArray ? new Map<TrackingKey, object>() : null;
+    const reservedArrayIdentities = parentIsArray
+      ? this.reserveTrackedArrayIdentities(value)
+      : null;
 
     // Now, go through the values and add any new ones.
     for (const key of Object.keys(value)) {
@@ -356,12 +369,21 @@ export abstract class FieldNodeStructure {
         continue;
       }
 
-      if (parentIsArray && isObject(childValue) && !isArray(childValue)) {
+      if (
+        claimedArrayIdentities &&
+        reservedArrayIdentities &&
+        isObject(childValue) &&
+        !isArray(childValue)
+      ) {
         // For object values in arrays, assign a synthetic identity. This will be used to
         // preserve the field instance even as this object moves around in the parent array.
-        trackingKey = (childValue[this.identitySymbol] as TrackingKey) ??= Symbol(
-          ngDevMode ? `id:${globalId++}` : '',
-        ) as TrackingKey;
+        // Spreading an item copies the symbol, so a duplicate key is given to a new object
+        // rather than stealing identity from an item that was already tracked.
+        trackingKey = this.claimArrayItemIdentity(
+          childValue,
+          claimedArrayIdentities,
+          reservedArrayIdentities,
+        );
       }
 
       let childNode: FieldNode | undefined;
@@ -410,6 +432,10 @@ export abstract class FieldNodeStructure {
       }
     }
 
+    if (parentIsArray) {
+      this.rememberArrayItems(value);
+    }
+
     return materializedChildren ?? prevData;
   }
 
@@ -422,6 +448,62 @@ export abstract class FieldNodeStructure {
    */
   private createReader(key: string): Signal<FieldNode | undefined> {
     return computed(() => this.childrenMap()?.byPropertyKey.get(key)?.node);
+  }
+
+  private readIdentity(value: object): TrackingKey | undefined {
+    return (
+      (value as Record<symbol, TrackingKey | undefined>)[this.identitySymbol] ??
+      this.frozenIdentity.get(value)
+    );
+  }
+
+  private writeIdentity(value: object, key: TrackingKey): void {
+    if (Object.isExtensible(value)) {
+      (value as Record<symbol, TrackingKey>)[this.identitySymbol] = key;
+    } else {
+      this.frozenIdentity.set(value, key);
+    }
+  }
+
+  private reserveTrackedArrayIdentities(value: ReadonlyArray<unknown>): Map<TrackingKey, object> {
+    const reserved = new Map<TrackingKey, object>();
+    for (const child of value) {
+      if (isObject(child) && !isArray(child) && this.trackedArrayItems.has(child)) {
+        const key = this.readIdentity(child);
+        if (key !== undefined && !reserved.has(key)) {
+          reserved.set(key, child);
+        }
+      }
+    }
+    return reserved;
+  }
+
+  private rememberArrayItems(value: ReadonlyArray<unknown>): void {
+    for (const child of value) {
+      if (isObject(child) && !isArray(child)) {
+        this.trackedArrayItems.add(child);
+      }
+    }
+  }
+
+  private claimArrayItemIdentity(
+    childValue: object,
+    claimed: Map<TrackingKey, object>,
+    reserved: Map<TrackingKey, object>,
+  ): TrackingKey {
+    let key = this.readIdentity(childValue);
+    const reservedOwner = key === undefined ? undefined : reserved.get(key);
+    const claimedOwner = key === undefined ? undefined : claimed.get(key);
+    if (
+      key === undefined ||
+      (reservedOwner !== undefined && reservedOwner !== childValue) ||
+      (claimedOwner !== undefined && claimedOwner !== childValue)
+    ) {
+      key = Symbol(ngDevMode ? `id:${globalId++}` : '') as TrackingKey;
+      this.writeIdentity(childValue, key);
+    }
+    claimed.set(key, childValue);
+    return key;
   }
 }
 
@@ -626,7 +708,7 @@ interface ChildData {
 function maybeRemoveStaleArrayFields(
   prevData: ChildrenData,
   value: ReadonlyArray<unknown>,
-  identitySymbol: PropertyKey,
+  readIdentity: (child: object) => TrackingKey | undefined,
 ): MutableChildrenData | undefined {
   let data: MutableChildrenData | undefined;
 
@@ -638,8 +720,11 @@ function maybeRemoveStaleArrayFields(
   for (let i = 0; i < value.length; i++) {
     const childValue = value[i];
     oldKeys.delete(i.toString());
-    if (oldTracking && isObject(childValue) && Object.hasOwn(childValue, identitySymbol)) {
-      oldTracking.delete(childValue[identitySymbol] as TrackingKey);
+    if (oldTracking && isObject(childValue)) {
+      const identity = readIdentity(childValue);
+      if (identity !== undefined) {
+        oldTracking.delete(identity);
+      }
     }
   }
 

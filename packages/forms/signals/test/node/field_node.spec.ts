@@ -817,6 +817,49 @@ describe('FieldNode', () => {
         expect(f[1] === alex).toBeTrue();
       });
 
+      it('gives a spread copy its own field identity', () => {
+        const value = signal([{name: 'A'}]);
+        const f = form(value, {injector: TestBed.inject(Injector)});
+        const original = f[0];
+        expect(original.name().value()).toBe('A');
+
+        value.update((old) => [...old, {...old[0]}]);
+
+        expect(f[0] === original).toBeTrue();
+        expect(f[1] === original).toBeFalse();
+        f[1].name().value.set('Copy');
+        expect(value()[0].name).toBe('A');
+        expect(value()[1].name).toBe('Copy');
+      });
+
+      it('keeps the original field when a spread copy is prepended', () => {
+        const value = signal([{name: 'A'}]);
+        const f = form(value, {injector: TestBed.inject(Injector)});
+        const original = f[0];
+
+        value.update((old) => [{...old[0]}, old[0]]);
+
+        expect(f[0] === original).toBeFalse();
+        expect(f[1] === original).toBeTrue();
+        expect(f[1].name().value()).toBe('A');
+      });
+
+      it('tracks frozen array items without mutating them', () => {
+        const first = Object.freeze({name: 'A'});
+        const second = Object.freeze({name: 'B'});
+        const value = signal([first, second]);
+        const f = form(value, {injector: TestBed.inject(Injector)});
+        const firstField = f[0];
+        const secondField = f[1];
+
+        value.set([second, first]);
+
+        expect(f[0] === secondField).toBeTrue();
+        expect(f[1] === firstField).toBeTrue();
+        expect(Object.isFrozen(first)).toBeTrue();
+        expect(Object.isFrozen(second)).toBeTrue();
+      });
+
       it('uses index as identity for primitive values', () => {
         const value = signal([1, 'two']);
         const f = form(value, {injector: TestBed.inject(Injector)});
