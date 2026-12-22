@@ -17,7 +17,6 @@ import {
   DeferDependenciesLoadingState,
   NEXT_DEFER_BLOCK_STATE,
   SSR_BLOCK_STATE,
-  TDeferBlockDetails,
   TriggerType,
 } from './interfaces';
 import {shouldTriggerDeferBlock} from './rendering';
@@ -25,18 +24,14 @@ import {triggerDeferBlock} from './triggering';
 import {getLDeferBlockDetails, getTDeferBlockDetails} from './utils';
 
 /**
- * Enables the `$reset` function of the `@error` block of a defer block.
+ * Creates the context of the `@error` view of a defer block, with its `$reset` function.
  *
- * @param tDetails Static information about the defer block.
+ * @param lView View that contains the defer block.
+ * @param tNode TNode that represents the defer block.
  *
  * @codeGenApi
  */
-export function ɵɵdeferEnableReset(tDetails: TDeferBlockDetails): void {
-  tDetails.errorContextFn = createErrorContext;
-}
-
-/** Creates the context of the `@error` view. */
-function createErrorContext(lView: LView, tNode: TNode) {
+export function ɵɵdeferCreateErrorContext(lView: LView, tNode: TNode): {$reset: VoidFunction} {
   return {
     $reset: () => {
       // Called while a view is created or checked (e.g. from an output, a hook or an

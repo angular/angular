@@ -1538,9 +1538,6 @@ export interface DeferOp extends Op<CreateOp>, ConsumesSlotOpTrait {
   loadingMinimumTime: number | null;
   loadingAfterTime: number | null;
 
-  /** Whether the `@error` view reads `$reset`. */
-  errorResetUsed: boolean;
-
   placeholderConfig: o.Expression | null;
   loadingConfig: o.Expression | null;
 
@@ -1592,7 +1589,6 @@ export function createDeferOp(
     placeholderMinimumTime: null,
     errorView: null,
     errorSlot: null,
-    errorResetUsed: false,
     ownResolverFn,
     resolverFn,
     flags: null,

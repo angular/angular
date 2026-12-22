@@ -51,7 +51,7 @@ export class MyApp {
           null,
           null,
           null,
-          i0.ɵɵdeferEnableReset
+          i0.ɵɵdeferCreateErrorContext
         );
         i0.ɵɵdeferOnIdle();
       }

@@ -80,6 +80,9 @@ export interface AliasVariable extends SemanticVariableBase {
   kind: SemanticVariableKind.Alias;
   identifier: string;
   expression: o.Expression;
+
+  /** Whether the template reads the alias. Set when its reads are inlined. */
+  used: boolean;
 }
 
 /**

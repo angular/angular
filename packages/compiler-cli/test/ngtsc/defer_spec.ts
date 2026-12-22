@@ -143,7 +143,59 @@ runInEachFileSystem(() => {
       const jsContents = cleanNewLines(env.getContents('test.js'));
       expect(jsContents).toContain('.$reset()');
       // Only the first block references the `$reset` runtime: `this.$reset()` calls the component.
-      expect(jsContents.match(/ɵɵdeferEnableReset/g)?.length).toBe(1);
+      expect(jsContents.match(/ɵɵdeferCreateErrorContext/g)?.length).toBe(1);
+    });
+
+    it('should not enable `$reset` for an @error block that only contains shadowed reads', () => {
+      env.write(
+        '/test.ts',
+        `
+          import {Component} from '@angular/core';
+
+          @Component({
+            selector: 'test-cmp',
+            template: \`
+              @defer {
+                Main
+              } @error {
+                @boundary {
+                  Primary
+                } @error {
+                  <button (click)="$reset()">Reset the boundary</button>
+                }
+              }
+              @defer {
+                Main
+              } @error {
+                @defer {
+                  Nested
+                } @error {
+                  <button (click)="$reset()">Reset the nested block</button>
+                }
+              }
+              @defer {
+                Main
+              } @error (let again = $reset) {
+                @for (again of items; track again) {
+                  {{ again }}
+                }
+              }
+            \`,
+          })
+          export class TestCmp {
+            items = [1, 2];
+          }
+        `,
+      );
+
+      env.driveMain();
+
+      const jsContents = cleanNewLines(env.getContents('test.js'));
+      const rootTemplateStart = jsContents.indexOf('function TestCmp_Template(');
+      expect(rootTemplateStart).toBeGreaterThan(-1);
+      // The outer blocks are in the root template. Only the nested `@defer` reads its own `$reset`.
+      expect(jsContents.slice(rootTemplateStart)).not.toContain('ɵɵdeferCreateErrorContext');
+      expect(jsContents.match(/ɵɵdeferCreateErrorContext/g)?.length).toBe(1);
     });
 
     describe('@error `$reset` type checking', () => {

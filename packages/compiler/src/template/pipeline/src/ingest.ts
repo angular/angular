@@ -6,7 +6,6 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {CombinedRecursiveAstVisitor} from '../../../combined_visitor';
 import {ConstantPool} from '../../../constant_pool';
 import {SecurityContext} from '../../../core';
 import * as e from '../../../expression_parser/ast';
@@ -763,6 +762,7 @@ function ingestBoundaryBlock(unit: ViewCompilationUnit, boundaryBlock: t.Boundar
         name: null,
         identifier: variable.name,
         expression: new o.ReadPropExpr(new ir.ContextExpr(errorView.xref), variable.value),
+        used: false,
       });
     }
     ingestNodes(errorView, errorBlock.children);
@@ -876,6 +876,7 @@ function ingestDeferView(
       name: null,
       identifier: variable.name,
       expression: new o.ReadPropExpr(new ir.ContextExpr(secondaryView.xref), variable.value),
+      used: false,
     });
   }
   ingestNodes(secondaryView, children);
@@ -891,28 +892,6 @@ function ingestDeferView(
   );
   unit.create.push(templateOp);
   return templateOp;
-}
-
-/** Whether an `@error` block reads `$reset` or one of its aliases. */
-function readsReset(block: t.DeferredBlockError): boolean {
-  const names = new Set(block.contextVariables.map((v) => v.name));
-  let found = false;
-
-  class ContextReadFinder extends CombinedRecursiveAstVisitor {
-    find(nodes: t.Node[]): void {
-      this.visitAllTemplateNodes(nodes);
-    }
-
-    override visitPropertyRead(ast: e.PropertyRead, context: unknown): void {
-      if (ast.receiver instanceof e.ImplicitReceiver && names.has(ast.name)) {
-        found = true;
-      }
-      super.visitPropertyRead(ast, context);
-    }
-  }
-
-  new ContextReadFinder().find(block.children);
-  return found;
 }
 
 function ingestDeferBlock(unit: ViewCompilationUnit, deferBlock: t.DeferredBlock): void {
@@ -971,8 +950,8 @@ function ingestDeferBlock(unit: ViewCompilationUnit, deferBlock: t.DeferredBlock
   deferOp.placeholderView = placeholder?.xref ?? null;
   deferOp.placeholderSlot = placeholder?.handle ?? null;
   deferOp.loadingSlot = loading?.handle ?? null;
+  deferOp.errorView = error?.xref ?? null;
   deferOp.errorSlot = error?.handle ?? null;
-  deferOp.errorResetUsed = deferBlock.error ? readsReset(deferBlock.error) : false;
   deferOp.placeholderMinimumTime = deferBlock.placeholder?.minimumTime ?? null;
   deferOp.loadingMinimumTime = deferBlock.loading?.minimumTime ?? null;
   deferOp.loadingAfterTime = deferBlock.loading?.afterTime ?? null;
@@ -1200,6 +1179,7 @@ function ingestForBlock(unit: ViewCompilationUnit, forBlock: t.ForLoopBlock): vo
         name: null,
         identifier: variable.name,
         expression: getComputedForLoopVariableExpression(variable, indexName, countName),
+        used: false,
       });
     }
   }
