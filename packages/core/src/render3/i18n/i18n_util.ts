@@ -6,6 +6,7 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
+import {RuntimeError, RuntimeErrorCode} from '../../errors';
 import {
   assertEqual,
   assertGreaterThan,
@@ -15,7 +16,7 @@ import {
 import {getClosureSafeProperty} from '../../util/property';
 import {assertTIcu, assertTNode} from '../assert';
 import {IcuCreateOpCode, TIcu} from '../interfaces/i18n';
-import {TIcuContainerNode, TNode, TNodeType} from '../interfaces/node';
+import {isTNodeShape, TIcuContainerNode, TNode, TNodeType} from '../interfaces/node';
 import {LView, TView} from '../interfaces/view';
 import {assertTNodeType} from '../node_assert';
 import {setI18nHandling} from '../node_manipulation';
@@ -124,6 +125,20 @@ export function createTNodePlaceholder(
   previousTNodes: TNode[],
   index: number,
 ): TNode {
+  const existing = tView.data[index];
+  // Translations are untrusted input. A marker must not replace a TNode that already
+  // describes a real element, or sanitization can no longer resolve the tag name.
+  if (
+    existing != null &&
+    (!isTNodeShape(existing) || (existing.type & TNodeType.Placeholder) === 0)
+  ) {
+    throw new RuntimeError(
+      RuntimeErrorCode.INVALID_I18N_STRUCTURE,
+      ngDevMode &&
+        `Invalid i18n structure: placeholder index ${index} already contains a node. ` +
+          `Translation data may be malformed.`,
+    );
+  }
   const tNode = createTNodeAtIndex(tView, index, TNodeType.Placeholder, null, null);
   addTNodeAndUpdateInsertBeforeIndex(previousTNodes, tNode);
   return tNode;

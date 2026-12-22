@@ -75,14 +75,15 @@ describe('Runtime i18n', () => {
   ): TI18n | I18nUpdateOpCodes {
     const fixture = new ViewFixture({decls, consts: [messageOrAtrs]});
     fixture.enterView();
-    createTemplate();
+    try {
+      createTemplate();
 
-    // Make `tView` available for tests.
-    tView = fixture.tView;
-    const opCodes = fixture.tView.data[index] as TI18n | I18nUpdateOpCodes;
-
-    ViewFixture.cleanUp();
-    return opCodes;
+      // Make `tView` available for tests.
+      tView = fixture.tView;
+      return fixture.tView.data[index] as TI18n | I18nUpdateOpCodes;
+    } finally {
+      ViewFixture.cleanUp();
+    }
   }
 
   describe('i18nStart', () => {
@@ -110,6 +111,24 @@ describe('Runtime i18n', () => {
         ast: [{kind: 0, index: HEADER_OFFSET + 1}],
         parentTNodeIndex: HEADER_OFFSET,
       });
+    });
+
+    it('should throw if a translation placeholder overwrites an existing element TNode', () => {
+      const message = `Hello �#1�world�/#1�!`;
+      expect(() =>
+        getOpCodes(
+          message,
+          () => {
+            ɵɵelementStart(0, 'div');
+            ɵɵelementStart(1, 'a');
+            ɵɵelementEnd();
+            ɵɵi18nStart(2, 0);
+            ɵɵelementEnd();
+          },
+          3,
+          HEADER_OFFSET + 2,
+        ),
+      ).toThrowError(/already contains a node/);
     });
 
     it('for elements', () => {
