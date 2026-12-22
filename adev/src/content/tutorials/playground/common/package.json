@@ -26,5 +26,10 @@
     "@angular/cli": "^22.2.0-next",
     "@angular/compiler-cli": "^22.2.0-next",
     "typescript": "~6.0.3"
+  },
+  "overrides": {
+    "hosted-git-info": {
+      "lru-cache": "11.6.0"
+    }
   }
 }
