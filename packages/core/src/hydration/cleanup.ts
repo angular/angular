@@ -20,7 +20,6 @@ import {isLContainer} from '../render3/interfaces/type_checks';
 import {
   HEADER_OFFSET,
   HOST,
-  HYDRATION,
   LView,
   PARENT,
   RENDERER,
@@ -126,11 +125,6 @@ export function cleanupLView(lView: LView): void {
   }
 
   cleanupI18nHydrationData(lView);
-
-  const hydrationInfo = lView[HYDRATION];
-  if (hydrationInfo) {
-    hydrationInfo.segmentHeads = undefined;
-  }
 
   const tView = lView[TVIEW];
   for (let i = HEADER_OFFSET; i < tView.bindingStartIndex; i++) {
