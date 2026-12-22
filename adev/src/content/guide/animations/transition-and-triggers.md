@@ -210,7 +210,7 @@ The following code snippet creates console log output for the original example, 
 
 To create an animation with multiple steps run in sequence, use _keyframes_.
 
-Angular's `keyframe()` function allows several style changes within a single timing segment.
+Angular's `keyframes()` function allows several style changes within a single timing segment.
 For example, the button, instead of fading, could change color several times over a single 2-second time span.
 
 <img alt="keyframes" src="assets/images/guide/animations/keyframes-500.png">
