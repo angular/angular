@@ -101,6 +101,14 @@ describe('DefaultDomRendererV2', () => {
     });
   });
 
+  describe('listen', () => {
+    it('should include the target name in the error for an unsupported global target', () => {
+      expect(() => renderer.listen('windw', 'resize', () => true)).toThrowError(
+        /NG05102: Unsupported event target windw for event resize/,
+      );
+    });
+  });
+
   it('should style non-descendant components correctly with different types of encapsulation', async () => {
     const fixture = TestBed.createComponent(SomeApp);
     await fixture.whenStable();
