@@ -8,6 +8,7 @@
 
 import {Rule} from '@angular-devkit/schematics';
 import {NgStyleMigration} from './ngstyle-to-style-migration';
+import {isInPath} from '../../utils/paths';
 import {MigrationStage, runMigrationInDevkit} from '../../utils/tsurge/helpers/angular_devkit';
 
 interface Options {
@@ -25,7 +26,7 @@ export function migrate(options: Options): Rule {
           bestEffortMode: options.bestEffortMode,
           shouldMigrate: (file) => {
             return (
-              file.rootRelativePath.startsWith(fs.normalize(options.path)) &&
+              isInPath(file.rootRelativePath, fs.normalize(options.path)) &&
               !/(^|\/)node_modules\//.test(file.rootRelativePath)
             );
           },

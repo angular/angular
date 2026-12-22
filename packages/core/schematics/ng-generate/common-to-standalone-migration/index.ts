@@ -8,6 +8,7 @@
 
 import {Rule} from '@angular-devkit/schematics';
 import {CommonToStandaloneMigration} from './migration';
+import {isInPath} from '../../utils/paths';
 import {MigrationStage, runMigrationInDevkit} from '../../utils/tsurge/helpers/angular_devkit';
 import {FileSystem} from '@angular/compiler-cli/private/migrations';
 
@@ -24,7 +25,7 @@ export function migrate(options: Options): Rule {
         new CommonToStandaloneMigration({
           shouldMigrate: (file) => {
             return (
-              file.rootRelativePath.startsWith(fs.normalize(options.path)) &&
+              isInPath(file.rootRelativePath, fs.normalize(options.path)) &&
               !/(^|\/)node_modules\//.test(file.rootRelativePath)
             );
           },

@@ -8,6 +8,7 @@
 
 import {Rule} from '@angular-devkit/schematics';
 import {SignalQueriesMigration} from '../../migrations/signal-queries-migration/migration';
+import {isInPath} from '../../utils/paths';
 import {MigrationStage, runMigrationInDevkit} from '../../utils/tsurge/helpers/angular_devkit';
 
 interface Options {
@@ -27,7 +28,7 @@ export function migrate(options: Options): Rule {
           insertTodosForSkippedFields: options.insertTodos,
           shouldMigrateQuery: (_query, file) => {
             return (
-              file.rootRelativePath.startsWith(fs.normalize(options.path)) &&
+              isInPath(file.rootRelativePath, fs.normalize(options.path)) &&
               !/(^|\/)node_modules\//.test(file.rootRelativePath)
             );
           },
@@ -44,9 +45,9 @@ export function migrate(options: Options): Rule {
 
         // Support restricting the analysis to subfolders for larger projects.
         if (analysisPath !== '/') {
-          info.sourceFiles = info.sourceFiles.filter((sf) => sf.fileName.startsWith(analysisPath));
+          info.sourceFiles = info.sourceFiles.filter((sf) => isInPath(sf.fileName, analysisPath));
           info.fullProgramSourceFiles = info.fullProgramSourceFiles.filter((sf) =>
-            sf.fileName.startsWith(analysisPath),
+            isInPath(sf.fileName, analysisPath),
           );
         }
       },
