@@ -6,7 +6,7 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {Injector, signal, ApplicationRef, effect, untracked} from '@angular/core';
+import {Injector, signal, ApplicationRef, computed, effect, untracked} from '@angular/core';
 import {TestBed} from '@angular/core/testing';
 import {form} from '../../public_api';
 
@@ -140,5 +140,59 @@ describe('FieldTree proxy', () => {
       for (const child of f) {
       }
     }).toThrow();
+  });
+
+  it('should return Function.prototype.call for downleveled optional chaining', () => {
+    const injector = TestBed.inject(Injector);
+    const f = form(signal<{nickname?: string}>({nickname: 'ada'}), {injector});
+
+    expect(f.call).toBe(Function.prototype.call);
+    const nickname = f.nickname;
+    expect(nickname?.call(f).value()).toBe('ada');
+  });
+
+  it('should not introduce a reactive dependency on value when reading call', () => {
+    const injector = TestBed.inject(Injector);
+    const model = signal<{nickname?: string}>({nickname: 'ada'});
+    const f = form(model, {injector});
+
+    let evaluations = 0;
+    const isTouched = computed(() => {
+      evaluations++;
+      const nickname = f.nickname;
+      return nickname ? nickname.call(f).touched() : false;
+    });
+
+    expect(isTouched()).toBe(false);
+    expect(evaluations).toBe(1);
+
+    model.set({nickname: 'grace'});
+    expect(isTouched()).toBe(false);
+    expect(evaluations).toBe(1);
+  });
+
+  it('should support call on an orphaned FieldTree without throwing', () => {
+    const injector = TestBed.inject(Injector);
+    const model = signal<{nickname?: string}>({nickname: 'ada'});
+    const f = form(model, {injector});
+    const orphaned = f.nickname!;
+
+    model.set({});
+    expect(() => orphaned.call(f)).not.toThrow();
+  });
+
+  it('should reserve call even when the runtime model has a call property', () => {
+    const injector = TestBed.inject(Injector);
+    const f = form(signal({sms: true, call: false}), {injector});
+
+    expect(f.call).toBe(Function.prototype.call);
+    expect(Object.keys(f)).toEqual(['sms']);
+    expect(Object.getOwnPropertyDescriptor(f, 'call')).toBeUndefined();
+    expect([...f].map(([key, child]) => [key, child().value()])).toEqual([['sms', true]]);
+  });
+
+  it('should return undefined from getOwnPropertyDescriptor on primitive fields', () => {
+    const f = form(signal(1), {injector: TestBed.inject(Injector)});
+    expect(Object.getOwnPropertyDescriptor(f, 'foo')).toBeUndefined();
   });
 });

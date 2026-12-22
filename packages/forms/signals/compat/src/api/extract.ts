@@ -8,6 +8,7 @@
 
 import {untracked} from '@angular/core';
 import {AbstractControl} from '@angular/forms';
+import {isFieldTree} from '../../../src/api/assertions';
 import {FieldState, FieldTree} from '../../../src/api/types';
 import {isArray, isObject} from '../../../src/util/type_guards';
 
@@ -113,7 +114,7 @@ function visitFieldTree(
 function isContainerNode(field: FieldTree<unknown>, value: unknown): boolean {
   return (
     (isArray(value) || isObject(value)) &&
-    Object.keys(value).some((k) => isFieldTreeNode(field[k as keyof FieldTree<unknown>]))
+    Object.keys(value).some((k) => isFieldTree(field[k as keyof FieldTree<unknown>]))
   );
 }
 
@@ -147,7 +148,7 @@ function extractChildren(
     const entries = Object.keys(objectValue)
       .map<[string, FieldTree<unknown>] | undefined>((key) => {
         const child = record[key];
-        return isFieldTreeNode(child) ? [key, child] : undefined;
+        return isFieldTree(child) ? [key, child] : undefined;
       })
       .filter(isKeyedChild)
       .map(([key, child]) => {
@@ -160,10 +161,6 @@ function extractChildren(
   }
 
   return undefined;
-}
-
-function isFieldTreeNode(value: unknown): value is FieldTree<unknown> {
-  return typeof value === 'function';
 }
 
 function isKeyedChild(

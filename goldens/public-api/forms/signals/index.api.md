@@ -728,9 +728,12 @@ export class StandardSchemaValidationError extends BaseNgValidationError {
 
 // @public
 export type Subfields<TModel, TMode extends 'writable' | 'readonly' = 'writable'> = {
-    readonly [K in keyof TModel as TModel[K] extends Function ? never : K]: MaybeFieldTree<TModel[K], string, TMode>;
+    readonly [K in keyof TModel as K extends 'call' ? never : TModel[K] extends Function ? never : K]: MaybeFieldTree<TModel[K], string, TMode>;
 } & {
-    [Symbol.iterator](): Iterator<[string, MaybeFieldTree<TModel[keyof TModel], string, TMode>]>;
+    [Symbol.iterator](): Iterator<[
+    string,
+    MaybeFieldTree<TModel[Exclude<keyof TModel, 'call'>], string, TMode>
+    ]>;
 };
 
 // @public

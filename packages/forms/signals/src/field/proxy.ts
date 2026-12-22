@@ -20,6 +20,13 @@ export const FIELD_PROXY_HANDLER: ProxyHandler<() => FieldNode> = {
       return true;
     }
 
+    // Reserve `call` on `FieldTree` proxies so downleveled optional chaining (e.g.
+    // `f.opt?.()` -> `(_a = f.opt) == null ? void 0 : _a.call(f)`) and direct `.call()`
+    // invocations work without materializing `childrenMap` or introducing reactive dependencies.
+    if (property === 'call') {
+      return Function.prototype.call;
+    }
+
     const tgt = getTgt();
 
     // First, check whether the requested property is a defined child node of this node.
@@ -78,7 +85,13 @@ export const FIELD_PROXY_HANDLER: ProxyHandler<() => FieldNode> = {
   },
 
   getOwnPropertyDescriptor(getTgt: () => FieldNode, prop: string | symbol) {
-    const value = untracked(getTgt().value) as Object;
+    if (prop === 'call') {
+      return undefined;
+    }
+    const value = untracked(getTgt().value);
+    if (typeof value !== 'object' || value === null) {
+      return undefined;
+    }
     const desc = Reflect.getOwnPropertyDescriptor(value, prop);
     // In order for `Object.keys` to function properly, keys must be reported as configurable.
     if (desc && !desc.configurable) {
@@ -89,6 +102,8 @@ export const FIELD_PROXY_HANDLER: ProxyHandler<() => FieldNode> = {
 
   ownKeys(getTgt: () => FieldNode) {
     const value = untracked(getTgt().value);
-    return typeof value === 'object' && value !== null ? Reflect.ownKeys(value) : [];
+    return typeof value === 'object' && value !== null
+      ? Reflect.ownKeys(value).filter((key) => key !== 'call')
+      : [];
   },
 };
