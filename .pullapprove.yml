@@ -91,6 +91,7 @@ groups:
     conditions:
       - >
         contains_any_globs(files, [
+          'Cargo.lock',
           'packages/compiler/**/{*,.*}',
           'packages/examples/compiler/**/{*,.*}',
           'packages/compiler-cli/**/{*,.*}',
@@ -299,6 +300,8 @@ groups:
       - >
         contains_any_globs(files
             .exclude('.pullapprove.yml')
+            .exclude('Cargo.lock')
+            .exclude('MODULE.bazel.lock')
             .exclude('tools/manual_api_docs/blocks/*.md')
             .exclude('tools/manual_api_docs/elements/*.md')
             .exclude('.agent/**/*.md'),
@@ -334,13 +337,25 @@ groups:
           '**/*.bzl'
           ])
       - author not in ["angular-robot"]
-    reviewers:
+    reviewers: &dev-infra-reviewers
       users:
         - alan-agius4
         - josephperrott
         - clydin
         - dgp1130
         - thePunderWoman
+
+  # Require dev-infra review on MODULE.bazel.lock unless it is only being refreshed alongside
+  # a Cargo.lock update (which is reviewed by fw-compiler), or dev-infra is already active.
+  # Changes to MODULE.bazel or *.bzl still trigger the dev-infra group above.
+  dev-infra-bazel-lockfile:
+    <<: *defaults
+    conditions:
+      - len(groups.active.include("dev-infra")) == 0
+      - contains_any_globs(files, ['MODULE.bazel.lock'])
+      - not contains_any_globs(files, ['Cargo.lock'])
+      - author not in ["angular-robot"]
+    reviewers: *dev-infra-reviewers
 
   # =========================================================
   #  Renovate Changes
