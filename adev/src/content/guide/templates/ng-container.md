@@ -100,13 +100,13 @@ When you apply a directive to `<ng-container>`, descendant elements can inject t
   selector: '[theme]',
 })
 export class Theme {
-  // Create an input that accepts 'light' or 'dark`, defaulting to 'light'.
+  // Create an input that accepts 'light' or 'dark', defaulting to 'light'.
   mode = input<'light' | 'dark'>('light');
 }
 ```
 
 ```angular-html
-<ng-container theme="dark">
+<ng-container theme mode="dark">
   <profile-pic />
   <user-bio />
 </ng-container>
