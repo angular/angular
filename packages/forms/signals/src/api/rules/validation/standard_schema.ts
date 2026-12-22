@@ -170,16 +170,16 @@ function standardIssueToFormTreeError(
   fieldTree: ReadonlyFieldTree<unknown>,
   issue: StandardSchemaV1.Issue,
 ): StandardSchemaValidationError {
-  let target: ReadonlyFieldTree<unknown> = fieldTree;
+  let target = fieldTree() as FieldNode;
   for (const pathPart of issue.path ?? []) {
     const pathKey = typeof pathPart === 'object' ? pathPart.key : pathPart;
-    const child = (target() as FieldNode).structure.getChild(pathKey);
+    const child = target.structure.getChild(pathKey);
     if (child === undefined) {
       break;
     }
-    target = child.fieldProxy;
+    target = child;
   }
-  return standardSchemaError(issue, {message: issue.message, fieldTree: target});
+  return standardSchemaError(issue, {message: issue.message, fieldTree: target.fieldTree});
 }
 
 /**
