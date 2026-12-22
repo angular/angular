@@ -4268,7 +4268,7 @@ fn test_malformed_foreign_imports_poison_respects_use_poisoned_data() {
             .iter()
             .map(|d| d.code)
             .collect::<Vec<_>>(),
-        vec![1010]
+        vec![crate::types::ErrorCode::VALUE_HAS_WRONG_TYPE.code()]
     );
     let cmp = app_cmp(&without);
     assert!(cmp.is_poisoned);
@@ -4328,7 +4328,13 @@ fn test_malformed_foreign_imports_still_report_import_diagnostics() {
     );
     let mut codes: Vec<_> = invalid_imports.diagnostics.iter().map(|d| d.code).collect();
     codes.sort();
-    assert_eq!(codes, vec![1010, 2012]);
+    assert_eq!(
+        codes,
+        vec![
+            crate::types::ErrorCode::VALUE_HAS_WRONG_TYPE.code(),
+            crate::types::ErrorCode::COMPONENT_UNKNOWN_IMPORT.code(),
+        ]
+    );
 
     // Invalid `deferredImports` (NG2022) are reported alongside NG1010 too. Scope optimization
     // validates them after valid `imports`, so this fails if poisoning happens before it.
@@ -4359,7 +4365,13 @@ fn test_malformed_foreign_imports_still_report_import_diagnostics() {
         .map(|d| d.code)
         .collect();
     codes.sort();
-    assert_eq!(codes, vec![1010, 2022]);
+    assert_eq!(
+        codes,
+        vec![
+            crate::types::ErrorCode::VALUE_HAS_WRONG_TYPE.code(),
+            crate::types::ErrorCode::COMPONENT_UNKNOWN_DEFERRED_IMPORT.code(),
+        ]
+    );
 }
 
 fn app_cmp(meta: &AnalysisResult) -> &crate::types::metadata::ComponentMetadata {
