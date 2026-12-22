@@ -47,12 +47,15 @@
 | `NG01055` | [Missing control for `formControlName`](errors/NG01055)                              |
 | `NG01101` | [Wrong Async Validator Return Type](errors/NG01101)                                  |
 | `NG01203` | [Missing value accessor](errors/NG01203)                                             |
+| `NG01354` | [NgModel in child component cannot reach parent form](errors/NG01354)                |
 | `NG01902` | [Orphan field in signal forms](errors/NG01902)                                       |
 | `NG02200` | [Missing Iterable Differ](errors/NG02200)                                            |
 | `NG02800` | [JSONP support in HttpClient configuration](errors/NG02800)                          |
 | `NG02802` | [Headers not transferred by HttpTransferCache](errors/NG02802)                       |
 | `NG02825` | [Fetch response body exceeds the configured limit](errors/NG02825)                   |
 | `NG05000` | [Hydration with unsupported Zone.js instance.](errors/NG05000)                       |
+| `NG05101` | [No event manager plugin found for event](errors/NG05101)                            |
+| `NG05102` | [Unsupported event target](errors/NG05102)                                           |
 | `NG05104` | [Root element was not found.](errors/NG05104)                                        |
 | `NG05106` | [Insertion reference node not found](errors/NG05106)                                 |
 | `NG05201` | [Unsafe resource URL passed to DomSanitizer](errors/NG05201)                         |
