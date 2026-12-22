@@ -9,7 +9,7 @@
 import {ApplicationRef, computed, Injector, linkedSignal, signal} from '@angular/core';
 import {TestBed} from '@angular/core/testing';
 import * as z from 'zod';
-import {form, schema, validateHttp, validateStandardSchema} from '../../../../public_api';
+import {form, schema, submit, validateHttp, validateStandardSchema} from '../../../../public_api';
 
 interface Flight {
   id: number;
@@ -483,5 +483,47 @@ describe('standard schema integration', () => {
     }
 
     expect(createForm).not.toThrow();
+  });
+
+  it('should preserve validation errors on fields named call', async () => {
+    const injector = TestBed.inject(Injector);
+    const model = signal({sms: true, call: ''});
+    const f = form(
+      model,
+      (p) => {
+        validateStandardSchema(p, z.object({sms: z.boolean(), call: z.string().min(1)}));
+      },
+      {injector},
+    );
+
+    expect(f().valid()).toBe(false);
+    expect(f().errorSummary().length).toBe(1);
+
+    let submitted = false;
+    await submit(f, async () => {
+      submitted = true;
+    });
+    expect(submitted).toBe(false);
+
+    model.set({sms: true, call: '+1234567890'});
+    expect(f().valid()).toBe(true);
+    await submit(f, async () => {
+      submitted = true;
+    });
+    expect(submitted).toBe(true);
+  });
+
+  it('should preserve validation errors nested under a field named call', () => {
+    const injector = TestBed.inject(Injector);
+    const f = form(
+      signal({call: {number: ''}}),
+      (p) => {
+        validateStandardSchema(p, z.object({call: z.object({number: z.string().min(1)})}));
+      },
+      {injector},
+    );
+
+    expect(f().valid()).toBe(false);
+    expect(f().errorSummary().length).toBe(1);
   });
 });
