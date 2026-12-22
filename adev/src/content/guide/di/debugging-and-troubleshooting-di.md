@@ -683,7 +683,7 @@ NG0201: No provider found for `UserClient`. Path: AuthClient -> UserClient.
 
 The dependency path shows that `AuthClient` tried to inject `UserClient`, but no provider was found.
 
-#### Missing the `@Service ` or `@Injectable` decorator
+#### Missing the `@Service` or `@Injectable` decorator
 
 The most common cause is forgetting the `@Service` or `@Injectable()` decorator on a service class.
 
@@ -708,7 +708,7 @@ export class UserClient {
 }
 ```
 
-NOTE: Classes with zero-argument constructors can work without `@Service()`, but this is not recommended. Always include the decorator for consistency and to avoid issues when adding dependencies later.
+NOTE: A class with a zero-argument constructor can work without `@Service()` only if it is listed in a `providers` array, but this is not recommended. Always include the decorator for consistency and to avoid issues when adding dependencies later.
 
 #### Missing providedIn configuration
 
