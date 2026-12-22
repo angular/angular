@@ -11,6 +11,7 @@ import {join, relative} from 'path';
 import ts from 'typescript';
 
 import {normalizePath} from '../../utils/change_tracker';
+import {isInPath} from '../../utils/paths';
 import {canMigrateFile, createMigrationProgram} from '../../utils/typescript/compiler_host';
 
 import {migrateFile} from './migration';
@@ -49,7 +50,7 @@ export function migrate(options: Options): Rule {
         .getSourceFiles()
         .filter(
           (sourceFile) =>
-            (pathToMigrate ? sourceFile.fileName.startsWith(pathToMigrate) : true) &&
+            (pathToMigrate ? isInPath(sourceFile.fileName, pathToMigrate) : true) &&
             canMigrateFile(basePath, sourceFile, program),
         );
 

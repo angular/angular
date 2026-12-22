@@ -8,6 +8,7 @@
 
 import {Rule} from '@angular-devkit/schematics';
 import {FileSystem} from '@angular/compiler-cli/private/migrations';
+import {isInPath} from '../../utils/paths';
 import {MigrationStage, runMigrationInDevkit} from '../../utils/tsurge/helpers/angular_devkit';
 import {RouterTestingModuleMigration} from './migration';
 
@@ -24,7 +25,7 @@ export function migrate(options: Options): Rule {
         new RouterTestingModuleMigration({
           shouldMigrate: (file) => {
             return (
-              file.rootRelativePath.startsWith(fs.normalize(options.path)) &&
+              isInPath(file.rootRelativePath, fs.normalize(options.path)) &&
               !/(^|\/)node_modules\//.test(file.rootRelativePath) &&
               /\.spec\.ts$/.test(file.rootRelativePath)
             );

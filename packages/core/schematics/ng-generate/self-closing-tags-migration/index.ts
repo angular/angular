@@ -8,6 +8,7 @@
 
 import {Rule} from '@angular-devkit/schematics';
 import {SelfClosingTagsMigration} from '../../migrations/self-closing-tags-migration/self-closing-tags-migration';
+import {isInPath} from '../../utils/paths';
 import {MigrationStage, runMigrationInDevkit} from '../../utils/tsurge/helpers/angular_devkit';
 
 interface Options {
@@ -23,7 +24,7 @@ export function migrate(options: Options): Rule {
         new SelfClosingTagsMigration({
           shouldMigrate: (file) => {
             return (
-              file.rootRelativePath.startsWith(fs.normalize(options.path)) &&
+              isInPath(file.rootRelativePath, fs.normalize(options.path)) &&
               !/(^|\/)node_modules\//.test(file.rootRelativePath)
             );
           },

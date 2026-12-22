@@ -8,6 +8,7 @@
 
 import {Rule} from '@angular-devkit/schematics';
 import {OutputMigration} from '../../migrations/output-migration/output-migration';
+import {isInPath} from '../../utils/paths';
 import {MigrationStage, runMigrationInDevkit} from '../../utils/tsurge/helpers/angular_devkit';
 
 interface Options {
@@ -23,7 +24,7 @@ export function migrate(options: Options): Rule {
         new OutputMigration({
           shouldMigrate: (_, file) => {
             return (
-              file.rootRelativePath.startsWith(fs.normalize(options.path)) &&
+              isInPath(file.rootRelativePath, fs.normalize(options.path)) &&
               !/(^|\/)node_modules\//.test(file.rootRelativePath)
             );
           },
@@ -40,9 +41,9 @@ export function migrate(options: Options): Rule {
 
         // Support restricting the analysis to subfolders for larger projects.
         if (analysisPath !== '/') {
-          info.sourceFiles = info.sourceFiles.filter((sf) => sf.fileName.startsWith(analysisPath));
+          info.sourceFiles = info.sourceFiles.filter((sf) => isInPath(sf.fileName, analysisPath));
           info.fullProgramSourceFiles = info.fullProgramSourceFiles.filter((sf) =>
-            sf.fileName.startsWith(analysisPath),
+            isInPath(sf.fileName, analysisPath),
           );
         }
       },
