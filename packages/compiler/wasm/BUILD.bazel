@@ -1,3 +1,4 @@
+load("//packages/compiler/preprocessor/ng-analyze/third_party_licenses:defs.bzl", "rust_third_party_licenses")
 load("//tools:defaults.bzl", "copy_to_bin", "js_library")
 
 genrule(
@@ -35,11 +36,23 @@ copy_to_bin(
     srcs = ["package.json"],
 )
 
+# The license notices of the Rust crates compiled into the WebAssembly binary. They are shipped
+# next to the binary because the package's own `LICENSE` does not cover them. The notices of the
+# Rust standard library, which is compiled into the binary too, are a file of their own.
+rust_third_party_licenses(
+    name = "third_party_licenses",
+    out = "THIRD_PARTY_LICENSES.txt",
+    rust_std_notices_out = "COPYRIGHT-library.html",
+    subject = "the ng_analyze_wasm_host_only_bg.wasm WebAssembly binary",
+    target = "//packages/compiler/preprocessor/ng-analyze:ng_analyze_wasm_host_only",
+)
+
 js_library(
     name = "wasm",
     srcs = [
         ":ng_analyze_wasm_host_only_files",
         ":package_json",
+        ":third_party_licenses",
     ],
     visibility = ["//packages/compiler:__subpackages__"],
 )

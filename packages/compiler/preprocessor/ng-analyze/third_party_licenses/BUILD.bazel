@@ -1,0 +1,44 @@
+load("@aspect_rules_js//js:defs.bzl", "js_binary", "js_library")
+load("//tools:defaults.bzl", "jasmine_test", "ts_project")
+
+package(default_visibility = ["//visibility:public"])
+
+# The allowed licenses and per-crate overrides used by `rust_third_party_licenses`.
+exports_files(["config.json"])
+
+# License texts for crates that are published without one. `config.json` refers to them by name.
+filegroup(
+    name = "fallback_license_texts",
+    srcs = glob(["texts/*"]),
+)
+
+# Renders the notices file for `rust_third_party_licenses`. It only uses Node.js built-ins.
+js_binary(
+    name = "render",
+    entry_point = "render.mjs",
+)
+
+# The renderer as a file in the output tree, where the spec runs it from next to itself.
+js_library(
+    name = "render_lib",
+    testonly = True,
+    srcs = ["render.mjs"],
+)
+
+ts_project(
+    name = "test_lib",
+    testonly = True,
+    srcs = ["render_spec.mts"],
+    deps = [
+        "//:node_modules/@types/jasmine",
+        "//:node_modules/@types/node",
+    ],
+)
+
+jasmine_test(
+    name = "test",
+    data = [
+        ":render_lib",
+        ":test_lib",
+    ],
+)

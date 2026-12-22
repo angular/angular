@@ -1,0 +1,10 @@
+{
+  "allowedLicenses": ["MIT", "Apache-2.0", "Apache-2.0 WITH LLVM-exception", "Unicode-3.0", "Zlib"],
+  "overrides": [
+    {
+      "crates": "oxc_*",
+      "fallbackLicenseFiles": ["oxc.LICENSE"],
+      "reason": "Crates published from the oxc repository do not include its LICENSE file."
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+--- a/rust/private/repository_utils.bzl
++++ b/rust/private/repository_utils.bzl
+@@ -59,6 +59,9 @@
+             "lib/rustlib/{target_triple}/codegen-backends/*{dylib_ext}",
+             "lib/rustlib/{target_triple}/lib/*{dylib_ext}*",
+             "lib/rustlib/{target_triple}/lib/*.rmeta",
++            # The license of the Rust standard library and the notices of the third-party code
++            # in it, for redistributing binaries that the standard library is linked into.
++            "share/doc/rust/COPYRIGHT-library.html",
+         ],
+         allow_empty = True,
+     ),

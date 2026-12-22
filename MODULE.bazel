@@ -173,6 +173,15 @@ cldr_xml_data(
 )
 
 bazel_dep(name = "rules_rust", version = "0.75.0")
+
+# Adds the license notices of the Rust standard library, which every Rust release comes with, to
+# the files of the Rust toolchain. `@angular/compiler` ships them with its WebAssembly binary.
+single_version_override(
+    module_name = "rules_rust",
+    patch_strip = 1,
+    patches = ["//tools/bazel/patches:rules_rust.patch"],
+)
+
 bazel_dep(name = "rules_rust_wasm_bindgen", version = "0.75.0")
 
 rust = use_extension("@rules_rust//rust:extensions.bzl", "rust")
