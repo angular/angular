@@ -491,14 +491,15 @@ class DefaultDomRenderer2 implements Renderer2 {
       this.throwOnSyntheticProps &&
       checkNoSyntheticProp(event, 'listener');
     if (typeof target === 'string') {
-      target = getDOM().getGlobalEventTarget(this.doc, target);
-      if (!target) {
+      const globalTarget = getDOM().getGlobalEventTarget(this.doc, target);
+      if (!globalTarget) {
         throw new RuntimeError(
           RuntimeErrorCode.UNSUPPORTED_EVENT_TARGET,
           (typeof ngDevMode === 'undefined' || ngDevMode) &&
             `Unsupported event target ${target} for event ${event}`,
         );
       }
+      target = globalTarget;
     }
 
     let wrappedCallback = this.decoratePreventDefault(callback);
