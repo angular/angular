@@ -32,6 +32,7 @@ import {
   ɵupdateParentTouched as updateParentTouched,
 } from '@angular/forms';
 
+import {isFieldTree} from '../../../src/api/assertions';
 import {FormOptions} from '../../../src/api/structure';
 import {FieldState, FieldTree, SchemaFn, SchemaOrSchemaFn} from '../../../src/api/types';
 import {signalErrorsToValidationErrors} from '../../../src/compat/validation_errors';
@@ -582,12 +583,16 @@ function wrapFieldTreeForSyncUpdates<T>(tree: FieldTree<T>, onUpdate: () => void
   const wrapTree = (t: FieldTree<unknown>): FieldTree<unknown> => {
     return treeCache.getOrCreate(t, () => {
       return new Proxy(t, {
-        // When getting a prop, wrap FieldTree if it's a function
+        // When getting a prop, wrap FieldTree children
         get(target, prop, receiver) {
           const val = Reflect.get(target, prop, receiver);
-          // Some of FieldTree children are not function, e.g. length.
-          if (typeof val === 'function' && typeof prop === 'string') {
+          if (isFieldTree(val)) {
             return wrapTree(val);
+          }
+          if (prop === 'bind' && typeof val === 'function') {
+            return Function.prototype.bind.bind((...args: unknown[]) =>
+              (receiver as Function)(...args),
+            );
           }
           return val;
         },

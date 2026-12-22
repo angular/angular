@@ -26,8 +26,10 @@ export const FIELD_PROXY_HANDLER: ProxyHandler<() => FieldNode> = {
     // value, so downleveled optional chaining (for example by JSCompiler: `f.opt?.()` ->
     // `(_a = f.opt) == null ? void 0 : _a.call(f)`) and direct `call`/`apply`/`bind` invocations
     // work without materializing `childrenMap` or creating ephemeral reactive readers.
+    // Reading `tgt.value()` reactively (when not orphaned) ensures reactive consumers such as
+    // `computed(() => isFieldTree(f.call))` still update if a matching field is later added.
     if (property === 'call' || property === 'apply' || property === 'bind') {
-      const value = untracked(tgt.structure.isOrphaned) ? undefined : untracked(tgt.value);
+      const value = untracked(tgt.structure.isOrphaned) ? undefined : tgt.value();
       if (
         !isObject(value) ||
         !Object.prototype.propertyIsEnumerable.call(value, property) ||

@@ -1030,4 +1030,39 @@ describe('SignalFormControl', () => {
       ).toThrowError(/SignalFormControl does not support the "updateOn: 'submit'" option/);
     });
   });
+
+  describe('Function.prototype methods on fieldTree', () => {
+    it('should support call, apply, and bind on fieldTree while preserving sync updates', () => {
+      const injector = TestBed.inject(Injector);
+      const control = new SignalFormControl<{nickname?: string}>({nickname: 'ada'}, {injector});
+      const group = new FormGroup({child: control});
+      const f = control.fieldTree;
+
+      expect(f.nickname?.call(f).value()).toBe('ada');
+      expect(f.nickname?.apply(f, []).value()).toBe('ada');
+      expect(f.nickname?.bind(f)().value()).toBe('ada');
+
+      f.nickname?.call(f).value.set('grace');
+      expect(group.value).toEqual({child: {nickname: 'grace'}});
+
+      f.nickname?.apply(f, []).value.set('katherine');
+      expect(group.value).toEqual({child: {nickname: 'katherine'}});
+
+      f.nickname?.bind(f)().value.set('margaret');
+      expect(group.value).toEqual({child: {nickname: 'margaret'}});
+    });
+
+    it('should still wrap child fields named call, apply, or bind', () => {
+      const injector = TestBed.inject(Injector);
+      const control = new SignalFormControl({call: 'a', apply: 'b', bind: 'c'}, {injector});
+      const f = control.fieldTree;
+
+      expect(f.call().value()).toBe('a');
+      expect(f.apply().value()).toBe('b');
+      expect(f.bind().value()).toBe('c');
+
+      f.call().value.set('x');
+      expect(control.value).toEqual({call: 'x', apply: 'b', bind: 'c'});
+    });
+  });
 });

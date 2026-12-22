@@ -326,4 +326,16 @@ describe('extractValue', () => {
       });
     });
   });
+
+  it('should ignore undefined call, apply, and bind properties on the model', () => {
+    const model = signal<{sms: boolean; call?: boolean; apply?: boolean; bind?: boolean}>({
+      sms: true,
+      call: undefined,
+      apply: undefined,
+      bind: undefined,
+    });
+    const f = compatForm(model, {injector});
+
+    expect(extractValue(f)).toEqual({sms: true});
+  });
 });

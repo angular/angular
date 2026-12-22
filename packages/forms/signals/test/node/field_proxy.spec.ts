@@ -6,9 +6,9 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {Injector, signal, ApplicationRef, effect, untracked} from '@angular/core';
+import {ApplicationRef, computed, effect, Injector, signal, untracked} from '@angular/core';
 import {TestBed} from '@angular/core/testing';
-import {form} from '../../public_api';
+import {form, isFieldTree} from '../../public_api';
 
 describe('FieldTree proxy', () => {
   it('should not forward methods through the proxy', () => {
@@ -247,5 +247,25 @@ describe('FieldTree proxy', () => {
     expect(f.name).toBeUndefined();
     expect(f.length).toBeUndefined();
     expect(Object.keys(f)).toEqual([]);
+  });
+
+  it('should remain reactive when call, apply, or bind fields are added to the model', () => {
+    const injector = TestBed.inject(Injector);
+    const model = signal<{call?: boolean; apply?: boolean; bind?: boolean}>({});
+    const f = form(model, {injector});
+
+    const hasCall = computed(() => isFieldTree(f.call));
+    const hasApply = computed(() => isFieldTree(f.apply));
+    const hasBind = computed(() => isFieldTree(f.bind));
+
+    expect(hasCall()).toBe(false);
+    expect(hasApply()).toBe(false);
+    expect(hasBind()).toBe(false);
+
+    model.set({call: true, apply: true, bind: true});
+
+    expect(hasCall()).toBe(true);
+    expect(hasApply()).toBe(true);
+    expect(hasBind()).toBe(true);
   });
 });
