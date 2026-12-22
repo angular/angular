@@ -15,7 +15,7 @@ import {
 } from '../../src/app/routing/navigation-entries/index.js';
 import {NavigationItem} from '../../shared-docs/interfaces/index.js';
 import {flatNavigationData, mapNavigationItemsToRoutes} from '../../shared-docs/utils/index.js';
-import {existsSync} from 'fs';
+import {existsSync, readdirSync, readFileSync} from 'fs';
 import {join, resolve} from 'path';
 
 describe('adev navigation and route generation smoke tests', () => {
@@ -141,4 +141,37 @@ describe('adev navigation and route generation smoke tests', () => {
         .toBe(true);
     }
   });
+
+  for (const section of ['errors', 'extended-diagnostics'] as const) {
+    it(`should link all ${section} pages in reference/${section}/overview.md`, () => {
+      const sectionDir = join(contentRoot, 'reference', section);
+      const overviewContent = readFileSync(join(sectionDir, 'overview.md'), 'utf8');
+
+      const pageCodes = readdirSync(sectionDir)
+        .filter((file) => file.endsWith('.md') && file !== 'overview.md')
+        .map((file) => file.replace(/\.md$/, ''))
+        .sort();
+
+      const missingFromOverview = pageCodes.filter(
+        (code) => !overviewContent.includes(`(${section}/${code})`),
+      );
+
+      expect(missingFromOverview)
+        .withContext(
+          `Found ${section} pages not linked in reference/${section}/overview.md:\n${missingFromOverview.join('\n')}`,
+        )
+        .toEqual([]);
+
+      const pageCodeSet = new Set(pageCodes);
+      const deadLinks = [...overviewContent.matchAll(new RegExp(`\\(${section}/([^)#]+)\\)`, 'g'))]
+        .map((match) => match[1])
+        .filter((code) => !pageCodeSet.has(code));
+
+      expect(deadLinks)
+        .withContext(
+          `Found links in reference/${section}/overview.md pointing to non-existent pages:\n${deadLinks.join('\n')}`,
+        )
+        .toEqual([]);
+    });
+  }
 });
