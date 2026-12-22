@@ -1029,5 +1029,13 @@ describe('SignalFormControl', () => {
         () => new SignalFormControl(10, (p) => {}, {updateOn: 'submit', injector} as any),
       ).toThrowError(/SignalFormControl does not support the "updateOn: 'submit'" option/);
     });
+
+    it('should support Function.prototype.call on fieldTree proxies', () => {
+      const control = createSignalFormControl<{nickname?: string}>({nickname: 'ada'});
+      const f = control.fieldTree;
+      const nickname = f.nickname;
+
+      expect(nickname?.call(f).value()).toBe('ada');
+    });
   });
 });

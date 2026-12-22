@@ -273,19 +273,22 @@ export type ReadonlyFieldTree<TModel, TKey extends string | number = string | nu
 /**
  * The sub-fields that a user can navigate to from a `FieldTree<TModel>`.
  *
+ * Note: The `call` property is reserved for `Function.prototype.call` (to support
+ * downleveled optional chaining such as `field.opt?.()`) and is not exposed as a sub-field.
+ *
  * @template TModel The type of the data which the parent field is wrapped around.
  * @template TMode Determines whether the field state is readonly or writable.
  *
  * @publicApi 22.0
  */
 export type Subfields<TModel, TMode extends 'writable' | 'readonly' = 'writable'> = {
-  readonly [K in keyof TModel as TModel[K] extends Function ? never : K]: MaybeFieldTree<
-    TModel[K],
-    string,
-    TMode
-  >;
+  readonly [
+    K in keyof TModel as K extends 'call' ? never : TModel[K] extends Function ? never : K
+  ]: MaybeFieldTree<TModel[K], string, TMode>;
 } & {
-  [Symbol.iterator](): Iterator<[string, MaybeFieldTree<TModel[keyof TModel], string, TMode>]>;
+  [Symbol.iterator](): Iterator<
+    [string, MaybeFieldTree<TModel[Exclude<keyof TModel, 'call'>], string, TMode>]
+  >;
 };
 
 /**

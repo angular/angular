@@ -326,4 +326,14 @@ describe('extractValue', () => {
       });
     });
   });
+
+  it('should not throw when model has a property named call', () => {
+    const model = signal<{sms: boolean; call?: boolean}>({
+      sms: true,
+      call: undefined,
+    });
+    const f = compatForm(model, {injector});
+
+    expect(extractValue(f)).toEqual({sms: true});
+  });
 });

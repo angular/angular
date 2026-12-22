@@ -227,5 +227,21 @@ function typeVerificationOnlyDoNotRunMe() {
         });
       });
     });
+
+    it('should reserve call on FieldTree', () => {
+      interface ContactPrefs {
+        sms: boolean;
+        call?: boolean;
+      }
+
+      const f = form(signal<ContactPrefs>({sms: true}));
+      const smsField: FieldTree<boolean> = f.sms;
+      // @ts-expect-error - `call` is reserved for `Function.prototype.call`
+      const callField: FieldTree<boolean> | undefined = f.call;
+      // @ts-expect-error - `call` requires `thisArg`
+      f.call();
+      void smsField;
+      void callField;
+    });
   });
 }
