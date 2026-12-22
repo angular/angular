@@ -11,6 +11,7 @@ import {existsSync, statSync} from 'fs';
 import {join, relative} from 'path';
 
 import {normalizePath} from '../../utils/change_tracker';
+import {isInPath} from '../../utils/paths';
 import {getProjectTsConfigPaths} from '../../utils/project_tsconfig_paths';
 import {canMigrateFile, createMigrationProgram} from '../../utils/typescript/compiler_host';
 
@@ -25,7 +26,7 @@ export function migrate(options: Options): Rule {
     const {buildPaths} = await getProjectTsConfigPaths(tree);
     const basePath = process.cwd();
     // TS and Schematic use paths in POSIX format even on Windows. This is needed as otherwise
-    // string matching such as `sourceFile.fileName.startsWith(pathToMigrate)` might not work.
+    // string matching such as `isInPath(sourceFile.fileName, pathToMigrate)` might not work.
     const pathToMigrate = normalizePath(join(basePath, options.path));
 
     if (!buildPaths.length) {
@@ -108,7 +109,7 @@ function standaloneRoutesMigration(
     .getSourceFiles()
     .filter(
       (sourceFile) =>
-        sourceFile.fileName.startsWith(pathToMigrate) &&
+        isInPath(sourceFile.fileName, pathToMigrate) &&
         canMigrateFile(basePath, sourceFile, program),
     );
 

@@ -17,6 +17,7 @@ import {AnalyzedFile} from './types';
 import {analyze} from './util';
 import {getProjectTsConfigPaths} from '../../utils/project_tsconfig_paths';
 import {normalizePath} from '../../utils/change_tracker';
+import {isInPath} from '../../utils/paths';
 import {MigrateError} from '../../utils/parse_html';
 
 interface Options {
@@ -61,7 +62,7 @@ export function migrate(options: Options): Rule {
         .getSourceFiles()
         .filter(
           (sourceFile) =>
-            (pathToMigrate ? sourceFile.fileName.startsWith(pathToMigrate) : true) &&
+            (pathToMigrate ? isInPath(sourceFile.fileName, pathToMigrate) : true) &&
             canMigrateFile(basePath, sourceFile, program),
         );
 
