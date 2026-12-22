@@ -277,6 +277,64 @@ describe('NgStyle migration', () => {
       );
       expect(content).not.toContain('NgStyle');
     });
+
+    it('should keep the attributes valid when migrating single-quoted bindings that contain double quotes', async () => {
+      writeFile(
+        '/app.component.ts',
+        `
+        import {Component} from '@angular/core';
+        import {NgStyle} from '@angular/common';
+        @Component({
+        imports: [NgStyle],
+        template: \`
+          <div [ngStyle]='{"width": w, "height": h}'></div>
+          <div [ngStyle]='{width: big ? "10px" : "5px"}'></div>
+          <div [ngStyle]='{"width.px": w, "height.em": h}'></div>
+          <div [ngStyle]='{width: "10px"}'></div>
+        \` })
+        export class Cmp {}
+      `,
+      );
+
+      await runMigration();
+
+      const content = tree.readContent('/app.component.ts');
+      expect(content).toContain(`<div [style]='{"width": w, "height": h}'></div>`);
+      expect(content).toContain(`<div [style.width]='big ? "10px" : "5px"'></div>`);
+      expect(content).toContain(`<div [style.width.px]="w" [style.height.em]="h"></div>`);
+      expect(content).toContain(`<div [style.width]="'10px'"></div>`);
+      expect(content).not.toContain('NgStyle');
+    });
+
+    it('should keep escaped quotes in string values', async () => {
+      writeFile(
+        '/app.component.ts',
+        `
+        import {Component} from '@angular/core';
+        import {NgStyle} from '@angular/common';
+        @Component({
+        imports: [NgStyle],
+        templateUrl: './app.component.html',
+        })
+        export class Cmp {}
+      `,
+      );
+      writeFile(
+        '/app.component.html',
+        String.raw`<div [ngStyle]="{content: '\'x\''}"></div>` +
+          String.raw`<div [ngStyle]="{content: 'a\\b', color: 'red'}"></div>` +
+          String.raw`<div [ngStyle]="{content: 'a\\b'}"></div>`,
+      );
+
+      await runMigration();
+
+      expect(tree.readContent('/app.component.html')).toBe(
+        String.raw`<div [style.content]="'\'x\''"></div>` +
+          String.raw`<div [style]="{content: 'a\\b', color: 'red'}"></div>` +
+          String.raw`<div [style.content]="'a\\b'"></div>`,
+      );
+      expect(tree.readContent('/app.component.ts')).not.toContain('NgStyle');
+    });
   });
 
   describe('Import array management', () => {
