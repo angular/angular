@@ -96,7 +96,7 @@ export function createBoundaryBlock(
             new ParseError(param.sourceSpan, '@error block can only have one "when" expression'),
           );
         } else {
-          const start = param.expression.indexOf(whenMatch[2]);
+          const start = whenMatch[1].length;
           const end = start + whenMatch[2].length;
           const expressionAST = bindingParser.parseBinding(
             param.expression.slice(start, end),

@@ -6,7 +6,7 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {AbsoluteSourceSpan} from '../../index';
+import {AbsoluteSourceSpan, PropertyRead, TmplAstBoundaryBlock} from '../../index';
 
 import {humanizeExpressionSource} from './util/expression';
 import {parseR3 as parse} from './view/util';
@@ -84,6 +84,25 @@ describe('expression AST absolute source spans', () => {
       '(value | async)',
       new AbsoluteSourceSpan(12, 25),
     ]);
+  });
+
+  describe('@error conditions', () => {
+    for (const [parameter, name, start, end] of [
+      ['when when', 'when', 26, 30],
+      ['when wh', 'wh', 26, 28],
+      ['when  when', 'when', 27, 31],
+      ['when ready', 'ready', 26, 31],
+    ] as const) {
+      it(`should locate the condition in @error (${parameter})`, () => {
+        const {nodes} = parse(`@boundary {} @error (${parameter}) {}`);
+        const expression = (nodes[0] as TmplAstBoundaryBlock).errorBlocks[0]
+          .expression as PropertyRead;
+
+        expect(expression.name).toBe(name);
+        expect(expression.sourceSpan).toEqual(new AbsoluteSourceSpan(start, end));
+        expect(expression.nameSpan).toEqual(new AbsoluteSourceSpan(start, end));
+      });
+    }
   });
 
   describe('binary expression', () => {
