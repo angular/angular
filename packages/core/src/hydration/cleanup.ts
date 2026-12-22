@@ -16,8 +16,17 @@ import {
 } from '../render3/interfaces/container';
 import {Renderer} from '../render3/interfaces/renderer';
 import {RNode} from '../render3/interfaces/renderer_dom';
-import {isLContainer, isLView} from '../render3/interfaces/type_checks';
-import {HEADER_OFFSET, HOST, LView, PARENT, RENDERER, TVIEW} from '../render3/interfaces/view';
+import {isLContainer} from '../render3/interfaces/type_checks';
+import {
+  HEADER_OFFSET,
+  HOST,
+  HYDRATION,
+  LView,
+  PARENT,
+  RENDERER,
+  TVIEW,
+  TView,
+} from '../render3/interfaces/view';
 import {nativeRemoveNode} from '../render3/dom_node_manipulation';
 import {getNextSibling} from '../util/dom';
 
@@ -95,12 +104,15 @@ export function cleanupLContainer(lContainer: LContainer): void {
   // In this case, descend into host LView for further cleanup. See also
   // LContainer[HOST] docs for additional information.
   const hostLView = lContainer[HOST];
-  if (isLView(hostLView)) {
+  if (isHydrationLView(hostLView)) {
     cleanupLView(hostLView);
   }
 
   for (let i = CONTAINER_HEADER_OFFSET; i < lContainer.length; i++) {
-    cleanupLView(lContainer[i] as LView);
+    const view = lContainer[i];
+    if (isHydrationLView(view)) {
+      cleanupLView(view);
+    }
   }
 }
 
@@ -109,18 +121,44 @@ export function cleanupLContainer(lContainer: LContainer): void {
  * this LView and invokes dehydrated views cleanup function for each one.
  */
 export function cleanupLView(lView: LView): void {
+  if (!isHydrationLView(lView)) {
+    return;
+  }
+
   cleanupI18nHydrationData(lView);
+
+  const hydrationInfo = lView[HYDRATION];
+  if (hydrationInfo) {
+    hydrationInfo.segmentHeads = undefined;
+  }
 
   const tView = lView[TVIEW];
   for (let i = HEADER_OFFSET; i < tView.bindingStartIndex; i++) {
     if (isLContainer(lView[i])) {
       const lContainer = lView[i];
       cleanupLContainer(lContainer);
-    } else if (isLView(lView[i])) {
+    } else if (isHydrationLView(lView[i])) {
       // This is a component, enter the `cleanupLView` recursively.
       cleanupLView(lView[i]);
     }
   }
+}
+
+/**
+ * Hydration cleanup walks `LView` slots, including `@let` values. Ordinary arrays can look like
+ * views to the cheap `isLView()` check, so cleanup only proceeds when the value has a real `TView`.
+ */
+function isHydrationLView(value: unknown): value is LView {
+  return Array.isArray(value) && value.length >= HEADER_OFFSET && isTViewShape(value[TVIEW]);
+}
+
+function isTViewShape(value: unknown): value is TView {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    typeof (value as TView).bindingStartIndex === 'number' &&
+    Array.isArray((value as TView).data)
+  );
 }
 
 /**
@@ -134,7 +172,7 @@ export function cleanupDehydratedViews(appRef: ApplicationRef): void {
     // An `lView` might be `null` if a `ViewRef` represents
     // an embedded view (not a component view).
     if (lNode !== null && lNode[HOST] !== null) {
-      if (isLView(lNode)) {
+      if (isHydrationLView(lNode)) {
         cleanupLView(lNode);
       } else {
         // Cleanup in all views within this view container
