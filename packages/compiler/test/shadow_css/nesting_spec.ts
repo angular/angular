@@ -160,6 +160,18 @@ describe('ShadowCss nesting', () => {
     );
   });
 
+  it('should not add the content attribute to ampersand selectors inside at-rules nested in :host', () => {
+    expect(
+      shim(':host { @media (width >= 1024px) { &.md { color: red; } } }', 'contenta', 'a-host'),
+    ).toEqualCss('[a-host] { @media (width >= 1024px) { &.md { color: red; } } }');
+  });
+
+  it('should still replace :host when combined with an ampersand in a nested rule', () => {
+    expect(shim('.foo { :host& { color: red; } }', 'contenta', 'a-host')).toEqualCss(
+      '.foo[contenta] { &[a-host] { color: red; } }',
+    );
+  });
+
   it('should shim selector with multiple ampersands', () => {
     const css = `
       .parent {

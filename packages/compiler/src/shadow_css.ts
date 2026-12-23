@@ -772,19 +772,19 @@ export class ShadowCss {
         return p;
       }
 
-      // In a nested rule, a compound selector containing `&` matches the parent's element,
-      // which already carries the parent's scoping. Under `:host` that is the host element,
-      // which has no content attribute, so adding one would stop the rule from matching.
-      if (isNested && hasTopLevelNestingSelector(scopedP)) {
-        return p;
-      }
+      const isNestedParentSelector = isNested && hasTopLevelNestingSelector(scopedP);
 
       if (p.includes(_polyfillHostNoCombinator)) {
         scopedP = this._applySimpleSelectorScope(p, scopeSelector, hostSelector);
-        if (!p.match(_polyfillHostNoCombinatorOutsidePseudoFunction)) {
+        if (!p.match(_polyfillHostNoCombinatorOutsidePseudoFunction) && !isNestedParentSelector) {
           const [_, before, colon, after] = scopedP.match(/([^:]*)(:*)([\s\S]*)/)!;
           scopedP = before + attrName + colon + after;
         }
+      } else if (isNestedParentSelector) {
+        // In a nested rule, a compound selector containing `&` matches the parent's element,
+        // which already carries the parent's scoping. Under `:host` that is the host element,
+        // which has no content attribute, so adding one would stop the rule from matching.
+        return p;
       } else {
         // remove :host since it should be unnecessary
         const t = p.replace(_polyfillHostRe, '');
@@ -1146,7 +1146,7 @@ function hasTopLevelNestingSelector(compound: string): boolean {
   for (const char of compound) {
     if (char === '(') {
       depth++;
-    } else if (char === ')') {
+    } else if (char === ')' && depth > 0) {
       depth--;
     } else if (char === '&' && depth === 0) {
       return true;
