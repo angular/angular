@@ -105,6 +105,8 @@ export class EventDispatcher {
 function prepareEventForBubbling(eventInfoWrapper: EventInfoWrapper) {
   const event = eventInfoWrapper.getEvent();
   const originalStopPropagation = eventInfoWrapper.getEvent().stopPropagation.bind(event);
+  // The same `Event` may have been stopped in an earlier dispatch.
+  event[PROPAGATION_STOPPED_SYMBOL] = false;
   const stopPropagation = () => {
     event[PROPAGATION_STOPPED_SYMBOL] = true;
     originalStopPropagation();
@@ -141,10 +143,7 @@ function prepareEventForDispatch(eventInfoWrapper: EventInfoWrapper) {
   const event = eventInfoWrapper.getEvent();
   const currentTarget = eventInfoWrapper.getAction()?.element;
   if (currentTarget) {
-    patchEventInstance(event, 'currentTarget', currentTarget, {
-      // `currentTarget` is going to get reassigned every dispatch.
-      configurable: true,
-    });
+    patchEventInstance(event, 'currentTarget', currentTarget);
   }
 }
 
@@ -169,13 +168,9 @@ function prepareEventForDispatch(eventInfoWrapper: EventInfoWrapper) {
  *    either to fill in information that the browser may have removed, or to throw errors in methods
  *    that no longer behave as expected.
  */
-function patchEventInstance<T>(
-  event: Event,
-  property: string,
-  value: T,
-  {configurable = false}: {configurable?: boolean} = {},
-) {
-  Object.defineProperty(event, property, {value, configurable});
+function patchEventInstance<T>(event: Event, property: string, value: T) {
+  // The same `Event` can be dispatched more than once, for example by two apps on one page.
+  Object.defineProperty(event, property, {value, configurable: true});
 }
 
 /**
