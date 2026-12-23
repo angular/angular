@@ -979,6 +979,19 @@ describe('TransferCache', () => {
       });
     });
 
+    it('should not cache POST requests with ArrayBuffer, Blob or FormData bodies', () => {
+      const formData = new FormData();
+      formData.set('field', 'value');
+
+      for (const body of [new Uint8Array([1, 2, 3]).buffer, new Blob(['test']), formData]) {
+        const options = {method: 'POST', transferCache: true, body};
+        makeRequestAndExpectOne('/test-binary-body', 'first', options);
+        makeRequestAndExpectOne('/test-binary-body', 'second', options);
+      }
+
+      expect(TestBed.inject(TransferState).isEmpty).toBeTrue();
+    });
+
     describe('caching in browser context', () => {
       beforeEach(() => {
         globalThis['ngServerMode'] = false;

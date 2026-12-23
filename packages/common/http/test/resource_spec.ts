@@ -519,6 +519,24 @@ describe('httpResource', () => {
       TestBed.inject(HttpTestingController).expectNone('/data');
     });
 
+    it('should not reuse a cached response for a different binary body', () => {
+      const request = (body: string) => ({
+        url: '/data',
+        method: 'POST',
+        body: new Blob([body]),
+        transferCache: true,
+      });
+
+      globalThis['ngServerMode'] = true;
+      TestBed.inject(HttpClient).request('POST', '/data', request('first')).subscribe();
+      TestBed.inject(HttpTestingController).expectOne('/data').flush(['first']);
+
+      globalThis['ngServerMode'] = false;
+      const res = httpResource(() => request('second'), {injector: TestBed.inject(Injector)});
+
+      expect(res.status()).toBe('loading');
+    });
+
     it('should not evaluate the request payload during resource initialization', () => {
       let requestEvaluated = false;
       const res = httpResource(

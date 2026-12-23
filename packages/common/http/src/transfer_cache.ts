@@ -53,6 +53,7 @@ export interface HttpTransferCacheOptions {
   /**
    * Enables caching for `POST` requests. By default, only `GET`, `QUERY` and `HEAD` requests are cached.
    * This option can be enabled if `POST` requests are used to retrieve data (for example using `GraphQL`).
+   * Requests with `ArrayBuffer`, `Blob` or `FormData` bodies are never cached.
    */
   includePostRequests?: boolean;
 
@@ -228,7 +229,11 @@ export function retrieveStateFromCache(
         ? mapRequestOriginUrl(req.url, originMap)
         : req.url;
 
-    storeKey = makeCacheKey(req, requestUrl);
+    const cacheKey = makeCacheKey(req, requestUrl);
+    if (cacheKey === null) {
+      return null;
+    }
+    storeKey = cacheKey;
   }
 
   const response = transferState.get(storeKey, null);
@@ -295,6 +300,9 @@ export function transferCacheInterceptorFn(
       ? mapRequestOriginUrl(req.url, originMap)
       : req.url;
   const storeKey = makeCacheKey(req, requestUrl);
+  if (storeKey === null) {
+    return next(req);
+  }
 
   const cachedResponse = retrieveStateFromCache(
     req,
@@ -415,15 +423,19 @@ function sortAndConcatParams(params: HttpParams | URLSearchParams): string {
 function makeCacheKey(
   request: HttpRequest<any>,
   mappedRequestUrl: string,
-): StateKey<TransferHttpResponse> {
+): StateKey<TransferHttpResponse> | null {
   const {params, method, responseType} = request;
   const encodedParams = sortAndConcatParams(params);
 
   let serializedBody = request.serializeBody();
   if (serializedBody instanceof URLSearchParams) {
     serializedBody = sortAndConcatParams(serializedBody);
-  } else if (typeof serializedBody !== 'string') {
+  } else if (serializedBody === null) {
     serializedBody = '';
+  } else if (typeof serializedBody !== 'string') {
+    // `ArrayBuffer`, `Blob` and `FormData` bodies are not part of the key, so caching these requests
+    // would let different bodies share the same entry.
+    return null;
   }
 
   // Joining with `|` lets a shifted field boundary (url `/a` + body `b|c` vs url `/a|b` + body `c`)
