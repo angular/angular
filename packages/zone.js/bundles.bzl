@@ -10,6 +10,13 @@ BUNDLES_ENTRY_POINTS = {
         "es5": _DIR + "browser/rollup-main",
         "es2015": _DIR + "browser/rollup-main",
     },
+    # The default entry point outside of browsers, see the `exports` in `package.json`.
+    "zone-neutral": {
+        "external": [
+            "async_hooks",
+        ],
+        "entrypoint": _DIR + "neutral/rollup-main",
+    },
     "zone-mix": {
         "external": [
             "async_hooks",

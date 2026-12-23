@@ -51,8 +51,12 @@
     },
     ".": {
       "types": "./zone.d.ts",
-      "require": "./bundles/zone.umd.js",
-      "default": "./fesm2015/zone.js"
+      "browser": {
+        "require": "./bundles/zone.umd.js",
+        "default": "./fesm2015/zone.js"
+      },
+      "require": "./bundles/zone-neutral.umd.js",
+      "default": "./fesm2015/zone-neutral.js"
     },
     "./testing": {
       "types": "./fesm2015/zone-testing.d.ts",
