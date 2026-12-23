@@ -6,7 +6,14 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 import {NgIf} from '@angular/common';
-import {Component, Renderer2, signal, ViewEncapsulation, WritableSignal} from '@angular/core';
+import {
+  Component,
+  DebugElement,
+  Renderer2,
+  signal,
+  ViewEncapsulation,
+  WritableSignal,
+} from '@angular/core';
 import {ComponentFixture, TestBed} from '@angular/core/testing';
 import {isNode} from '@angular/private/testing';
 import {expect} from '@angular/private/testing/matchers';
@@ -257,7 +264,7 @@ describe('DefaultDomRendererV2', () => {
       });
     });
 
-    it('works for components without encapsulation emulated', async () => {
+    it('should not disable styles for components with encapsulation emulated', async () => {
       const fixture = TestBed.createComponent(SomeAppForCleanUp);
       const compInstance = fixture.componentInstance;
       compInstance.showEmulatedComponents.set(true);
@@ -275,11 +282,13 @@ describe('DefaultDomRendererV2', () => {
       compInstance.componentTwoInstanceHidden.set(true);
       await fixture.whenStable();
 
-      // Verify style is still in DOM
-      expect(await styleCount(fixture, '.emulated')).toBe(1);
+      // Verify style is not disabled in DOM
+      const styles = await getStyles(fixture, '.emulated');
+      expect(styles?.length).toBe(1);
+      expect(styles?.[0].nativeElement.disabled).toBeFalse();
     });
 
-    it('works for components without encapsulation none', async () => {
+    it('should not disable styles for components with encapsulation none', async () => {
       const fixture = TestBed.createComponent(SomeAppForCleanUp);
       const compInstance = fixture.componentInstance;
       compInstance.showEmulatedComponents.set(false);
@@ -297,13 +306,16 @@ describe('DefaultDomRendererV2', () => {
       compInstance.componentTwoInstanceHidden.set(true);
       await fixture.whenStable();
 
-      // Verify style is still in DOM
-      expect(await styleCount(fixture, '.none')).toBe(1);
+      // Verify style is not disabled in DOM
+      const styles = await getStyles(fixture, '.none');
+      expect(styles?.length).toBe(1);
+      expect(styles?.[0].nativeElement.disabled).toBeFalse();
     });
   });
 
-  describe('should cleanup styles of destroyed components by default', () => {
-    it('works for components without encapsulation emulated', async () => {
+  describe('When `REMOVE_STYLES_ON_COMPONENT_DESTROY` is `true` or default.', () => {
+    // 3p-only-start
+    it('works for components with encapsulation emulated', async () => {
       const fixture = TestBed.createComponent(SomeAppForCleanUp);
       const compInstance = fixture.componentInstance;
       compInstance.showEmulatedComponents.set(true);
@@ -325,7 +337,7 @@ describe('DefaultDomRendererV2', () => {
       expect(await styleCount(fixture, '.emulated')).toBe(0);
     });
 
-    it('works for components without encapsulation none', async () => {
+    it('works for components with encapsulation none', async () => {
       const fixture = TestBed.createComponent(SomeAppForCleanUp);
       const compInstance = fixture.componentInstance;
       compInstance.showEmulatedComponents.set(false);
@@ -344,7 +356,83 @@ describe('DefaultDomRendererV2', () => {
       await fixture.whenStable();
 
       // Verify style is not in DOM
-      expect(await styleCount(fixture, '.emulated')).toBe(0);
+      expect(await styleCount(fixture, '.none')).toBe(0);
+    });
+    // 3p-only-end
+
+    // TODO(v23): Enable these tests once disabling styles is enabled in 3p as well.
+    xit('should disable styles for components with encapsulation emulated', async () => {
+      const fixture = TestBed.createComponent(SomeAppForCleanUp);
+      const compInstance = fixture.componentInstance;
+      compInstance.showEmulatedComponents.set(true);
+      await fixture.whenStable();
+      // verify style is in DOM
+      expect(await styleCount(fixture, '.emulated')).toBe(1);
+
+      // Remove a single instance of the component.
+      compInstance.componentOneInstanceHidden.set(true);
+      await fixture.whenStable();
+      // Verify style is still in DOM
+      expect(await styleCount(fixture, '.emulated')).toBe(1);
+
+      // Hide all instances of the component
+      compInstance.componentTwoInstanceHidden.set(true);
+      await fixture.whenStable();
+
+      // Verify style is disabled in DOM
+      const styles = await getStyles(fixture, '.emulated');
+      expect(styles?.length).toBe(1);
+      expect(styles?.[0].nativeElement.disabled).toBeTrue();
+    });
+
+    // TODO(v23): Enable these tests once disabling styles is enabled in 3p as well.
+    xit('should disable styles for components with encapsulation none', async () => {
+      const fixture = TestBed.createComponent(SomeAppForCleanUp);
+      const compInstance = fixture.componentInstance;
+      compInstance.showEmulatedComponents.set(false);
+      await fixture.whenStable();
+      // verify style is in DOM
+      expect(await styleCount(fixture, '.none')).toBe(1);
+
+      // Remove a single instance of the component.
+      compInstance.componentOneInstanceHidden.set(true);
+      await fixture.whenStable();
+      // Verify style is still in DOM
+      expect(await styleCount(fixture, '.none')).toBe(1);
+
+      // Hide all instances of the component
+      compInstance.componentTwoInstanceHidden.set(true);
+      await fixture.whenStable();
+
+      // Verify style is disabled in DOM
+      const styles = await getStyles(fixture, '.none');
+      expect(styles?.length).toBe(1);
+      expect(styles?.[0].nativeElement.disabled).toBeTrue();
+    });
+
+    // TODO(v23): Enable these tests once disabling styles is enabled in 3p as well.
+    xit('should not add duplicate stylesheets', async () => {
+      const fixture = TestBed.createComponent(SomeAppForCleanUp);
+      const compInstance = fixture.componentInstance;
+      compInstance.showEmulatedComponents.set(false);
+      compInstance.componentTwoInstanceHidden.set(true);
+      await fixture.whenStable();
+      // verify style is in DOM
+      expect(await styleCount(fixture, '.none')).toBe(1);
+
+      // Remove a single instance of the component.
+      compInstance.componentOneInstanceHidden.set(true);
+      await fixture.whenStable();
+
+      // Verify style is still in DOM
+      expect(await styleCount(fixture, '.none')).toBe(1);
+
+      // Re-create the component
+      compInstance.componentOneInstanceHidden.set(false);
+      await fixture.whenStable();
+
+      // Verify there is only 1 style
+      expect(await styleCount(fixture, '.none')).toBe(1);
     });
   });
 
@@ -663,6 +751,14 @@ async function styleCount(
   fixture: ComponentFixture<unknown>,
   cssContentMatcher: string,
 ): Promise<number> {
+  const styles = await getStyles(fixture, cssContentMatcher);
+  return styles?.length ?? 0;
+}
+
+async function getStyles(
+  fixture: ComponentFixture<unknown>,
+  cssContentMatcher: string,
+): Promise<DebugElement[] | undefined> {
   // flush
   await new Promise<void>((resolve) => {
     setTimeout(() => resolve(), 0);
@@ -671,13 +767,9 @@ async function styleCount(
   const html = fixture.debugElement.parent?.parent;
   const debugElements = html?.queryAll(By.css('style'));
 
-  if (!debugElements) {
-    return 0;
-  }
-
-  return debugElements.filter(({nativeElement}) =>
+  return debugElements?.filter(({nativeElement}) =>
     nativeElement.textContent.includes(cssContentMatcher),
-  ).length;
+  );
 }
 
 @Component({

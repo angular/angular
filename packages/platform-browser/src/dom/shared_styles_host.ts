@@ -28,6 +28,7 @@ const APP_ID_ATTRIBUTE_NAME = 'ng-app-id';
 interface UsageRecord<T> {
   elements: T[];
   usage: number;
+  server?: boolean;
 }
 
 /**
@@ -39,6 +40,29 @@ function removeElements(elements: Iterable<HTMLElement>): void {
     element.remove();
   }
 }
+
+// TODO(v23): Enable disabling styles instead of removing them in 3p as well.
+// g3-only-start
+// /**
+//  * When a component that has styles is destroyed, we disable stylesheets
+//  * instead of removing them to avoid performance issues related to style
+//  * recalculation in a browser.
+//  */
+// function disableStyles(elements: Iterable<HTMLStyleElement | HTMLLinkElement>): void {
+//   for (const element of elements) {
+//     element.disabled = true;
+//   }
+// }
+// /**
+//  * Enables a stylesheet in a browser, see the `disableStyles` function
+//  * docs for additional info.
+//  */
+// function enableStyles(elements: Iterable<HTMLStyleElement | HTMLLinkElement>): void {
+//   for (const element of elements) {
+//     element.disabled = false;
+//   }
+// }
+// g3-only-end
 
 /**
  * Creates a `style` element with the provided inline style content.
@@ -82,9 +106,14 @@ function addServerStyles(
       external.set(styleElement.href.slice(styleElement.href.lastIndexOf('/') + 1), {
         usage: 0,
         elements: [styleElement],
+        server: true,
       });
     } else if (styleElement.textContent) {
-      inline.set(styleElement.textContent, {usage: 0, elements: [styleElement]});
+      inline.set(styleElement.textContent, {
+        usage: 0,
+        elements: [styleElement],
+        server: true,
+      });
     }
   }
 
@@ -144,6 +173,30 @@ export class SharedStylesHost implements ɵSharedStylesHost, OnDestroy {
     urls?.forEach((value) => this.addUsage(value, this.external, createLinkElement));
   }
 
+  // TODO(v23): Enable disabling styles instead of removing them in 3p as well.
+  // g3-only-start
+  // /**
+  //  * Disables embedded styles in the DOM that were added as HTML `style` elements.
+  //  * @param styles An array of style content strings.
+  //  */
+  // disableStyles(styles: string[], urls?: string[]): void {
+  //   for (const value of styles) {
+  //     this.disableUsage(value, this.inline);
+  //   }
+  //
+  //   urls?.forEach((value) => this.disableUsage(value, this.external));
+  // }
+  //
+  // /**
+  //  * Alias to disableStyles to preserve backward compatibility for internal Google usage of this method
+  //  * TODO - cleanup after internal usage has been migrated to use disableStyles instead
+  //  * @param styles An array of style content strings.
+  //  */
+  // removeStyles(styles: string[], urls?: string[]): void {
+  //   this.disableStyles(styles, urls);
+  // }
+  // g3-only-end
+  // 3p-only-start
   /**
    * Removes embedded styles from the DOM that were added as HTML `style` elements.
    * @param styles An array of style content strings.
@@ -155,8 +208,9 @@ export class SharedStylesHost implements ɵSharedStylesHost, OnDestroy {
 
     urls?.forEach((value) => this.removeUsage(value, this.external));
   }
+  // 3p-only-end
 
-  protected addUsage<T extends HTMLElement>(
+  protected addUsage<T extends HTMLLinkElement | HTMLStyleElement>(
     value: string,
     usages: Map<string, UsageRecord<T>>,
     creator: (value: string, doc: Document) => T,
@@ -166,11 +220,17 @@ export class SharedStylesHost implements ɵSharedStylesHost, OnDestroy {
 
     // If existing, just increment the usage count
     if (record) {
-      if ((typeof ngDevMode === 'undefined' || ngDevMode) && record.usage === 0) {
-        // A usage count of zero indicates a preexisting server generated style.
+      if ((typeof ngDevMode === 'undefined' || ngDevMode) && record.server) {
+        // `record.server` indicates a preexisting server generated style.
         // This attribute is solely used for debugging purposes of SSR style reuse.
         record.elements.forEach((element) => element.setAttribute('ng-style-reused', ''));
       }
+      // TODO(v23): Enable disabling styles instead of removing them in 3p as well.
+      // g3-only-start
+      // if (record.usage === 0) {
+      //   enableStyles(record.elements);
+      // }
+      // g3-only-end
       record.usage++;
     } else {
       // Otherwise, create an entry to track the elements and add element for each host
@@ -181,6 +241,48 @@ export class SharedStylesHost implements ɵSharedStylesHost, OnDestroy {
     }
   }
 
+  // TODO(v23): Enable disabling styles instead of removing them in 3p as well.
+  // g3-only-start
+  // protected disableUsage<T extends HTMLLinkElement | HTMLStyleElement>(
+  //   value: string,
+  //   usages: Map<string, UsageRecord<T>>,
+  // ): void {
+  //   // Attempt to get any current usage of the value
+  //   const record = usages.get(value);
+  //
+  //   // If there is a record, reduce the usage count and if no longer used,
+  //   // disable the stylesheet
+  //   if (record) {
+  //     record.usage--;
+  //     if (record.usage === 0) {
+  //       disableStyles(record.elements);
+  //     }
+  //   }
+  // }
+  //
+  // /**
+  //  * Fully removes style elements from the DOM and clears their usage records.
+  //  * Used during HMR to clean up styles from replaced components.
+  //  */
+  // removeUsagesAndElements(styles: string[], urls?: string[]): void {
+  //   for (const value of styles) {
+  //     this.removeUsageAndElement(value, this.inline);
+  //   }
+  //   urls?.forEach((value) => this.removeUsageAndElement(value, this.external));
+  // }
+  //
+  // protected removeUsageAndElement<T extends HTMLLinkElement | HTMLStyleElement>(
+  //   value: string,
+  //   usages: Map<string, UsageRecord<T>>,
+  // ): void {
+  //   const record = usages.get(value);
+  //   if (record) {
+  //     removeElements(record.elements);
+  //     usages.delete(value);
+  //   }
+  // }
+  // g3-only-end
+  // 3p-only-start
   protected removeUsage<T extends HTMLElement>(
     value: string,
     usages: Map<string, UsageRecord<T>>,
@@ -198,6 +300,7 @@ export class SharedStylesHost implements ɵSharedStylesHost, OnDestroy {
       }
     }
   }
+  // 3p-only-end
 
   ngOnDestroy(): void {
     for (const [, {elements}] of [...this.inline, ...this.external]) {
