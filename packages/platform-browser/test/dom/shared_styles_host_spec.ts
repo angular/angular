@@ -7,7 +7,7 @@
  */
 
 import {ɵgetDOM as getDOM} from '@angular/common';
-import {SharedStylesHost} from '../../src/dom/shared_styles_host';
+import {SharedStylesHost, ShadowOnlySharedStylesHost} from '../../src/dom/shared_styles_host';
 import {expect} from '@angular/private/testing/matchers';
 
 describe('SharedStylesHost', () => {
@@ -231,6 +231,56 @@ describe('SharedStylesHost', () => {
       ssh.removeHost(someHost);
       ssh.addStyles(['a {}']);
       expect(someHost.innerHTML).toEqual('');
+    });
+
+    it('should reference-count host registrations', () => {
+      ssh.addStyles(['a {}']);
+      ssh.addHost(someHost);
+      ssh.addHost(someHost);
+      expect(someHost.innerHTML).toEqual('<style>a {}</style>');
+
+      // First removal decrements ref count from 2 to 1; styles must remain.
+      ssh.removeHost(someHost);
+      expect(someHost.innerHTML).toEqual('<style>a {}</style>');
+
+      // New styles added while ref count is 1 still attach to the host.
+      ssh.addStyles(['b {}']);
+      expect(someHost.innerHTML).toEqual('<style>a {}</style><style>b {}</style>');
+
+      // Second removal drops ref count to 0 and removes all style elements.
+      ssh.removeHost(someHost);
+      expect(someHost.innerHTML).toEqual('');
+    });
+
+    it('should ignore removeHost calls for unregistered hosts', () => {
+      ssh.addStyles(['a {}']);
+      expect(() => ssh.removeHost(someHost)).not.toThrow();
+    });
+  });
+
+  describe('shadowRootOnly', () => {
+    it('should ignore non-ShadowRoot hosts such as document.head', () => {
+      ssh = new ShadowOnlySharedStylesHost(doc, 'app-id');
+      ssh.addStyles(['a {}']);
+      ssh.addHost(doc.head);
+      ssh.addHost(someHost);
+
+      expect(doc.head.querySelectorAll('style')).toHaveSize(0);
+      expect(someHost.innerHTML).toEqual('');
+    });
+
+    it('should not adopt or mutate SSR style elements in document.head', () => {
+      const style = doc.createElement('style');
+      style.setAttribute('ng-app-id', 'app-id');
+      style.textContent = 'a {};';
+      doc.head.appendChild(style);
+
+      ssh = new ShadowOnlySharedStylesHost(doc, 'app-id');
+      ssh.addStyles(['a {};']);
+
+      // Host page's SSR style tag must remain untouched.
+      expect(style.getAttribute('ng-app-id')).toEqual('app-id');
+      expect(style.hasAttribute('ng-style-reused')).toBe(false);
     });
   });
 });

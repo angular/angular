@@ -10,13 +10,48 @@ import {DOCUMENT} from '@angular/common';
 import {
   APP_ID,
   CSP_NONCE,
+  type EnvironmentProviders,
   Inject,
   Injectable,
+  makeEnvironmentProviders,
   OnDestroy,
   Optional,
   PLATFORM_ID,
+  ɵSHARED_STYLES_HOST as SHARED_STYLES_HOST,
   ɵSharedStylesHost,
 } from '@angular/core';
+
+/**
+ * Restricts Angular's shared style injection exclusively to `ShadowRoot` hosts so that
+ * component styles never leak into `document.head` (and skips adopting or mutating SSR
+ * `<style ng-app-id>` elements in `document.head`).
+ *
+ * Useful for Angular applications embedded inside Shadow DOM (e.g. micro-frontends,
+ * custom elements, or browser extensions) that must not affect the host document.
+ *
+ * ```ts
+ * bootstrapApplication(App, {
+ *   providers: [provideShadowRootOnlyStyles()],
+ * });
+ * ```
+ *
+ * Note: During server-side rendering (`ShadowRoot` is unavailable), no component styles
+ * will be emitted when this provider is enabled.
+ *
+ * @experimental 21.3
+ */
+export function provideShadowRootOnlyStyles(): EnvironmentProviders {
+  return makeEnvironmentProviders([
+    {provide: SHARED_STYLES_HOST, useClass: ShadowOnlySharedStylesHost},
+  ]);
+}
+
+function isShadowRoot(node: Node): node is ShadowRoot {
+  const shadowRootCtor =
+    node.ownerDocument?.defaultView?.ShadowRoot ??
+    (typeof ShadowRoot !== 'undefined' ? ShadowRoot : undefined);
+  return shadowRootCtor !== undefined && node instanceof shadowRootCtor;
+}
 
 /** The style elements attribute name used to set value of `APP_ID` token. */
 const APP_ID_ATTRIBUTE_NAME = 'ng-app-id';
@@ -120,9 +155,14 @@ export class SharedStylesHost implements ɵSharedStylesHost, OnDestroy {
   private readonly external = new Map<string /** URL */, UsageRecord<HTMLLinkElement>>();
 
   /**
-   * Set of host DOM nodes that will have styles attached.
+   * Whether the constructor should adopt SSR `<style ng-app-id>` elements from `document.head`.
    */
-  private readonly hosts = new Set<Node>();
+  protected static adoptServerStyles = true;
+
+  /**
+   * Map of host DOM nodes that will have styles attached to their registration reference count.
+   */
+  private readonly hosts = new Map<Node, number>();
 
   constructor(
     @Inject(DOCUMENT) private readonly doc: Document,
@@ -132,8 +172,10 @@ export class SharedStylesHost implements ɵSharedStylesHost, OnDestroy {
     // (it seems some TGP targets might be calling this constructor directly).
     @Inject(PLATFORM_ID) platformId: object = {},
   ) {
-    const added = addServerStyles(doc, appId, this.inline, this.external);
-    if (added) this.hosts.add(doc.head);
+    if ((this.constructor as typeof SharedStylesHost).adoptServerStyles) {
+      const added = addServerStyles(doc, appId, this.inline, this.external);
+      if (added) this.hosts.set(doc.head, 1);
+    }
   }
 
   addStyles(styles: string[], urls?: string[]): void {
@@ -176,7 +218,9 @@ export class SharedStylesHost implements ɵSharedStylesHost, OnDestroy {
       // Otherwise, create an entry to track the elements and add element for each host
       usages.set(value, {
         usage: 1,
-        elements: [...this.hosts].map((host) => this.addElement(host, creator(value, this.doc))),
+        elements: Array.from(this.hosts.keys(), (host) =>
+          this.addElement(host, creator(value, this.doc)),
+        ),
       });
     }
   }
@@ -207,9 +251,13 @@ export class SharedStylesHost implements ɵSharedStylesHost, OnDestroy {
   }
 
   addHost(hostNode: Node): void {
-    if (this.hosts.has(hostNode)) return;
+    const count = this.hosts.get(hostNode);
+    if (count !== undefined) {
+      this.hosts.set(hostNode, count + 1);
+      return;
+    }
 
-    this.hosts.add(hostNode);
+    this.hosts.set(hostNode, 1);
 
     // Add existing styles to new host
     for (const [style, {elements}] of this.inline) {
@@ -221,6 +269,15 @@ export class SharedStylesHost implements ɵSharedStylesHost, OnDestroy {
   }
 
   removeHost(hostNode: Node): void {
+    const count = this.hosts.get(hostNode);
+    if (count === undefined) {
+      return;
+    }
+    if (count > 1) {
+      this.hosts.set(hostNode, count - 1);
+      return;
+    }
+
     this.hosts.delete(hostNode);
 
     for (const record of [...this.inline.values(), ...this.external.values()]) {
@@ -249,5 +306,21 @@ export class SharedStylesHost implements ɵSharedStylesHost, OnDestroy {
 
     // Insert the element into the DOM with the host node as parent
     return host.appendChild(element);
+  }
+}
+
+/**
+ * `SharedStylesHost` variant that restricts style injection exclusively to `ShadowRoot` hosts
+ * and skips adopting SSR `<style ng-app-id>` elements from `document.head`.
+ */
+@Injectable()
+export class ShadowOnlySharedStylesHost extends SharedStylesHost {
+  protected static override adoptServerStyles = false;
+
+  override addHost(hostNode: Node): void {
+    if (!isShadowRoot(hostNode)) {
+      return;
+    }
+    super.addHost(hostNode);
   }
 }

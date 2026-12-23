@@ -6,11 +6,11 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {Component, NgModule, ViewEncapsulation} from '@angular/core';
+import {Component, createComponent, NgModule, ViewEncapsulation} from '@angular/core';
 import {TestBed} from '@angular/core/testing';
 import {isNode} from '@angular/private/testing';
 import {expect} from '@angular/private/testing/matchers';
-import {BrowserModule, createApplication} from '../../index';
+import {BrowserModule, createApplication, provideShadowRootOnlyStyles} from '../../index';
 
 describe('ShadowDOM Support', () => {
   if (isNode) {
@@ -231,6 +231,127 @@ describe('ShadowDOM Support', () => {
     }
 
     appRef.destroy();
+  });
+
+  it('should preserve styles when destroying one of multiple root components in the same shadow root', async () => {
+    @Component({
+      template: '<div class="a">A</div>',
+      styles: `
+        .a {
+          color: rgb(255, 0, 0);
+        }
+      `,
+    })
+    class RootA {}
+
+    @Component({
+      template: '<div class="b">B</div>',
+      styles: `
+        .b {
+          color: rgb(0, 128, 0);
+        }
+      `,
+    })
+    class RootB {}
+
+    const container = document.createElement('div');
+    const shadowRoot = container.attachShadow({mode: 'open'});
+    const elA = document.createElement('div');
+    const elB = document.createElement('div');
+    shadowRoot.append(elA, elB);
+    document.body.append(container);
+
+    const appRef = await createApplication();
+    const refA = createComponent(RootA, {
+      environmentInjector: appRef.injector,
+      hostElement: elA,
+    });
+    const refB = createComponent(RootB, {
+      environmentInjector: appRef.injector,
+      hostElement: elB,
+    });
+
+    expect(getComputedStyle(elA.querySelector('.a')!).color).toBe('rgb(255, 0, 0)');
+    expect(getComputedStyle(elB.querySelector('.b')!).color).toBe('rgb(0, 128, 0)');
+
+    // Destroying RootB must NOT remove styles needed by RootA in the same ShadowRoot.
+    refB.destroy();
+    expect(getComputedStyle(elA.querySelector('.a')!).color).toBe('rgb(255, 0, 0)');
+
+    // Destroying the last component in the ShadowRoot removes styles from it.
+    refA.destroy();
+    expect(shadowRoot.querySelectorAll('style').length).toBe(0);
+
+    appRef.destroy();
+  });
+
+  it('should prevent styles from leaking into document.head when shadowRootOnly is enabled', async () => {
+    @Component({
+      template: '<div class="box">Shadow</div>',
+      styles: `
+        .box {
+          color: rgb(255, 0, 0);
+        }
+      `,
+    })
+    class ShadowApp {}
+
+    @Component({
+      template: '<div class="detached">Detached</div>',
+      styles: `
+        .detached {
+          color: rgb(0, 0, 255);
+        }
+      `,
+      encapsulation: ViewEncapsulation.None,
+    })
+    class DetachedStyleLoader {}
+
+    // Simulate a host page SSR style tag with the default ng-app-id.
+    const hostSsrStyle = document.createElement('style');
+    hostSsrStyle.setAttribute('ng-app-id', 'ng');
+    hostSsrStyle.textContent = '.host-page { color: black; }';
+    document.head.appendChild(hostSsrStyle);
+
+    const initialHeadStyles = document.head.querySelectorAll('style').length;
+
+    const container = document.createElement('div');
+    const shadowRoot = container.attachShadow({mode: 'open'});
+    const rootEl = document.createElement('div');
+    shadowRoot.append(rootEl);
+    document.body.append(container);
+
+    const appRef = await createApplication({
+      providers: [provideShadowRootOnlyStyles()],
+    });
+
+    try {
+      const shadowRef = createComponent(ShadowApp, {
+        environmentInjector: appRef.injector,
+        hostElement: rootEl,
+      });
+      // Creating a detached component (like CDK's _CdkPrivateStyleLoader) resolves its
+      // style host to document.head, which must be ignored in shadowRootOnly mode.
+      const detachedRef = createComponent(DetachedStyleLoader, {
+        environmentInjector: appRef.injector,
+      });
+
+      expect(getComputedStyle(rootEl.querySelector('.box')!).color).toBe('rgb(255, 0, 0)');
+      expect(document.head.querySelectorAll('style').length).toBe(initialHeadStyles);
+      expect(hostSsrStyle.getAttribute('ng-app-id')).toBe('ng');
+
+      // Detached component's styles should still be available inside the ShadowRoot.
+      const shadowStyleText = Array.from(shadowRoot.querySelectorAll('style'))
+        .map((s) => s.textContent)
+        .join('\n');
+      expect(shadowStyleText).toContain('.detached');
+
+      detachedRef.destroy();
+      shadowRef.destroy();
+    } finally {
+      appRef.destroy();
+      hostSsrStyle.remove();
+    }
   });
 });
 
