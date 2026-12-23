@@ -536,6 +536,32 @@ describe('Generator', () => {
     expect(Object.keys((config as any).hashTable).length).toBe(fileCount);
   });
 
+  describe('durations', () => {
+    async function processMaxAge(maxAge: string): Promise<number> {
+      const gen = new Generator(new MockFilesystem({}), '/');
+      const config = (await gen.process({
+        index: '/index.html',
+        dataGroups: [{name: 'test', urls: ['/api/**'], cacheConfig: {maxSize: 1, maxAge}}],
+      })) as {dataGroups: {maxAge: number}[]};
+      return config.dataGroups[0].maxAge;
+    }
+
+    it('parses valid durations', async () => {
+      expect(await processMaxAge('3d12h')).toBe(302400000);
+      expect(await processMaxAge('5s30u')).toBe(5030);
+      expect(await processMaxAge('0u')).toBe(0);
+      expect(await processMaxAge('0')).toBe(0);
+    });
+
+    for (const duration of ['3600', '1d12', '-5s', 'abc']) {
+      it(`throws if a part of the duration would be ignored: ${duration}`, async () => {
+        await expectAsync(processMaxAge(duration)).toBeRejectedWithError(
+          `Not a valid duration: ${duration}`,
+        );
+      });
+    }
+  });
+
   describe('processNavigationUrls()', () => {
     const customNavigationUrls = [
       'https://host/positive/external/**',
