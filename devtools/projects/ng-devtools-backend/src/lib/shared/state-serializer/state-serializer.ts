@@ -23,6 +23,8 @@ import {
   createLevelSerializedDescriptor,
   createNestedSerializedDescriptor,
   createShallowSerializedDescriptor,
+  getRequestedChildren,
+  indexNodesByName,
   PropertyData,
 } from './serialized-descriptor-factory';
 
@@ -36,13 +38,20 @@ const MAX_LEVEL = 1;
 function nestedSerializer(
   instance: any,
   propName: string | number,
-  nodes: NestedProp[],
+  nodes: NestedProp[] | null,
   isReadonly: boolean,
   currentLevel = 0,
   level = MAX_LEVEL,
 ): Descriptor {
   instance = unwrapSignal(instance);
-  const serializableInstance = instance[propName];
+
+  let serializableInstance: any;
+  try {
+    serializableInstance = instance[propName];
+  } catch {
+    return createErrorDescriptor();
+  }
+
   const propData: PropertyData = {
     prop: serializableInstance,
     type: getPropType(serializableInstance),
@@ -50,6 +59,7 @@ function nestedSerializer(
   };
 
   if (currentLevel < level) {
+    const nodesByName = indexNodesByName(nodes ?? []);
     const continuation = (
       instance: any,
       propName: string | number,
@@ -57,7 +67,7 @@ function nestedSerializer(
       nestedLevel?: number,
       _?: number,
     ) => {
-      const nodeChildren = nodes.find((v) => v.name === propName)?.children ?? [];
+      const nodeChildren = getRequestedChildren(nodesByName.get(propName));
       return nestedSerializer(instance, propName, nodeChildren, isReadonly, nestedLevel, level);
     };
 
@@ -80,6 +90,17 @@ function nestedSerializer(
   }
 }
 
+function createErrorDescriptor(): Descriptor {
+  return {
+    type: PropType.Error,
+    value: '',
+    containerType: null,
+    editable: false,
+    expandable: false,
+    preview: '',
+  };
+}
+
 function levelSerializer(
   instance: any,
   propName: string | number,
@@ -92,14 +113,7 @@ function levelSerializer(
   try {
     serializableInstance = instance[propName];
   } catch {
-    return {
-      type: PropType.Error,
-      value: '',
-      containerType: null,
-      editable: false,
-      expandable: false,
-      preview: '',
-    };
+    return createErrorDescriptor();
   }
 
   const propData: PropertyData = {
@@ -146,11 +160,12 @@ export function deeplySerializeSelectedProperties(
 ): Record<string, Descriptor> {
   const result: Record<string, Descriptor> = {};
   const isReadonly = isSignal(instance);
+  const propsByName = indexNodesByName(props);
   getKeys(instance).forEach((prop) => {
     if (ignoreList.has(prop)) {
       return;
     }
-    const childrenProps = props.find((v) => v.name === prop)?.children;
+    const childrenProps = propsByName.get(prop)?.children;
     if (!childrenProps) {
       result[prop] = levelSerializer(instance, prop, isReadonly);
     } else {
