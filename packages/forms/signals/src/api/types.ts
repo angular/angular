@@ -26,8 +26,8 @@ export interface FormSubmitOptions<TRootModel, TSubmittedModel> {
    * @param field The contextually relevant field for this action function (the root field when
    *   specified during form creation, and the submitted field when specified as part of the
    *   `submit()` call)
-   * @param detail An object containing the root field of the submitted form as well as the
-   *   submitted field itself
+   * @param detail An object containing the root field of the submitted form, the submitted field
+   *   itself, and the `SubmitEvent` that triggered the submission, if any
    */
   action: (
     field: FieldTree<TRootModel & TSubmittedModel>,
@@ -39,8 +39,8 @@ export interface FormSubmitOptions<TRootModel, TSubmittedModel> {
    * @param field The contextually relevant field for this onInvalid function (the root field when
    *   specified during form creation, and the submitted field when specified as part of the
    *   `submit()` call)
-   * @param detail An object containing the root field of the submitted form as well as the
-   *   submitted field itself
+   * @param detail An object containing the root field of the submitted form, the submitted field
+   *   itself, and the `SubmitEvent` that triggered the submission, if any
    */
   onInvalid?: (
     field: FieldTree<TRootModel & TSubmittedModel>,

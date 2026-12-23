@@ -434,7 +434,7 @@ export function applyWhenValue(
  * }
  *
  * const registrationForm = form(signal({username: 'god', password: ''}));
- * submit(registrationForm, {
+ * await submit(registrationForm, {
  *   action: async (f) => {
  *     return registerNewUser(registrationForm);
  *   }
@@ -444,6 +444,8 @@ export function applyWhenValue(
  *
  * @param form The field to submit.
  * @param options Options for the submission.
+ * @param submitEvent The DOM `submit` event that triggered the submission, if any. It is passed
+ *   to the `action` and `onInvalid` callbacks as `detail.submitEvent`.
  * @returns Whether the submission was successful.
  * @template TModel The data type of the field being submitted.
  *
