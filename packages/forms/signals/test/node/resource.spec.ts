@@ -238,6 +238,54 @@ describe('resources', () => {
     expect(f[1]().errors()).toEqual([]);
   });
 
+  it('should skip async validation when params function returns undefined', async () => {
+    let loaderCallCount = 0;
+    const value = signal('');
+
+    const f = form(
+      value,
+      (p) => {
+        validateAsync(p, {
+          params: ({value}) => {
+            const v = value().trim();
+            return v ? v : undefined;
+          },
+          // Explicitly typing `params` reproduces the TS2322 inference issue from #67859.
+          factory: (params: Signal<string | undefined>) =>
+            resource({
+              params,
+              loader: async () => {
+                loaderCallCount++;
+                return true;
+              },
+            }),
+          onSuccess: (exists) => (exists ? {kind: 'value-exists'} : undefined),
+          onError: () => null,
+        });
+      },
+      {injector},
+    );
+
+    // Empty value: params returns undefined, resource should stay idle (not pending)
+    await appRef.whenStable();
+    expect(loaderCallCount).toBe(0);
+    expect(f().pending()).toBe(false);
+    expect(f().errors()).toEqual([]);
+
+    // Non-empty value: params returns a string, resource should run
+    value.set('hello');
+    await appRef.whenStable();
+    expect(loaderCallCount).toBe(1);
+    expect(f().errors()).toEqual([{kind: 'value-exists', fieldTree: f} as any]);
+
+    // Back to empty: resource should go idle again without re-running the loader
+    value.set('');
+    await appRef.whenStable();
+    expect(loaderCallCount).toBe(1);
+    expect(f().errors()).toEqual([]);
+    expect(f().pending()).toBe(false);
+  });
+
   it('should support shorthand http validation', async () => {
     const usernameForm = form(
       signal('unique-user'),
