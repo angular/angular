@@ -99,7 +99,6 @@ describe('directive-forest', () => {
       expect(roots).toEqual([rootElement, nonAppRootCmp]);
     });
   });
-
   describe('buildDirectiveForest', () => {
     afterEach(() => {
       delete (window as any).ng;
