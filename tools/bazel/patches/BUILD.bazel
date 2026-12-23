@@ -1,1 +1,4 @@
-exports_files(["aspect_rules_jasmine.patch"])
+exports_files([
+    "aspect_rules_jasmine.patch",
+    "rules_angular_g3_mode.patch",
+])

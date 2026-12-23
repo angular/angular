@@ -26,6 +26,8 @@ bazel_dep(name = "rules_angular")
 git_override(
     module_name = "rules_angular",
     commit = "44633f55c44cf28da05d8d657cdc3c15e7a92882",
+    patch_strip = 1,
+    patches = ["//tools/bazel/patches:rules_angular_g3_mode.patch"],
     remote = "https://github.com/angular/rules_angular.git",
 )
 
