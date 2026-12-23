@@ -101,40 +101,43 @@ export class Xliff2TranslationSerializer implements TranslationSerializer {
 
   private serializeMessage(xml: XmlFile, message: ɵParsedMessage): void {
     this.currentPlaceholderId = 0;
+    const placeholders = pairPlaceholders(message.placeholderNames);
     const length = message.messageParts.length - 1;
     for (let i = 0; i < length; i++) {
       this.serializeTextPart(xml, message.messageParts[i]);
-      const name = message.placeholderNames[i];
+      const placeholder = placeholders[i];
       const associatedMessageId =
-        message.associatedMessageIds && message.associatedMessageIds[name];
-      this.serializePlaceholder(xml, name, message.substitutionLocations, associatedMessageId);
+        message.associatedMessageIds && message.associatedMessageIds[placeholder.name];
+      this.serializePlaceholder(
+        xml,
+        placeholder,
+        message.substitutionLocations,
+        associatedMessageId,
+      );
     }
     this.serializeTextPart(xml, message.messageParts[length]);
   }
 
   private serializeTextPart(xml: XmlFile, text: string): void {
     const pieces = extractIcuPlaceholders(text);
+    const placeholders = pairPlaceholders(pieces.filter((_, index) => index % 2 === 1));
     const length = pieces.length - 1;
     for (let i = 0; i < length; i += 2) {
       xml.text(pieces[i]);
-      this.serializePlaceholder(xml, pieces[i + 1], undefined, undefined);
+      this.serializePlaceholder(xml, placeholders[i / 2], undefined, undefined);
     }
     xml.text(pieces[length]);
   }
 
   private serializePlaceholder(
     xml: XmlFile,
-    placeholderName: string,
+    {name: placeholderName, closingName: closingPlaceholderName, isClosing}: Placeholder,
     substitutionLocations: Record<string, ɵSourceLocation | undefined> | undefined,
     associatedMessageId: string | undefined,
   ): void {
     const text = substitutionLocations?.[placeholderName]?.text;
 
-    if (placeholderName.startsWith('START_')) {
-      // Replace the `START` with `CLOSE` and strip off any `_1` ids from the end.
-      const closingPlaceholderName = placeholderName
-        .replace(/^START/, 'CLOSE')
-        .replace(/_\d+$/, '');
+    if (closingPlaceholderName !== undefined) {
       const closingText = substitutionLocations?.[closingPlaceholderName]?.text;
       const attrs: Record<string, string> = {
         id: `${this.currentPlaceholderId++}`,
@@ -152,7 +155,7 @@ export class Xliff2TranslationSerializer implements TranslationSerializer {
         attrs['dispEnd'] = closingText;
       }
       xml.startTag('pc', attrs);
-    } else if (placeholderName.startsWith('CLOSE_')) {
+    } else if (isClosing) {
       xml.endTag('pc');
     } else {
       const attrs: Record<string, string> = {
@@ -206,6 +209,53 @@ export class Xliff2TranslationSerializer implements TranslationSerializer {
   }
 }
 
+interface Placeholder {
+  name: string;
+  /** The name of the placeholder that closes this one, if it wraps a part of the message. */
+  closingName?: string;
+  /** Whether this placeholder closes an earlier one. */
+  isClosing?: boolean;
+}
+
+/**
+ * Find the `START_...` and `CLOSE_...` placeholders that belong together, so that they can be
+ * rendered as a single `<pc>` element.
+ *
+ * Their names can end in different numbers. For example, both `START_LINK` and `START_LINK_1` are
+ * closed by `CLOSE_LINK`, but the `START_TAG_STEP_1` of a `<step-1>` element is closed by
+ * `CLOSE_TAG_STEP_1`.
+ *
+ * Placeholders can also be named by the author of the message, so these prefixes do not guarantee
+ * that there is another half. For example, `START_DATE` in
+ * `` $localize`From ${start}:START_DATE: to ${end}:END_DATE:` ``.
+ *
+ * @param names The names of the placeholders, in the order in which they appear in the message.
+ */
+function pairPlaceholders(names: string[]): Placeholder[] {
+  const placeholders: Placeholder[] = names.map((name) => ({name}));
+  const unclosed: Placeholder[] = [];
+  for (const placeholder of placeholders) {
+    if (placeholder.name.startsWith('START_')) {
+      unclosed.push(placeholder);
+    } else if (placeholder.name.startsWith('CLOSE_')) {
+      const tag = getTagForPlaceholder(placeholder.name);
+      const index = unclosed.map(({name}) => getTagForPlaceholder(name)).lastIndexOf(tag);
+      if (index !== -1) {
+        unclosed[index].closingName = placeholder.name;
+        placeholder.isClosing = true;
+        // Anything that was opened inside of this pair can no longer be closed.
+        unclosed.splice(index);
+      }
+    }
+  }
+  return placeholders;
+}
+
+/** Strip the `START_` or `CLOSE_` prefix and any numeric suffix from the `placeholder` name. */
+function getTagForPlaceholder(placeholder: string): string {
+  return placeholder.replace(/^(START_|CLOSE_)/, '').replace(/_\d+$/, '');
+}
+
 /**
  * Compute the value of the `type` attribute from the `placeholder` name.
  *
@@ -214,8 +264,7 @@ export class Xliff2TranslationSerializer implements TranslationSerializer {
  * and links are special cases.
  */
 function getTypeForPlaceholder(placeholder: string): string | null {
-  const tag = placeholder.replace(/^(START_|CLOSE_)/, '').replace(/_\d+$/, '');
-  switch (tag) {
+  switch (getTagForPlaceholder(placeholder)) {
     case 'BOLD_TEXT':
     case 'EMPHASISED_TEXT':
     case 'ITALIC_TEXT':

@@ -392,6 +392,86 @@ runInEachFileSystem(() => {
               '<source>a<pc id="0" equivStart="START_LINK" equivEnd="CLOSE_LINK" type="link">b</pc>c<pc id="1" equivStart="START_LINK_1" equivEnd="CLOSE_LINK" type="link">d</pc>e</source>',
             );
           });
+
+          it('should render close tag placeholders for elements whose name ends in a number', () => {
+            const serializer = new Xliff2TranslationSerializer(
+              'xx',
+              absoluteFrom('/project'),
+              useLegacyIds,
+              options,
+            );
+            const output = serializer.serialize([
+              mockMessage(
+                '7',
+                ['a', 'b', 'c', 'd', 'e'],
+                [
+                  'START_TAG_APP_STEP_1',
+                  'START_TAG_APP_STEP_2',
+                  'CLOSE_TAG_APP_STEP_2',
+                  'CLOSE_TAG_APP_STEP_1',
+                ],
+                {
+                  substitutionLocations: {
+                    START_TAG_APP_STEP_1: {...location('/a.ts', 0, 0, 0, 0), text: '<app-step-1>'},
+                    CLOSE_TAG_APP_STEP_1: {...location('/a.ts', 0, 0, 0, 0), text: '</app-step-1>'},
+                  },
+                },
+              ),
+            ]);
+            expect(output).toContain(
+              '<source>a<pc id="0" equivStart="START_TAG_APP_STEP_1" equivEnd="CLOSE_TAG_APP_STEP_1" type="other" dispStart="&lt;app-step-1&gt;" dispEnd="&lt;/app-step-1&gt;">b<pc id="1" equivStart="START_TAG_APP_STEP_2" equivEnd="CLOSE_TAG_APP_STEP_2" type="other">c</pc>d</pc>e</source>',
+            );
+          });
+
+          it('should render custom placeholders that are named like one half of a tag', () => {
+            const serializer = new Xliff2TranslationSerializer(
+              'xx',
+              absoluteFrom('/project'),
+              useLegacyIds,
+              options,
+            );
+            const output = serializer.serialize([
+              mockMessage('8', ['a', 'b', 'c'], ['START_DATE', 'END_DATE'], {}),
+              mockMessage('9', ['a', 'b', 'c'], ['CLOSE_TIME', 'START_TIME'], {}),
+              mockMessage(
+                '10',
+                ['a', 'b', 'c', 'd'],
+                ['START_BOLD_TEXT', 'START_DATE', 'CLOSE_BOLD_TEXT'],
+                {},
+              ),
+            ]);
+            expect(output).toContain(
+              '<source>a<ph id="0" equiv="START_DATE" type="other"/>b<ph id="1" equiv="END_DATE"/>c</source>',
+            );
+            expect(output).toContain(
+              '<source>a<ph id="0" equiv="CLOSE_TIME" type="other"/>b<ph id="1" equiv="START_TIME" type="other"/>c</source>',
+            );
+            expect(output).toContain(
+              '<source>a<pc id="0" equivStart="START_BOLD_TEXT" equivEnd="CLOSE_BOLD_TEXT" type="fmt">b<ph id="1" equiv="START_DATE" type="other"/>c</pc>d</source>',
+            );
+          });
+
+          it('should render tags and custom placeholders inside of ICU expressions', () => {
+            const serializer = new Xliff2TranslationSerializer(
+              'xx',
+              absoluteFrom('/project'),
+              useLegacyIds,
+              options,
+            );
+            const output = serializer.serialize([
+              mockMessage(
+                '11',
+                [
+                  '{VAR_PLURAL, plural, one {{START_TAG_APP_STEP_1}a{CLOSE_TAG_APP_STEP_1}} other {b {START_DATE}}}',
+                ],
+                [],
+                {},
+              ),
+            ]);
+            expect(output).toContain(
+              '<source>{VAR_PLURAL, plural, one {<pc id="0" equivStart="START_TAG_APP_STEP_1" equivEnd="CLOSE_TAG_APP_STEP_1" type="other">a</pc>} other {b <ph id="1" equiv="START_DATE" type="other"/>}}</source>',
+            );
+          });
         });
       });
     });
