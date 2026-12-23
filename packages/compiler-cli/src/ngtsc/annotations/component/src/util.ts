@@ -29,32 +29,6 @@ import {
 } from '../../common';
 import {ForeignComponentMeta} from './metadata';
 
-/**
- * Collect the animation names from the static evaluation result.
- * @param value the static evaluation result of the animations
- * @param legacyAnimationTriggerNames the animation names collected and whether some names could not be
- *     statically evaluated.
- */
-export function collectLegacyAnimationNames(
-  value: ResolvedValue,
-  legacyAnimationTriggerNames: LegacyAnimationTriggerNames,
-): void {
-  if (value instanceof Map) {
-    const name = value.get('name');
-    if (typeof name === 'string') {
-      legacyAnimationTriggerNames.staticTriggerNames.push(name);
-    } else {
-      legacyAnimationTriggerNames.includesDynamicAnimations = true;
-    }
-  } else if (Array.isArray(value)) {
-    for (const resolvedValue of value) {
-      collectLegacyAnimationNames(resolvedValue, legacyAnimationTriggerNames);
-    }
-  } else {
-    legacyAnimationTriggerNames.includesDynamicAnimations = true;
-  }
-}
-
 export function isLegacyAngularAnimationsReference(
   reference: Reference,
   symbolName: string,
@@ -119,11 +93,13 @@ function collectTriggersFromResolvedValue(
   fallbackNode: ts.Expression,
   isPotentialShared: boolean,
   sourceFile: ts.SourceFile,
+  legacyAnimationTriggerNames: LegacyAnimationTriggerNames,
   out: DeclaredAnimationTrigger[],
 ): void {
   if (value instanceof Map) {
     const name = value.get('name');
     if (typeof name === 'string') {
+      legacyAnimationTriggerNames.staticTriggerNames.push(name);
       const nodeVal = value.get('node');
       const triggerNode =
         nodeVal instanceof SyntheticValue &&
@@ -132,25 +108,43 @@ function collectTriggersFromResolvedValue(
           ? (nodeVal.value as ts.CallExpression)
           : fallbackNode;
       out.push({name, node: triggerNode, isPotentialShared});
+    } else {
+      legacyAnimationTriggerNames.includesDynamicAnimations = true;
     }
   } else if (Array.isArray(value)) {
     for (const item of value) {
-      collectTriggersFromResolvedValue(item, fallbackNode, isPotentialShared, sourceFile, out);
+      collectTriggersFromResolvedValue(
+        item,
+        fallbackNode,
+        isPotentialShared,
+        sourceFile,
+        legacyAnimationTriggerNames,
+        out,
+      );
     }
+  } else {
+    legacyAnimationTriggerNames.includesDynamicAnimations = true;
   }
 }
 
 /**
- * Collects statically-evaluated legacy animation triggers declared in `@Component.animations`,
- * along with the AST node in the component file to anchor diagnostics on and whether each trigger
- * may originate from a shared (exported or imported) animations array.
+ * Evaluates `@Component.animations` in a single pass, collecting both the legacy animation trigger
+ * summary (`staticTriggerNames` / `includesDynamicAnimations`) and the per-trigger metadata used
+ * by `UnusedAnimationsRule` (diagnostic anchor node and shared-array heuristic).
  */
 export function collectDeclaredAnimationTriggers(
   animationExpression: ts.Expression,
   evaluator: PartialEvaluator,
   reflector: ReflectionHost,
-): DeclaredAnimationTrigger[] {
-  const triggers: DeclaredAnimationTrigger[] = [];
+): {
+  legacyAnimationTriggerNames: LegacyAnimationTriggerNames;
+  declaredAnimationTriggers: DeclaredAnimationTrigger[];
+} {
+  const legacyAnimationTriggerNames: LegacyAnimationTriggerNames = {
+    includesDynamicAnimations: false,
+    staticTriggerNames: [],
+  };
+  const declaredAnimationTriggers: DeclaredAnimationTrigger[] = [];
   const sourceFile = animationExpression.getSourceFile();
 
   const visitArray = (arrayExpr: ts.ArrayLiteralExpression): void => {
@@ -158,7 +152,19 @@ export function collectDeclaredAnimationTriggers(
       if (ts.isSpreadElement(elem)) {
         const resolved = evaluator.evaluate(elem.expression, legacyAnimationTriggerResolver);
         const isShared = isPotentialSharedAnimationArray(elem.expression, reflector);
-        collectTriggersFromResolvedValue(resolved, elem.expression, isShared, sourceFile, triggers);
+        collectTriggersFromResolvedValue(
+          resolved,
+          elem.expression,
+          isShared,
+          sourceFile,
+          legacyAnimationTriggerNames,
+          declaredAnimationTriggers,
+        );
+        continue;
+      }
+
+      if (ts.isOmittedExpression(elem)) {
+        legacyAnimationTriggerNames.includesDynamicAnimations = true;
         continue;
       }
 
@@ -172,11 +178,23 @@ export function collectDeclaredAnimationTriggers(
       if (resolved instanceof Map) {
         const name = resolved.get('name');
         if (typeof name === 'string') {
-          triggers.push({name, node: elem, isPotentialShared: false});
+          legacyAnimationTriggerNames.staticTriggerNames.push(name);
+          declaredAnimationTriggers.push({name, node: elem, isPotentialShared: false});
+        } else {
+          legacyAnimationTriggerNames.includesDynamicAnimations = true;
         }
       } else if (Array.isArray(resolved)) {
         const isShared = isPotentialSharedAnimationArray(elem, reflector);
-        collectTriggersFromResolvedValue(resolved, elem, isShared, sourceFile, triggers);
+        collectTriggersFromResolvedValue(
+          resolved,
+          elem,
+          isShared,
+          sourceFile,
+          legacyAnimationTriggerNames,
+          declaredAnimationTriggers,
+        );
+      } else {
+        legacyAnimationTriggerNames.includesDynamicAnimations = true;
       }
     }
   };
@@ -187,10 +205,17 @@ export function collectDeclaredAnimationTriggers(
   } else {
     const resolved = evaluator.evaluate(animationExpression, legacyAnimationTriggerResolver);
     const isShared = isPotentialSharedAnimationArray(animationExpression, reflector);
-    collectTriggersFromResolvedValue(resolved, animationExpression, isShared, sourceFile, triggers);
+    collectTriggersFromResolvedValue(
+      resolved,
+      animationExpression,
+      isShared,
+      sourceFile,
+      legacyAnimationTriggerNames,
+      declaredAnimationTriggers,
+    );
   }
 
-  return triggers;
+  return {legacyAnimationTriggerNames, declaredAnimationTriggers};
 }
 
 export interface FlattenedImports {

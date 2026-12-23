@@ -198,9 +198,7 @@ import {
 import {ComponentSymbol} from './symbol';
 import {
   collectDeclaredAnimationTriggers,
-  collectLegacyAnimationNames,
   extractForeignImportsFromAst,
-  legacyAnimationTriggerResolver,
   validateAndFlattenComponentImports,
 } from './util';
 
@@ -539,23 +537,18 @@ export class ComponentDecoratorHandler implements DecoratorHandler<
     let animations: o.Expression | null = null;
     let legacyAnimationTriggerNames: LegacyAnimationTriggerNames | null = null;
     let rawAnimations: ts.Expression | null = null;
-    let declaredAnimationTriggers: ReturnType<typeof collectDeclaredAnimationTriggers> | null =
-      null;
+    let declaredAnimationTriggers:
+      | ReturnType<typeof collectDeclaredAnimationTriggers>['declaredAnimationTriggers']
+      | null = null;
     if (component.has('animations')) {
       const animationExpression = component.get('animations')!;
       rawAnimations = animationExpression;
       animations = new o.WrappedNodeExpr(animationExpression);
-      const animationsValue = this.evaluator.evaluate(
-        animationExpression,
-        legacyAnimationTriggerResolver,
-      );
-      legacyAnimationTriggerNames = {includesDynamicAnimations: false, staticTriggerNames: []};
-      collectLegacyAnimationNames(animationsValue, legacyAnimationTriggerNames);
-      declaredAnimationTriggers = collectDeclaredAnimationTriggers(
+      ({legacyAnimationTriggerNames, declaredAnimationTriggers} = collectDeclaredAnimationTriggers(
         animationExpression,
         this.evaluator,
         this.reflector,
-      );
+      ));
     }
     const hostAnimationTriggerNames = directiveResult.hostAnimationTriggerNames;
 
