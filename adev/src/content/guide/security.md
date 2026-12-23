@@ -185,7 +185,7 @@ To maintain the "one-time-use" integrity of a nonce, it should ideally be genera
 
 </docs-callout>
 
-NOTE: If you want to [inline the critical CSS](/tools/cli/build#critical-css-inlining) of your application, you can not use the `CSP_NONCE` token, and should prefer the `security.autoCsp` option in the [workspace configuration](reference/configs/workspace-config#extra-build-and-test-options) or set the `ngCspNonce` attribute on the root application element.
+NOTE: If you want to [inline the critical CSS](/tools/cli/build#critical-css-inlining) of your application, you cannot use the `CSP_NONCE` token. Set the `ngCspNonce` attribute on the root application element instead (using the same nonce in both `style-src` and `script-src`), or see [Static hosting without per-response nonces](#static-hosting-without-per-response-nonces) if you cannot generate per-request nonces (`security.autoCsp` only hashes inline scripts, not styles).
 
 If you cannot generate nonces in your project, you can allow inline styles by adding `'unsafe-inline'` to the `style-src` section of the CSP header.
 
