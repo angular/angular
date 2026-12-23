@@ -714,6 +714,14 @@ export enum ErrorCode {
   NUMERIC_CSS_PROPERTY_REQUIRES_UNIT = 8119,
 
   /**
+   * A template references a symbol marked with the `@deprecated` JSDoc tag.
+   *
+   * This diagnostic is suppressed by default and can be enabled via
+   * `angularCompilerOptions.extendedDiagnostics.checks.deprecatedSymbolInTemplate`.
+   */
+  DEPRECATED_SYMBOL_IN_TEMPLATE = 8120,
+
+  /**
    * The template type-checking engine would need to generate an inline type check block for a
    * component, but the current type-checking environment doesn't support it.
    */

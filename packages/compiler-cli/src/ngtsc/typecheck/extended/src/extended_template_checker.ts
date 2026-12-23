@@ -39,6 +39,7 @@ export class ExtendedTemplateCheckerImpl implements ExtendedTemplateChecker {
       // Read the diagnostic category from compiler options.
       const category = diagnosticLabelToCategory(
         options?.extendedDiagnostics?.checks?.[factory.name] ??
+          factory.defaultCategory ??
           options?.extendedDiagnostics?.defaultCategory ??
           DiagnosticCategoryLabel.Warning,
       );

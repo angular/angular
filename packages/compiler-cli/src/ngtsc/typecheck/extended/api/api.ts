@@ -23,7 +23,7 @@ import {
 } from '@angular/compiler';
 import ts from 'typescript';
 
-import {NgCompilerOptions} from '../../../core/api';
+import {DiagnosticCategoryLabel, NgCompilerOptions} from '../../../core/api';
 import {ErrorCode, ExtendedTemplateDiagnosticName} from '../../../diagnostics';
 import {NgTemplateDiagnostic, TemplateTypeChecker} from '../../api';
 
@@ -86,6 +86,12 @@ export interface TemplateCheckFactory<
 > {
   code: Code;
   name: Name;
+  /**
+   * Default diagnostic category used when not explicitly configured in
+   * `extendedDiagnostics.checks[name]`. When omitted, falls back to
+   * `extendedDiagnostics.defaultCategory`, and then `DiagnosticCategoryLabel.Warning`.
+   */
+  defaultCategory?: DiagnosticCategoryLabel;
   create(options: NgCompilerOptions): TemplateCheck<Code> | null;
 }
 

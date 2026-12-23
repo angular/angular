@@ -22,6 +22,7 @@ import {factory as uninvokedFunctionInEventBindingFactory} from './checks/uninvo
 import {factory as unparenthesizedNullishCoalescingFactory} from './checks/unparenthesized_nullish_coalescing';
 import {factory as unusedLetDeclarationFactory} from './checks/unused_let_declaration';
 import {factory as deferTriggerMisconfigurationFactory} from './checks/defer_trigger_misconfiguration';
+import {factory as deprecatedSymbolInTemplateFactory} from './checks/deprecated_symbol_in_template';
 
 export {ExtendedTemplateCheckerImpl} from './src/extended_template_checker';
 
@@ -42,6 +43,7 @@ export const ALL_DIAGNOSTIC_FACTORIES: readonly TemplateCheckFactory<
   skipHydrationNotStaticFactory,
   unparenthesizedNullishCoalescingFactory,
   deferTriggerMisconfigurationFactory,
+  deprecatedSymbolInTemplateFactory,
 ];
 
 /**
