@@ -57,6 +57,18 @@ describe('SharedStylesHost', () => {
       expect(someHost.innerHTML).toEqual('<style nonce="{% nonce %}">a {};</style>');
     });
 
+    // TODO(v23): Enable when disableStyles is enabled in 3p as well.
+    // g3-only-start
+    // it('should not add duplicate style nodes', () => {
+    //   ssh.addHost(someHost);
+    //   const styles = ['a {};'];
+    //   ssh.addStyles(styles);
+    //   ssh.disableStyles(styles);
+    //   ssh.addStyles(styles);
+    //   expect(someHost.innerHTML).toEqual('<style>a {};</style>');
+    // });
+    // g3-only-end
+
     it(`should reuse SSR generated element`, () => {
       const style = doc.createElement('style');
       style.setAttribute('ng-app-id', 'app-id');

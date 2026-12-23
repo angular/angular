@@ -298,6 +298,13 @@ export class DomRendererFactory2 implements RendererFactory2, OnDestroy {
    * @param componentId ID of the component that is being replaced.
    */
   protected componentReplaced(componentId: string): void {
+    // TODO(v23): Enable disabling styles instead of removing them in 3p as well.
+    // g3-only-start
+    // const renderer = this.rendererByCompId.get(componentId);
+    // if (renderer instanceof NoneEncapsulationDomRenderer) {
+    //   renderer.removeStyles();
+    // }
+    // g3-only-end
     this.rendererByCompId.delete(componentId);
   }
 }
@@ -687,8 +694,8 @@ class ShadowDomRenderer extends DefaultDomRenderer2 {
 }
 
 class NoneEncapsulationDomRenderer extends DefaultDomRenderer2 {
-  private readonly styles: string[];
-  private readonly styleUrls?: string[];
+  protected styles: string[];
+  private styleUrls?: string[];
 
   constructor(
     eventManager: EventManager,
@@ -718,12 +725,29 @@ class NoneEncapsulationDomRenderer extends DefaultDomRenderer2 {
     this.sharedStylesHost.addStyles(this.styles, this.styleUrls);
   }
 
+  // TODO(v23): Enable disabling styles instead of removing them in 3p as well.
+  // g3-only-start
+  // removeStyles(): void {
+  //   this.sharedStylesHost.removeUsagesAndElements(this.styles, this.styleUrls);
+  //   // Clear the styles so that any future `destroy()` call on this renderer is a
+  //   // no-op. This is necessary because `BaseAnimationRenderer.destroy()` defers
+  //   // `delegate.destroy()` via `afterFlushAnimationsDone` + `queueMicrotask`.
+  //   // Without this, the deferred `disableStyles()` would find the *replacement*
+  //   // component's newly-added style record (same content key) and disable it.
+  //   // TODO: clean this up when the legacy animation package (`@angular/platform-browser/animations`) is removed.
+  //   this.styles = [];
+  //   this.styleUrls = undefined;
+  // }
+  // g3-only-end
+
   override destroy(): void {
     if (!this.removeStylesOnCompDestroy) {
       return;
     }
     if (allLeavingAnimations.size === 0) {
-      this.sharedStylesHost.removeStyles(this.styles, this.styleUrls);
+      // TODO(v23): Disable styles instead of removing them in 3p as well.
+      // g3-only this.sharedStylesHost.disableStyles(this.styles, this.styleUrls);
+      this.sharedStylesHost.removeStyles(this.styles, this.styleUrls); // 3p-only
     }
   }
 }
