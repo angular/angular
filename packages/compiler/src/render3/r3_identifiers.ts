@@ -191,6 +191,10 @@ export class Identifiers {
     name: 'ɵɵdeferEnableTimerScheduling',
     moduleName: CORE,
   };
+  static deferCreateErrorContext: o.ExternalReference = {
+    name: 'ɵɵdeferCreateErrorContext',
+    moduleName: CORE,
+  };
   static enableIncrementalHydrationRuntime: o.ExternalReference = {
     name: 'ɵɵenableIncrementalHydrationRuntime',
     moduleName: CORE,

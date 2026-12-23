@@ -158,6 +158,9 @@ function inlineAlwaysInlineVariables(ops: ir.OpList<ir.CreateOp | ir.UpdateOp>):
       (expr) => {
         if (expr instanceof ir.ReadVariableExpr && vars.has(expr.xref)) {
           const varOp = vars.get(expr.xref)!;
+          if (varOp.variable.kind === ir.SemanticVariableKind.Alias) {
+            varOp.variable.used = true;
+          }
           // Inline by cloning, because we might inline into multiple places.
           return varOp.initializer.clone();
         }

@@ -274,6 +274,7 @@ function stringifyState(state: DeferBlockState | DeferBlockInternalState): Defer
     case DeferBlockState.Placeholder:
       return 'placeholder';
     case DeferBlockState.Error:
+    case DeferBlockInternalState.Reset: // `@error` is still rendered.
       return 'error';
     case DeferBlockInternalState.Initial:
       return 'initial';

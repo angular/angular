@@ -924,6 +924,14 @@ describe('quick info', () => {
         });
       });
 
+      it('defer error block reset context variable', () => {
+        expectQuickInfo({
+          templateOverride: `@defer { } @error (let rt¦ry = $reset) { }`,
+          expectedSpanText: 'rtry',
+          expectedDisplayString: '(variable) rtry: () => void',
+        });
+      });
+
       it('if block alias variable narrowed', () => {
         expectQuickInfo({
           templateOverride: `@if (signalValue; as al¦iasName) {}`,

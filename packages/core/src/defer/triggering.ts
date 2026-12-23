@@ -40,7 +40,6 @@ import {
 import {onViewportWrapper} from './dom_triggers';
 import {onIdle} from './idle_scheduler';
 import {
-  DEFER_BLOCK_STATE,
   DeferBlockState,
   DeferBlockTrigger,
   DeferDependenciesLoadingState,
@@ -452,13 +451,14 @@ export async function triggerHydrationForBlockQueue(
       if (dehydratedDeferBlock != null) {
         // trigger the block resources and await next render for hydration. This should result
         // in the next block ɵɵdefer instruction being called and that block being added to the dehydrated registry.
-        await triggerResourceLoadingForHydration(dehydratedDeferBlock);
+        // Keep the state the block rendered: `$reset` in `@error` can load it again before this resolves.
+        const state = await triggerResourceLoadingForHydration(dehydratedDeferBlock);
         await nextRender(injector);
 
         // if the content has changed since server rendering, we need to check for the expected block
         // being in the registry or if errors occurred. In that case, we need to clean up the remaining expected
         // content that won't be rendered or fetched.
-        if (deferBlockHasErrored(dehydratedDeferBlock)) {
+        if (state === DeferBlockState.Error) {
           // Either the expected block has not yet had its ɵɵdefer instruction called or the block errored out when fetching
           // resources. In the former case, either we're hydrating too soon or the client and server differ. In both cases,
           // we need to clean up child content and promises.
@@ -526,13 +526,6 @@ export async function triggerHydrationForBlockQueue(
   cleanupHydratedDeferBlocks(lastDeferBlock, hydrationQueue, dehydratedBlockRegistry, appRef);
 }
 
-export function deferBlockHasErrored(deferBlock: DehydratedDeferBlock): boolean {
-  return (
-    getLDeferBlockDetails(deferBlock.lView, deferBlock.tNode)[DEFER_BLOCK_STATE] ===
-    DeferBlockState.Error
-  );
-}
-
 /**
  * Clean up the parent container of a block where content changed between server and client.
  * The parent of a block going through `triggerHydrationFromBlockName` will contain the
@@ -582,11 +575,11 @@ function nextRender(injector: Injector): Promise<void> {
 
 async function triggerResourceLoadingForHydration(
   dehydratedBlock: DehydratedDeferBlock,
-): Promise<void> {
+): Promise<DeferBlockState> {
   const {tNode, lView} = dehydratedBlock;
   const lDetails = getLDeferBlockDetails(lView, tNode);
 
-  return new Promise<void>((resolve) => {
+  return new Promise<DeferBlockState>((resolve) => {
     onDeferBlockCompletion(lDetails, resolve);
     triggerDeferBlock(TriggerType.Hydrate, lView, tNode);
   });
@@ -596,7 +589,10 @@ async function triggerResourceLoadingForHydration(
  * Registers cleanup functions for a defer block when the block has finished
  * fetching and rendering
  */
-function onDeferBlockCompletion(lDetails: LDeferBlockDetails, callback: VoidFunction) {
+function onDeferBlockCompletion(
+  lDetails: LDeferBlockDetails,
+  callback: (state: DeferBlockState) => void,
+) {
   if (!Array.isArray(lDetails[ON_COMPLETE_FNS])) {
     lDetails[ON_COMPLETE_FNS] = [];
   }
