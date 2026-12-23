@@ -226,8 +226,8 @@ importers:
         specifier: workspace:*
         version: link:packages/animations
       '@angular/aria':
-        specifier: 22.4.0-next.3
-        version: 22.4.0-next.3(@angular/cdk@22.4.0-next.3(@angular/common@packages+common)(@angular/core@packages+core)(@angular/forms@packages+forms)(@angular/platform-browser@packages+platform-browser)(rxjs@7.8.2))(@angular/core@packages+core)
+        specifier: 22.4.0-next.4
+        version: 22.4.0-next.4(@angular/cdk@22.4.0-next.4(@angular/common@packages+common)(@angular/core@packages+core)(@angular/forms@packages+forms)(@angular/platform-browser@packages+platform-browser)(rxjs@7.8.2))(@angular/core@packages+core)
       '@angular/benchpress':
         specifier: workspace:*
         version: link:packages/benchpress
@@ -235,8 +235,8 @@ importers:
         specifier: 22.4.0-next.1
         version: 22.4.0-next.1(@angular/compiler-cli@packages+compiler-cli)(@angular/compiler@packages+compiler)(@angular/core@packages+core)(@angular/localize@packages+localize)(@angular/platform-browser@packages+platform-browser)(@angular/platform-server@packages+platform-server)(@angular/service-worker@packages+service-worker)(@angular/ssr@22.4.0-next.1(@angular/common@packages+common)(@angular/core@packages+core)(@angular/platform-server@packages+platform-server)(@angular/router@packages+router))(@types/node@20.19.43)(istanbul-lib-instrument@6.0.3(supports-color@11.0.0))(jiti@1.21.7)(karma@6.4.4(bufferutil@4.2.0)(debug@4.4.3(supports-color@11.0.0))(supports-color@11.0.0)(utf-8-validate@6.1.0))(postcss@8.5.35)(rollup@5.0.2)(supports-color@11.0.0)(tailwindcss@3.4.19(tsx@4.23.16)(yaml@2.9.1))(tslib@2.9.1)(tsx@4.23.16)(typescript@6.0.3)(yaml@2.9.1)
       '@angular/cdk':
-        specifier: 22.4.0-next.3
-        version: 22.4.0-next.3(@angular/common@packages+common)(@angular/core@packages+core)(@angular/forms@packages+forms)(@angular/platform-browser@packages+platform-browser)(rxjs@7.8.2)
+        specifier: 22.4.0-next.4
+        version: 22.4.0-next.4(@angular/common@packages+common)(@angular/core@packages+core)(@angular/forms@packages+forms)(@angular/platform-browser@packages+platform-browser)(rxjs@7.8.2)
       '@angular/cli':
         specifier: 22.4.0-next.1
         version: 22.4.0-next.1(@types/node@20.19.43)(chokidar@6.0.1)
@@ -265,8 +265,8 @@ importers:
         specifier: workspace:*
         version: link:packages/localize
       '@angular/material':
-        specifier: 22.4.0-next.3
-        version: 22.4.0-next.3(@angular/cdk@22.4.0-next.3(@angular/common@packages+common)(@angular/core@packages+core)(@angular/forms@packages+forms)(@angular/platform-browser@packages+platform-browser)(rxjs@7.8.2))(@angular/common@packages+common)(@angular/core@packages+core)(@angular/forms@packages+forms)(@angular/platform-browser@packages+platform-browser)(rxjs@7.8.2)
+        specifier: 22.4.0-next.4
+        version: 22.4.0-next.4(@angular/cdk@22.4.0-next.4(@angular/common@packages+common)(@angular/core@packages+core)(@angular/forms@packages+forms)(@angular/platform-browser@packages+platform-browser)(rxjs@7.8.2))(@angular/common@packages+common)(@angular/core@packages+core)(@angular/forms@packages+forms)(@angular/platform-browser@packages+platform-browser)(rxjs@7.8.2)
       '@angular/platform-browser':
         specifier: workspace:*
         version: link:packages/platform-browser
@@ -518,14 +518,14 @@ importers:
         specifier: workspace:*
         version: link:../packages/animations
       '@angular/aria':
-        specifier: 22.4.0-next.3
-        version: 22.4.0-next.3(@angular/cdk@22.4.0-next.3(@angular/common@packages+common)(@angular/core@packages+core)(@angular/forms@packages+forms)(@angular/platform-browser@packages+platform-browser)(rxjs@7.8.2))(@angular/core@packages+core)
+        specifier: 22.4.0-next.4
+        version: 22.4.0-next.4(@angular/cdk@22.4.0-next.4(@angular/common@packages+common)(@angular/core@packages+core)(@angular/forms@packages+forms)(@angular/platform-browser@packages+platform-browser)(rxjs@7.8.2))(@angular/core@packages+core)
       '@angular/build':
         specifier: 22.4.0-next.1
         version: 22.4.0-next.1(8cb68c7ecfd7198b63448b4797a1a6e7)
       '@angular/cdk':
-        specifier: 22.4.0-next.3
-        version: 22.4.0-next.3(@angular/common@packages+common)(@angular/core@packages+core)(@angular/forms@packages+forms)(@angular/platform-browser@packages+platform-browser)(rxjs@7.8.2)
+        specifier: 22.4.0-next.4
+        version: 22.4.0-next.4(@angular/common@packages+common)(@angular/core@packages+core)(@angular/forms@packages+forms)(@angular/platform-browser@packages+platform-browser)(rxjs@7.8.2)
       '@angular/cli':
         specifier: 22.4.0-next.1
         version: 22.4.0-next.1(@types/node@24.19.5)(chokidar@6.0.1)
@@ -548,8 +548,8 @@ importers:
         specifier: workspace:*
         version: link:../packages/forms
       '@angular/material':
-        specifier: 22.4.0-next.3
-        version: 22.4.0-next.3(@angular/cdk@22.4.0-next.3(@angular/common@packages+common)(@angular/core@packages+core)(@angular/forms@packages+forms)(@angular/platform-browser@packages+platform-browser)(rxjs@7.8.2))(@angular/common@packages+common)(@angular/core@packages+core)(@angular/forms@packages+forms)(@angular/platform-browser@packages+platform-browser)(rxjs@7.8.2)
+        specifier: 22.4.0-next.4
+        version: 22.4.0-next.4(@angular/cdk@22.4.0-next.4(@angular/common@packages+common)(@angular/core@packages+core)(@angular/forms@packages+forms)(@angular/platform-browser@packages+platform-browser)(rxjs@7.8.2))(@angular/common@packages+common)(@angular/core@packages+core)(@angular/forms@packages+forms)(@angular/platform-browser@packages+platform-browser)(rxjs@7.8.2)
       '@angular/platform-browser':
         specifier: workspace:*
         version: link:../packages/platform-browser
@@ -744,7 +744,7 @@ importers:
         version: 13.0.0
       ngx-progressbar:
         specifier: 14.0.0
-        version: 14.0.0(@angular/cdk@22.4.0-next.3(@angular/common@packages+common)(@angular/core@packages+core)(@angular/forms@packages+forms)(@angular/platform-browser@packages+platform-browser)(rxjs@7.8.2))(@angular/common@packages+common)(@angular/core@packages+core)(rxjs@7.8.2)
+        version: 14.0.0(@angular/cdk@22.4.0-next.4(@angular/common@packages+common)(@angular/core@packages+core)(@angular/forms@packages+forms)(@angular/platform-browser@packages+platform-browser)(rxjs@7.8.2))(@angular/common@packages+common)(@angular/core@packages+core)(rxjs@7.8.2)
       playwright-core:
         specifier: 1.66.0
         version: 1.66.0
@@ -1755,10 +1755,10 @@ packages:
     resolution: {integrity: sha512-KR9HKEneefxjFiorOyxt5dOyTqLtAbwcxJvTWq1pjW4qBepKISNHxR3UoZSa7OokQVe5mzL7z1J+GCnMCnS5pA==}
     engines: {node: ^22.22.3 || ^24.15.0 || >=26.0.0, npm: ^6.11.0 || ^7.5.6 || >=8.0.0, yarn: '>= 1.13.0'}
 
-  '@angular/aria@22.4.0-next.3':
-    resolution: {integrity: sha512-KjzsSsrJCFRX9ifoTWmhmXp7EXfRo+yiY2s8LwojPDBo+R/KT7ZWqxm5V1zbJ2aMQ917wP5Qw1/nl4hIjmczRA==}
+  '@angular/aria@22.4.0-next.4':
+    resolution: {integrity: sha512-KWqNwmSHjINcKu1+WjmKw8Wy5G7QjqFmfkzBb/LHDL8IwyFowgQHGDnjQGzG77FBOGE7J5WqF7AzFEPv7Es8og==}
     peerDependencies:
-      '@angular/cdk': 22.4.0-next.3
+      '@angular/cdk': 22.4.0-next.4
       '@angular/core': ^22.0.0-0 || ^22.1.0-0 || ^22.2.0-0 || ^22.3.0-0 || ^23.0.0-0
 
   '@angular/build@22.4.0-next.1':
@@ -1813,8 +1813,8 @@ packages:
       vitest:
         optional: true
 
-  '@angular/cdk@22.4.0-next.3':
-    resolution: {integrity: sha512-7mB+T/VK4jd7Ig9ECCx9u268aq65D6bOktoKxprxeaGVGVY+zaeo+XYT6SGvPM36623S4J6J4pX53oK4PFkhyQ==}
+  '@angular/cdk@22.4.0-next.4':
+    resolution: {integrity: sha512-qpu803EDLgn/5HtF/0vIrqJqVIgG++5UfDK5nOfS5+jgCwL65KfMGsHyLZhFbQop1MKz85CFFhbnKLaxkKVWEQ==}
     peerDependencies:
       '@angular/common': ^22.0.0-0 || ^22.1.0-0 || ^22.2.0-0 || ^22.3.0-0 || ^23.0.0-0
       '@angular/core': ^22.0.0-0 || ^22.1.0-0 || ^22.2.0-0 || ^22.3.0-0 || ^23.0.0-0
@@ -1844,10 +1844,10 @@ packages:
     resolution: {gitHosted: true, integrity: sha512-r1Pa6kcF/31CeapENztnDOpuv8f1/oLIpNCEad7XRSYg2m8RbkgFpAY9Y29ALcFMLEMRnSMdHmWzwheaxc5J9w==, tarball: https://codeload.github.com/angular/domino/tar.gz/15dc0d0d52ab593f7d014f9f33cbd9a8afc1d28c}
     version: 2.1.6+git
 
-  '@angular/material@22.4.0-next.3':
-    resolution: {integrity: sha512-Zf+Rq+erWXb4/WhYwVABL91O8ycAQ59LbyEio5RJdXW+XMnZPIfprprNAtIweLkjVGq4FgwDerUuFVJugmmELg==}
+  '@angular/material@22.4.0-next.4':
+    resolution: {integrity: sha512-cfUsai+fvRDvSLjdWZI4kAmnLaeXRioCNFW0zMAeqQEwt0T04tMddk1kWEu7Nnf4sr8KoaYgvD1hfErZQanILg==}
     peerDependencies:
-      '@angular/cdk': 22.4.0-next.3
+      '@angular/cdk': 22.4.0-next.4
       '@angular/common': ^22.0.0-0 || ^22.1.0-0 || ^22.2.0-0 || ^22.3.0-0 || ^23.0.0-0
       '@angular/core': ^22.0.0-0 || ^22.1.0-0 || ^22.2.0-0 || ^22.3.0-0 || ^23.0.0-0
       '@angular/forms': ^22.0.0-0 || ^22.1.0-0 || ^22.2.0-0 || ^22.3.0-0 || ^23.0.0-0
@@ -11087,9 +11087,9 @@ snapshots:
     transitivePeerDependencies:
       - chokidar
 
-  '@angular/aria@22.4.0-next.3(@angular/cdk@22.4.0-next.3(@angular/common@packages+common)(@angular/core@packages+core)(@angular/forms@packages+forms)(@angular/platform-browser@packages+platform-browser)(rxjs@7.8.2))(@angular/core@packages+core)':
+  '@angular/aria@22.4.0-next.4(@angular/cdk@22.4.0-next.4(@angular/common@packages+common)(@angular/core@packages+core)(@angular/forms@packages+forms)(@angular/platform-browser@packages+platform-browser)(rxjs@7.8.2))(@angular/core@packages+core)':
     dependencies:
-      '@angular/cdk': 22.4.0-next.3(@angular/common@packages+common)(@angular/core@packages+core)(@angular/forms@packages+forms)(@angular/platform-browser@packages+platform-browser)(rxjs@7.8.2)
+      '@angular/cdk': 22.4.0-next.4(@angular/common@packages+common)(@angular/core@packages+core)(@angular/forms@packages+forms)(@angular/platform-browser@packages+platform-browser)(rxjs@7.8.2)
       '@angular/core': link:packages/core
       tslib: 2.9.1
 
@@ -11226,7 +11226,7 @@ snapshots:
       - vue-tsc
       - yaml
 
-  '@angular/cdk@22.4.0-next.3(@angular/common@packages+common)(@angular/core@packages+core)(@angular/forms@packages+forms)(@angular/platform-browser@packages+platform-browser)(rxjs@7.8.2)':
+  '@angular/cdk@22.4.0-next.4(@angular/common@packages+common)(@angular/core@packages+core)(@angular/forms@packages+forms)(@angular/platform-browser@packages+platform-browser)(rxjs@7.8.2)':
     dependencies:
       '@angular/common': link:packages/common
       '@angular/core': link:packages/core
@@ -11286,9 +11286,9 @@ snapshots:
 
   '@angular/domino@https://codeload.github.com/angular/domino/tar.gz/15dc0d0d52ab593f7d014f9f33cbd9a8afc1d28c': {}
 
-  '@angular/material@22.4.0-next.3(@angular/cdk@22.4.0-next.3(@angular/common@packages+common)(@angular/core@packages+core)(@angular/forms@packages+forms)(@angular/platform-browser@packages+platform-browser)(rxjs@7.8.2))(@angular/common@packages+common)(@angular/core@packages+core)(@angular/forms@packages+forms)(@angular/platform-browser@packages+platform-browser)(rxjs@7.8.2)':
+  '@angular/material@22.4.0-next.4(@angular/cdk@22.4.0-next.4(@angular/common@packages+common)(@angular/core@packages+core)(@angular/forms@packages+forms)(@angular/platform-browser@packages+platform-browser)(rxjs@7.8.2))(@angular/common@packages+common)(@angular/core@packages+core)(@angular/forms@packages+forms)(@angular/platform-browser@packages+platform-browser)(rxjs@7.8.2)':
     dependencies:
-      '@angular/cdk': 22.4.0-next.3(@angular/common@packages+common)(@angular/core@packages+core)(@angular/forms@packages+forms)(@angular/platform-browser@packages+platform-browser)(rxjs@7.8.2)
+      '@angular/cdk': 22.4.0-next.4(@angular/common@packages+common)(@angular/core@packages+core)(@angular/forms@packages+forms)(@angular/platform-browser@packages+platform-browser)(rxjs@7.8.2)
       '@angular/common': link:packages/common
       '@angular/core': link:packages/core
       '@angular/forms': link:packages/forms
@@ -18990,9 +18990,9 @@ snapshots:
       '@angular/core': link:packages/core
       tslib: 2.9.1
 
-  ngx-progressbar@14.0.0(@angular/cdk@22.4.0-next.3(@angular/common@packages+common)(@angular/core@packages+core)(@angular/forms@packages+forms)(@angular/platform-browser@packages+platform-browser)(rxjs@7.8.2))(@angular/common@packages+common)(@angular/core@packages+core)(rxjs@7.8.2):
+  ngx-progressbar@14.0.0(@angular/cdk@22.4.0-next.4(@angular/common@packages+common)(@angular/core@packages+core)(@angular/forms@packages+forms)(@angular/platform-browser@packages+platform-browser)(rxjs@7.8.2))(@angular/common@packages+common)(@angular/core@packages+core)(rxjs@7.8.2):
     dependencies:
-      '@angular/cdk': 22.4.0-next.3(@angular/common@packages+common)(@angular/core@packages+core)(@angular/forms@packages+forms)(@angular/platform-browser@packages+platform-browser)(rxjs@7.8.2)
+      '@angular/cdk': 22.4.0-next.4(@angular/common@packages+common)(@angular/core@packages+core)(@angular/forms@packages+forms)(@angular/platform-browser@packages+platform-browser)(rxjs@7.8.2)
       '@angular/common': link:packages/common
       '@angular/core': link:packages/core
       rxjs: 7.8.2
