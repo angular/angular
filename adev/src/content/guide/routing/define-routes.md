@@ -350,7 +350,7 @@ export const routes: Routes = [
 ];
 ```
 
-To learn more about configuring error fallbacks and retrying failed routes, see the [Error boundaries guide](/guide/routing/error-boundaries).
+`errorComponent` only takes effect after you add `withErrorBoundaries()` to `provideRouter`. To learn more about configuring error fallbacks, see the [Error boundaries guide](/guide/routing/error-boundaries).
 
 ## Nested Routes
 
