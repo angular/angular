@@ -71,7 +71,7 @@ export class Renderer {
       this.targets.set(targetEl, highlights);
 
       // Attaching the object to the intersection observer
-      // will determine whether the rect is withing the viewport
+      // will determine whether the rect is within the viewport
       // and will render the highlight, if true.
       this.elementIntersectionObserver.observe(targetEl);
       this.elementResizeObserver.observe(targetEl);
