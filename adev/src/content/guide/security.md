@@ -187,6 +187,8 @@ To maintain the "one-time-use" integrity of a nonce, it should ideally be genera
 
 NOTE: If you want to [inline the critical CSS](/tools/cli/build#critical-css-inlining) of your application, you cannot use the `CSP_NONCE` token. Set the `ngCspNonce` attribute on the root application element instead (using the same nonce in both `style-src` and `script-src`), or see [Static hosting without per-response nonces](#static-hosting-without-per-response-nonces) if you cannot generate per-request nonces (`security.autoCsp` only hashes inline scripts, not styles).
 
+NOTE: If you use server-side rendering, set the `ngCspNonce` attribute on the root application element instead of relying on the `CSP_NONCE` token. The token only applies to elements that Angular creates at runtime, not to scripts the Angular CLI adds to the HTML at build time, such as the [event replay](/guide/hydration#capturing-and-replaying-events) script. To use a unique nonce per request, set `ngCspNonce` to a placeholder and have your server or edge layer replace it in each response with the nonce from the CSP header.
+
 If you cannot generate nonces in your project, you can allow inline styles by adding `'unsafe-inline'` to the `style-src` section of the CSP header.
 
 | Sections                                         | Details                                                                                                                                                                                                                                                                                                                                                  |
