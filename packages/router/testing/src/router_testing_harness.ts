@@ -115,7 +115,7 @@ export class RouterTestingHarness {
    *
    * The root component with a `RouterOutlet` created for the harness is used to render `Route`
    * components. The root component is reused within the same test in subsequent calls to
-   * `navigateForTest`.
+   * `navigateByUrl`.
    *
    * When testing `Routes` with a guards that reject the navigation, the `RouterOutlet` might not be
    * activated and the `activatedComponent` may be `null`.

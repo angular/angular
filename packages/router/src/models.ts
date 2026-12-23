@@ -1764,7 +1764,7 @@ export interface NavigationBehaviorOptions {
    * - When 'after-transition', scrolling will be performed after the `NavigationEnd` event,
    * according to the behavior configured in the router scrolling feature.
    *
-   * @see withInMemoryRouterScroller
+   * @see withInMemoryScrolling
    * @see InMemoryScrollingOptions
    */
   readonly scroll?: 'manual' | 'after-transition';

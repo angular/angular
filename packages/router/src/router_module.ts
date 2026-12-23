@@ -188,7 +188,7 @@ export class RouterModule {
 }
 
 /**
- * For internal use by `RouterModule` only. Note that this differs from `withInMemoryRouterScroller`
+ * For internal use by `RouterModule` only. Note that this differs from `withInMemoryScrolling`
  * because it reads from the `ExtraOptions` which should not be used in the standalone world.
  */
 export function provideRouterScroller(): Provider {
