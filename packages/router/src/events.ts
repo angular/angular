@@ -647,6 +647,8 @@ export class Scroll {
 }
 
 export class BeforeActivateRoutes {}
+/** Emitted once any work deferred by BeforeActivateRoutes has finished. */
+export class ReadyToActivateRoutes {}
 export class BeforeRoutesRecognized {}
 export class RedirectRequest {
   constructor(
@@ -654,10 +656,12 @@ export class RedirectRequest {
     readonly navigationBehaviorOptions: NavigationBehaviorOptions | undefined,
   ) {}
 }
-export type PrivateRouterEvents = BeforeActivateRoutes | RedirectRequest | BeforeRoutesRecognized;
+export type PrivateRouterEvents =
+  BeforeActivateRoutes | ReadyToActivateRoutes | RedirectRequest | BeforeRoutesRecognized;
 export function isPublicRouterEvent(e: Event | PrivateRouterEvents): e is Event {
   return (
     !(e instanceof BeforeActivateRoutes) &&
+    !(e instanceof ReadyToActivateRoutes) &&
     !(e instanceof RedirectRequest) &&
     !(e instanceof BeforeRoutesRecognized)
   );

@@ -24,6 +24,7 @@ import {Subject, SubscriptionLike} from 'rxjs';
 import {
   BeforeActivateRoutes,
   BeforeRoutesRecognized,
+  Event,
   isRedirectingEvent,
   NavigationCancel,
   NavigationCancellationCode,
@@ -33,6 +34,7 @@ import {
   NavigationStart,
   NavigationTrigger,
   PrivateRouterEvents,
+  ReadyToActivateRoutes,
 } from '../events';
 import {
   NavigationExtras,
@@ -45,20 +47,8 @@ import {StateManager} from './state_manager';
 
 type NavigationInfo = {ɵrouterInfo: {intercept: boolean}};
 
+/** Coordinates router transitions with the browser's `navigate` events. */
 @Service()
-/**
- * A `StateManager` that uses the browser's Navigation API to get the state of a `popstate`
- * event.
- *
- * This class is currently an extension of `HistoryStateManager` and is used when the
- * Navigation API is available. It overrides the behavior of listening to `popstate` events
- * to retrieve the state from `navigation.currentEntry` instead of `history.state` since
- * history and navigation states are separate.
- *
- * This implementation is not complete - it does not integrate at all with navigation API other than
- * providing the right state on popstate. It needs to manage the whole lifecycle of the navigation
- * by intercepting the navigation event.
- */
 export class NavigationStateManager extends StateManager {
   private readonly injector = inject(EnvironmentInjector);
   private readonly navigation = inject(PlatformNavigation);
@@ -68,12 +58,7 @@ export class NavigationStateManager extends StateManager {
   /** The root URL of the Angular application, considering the base href. */
   private readonly appRootUrl = new URL(this.location.prepareExternalUrl?.('/') ?? '/', this.base);
   private readonly precommitHandlerSupported = inject(PRECOMMIT_HANDLER_SUPPORTED);
-  /**
-   * The `NavigationHistoryEntry` from the Navigation API that corresponds to the last successfully
-   * activated router state. This is crucial for restoring the browser state if an ongoing navigation
-   * is canceled or fails, allowing a precise rollback to a known good entry.
-   * It's updated on `navigatesuccess`.
-   */
+  /** The entry to restore if the next navigation fails before activation completes. */
   private activeHistoryEntry: NavigationHistoryEntry = this.navigation.currentEntry!;
 
   /**
@@ -85,9 +70,9 @@ export class NavigationStateManager extends StateManager {
     /** The Angular Router's internal representation of the ongoing navigation. */
     routerTransition?: RouterNavigation;
     /** Function to reject the intercepted navigation event. */
-    rejectNavigateEvent?: (reason?: any) => void;
+    rejectNavigateEvent?: () => void;
     /** Function to resolve the intercepted navigation event. */
-    resolveHandler?: (v: void) => void;
+    resolveHandler?: () => void;
     navigationEvent?: NavigateEvent;
     commitUrl?: () => Promise<void>;
   } = {};
@@ -157,10 +142,7 @@ export class NavigationStateManager extends StateManager {
    * @param e The router event (e.g., `NavigationStart`, `NavigationEnd`).
    * @param transition The Angular Router's internal navigation object.
    */
-  override async handleRouterEvent(
-    e: Event | PrivateRouterEvents,
-    transition: RouterNavigation,
-  ): Promise<void> {
+  override handleRouterEvent(e: Event | PrivateRouterEvents, transition: RouterNavigation): void {
     this.currentNavigation = {...this.currentNavigation, routerTransition: transition};
     if (e instanceof NavigationStart) {
       this.updateStateMemento();
@@ -173,43 +155,16 @@ export class NavigationStateManager extends StateManager {
       this.finishNavigation();
       this.commitTransition(transition);
     } else if (e instanceof BeforeRoutesRecognized) {
-      transition.routesRecognizeHandler.deferredHandle = new Promise<void>(async (resolve) => {
-        if (this.urlUpdateStrategy === 'eager') {
-          try {
-            this.maybeCreateNavigationForTransition(transition);
-            await this.currentNavigation.commitUrl?.();
-          } catch {
-            // If commit fails (e.g., precommitHandler rejects), abort.
-            // The AbortSignal will notify
-            return;
-          }
-        }
-        resolve();
-      });
+      transition.routesRecognizeHandler.deferredHandle = this.updateBrowserUrl(transition, 'eager');
     } else if (e instanceof BeforeActivateRoutes) {
-      transition.beforeActivateHandler.deferredHandle = new Promise<void>(async (resolve) => {
-        // If URL update strategy is 'deferred', commit the URL now (before activation).
-        if (this.urlUpdateStrategy === 'deferred') {
-          try {
-            this.maybeCreateNavigationForTransition(transition);
-            await this.currentNavigation.commitUrl?.();
-          } catch {
-            return;
-          }
-        }
-        // Do not commit router state if the transition was canceled or superseded while awaiting commitUrl.
-        if (this.currentNavigation.routerTransition !== transition) {
-          return;
-        }
-        // Commit the internal router state.
-        this.commitTransition(transition);
-        resolve();
-      });
+      transition.beforeActivateHandler.deferredHandle = this.updateBrowserUrl(
+        transition,
+        'deferred',
+      );
+    } else if (e instanceof ReadyToActivateRoutes) {
+      this.commitTransition(transition);
     } else if (e instanceof NavigationCancel || e instanceof NavigationError) {
-      // If redirecting and the URL hasn't been committed yet (via precommmitHandler),
-      // the redirect will be handled by `commitUrl` using `controller.redirect` and
-      // we should retain the current NavigateEvent.
-      // Otherwise, a full cancellation and rollback is needed.
+      // Keep the NavigateEvent across redirects while the precommit handler is waiting.
       const redirectingBeforeUrlCommit =
         e instanceof NavigationCancel &&
         e.code === NavigationCancellationCode.Redirect &&
@@ -239,6 +194,16 @@ export class NavigationStateManager extends StateManager {
       // is what _causes_ the render to happen with ZoneJS...
       // Resolve handler after next render to defer scroll and focus reset.
       afterNextRender({read: () => resolveHandler?.()}, {injector: this.injector});
+    }
+  }
+
+  private async updateBrowserUrl(
+    transition: RouterNavigation,
+    strategy: 'eager' | 'deferred',
+  ): Promise<void> {
+    if (this.urlUpdateStrategy === strategy) {
+      this.maybeCreateNavigationForTransition(transition);
+      await this.currentNavigation.commitUrl?.();
     }
   }
 
@@ -317,8 +282,9 @@ export class NavigationStateManager extends StateManager {
    * and resolving the post-commit handler promise. Clears the `currentNavigation` state.
    */
   private finishNavigation() {
-    this.currentNavigation.commitUrl?.()?.catch(() => {});
-    this.currentNavigation?.resolveHandler?.();
+    this.currentNavigation.removeAbortListener?.();
+    this.currentNavigation.commitUrl?.();
+    this.currentNavigation.resolveHandler?.();
     this.currentNavigation = {};
   }
 
@@ -327,6 +293,7 @@ export class NavigationStateManager extends StateManager {
    * state before the transition.
    */
   private async cancel(transition: RouterNavigation, cause: NavigationCancel | NavigationError) {
+    this.currentNavigation.removeAbortListener?.();
     this.currentNavigation.rejectNavigateEvent?.();
     const clearedState = {}; // Marker to detect if a new navigation started during async ops.
     this.currentNavigation = clearedState;
@@ -468,7 +435,7 @@ export class NavigationStateManager extends StateManager {
     this.currentNavigation.removeAbortListener = () =>
       event.signal.removeEventListener('abort', abortHandler);
 
-    let scroll = this.inMemoryScrollingEnabled
+    const scroll = this.inMemoryScrollingEnabled
       ? 'manual'
       : (this.currentNavigation.routerTransition?.extras.scroll ?? 'after-transition');
     const interceptOptions: NavigationInterceptOptions = {
@@ -476,97 +443,68 @@ export class NavigationStateManager extends StateManager {
       focusReset: this.currentNavigation.routerTransition?.extras.focusReset,
     };
 
-    const {
-      promise: handlerPromise,
-      resolve: resolveHandler,
-      reject: rejectHandler,
-    } = promiseWithResolvers<void>();
-
-    const {
-      promise: precommitHandlerPromise,
-      resolve: resolvePrecommitHandler,
-      reject: rejectPrecommitHandler,
-    } = promiseWithResolvers<void>();
-    let canceled = false;
-    let entryBeforeCommit: NavigationHistoryEntry | null = null;
-    let rollbackIfCommitted = false;
-    this.currentNavigation.rejectNavigateEvent = () => {
-      canceled = true;
-      rollbackIfCommitted =
-        entryBeforeCommit !== null && this.navigation.currentEntry?.id === entryBeforeCommit.id;
-      event.signal.removeEventListener('abort', abortHandler);
-      rejectPrecommitHandler();
-      rejectHandler();
-    };
-    this.currentNavigation.resolveHandler = () => {
-      this.currentNavigation.removeAbortListener?.();
-      resolveHandler();
-    };
-    // Prevent unhandled promise rejections from internal promises.
-    handlerPromise.catch(() => {});
-    precommitHandlerPromise.catch(() => {});
-    interceptOptions.handler = () => handlerPromise;
+    // Keep the browser transition open until the router renders. Cancellation can
+    // reject this promise before the browser calls the handler.
+    const handler = promiseWithResolvers<void>();
+    handler.promise.catch(() => {});
+    this.currentNavigation.resolveHandler = handler.resolve;
 
     if (this.deferredCommitSupported(event)) {
-      const isTraverse = event.navigationType === 'traverse';
-      const redirect = new Promise<
-        (url: string, options: {state: unknown; history?: 'push' | 'replace'}) => void
-      >((resolve) => {
-        interceptOptions.precommitHandler = (controller: NavigationPrecommitController) => {
-          if (!isTraverse) {
-            resolve(controller.redirect.bind(controller));
-          }
-          return precommitHandlerPromise;
-        };
-      });
-      // `commitUrl` is a function that will be called by the router's lifecycle
-      // (e.g., in `BeforeRoutesRecognized` or `BeforeActivateRoutes` depending on `urlUpdateStrategy`)
-      // to actually perform the URL change via the Navigation API.
-      this.currentNavigation.commitUrl = async () => {
-        this.currentNavigation.commitUrl = undefined; // Ensure it's only called once.
-        const transition = this.currentNavigation.routerTransition;
+      const ready = promiseWithResolvers<RouterNavigation | undefined>();
+      ready.promise.catch(() => {});
+      const committed = promiseWithResolvers<void>();
+      let entryAtCancel: NavigationHistoryEntry | null = null;
 
-        // If not skipping location change and not a traversal, use the `redirect` function
-        // (from `precommitHandler`'s controller) to perform the URL update with the correct state and history action.
-        if (!isTraverse && transition && !transition.extras.skipLocationChange) {
-          const internalPath = this.createBrowserPath(transition);
-          const history =
-            this.location.isCurrentPathEqualTo(internalPath) || !!transition.extras.replaceUrl
-              ? 'replace'
-              : 'push';
-          const state = {
-            ...transition.extras.state,
-            ...this.generateNgRouterState(transition),
-          };
-          // this might be a path or an actual URL depending on the baseHref
-          const pathOrUrl = this.location.prepareExternalUrl(internalPath);
-          const redirectFn = await redirect;
-          if (canceled) {
-            return;
-          }
-          redirectFn(pathOrUrl, {state, history});
-        }
-        entryBeforeCommit = this.navigation.currentEntry;
-        resolvePrecommitHandler();
-        // Wait for the Navigation API's own `committed` promise if available (part of transition object)
-        // This ensures we respect the browser's timing for when the commit actually happens.
-        try {
-          await this.navigation.transition?.committed;
-        } catch {
-          return;
-        }
-        // If this navigation was canceled while awaiting an external precommitHandler,
-        // rejectNavigateEvent() could not abort the browser commit. Roll back browser history
-        // if the browser still committed and no other navigation has taken over.
-        if (
-          rollbackIfCommitted &&
-          !this.currentNavigation.navigationEvent &&
-          !this.currentNavigation.routerTransition &&
-          this.navigation.currentEntry?.id !== entryBeforeCommit?.id
-        ) {
-          this.rollbackBrowserHistory();
-        }
+      // A redirect can replace the router transition without replacing the NavigateEvent.
+      this.currentNavigation.commitUrl = () => {
+        this.currentNavigation.commitUrl = undefined;
+        ready.resolve(this.currentNavigation.routerTransition);
+        return committed.promise;
       };
+      this.currentNavigation.rejectNavigateEvent = () => {
+        entryAtCancel = this.navigation.currentEntry;
+        ready.reject();
+        handler.reject();
+      };
+
+      interceptOptions.precommitHandler = async (controller) => {
+        const transition = await ready.promise;
+        if (entryAtCancel) {
+          return handler.promise;
+        }
+        if (
+          event.navigationType !== 'traverse' &&
+          transition &&
+          !transition.extras.skipLocationChange
+        ) {
+          const path = this.createBrowserPath(transition);
+          controller.redirect(this.location.prepareExternalUrl(path), {
+            history:
+              this.location.isCurrentPathEqualTo(path) || transition.extras.replaceUrl
+                ? 'replace'
+                : 'push',
+            state: {...transition.extras.state, ...this.generateNgRouterState(transition)},
+          });
+        }
+
+        controller.addHandler(() => {
+          // Another precommit handler can delay the browser commit past cancellation.
+          // If the entry had already changed when we canceled, cancel() owns rollback.
+          if (
+            entryAtCancel &&
+            this.navigation.currentEntry !== entryAtCancel &&
+            !this.currentNavigation.navigationEvent &&
+            !this.currentNavigation.routerTransition
+          ) {
+            this.rollbackBrowserHistory();
+          }
+          committed.resolve();
+          return handler.promise;
+        });
+      };
+    } else {
+      this.currentNavigation.rejectNavigateEvent = handler.reject;
+      interceptOptions.handler = () => handler.promise;
     }
 
     // Intercept the navigation event with the configured options.

@@ -249,6 +249,7 @@
       "ROUTES2",
       "ROUTE_INJECTOR_CLEANUP",
       "ReactiveRouterState",
+      "ReadyToActivateRoutes",
       "Recognizer",
       "RedirectCommand",
       "RedirectRequest",

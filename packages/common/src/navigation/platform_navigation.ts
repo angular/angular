@@ -31,7 +31,7 @@ export const PRECOMMIT_HANDLER_SUPPORTED: InjectionToken<boolean> = new Injectio
     factory: () => {
       return (
         typeof window !== 'undefined' &&
-        typeof (window as any).NavigationPrecommitController !== 'undefined'
+        typeof (window as any).NavigationPrecommitController?.prototype?.addHandler === 'function'
       );
     },
   },
