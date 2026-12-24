@@ -6,11 +6,11 @@
   "homepage": "https://github.com/angular/angular",
   "bugs": "https://github.com/angular/angular/issues",
   "license": "MIT",
-  "packageManager": "pnpm@12.29.0",
+  "packageManager": "pnpm@12.30.1",
   "engines": {
     "npm": "Please use pnpm instead of NPM to install dependencies",
     "yarn": "Please use pnpm instead of Yarn to install dependencies",
-    "pnpm": "12.29.0"
+    "pnpm": "12.30.1"
   },
   "repository": {
     "type": "git",
@@ -79,8 +79,8 @@
     "@angular/service-worker": "workspace:*",
     "@angular/ssr": "22.4.0-next.1",
     "@angular/upgrade": "workspace:*",
-    "@babel/core": "8.1.8",
-    "@babel/generator": "8.1.8",
+    "@babel/core": "8.1.9",
+    "@babel/generator": "8.1.9",
     "@jridgewell/sourcemap-codec": "^1.6.0",
     "@rollup/plugin-commonjs": "^29.0.0",
     "@rollup/plugin-node-resolve": "^16.0.0",
@@ -112,7 +112,7 @@
     "jasmine-reporters": "^2.5.2",
     "magic-string": "^1.0.0",
     "reflect-metadata": "^0.2.0",
-    "rollup": "5.0.2",
+    "rollup": "5.2.1",
     "rollup-plugin-dts": "^6.1.1",
     "rxjs": "^7.0.0",
     "selenium-webdriver": "3.5.0",
@@ -142,7 +142,7 @@
     "cldr": "9.0.0",
     "cldrjs": "0.5.5",
     "conventional-changelog": "^8.0.0",
-    "cypress": "16.6.0",
+    "cypress": "16.7.0",
     "firebase-tools": "^16.0.0",
     "get-tsconfig": "^4.10.1",
     "husky": "9.1.7",
