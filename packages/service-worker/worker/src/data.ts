@@ -315,6 +315,10 @@ export class DataGroup {
         // Don't try to cache this - it's non-mutating, but is part of a mutating request.
         // Most likely SWs don't even see this, but this guard is here just in case.
         return null;
+      case 'QUERY':
+        // `QUERY` is a safe method, so it doesn't invalidate the cache for this URL. Its response
+        // depends on the request body, which the cache doesn't take into account, so don't cache it.
+        return null;
       case 'GET':
       case 'HEAD':
         // Handle the request with whatever strategy was selected.

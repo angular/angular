@@ -177,6 +177,37 @@ import {envIsSupported} from '../testing/utils';
         server.assertNoOtherRequests();
       });
 
+      it('keeps the cached response when a `QUERY` request is made to the same URL', async () => {
+        expect(await makeRequest(scope, '/api/test')).toEqual('version 1');
+        server.clearRequests();
+        scope.updateServerState(serverUpdate);
+
+        // `QUERY` requests are not cached, because their response depends on the request body.
+        expect(await makeRequest(scope, '/api/test', 'default', {method: 'QUERY'})).toEqual(
+          'version 2',
+        );
+        serverUpdate.assertSawRequestFor('/api/test');
+        expect(await makeRequest(scope, '/api/test', 'default', {method: 'QUERY'})).toEqual(
+          'version 2',
+        );
+        serverUpdate.assertSawRequestFor('/api/test');
+
+        // `QUERY` is a safe method, so the response cached for `GET` is still valid.
+        expect(await makeRequest(scope, '/api/test')).toEqual('version 1');
+        serverUpdate.assertNoOtherRequests();
+      });
+
+      it('removes the cached response when a mutating request is made to the same URL', async () => {
+        expect(await makeRequest(scope, '/api/test')).toEqual('version 1');
+        scope.updateServerState(serverUpdate);
+
+        await makeRequest(scope, '/api/test', 'default', {method: 'POST'});
+        serverUpdate.clearRequests();
+
+        expect(await makeRequest(scope, '/api/test')).toEqual('version 2');
+        serverUpdate.assertSawRequestFor('/api/test');
+      });
+
       it('does not cache opaque responses by default', async () => {
         expect(await makeNoCorsRequest(scope, '/api/test')).toBe('');
         server.assertSawRequestFor('/api/test');
@@ -401,8 +432,14 @@ import {envIsSupported} from '../testing/utils';
   });
 })();
 
-function makeRequest(scope: SwTestHarness, url: string, clientId?: string): Promise<string | null> {
-  const [resTextPromise, done] = makePendingRequest(scope, url, clientId);
+function makeRequest(
+  scope: SwTestHarness,
+  url: string,
+  clientId?: string,
+  init?: RequestInit,
+): Promise<string | null> {
+  const req = new MockRequest(url, init);
+  const [resTextPromise, done] = makePendingRequest(scope, req, clientId);
   return done.then(() => resTextPromise);
 }
 
