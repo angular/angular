@@ -621,7 +621,15 @@ export class ShadowCss {
               : this._stripScopingSelectors(rule.content);
         }
       } else if (scopedAtRuleIdentifiers.some((atRule) => rule.selector.startsWith(atRule))) {
-        content = this._scopeSelectors(rule.content, scopeSelector, hostSelector, isNested);
+        // `@scope` rebinds `&` to the scoping root (`:where(:scope)`), so a nested `&`
+        // inside `@scope` is not the already-scoped parent selector. Keep scoping those
+        // selectors the same way as a top-level `@scope`.
+        content = this._scopeSelectors(
+          rule.content,
+          scopeSelector,
+          hostSelector,
+          isNested && !rule.selector.startsWith('@scope'),
+        );
       } else if (rule.selector.startsWith('@font-face') || rule.selector.startsWith('@page')) {
         content = this._stripScopingSelectors(rule.content);
       }
@@ -1138,21 +1146,32 @@ export function processRules(input: string, ruleCallback: (rule: CssRule) => Css
 }
 
 /**
- * Whether a compound selector contains `&` outside of any parentheses. Attribute selectors and
- * escaped characters have already been replaced with placeholders by `SafeSelector`.
+ * Whether the last compound selector contains `&` outside of any parentheses. Attribute selectors
+ * and escaped characters have already been replaced with placeholders by `SafeSelector`.
+ *
+ * Some selectors reach this check unsplit, for example when a descendant combinator is a tab or
+ * newline, or when an escaped class is followed by a tag name that looks like a hex continuation.
+ * Resetting on combinators and whitespace keeps the content attribute on the final target.
  */
 function hasTopLevelNestingSelector(compound: string): boolean {
   let depth = 0;
+  let hasAmpersand = false;
   for (const char of compound) {
     if (char === '(') {
       depth++;
     } else if (char === ')' && depth > 0) {
       depth--;
-    } else if (char === '&' && depth === 0) {
-      return true;
+    } else if (depth === 0) {
+      if (char === '&') {
+        hasAmpersand = true;
+      } else if (char === ' ' || char === '\t' || char === '\n' || char === '\r' || char === '\f') {
+        hasAmpersand = false;
+      } else if (char === '>' || char === '+' || char === '~' || char === ',') {
+        hasAmpersand = false;
+      }
     }
   }
-  return false;
+  return hasAmpersand;
 }
 
 class StringWithEscapedBlocks {

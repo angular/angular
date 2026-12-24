@@ -172,6 +172,44 @@ describe('ShadowCss nesting', () => {
     );
   });
 
+  it('should keep the content attribute on ampersand selectors inside nested @scope', () => {
+    expect(
+      shim(':host { @scope (.card) { &.active { color: red; } } }', 'contenta', 'a-host'),
+    ).toEqualCss('[a-host] { @scope (.card) { &.active[contenta] { color: red; } } }');
+    expect(shim('.parent { @scope (.card) { &.active { color: red; } } }', 'contenta')).toEqualCss(
+      '.parent[contenta] { @scope (.card) { &.active[contenta] { color: red; } } }',
+    );
+    expect(
+      shim(
+        ':host { @scope (.card) { @media (width >= 1024px) { &.active { color: red; } } } }',
+        'contenta',
+        'a-host',
+      ),
+    ).toEqualCss(
+      '[a-host] { @scope (.card) { @media (width >= 1024px) { &.active[contenta] { color: red; } } } }',
+    );
+  });
+
+  it('should not add a duplicate content attribute to nested ampersand selectors inside @scope', () => {
+    expect(
+      shim('.parent { @scope (.card) { .item { &.active { color: red; } } } }', 'contenta'),
+    ).toEqualCss(
+      '.parent[contenta] { @scope (.card) { .item[contenta] { &.active { color: red; } } } }',
+    );
+  });
+
+  it('should keep the content attribute on unsplit nested selectors that continue after &', () => {
+    expect(shim(':host { &.md\\:flex div { color: red; } }', 'contenta', 'a-host')).toEqualCss(
+      '[a-host] { &.md\\:flex div[contenta] { color: red; } }',
+    );
+    expect(shim(':host { &.md\\:flex+div { color: red; } }', 'contenta', 'a-host')).toEqualCss(
+      '[a-host] { &.md\\:flex+div[contenta] { color: red; } }',
+    );
+    expect(shim(':host {\n\t&\n\t.child { color: red; }\n}', 'contenta', 'a-host')).toEqualCss(
+      '[a-host] {\n\t&\n\t.child[contenta] { color: red; }\n}',
+    );
+  });
+
   it('should shim selector with multiple ampersands', () => {
     const css = `
       .parent {
