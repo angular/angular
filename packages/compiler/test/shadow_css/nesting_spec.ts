@@ -210,6 +210,31 @@ describe('ShadowCss nesting', () => {
     );
   });
 
+  it('should not treat a hex-escape terminating space as a combinator in nested & selectors', () => {
+    // esbuild minify rewrites `.über` to `.\fc ber`. The space is part of the escape.
+    expect(shim(':host { &.\\fc ber { color: red; } }', 'contenta', 'a-host')).toEqualCss(
+      '[a-host] { &.\\fc ber { color: red; } }',
+    );
+    expect(shim('.parent { &.\\fc ber { color: red; } }', 'contenta')).toEqualCss(
+      '.parent[contenta] { &.\\fc ber { color: red; } }',
+    );
+  });
+
+  it('should not add the content attribute when nested @scope is rooted at the parent or host', () => {
+    expect(shim(':host { @scope { &.active { color: red; } } }', 'contenta', 'a-host')).toEqualCss(
+      '[a-host] { @scope { &.active { color: red; } } }',
+    );
+    expect(
+      shim(':host { @scope (&) { &.active { color: red; } } }', 'contenta', 'a-host'),
+    ).toEqualCss('[a-host] { @scope (&) { &.active { color: red; } } }');
+    expect(
+      shim(':host { @scope (:host) { &.active { color: red; } } }', 'contenta', 'a-host'),
+    ).toEqualCss('[a-host] { @scope (-shadowcsshost-no-combinator) { &.active { color: red; } } }');
+    expect(shim('.parent { @scope (&) { &.active { color: red; } } }', 'contenta')).toEqualCss(
+      '.parent[contenta] { @scope (&) { &.active { color: red; } } }',
+    );
+  });
+
   it('should shim selector with multiple ampersands', () => {
     const css = `
       .parent {

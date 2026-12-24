@@ -621,14 +621,15 @@ export class ShadowCss {
               : this._stripScopingSelectors(rule.content);
         }
       } else if (scopedAtRuleIdentifiers.some((atRule) => rule.selector.startsWith(atRule))) {
-        // `@scope` rebinds `&` to the scoping root (`:where(:scope)`), so a nested `&`
-        // inside `@scope` is not the already-scoped parent selector. Keep scoping those
-        // selectors the same way as a top-level `@scope`.
+        // `@scope` rebinds `&` to the scoping root (`:where(:scope)`). When that root is a
+        // different element, such as `@scope (.card)`, a nested `&` still needs the content
+        // attribute. When the root is the already-scoped parent or host, keep nested `&`
+        // unscoped so `:host { @scope (&) { &.active {} } }` continues to match the host.
         content = this._scopeSelectors(
           rule.content,
           scopeSelector,
           hostSelector,
-          isNested && !rule.selector.startsWith('@scope'),
+          isNested && scopeRootIsParentOrHost(rule.selector),
         );
       } else if (rule.selector.startsWith('@font-face') || rule.selector.startsWith('@page')) {
         content = this._stripScopingSelectors(rule.content);
@@ -933,7 +934,7 @@ export class ShadowCss {
       // (ie: ".\fc ber" for ".über") is not a separator between 2 selectors
       // also keep in mind that backslashes are replaced by a placeholder by SafeSelector
       // These escaped selectors happen for example when esbuild runs with optimization.minify.
-      if (part.match(/__esc-ph-(\d+)__/) && selector[res.index + 1]?.match(/[a-fA-F\d]/)) {
+      if (part.match(/__(?:esc|hex)-ph-(\d+)__/) && selector[res.index + 1]?.match(/[a-fA-F\d]/)) {
         continue;
       }
 
@@ -973,8 +974,11 @@ class SafeSelector {
     // Replace all escape sequences (`\` followed by a character) with a placeholder so
     // that our handling of pseudo-selectors doesn't mess with them.
     // Escaped characters have a specific placeholder so they can be detected separately.
-    selector = selector.replace(/(\\.)/g, (_, keep) => {
-      const replaceBy = `__esc-ph-${this.index}__`;
+    selector = selector.replace(/(\\.)/g, (_, keep: string) => {
+      // Hex escapes such as `\fc` need a distinct placeholder so a terminating space can be
+      // told apart from an escaped non-hex character followed by a hex-looking identifier.
+      const kind = /[a-fA-F\d]/.test(keep[1]) ? 'hex-ph' : 'esc-ph';
+      const replaceBy = `__${kind}-${this.index}__`;
       this.placeholders.push(keep);
       this.index++;
       return replaceBy;
@@ -991,7 +995,10 @@ class SafeSelector {
   }
 
   restore(content: string): string {
-    return content.replace(/__(?:ph|esc-ph)-(\d+)__/g, (_ph, index) => this.placeholders[+index]);
+    return content.replace(
+      /__(?:ph|esc-ph|hex-ph)-(\d+)__/g,
+      (_ph, index) => this.placeholders[+index],
+    );
   }
 
   content(): string {
@@ -1152,11 +1159,13 @@ export function processRules(input: string, ruleCallback: (rule: CssRule) => Css
  * Some selectors reach this check unsplit, for example when a descendant combinator is a tab or
  * newline, or when an escaped class is followed by a tag name that looks like a hex continuation.
  * Resetting on combinators and whitespace keeps the content attribute on the final target.
+ * A space that terminates a CSS hex escape, as in `.\fc ber` for `.über`, is not a combinator.
  */
 function hasTopLevelNestingSelector(compound: string): boolean {
   let depth = 0;
   let hasAmpersand = false;
-  for (const char of compound) {
+  for (let i = 0; i < compound.length; i++) {
+    const char = compound[i];
     if (char === '(') {
       depth++;
     } else if (char === ')' && depth > 0) {
@@ -1165,13 +1174,134 @@ function hasTopLevelNestingSelector(compound: string): boolean {
       if (char === '&') {
         hasAmpersand = true;
       } else if (char === ' ' || char === '\t' || char === '\n' || char === '\r' || char === '\f') {
-        hasAmpersand = false;
+        if (!isHexEscapeTerminatingSpace(compound, i)) {
+          hasAmpersand = false;
+        }
       } else if (char === '>' || char === '+' || char === '~' || char === ',') {
         hasAmpersand = false;
       }
     }
   }
   return hasAmpersand;
+}
+
+/**
+ * A space following an escaped hex value and followed by another hex character is part of the
+ * escaped identifier, not a descendant combinator. Hex escapes use `__hex-ph-N__` placeholders.
+ */
+function isHexEscapeTerminatingSpace(compound: string, index: number): boolean {
+  if (compound[index] !== ' ' || !/[a-fA-F\d]/.test(compound[index + 1] ?? '')) {
+    return false;
+  }
+
+  let cursor = index - 1;
+  let hexDigits = 0;
+  while (cursor >= 0 && hexDigits < 5 && /[a-fA-F\d]/.test(compound[cursor])) {
+    cursor--;
+    hexDigits++;
+  }
+
+  return /__hex-ph-\d+__$/.test(compound.slice(0, cursor + 1));
+}
+
+/**
+ * Whether `@scope` keeps `&` bound to the already-scoped parent or host. Other at-rules do not
+ * rebind `&`, so nested selectors inside them keep the parent's nesting state.
+ */
+function scopeRootIsParentOrHost(selector: string): boolean {
+  const trimmed = selector.trim();
+  if (!trimmed.startsWith('@scope')) {
+    return true;
+  }
+
+  const prelude = trimmed.slice('@scope'.length).trim();
+  // Nested `@scope` with no scope-start uses the parent element as the scoping root.
+  if (!prelude || prelude.startsWith('to ') || prelude.startsWith('to(')) {
+    return true;
+  }
+
+  const scopeStart = extractScopeStart(prelude);
+  if (scopeStart === null) {
+    return true;
+  }
+
+  return splitTopLevelSelectorList(scopeStart).every(isParentOrHostScopeRoot);
+}
+
+function extractScopeStart(prelude: string): string | null {
+  const start = prelude.indexOf('(');
+  if (start === -1) {
+    return null;
+  }
+
+  let depth = 0;
+  for (let i = start; i < prelude.length; i++) {
+    if (prelude[i] === '(') {
+      depth++;
+    } else if (prelude[i] === ')') {
+      depth--;
+      if (depth === 0) {
+        return prelude.slice(start + 1, i);
+      }
+    }
+  }
+  return null;
+}
+
+function splitTopLevelSelectorList(selectorList: string): string[] {
+  const parts: string[] = [];
+  let depth = 0;
+  let start = 0;
+  for (let i = 0; i < selectorList.length; i++) {
+    const char = selectorList[i];
+    if (char === '(') {
+      depth++;
+    } else if (char === ')' && depth > 0) {
+      depth--;
+    } else if (char === ',' && depth === 0) {
+      parts.push(selectorList.slice(start, i));
+      start = i + 1;
+    }
+  }
+  parts.push(selectorList.slice(start));
+  return parts;
+}
+
+function isParentOrHostScopeRoot(selector: string): boolean {
+  const trimmed = selector.trim();
+  if (!trimmed || hasTopLevelCombinator(trimmed)) {
+    return false;
+  }
+  return (
+    trimmed === '&' ||
+    trimmed.startsWith('&') ||
+    trimmed.startsWith(':host') ||
+    trimmed.startsWith(_polyfillHost)
+  );
+}
+
+function hasTopLevelCombinator(selector: string): boolean {
+  let depth = 0;
+  for (const char of selector) {
+    if (char === '(') {
+      depth++;
+    } else if (char === ')' && depth > 0) {
+      depth--;
+    } else if (
+      depth === 0 &&
+      (char === ' ' ||
+        char === '\t' ||
+        char === '\n' ||
+        char === '\r' ||
+        char === '\f' ||
+        char === '>' ||
+        char === '+' ||
+        char === '~')
+    ) {
+      return true;
+    }
+  }
+  return false;
 }
 
 class StringWithEscapedBlocks {
