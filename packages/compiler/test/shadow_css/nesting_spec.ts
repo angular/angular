@@ -218,6 +218,12 @@ describe('ShadowCss nesting', () => {
     expect(shim('.parent { &.\\fc ber { color: red; } }', 'contenta')).toEqualCss(
       '.parent[contenta] { &.\\fc ber { color: red; } }',
     );
+    expect(shim(':host { &.\\fc\tber { color: red; } }', 'contenta', 'a-host')).toEqualCss(
+      '[a-host] { &.\\fc\tber { color: red; } }',
+    );
+    expect(shim(':host { &.\\fc\nber { color: red; } }', 'contenta', 'a-host')).toEqualCss(
+      '[a-host] { &.\\fc\nber { color: red; } }',
+    );
   });
 
   it('should not add the content attribute when nested @scope is rooted at the parent or host', () => {
@@ -233,6 +239,15 @@ describe('ShadowCss nesting', () => {
     expect(shim('.parent { @scope (&) { &.active { color: red; } } }', 'contenta')).toEqualCss(
       '.parent[contenta] { @scope (&) { &.active { color: red; } } }',
     );
+    expect(
+      shim(':host { @scope (&.\\fc ber) { &.active { color: red; } } }', 'contenta', 'a-host'),
+    ).toEqualCss('[a-host] { @scope (&.\\fc ber) { &.active { color: red; } } }');
+    expect(
+      shim(':host { @scope (&.foo\\ bar) { &.active { color: red; } } }', 'contenta', 'a-host'),
+    ).toEqualCss('[a-host] { @scope (&.foo\\ bar) { &.active { color: red; } } }');
+    expect(
+      shim(':host { @scope (&[title="a b"]) { &.active { color: red; } } }', 'contenta', 'a-host'),
+    ).toEqualCss('[a-host] { @scope (&[title="a b"]) { &.active { color: red; } } }');
   });
 
   it('should shim selector with multiple ampersands', () => {

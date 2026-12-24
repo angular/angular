@@ -1159,7 +1159,7 @@ export function processRules(input: string, ruleCallback: (rule: CssRule) => Css
  * Some selectors reach this check unsplit, for example when a descendant combinator is a tab or
  * newline, or when an escaped class is followed by a tag name that looks like a hex continuation.
  * Resetting on combinators and whitespace keeps the content attribute on the final target.
- * A space that terminates a CSS hex escape, as in `.\fc ber` for `.über`, is not a combinator.
+ * Whitespace that terminates a CSS hex escape, as in `.\fc ber` for `.über`, is not a combinator.
  */
 function hasTopLevelNestingSelector(compound: string): boolean {
   let depth = 0;
@@ -1173,8 +1173,8 @@ function hasTopLevelNestingSelector(compound: string): boolean {
     } else if (depth === 0) {
       if (char === '&') {
         hasAmpersand = true;
-      } else if (char === ' ' || char === '\t' || char === '\n' || char === '\r' || char === '\f') {
-        if (!isHexEscapeTerminatingSpace(compound, i)) {
+      } else if (isCssWhitespace(char)) {
+        if (!isHexEscapeTerminatingWhitespace(compound, i)) {
           hasAmpersand = false;
         }
       } else if (char === '>' || char === '+' || char === '~' || char === ',') {
@@ -1185,12 +1185,16 @@ function hasTopLevelNestingSelector(compound: string): boolean {
   return hasAmpersand;
 }
 
+function isCssWhitespace(char: string): boolean {
+  return char === ' ' || char === '\t' || char === '\n' || char === '\r' || char === '\f';
+}
+
 /**
- * A space following an escaped hex value and followed by another hex character is part of the
+ * Whitespace following an escaped hex value and followed by another hex character is part of the
  * escaped identifier, not a descendant combinator. Hex escapes use `__hex-ph-N__` placeholders.
  */
-function isHexEscapeTerminatingSpace(compound: string, index: number): boolean {
-  if (compound[index] !== ' ' || !/[a-fA-F\d]/.test(compound[index + 1] ?? '')) {
+function isHexEscapeTerminatingWhitespace(compound: string, index: number): boolean {
+  if (!isCssWhitespace(compound[index]) || !/[a-fA-F\d]/.test(compound[index + 1] ?? '')) {
     return false;
   }
 
@@ -1282,26 +1286,83 @@ function isParentOrHostScopeRoot(selector: string): boolean {
 
 function hasTopLevelCombinator(selector: string): boolean {
   let depth = 0;
-  for (const char of selector) {
-    if (char === '(') {
+  let bracketDepth = 0;
+  let quote: string | null = null;
+
+  for (let i = 0; i < selector.length; i++) {
+    const char = selector[i];
+
+    if (quote !== null) {
+      if (char === '\\') {
+        i++;
+      } else if (char === quote) {
+        quote = null;
+      }
+      continue;
+    }
+
+    if (char === '\\') {
+      i = consumeCssEscape(selector, i);
+      continue;
+    }
+
+    if (bracketDepth > 0) {
+      if (char === '"' || char === "'") {
+        quote = char;
+      } else if (char === '[') {
+        bracketDepth++;
+      } else if (char === ']') {
+        bracketDepth--;
+      }
+      continue;
+    }
+
+    if (char === '[') {
+      bracketDepth++;
+    } else if (char === '(') {
       depth++;
     } else if (char === ')' && depth > 0) {
       depth--;
     } else if (
       depth === 0 &&
-      (char === ' ' ||
-        char === '\t' ||
-        char === '\n' ||
-        char === '\r' ||
-        char === '\f' ||
-        char === '>' ||
-        char === '+' ||
-        char === '~')
+      (isCssWhitespace(char) || char === '>' || char === '+' || char === '~')
     ) {
       return true;
     }
   }
   return false;
+}
+
+/**
+ * Consume a CSS escape starting at `backslashIndex`. Hex escapes may be followed by one
+ * whitespace terminator; that whitespace is part of the identifier, not a combinator.
+ */
+function consumeCssEscape(selector: string, backslashIndex: number): number {
+  let i = backslashIndex + 1;
+  if (i >= selector.length) {
+    return backslashIndex;
+  }
+
+  if (/[a-fA-F\d]/.test(selector[i])) {
+    let digits = 1;
+    i++;
+    while (i < selector.length && digits < 6 && /[a-fA-F\d]/.test(selector[i])) {
+      i++;
+      digits++;
+    }
+    // Match the existing ShadowCss splitter: whitespace after a hex escape is part of the
+    // identifier only when the next character is also a hex digit, as in `.\fc ber`.
+    if (
+      i < selector.length &&
+      isCssWhitespace(selector[i]) &&
+      /[a-fA-F\d]/.test(selector[i + 1] ?? '')
+    ) {
+      i++;
+    }
+    return i - 1;
+  }
+
+  return i;
 }
 
 class StringWithEscapedBlocks {
