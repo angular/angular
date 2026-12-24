@@ -24,6 +24,9 @@ type TestRequestErrorOptions = {
   headers?: HttpHeaders | {[name: string]: string | string[]};
   status?: number;
   statusText?: string;
+  url?: string;
+  redirected?: boolean;
+  responseType?: ResponseType;
 };
 
 /**
@@ -59,6 +62,12 @@ export class TestRequest {
    * Otherwise, the body is converted to `JSON` by default.
    *
    * Both successful and unsuccessful responses can be delivered via `flush()`.
+   *
+   * Use `redirected` and `responseType` to mock the metadata that the Fetch API exposes on the
+   * response. Both are `undefined` on the response when they are not provided.
+   *
+   * Use `url` to mock the final URL of the response, for example after a redirect. It defaults to the
+   * URL of the request.
    */
   flush(
     body:
@@ -74,12 +83,16 @@ export class TestRequest {
       headers?: HttpHeaders | {[name: string]: string | string[]};
       status?: number;
       statusText?: string;
+      url?: string;
+      redirected?: boolean;
+      responseType?: ResponseType;
     } = {},
   ): void {
     if (this.cancelled) {
       throw new Error(`Cannot flush a cancelled request.`);
     }
-    const url = this.request.urlWithParams;
+    const {redirected, responseType} = opts;
+    const url = opts.url || this.request.urlWithParams;
     const headers =
       opts.headers instanceof HttpHeaders ? opts.headers : new HttpHeaders(opts.headers);
     body = _maybeConvertBody(this.request.responseType, body);
@@ -97,10 +110,30 @@ export class TestRequest {
       throw new Error('statusText is required when setting a custom status.');
     }
     if (status >= 200 && status < 300) {
-      this.observer.next(new HttpResponse<any>({body, headers, status, statusText, url}));
+      this.observer.next(
+        new HttpResponse<any>({
+          body,
+          headers,
+          status,
+          statusText,
+          url,
+          redirected,
+          responseType,
+        }),
+      );
       this.observer.complete();
     } else {
-      this.observer.error(new HttpErrorResponse({error: body, headers, status, statusText, url}));
+      this.observer.error(
+        new HttpErrorResponse({
+          error: body,
+          headers,
+          status,
+          statusText,
+          url,
+          redirected,
+          responseType,
+        }),
+      );
     }
   }
 
@@ -125,7 +158,9 @@ export class TestRequest {
         headers,
         status: opts.status || 0,
         statusText: opts.statusText || '',
-        url: this.request.urlWithParams,
+        url: opts.url || this.request.urlWithParams,
+        redirected: opts.redirected,
+        responseType: opts.responseType,
       }),
     );
   }
