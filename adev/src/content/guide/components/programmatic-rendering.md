@@ -325,7 +325,7 @@ import {
   twoWayBinding,
   inject,
 } from '@angular/core';
-import {FocusTrap} from '@angular/cdk/a11y';
+import {CdkTrapFocus} from '@angular/cdk/a11y';
 import {ThemeDirective} from '../theme.directive';
 
 @Component({
@@ -346,7 +346,7 @@ export class Host {
         }),
       ],
       directives: [
-        FocusTrap,
+        CdkTrapFocus,
         {type: ThemeDirective, bindings: [inputBinding('theme', () => 'warning')]},
       ],
     });
@@ -354,7 +354,7 @@ export class Host {
 }
 ```
 
-In the example above, the dynamic **AppWarning** is created with its `canClose` input bound to a reactive signal, a two-way binding on its `isExpanded` state, and an output listener for `close`. The `FocusTrap` and `ThemeDirective` are attached to the host element via `directives`.
+In the example above, the dynamic **AppWarning** is created with its `canClose` input bound to a reactive signal, a two-way binding on its `isExpanded` state, and an output listener for `close`. The `CdkTrapFocus` and `ThemeDirective` are attached to the host element via `directives`.
 
 ### Popup attached to `document.body` with `createComponent` + `hostElement`
 
