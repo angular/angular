@@ -1321,10 +1321,13 @@ import {Component, Input, input} from '@angular/core';
     <input (ngModelChange)="inputC = $event" />
     <input (ngModelChange)="inputD.prop = $event + inputF()" />
     <input (ngModelChange)="inputG ??= $event" />
+    <button (click)="inputI++; --inputJ.count"></button>
+    <span>{{ -inputK() }}</span>
   `,
   host: {
     '(click)': 'inputE = true',
     '(focus)': 'inputH += 1',
+    '(blur)': 'inputL--',
   },
 })
 class TwoWayBinding {
@@ -1350,6 +1353,16 @@ class TwoWayBinding {
   // TODO: Skipped for migration because:
   //  Your application code writes to the input. This prevents migration.
   @Input() inputH = 0;
+  // TODO: Skipped for migration because:
+  //  Your application code writes to the input. This prevents migration.
+  @Input() inputI = 0;
+  // TODO: Skipped for migration because:
+  //  Your application code writes to the input. This prevents migration.
+  @Input() inputJ = {count: 0};
+  readonly inputK = input(0);
+  // TODO: Skipped for migration because:
+  //  Your application code writes to the input. This prevents migration.
+  @Input() inputL = 0;
 }
 @@@@@@ temporary_variables.ts @@@@@@
 
@@ -1564,6 +1577,23 @@ export class TestCmp {
   // TODO: Skipped for migration because:
   //  Your application code writes to the input. This prevents migration.
   @Input() nullishAssignedInMethod: {foo?: string} | undefined;
+  // TODO: Skipped for migration because:
+  //  Your application code writes to the input. This prevents migration.
+  @Input() postfixIncremented = 0;
+  // TODO: Skipped for migration because:
+  //  Your application code writes to the input. This prevents migration.
+  @Input() prefixDecremented = 0;
+  // TODO: Skipped for migration because:
+  //  Your application code writes to the input. This prevents migration.
+  @Input() nonNullIncremented: number | undefined = 0;
+  readonly onlyNegated = input(0);
+
+  testIncrementAndDecrement() {
+    this.postfixIncremented++;
+    --this.prefixDecremented;
+    this.nonNullIncremented!++;
+    return -this.onlyNegated();
+  }
 
   testNullishAssignment() {
     this.nullishAssigned ??= true;

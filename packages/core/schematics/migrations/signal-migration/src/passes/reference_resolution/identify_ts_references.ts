@@ -12,8 +12,7 @@ import {lookupPropertyAccess} from '../../../../../utils/tsurge/helpers/ast/look
 import {DebugElementComponentInstance} from '../../pattern_advisors/debug_element_component_instance';
 import {resolveBindingElement} from '../../utils/binding_elements';
 import {traverseAccess} from '../../utils/traverse_access';
-import {unwrapParent} from '../../utils/unwrap_parent';
-import {isWriteBinaryOperator} from '../../utils/write_operators';
+import {isWrittenTo} from '../../utils/write_operators';
 import {ReferenceResult} from './reference_result';
 import {ClassFieldDescriptor, KnownFields} from './known_fields';
 import {ReferenceKind} from './reference_kinds';
@@ -105,20 +104,13 @@ export function identifyPotentialTypeScriptReference<D extends ClassFieldDescrip
     return;
   }
 
-  const access = unwrapParent(traverseAccess(node));
-  const accessParent = access.parent;
-  const isWriteReference =
-    ts.isBinaryExpression(accessParent) &&
-    accessParent.left === access &&
-    isWriteBinaryOperator(accessParent.operatorToken.kind);
-
   // track accesses from source files to known fields.
   result.references.push({
     kind: ReferenceKind.TsReference,
     from: {
       node,
       file: projectFile(node.getSourceFile(), programInfo),
-      isWrite: isWriteReference,
+      isWrite: isWrittenTo(traverseAccess(node)),
       isPartOfElementBinding: ts.isBindingElement(node.parent),
     },
     target: targetInput,

@@ -318,6 +318,33 @@ describe('signal queries migration', () => {
     expect(actual).toContain(`@ViewChild('labelRef') label?: ElementRef;`);
   });
 
+  it('should not migrate if a query is incremented or decremented', async () => {
+    const {fs} = await runTsurgeMigration(new SignalQueriesMigration(), [
+      {
+        name: absoluteFrom('/app.component.ts'),
+        isProgramRootFile: true,
+        contents: `
+          import {ViewChild, Component} from '@angular/core';
+
+          @Component({template: '<button (click)="inTemplate--"></button>'})
+          class MyComp {
+            @ViewChild('a', {read: Number}) inClass!: number;
+            @ViewChild('b', {read: Number}) inTemplate!: number;
+
+            click() {
+              this.inClass++;
+            }
+          }
+        `,
+      },
+    ]);
+
+    const actual = fs.readFile(absoluteFrom('/app.component.ts'));
+    expect(actual).not.toContain(`viewChild`);
+    expect(actual).toContain(`@ViewChild('a', {read: Number}) inClass!: number;`);
+    expect(actual).toContain(`@ViewChild('b', {read: Number}) inTemplate!: number;`);
+  });
+
   it('should update imports when migrating', async () => {
     const {fs} = await runTsurgeMigration(new SignalQueriesMigration(), [
       {

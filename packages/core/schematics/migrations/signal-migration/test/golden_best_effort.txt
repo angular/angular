@@ -1275,10 +1275,13 @@ import {Component, input} from '@angular/core';
     <input (ngModelChange)="inputC() = $event" />
     <input (ngModelChange)="inputD().prop = $event + inputF()" />
     <input (ngModelChange)="inputG() ??= $event" />
+    <button (click)="inputI()++; --inputJ().count"></button>
+    <span>{{ -inputK() }}</span>
   `,
   host: {
     '(click)': 'inputE() = true',
     '(focus)': 'inputH() += 1',
+    '(blur)': 'inputL()--',
   },
 })
 class TwoWayBinding {
@@ -1290,6 +1293,10 @@ class TwoWayBinding {
   readonly inputF = input('');
   readonly inputG = input<string | null>(null);
   readonly inputH = input(0);
+  readonly inputI = input(0);
+  readonly inputJ = input({ count: 0 });
+  readonly inputK = input(0);
+  readonly inputL = input(0);
 }
 @@@@@@ temporary_variables.ts @@@@@@
 
@@ -1491,6 +1498,17 @@ export class TestCmp {
   readonly nullishAssignedInMethod = input<{
     foo?: string;
 }>();
+  readonly postfixIncremented = input(0);
+  readonly prefixDecremented = input(0);
+  readonly nonNullIncremented = input<number | undefined>(0);
+  readonly onlyNegated = input(0);
+
+  testIncrementAndDecrement() {
+    this.postfixIncremented++;
+    --this.prefixDecremented;
+    this.nonNullIncremented!++;
+    return -this.onlyNegated();
+  }
 
   testNullishAssignment() {
     this.nullishAssigned ??= true;

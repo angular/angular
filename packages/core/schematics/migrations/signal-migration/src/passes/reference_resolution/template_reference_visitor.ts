@@ -35,6 +35,7 @@ import {
   TmplAstSwitchBlockCase,
   TmplAstTemplate,
   tmplAstVisitAll,
+  Unary,
 } from '@angular/compiler';
 import {lookupPropertyAccess} from '../../../../../utils/tsurge/helpers/ast/lookup_property_access';
 import {ClassFieldDescriptor, KnownFields} from './known_fields';
@@ -319,6 +320,16 @@ export class TemplateExpressionReferenceVisitor<
       this.visit(ast.right, context);
     } else {
       super.visitBinary(ast, context);
+    }
+  }
+
+  override visitUnary(ast: Unary, context: AST[]): void {
+    if (Unary.isUpdateOperation(ast.operator)) {
+      this.isInsideAssignment = true;
+      super.visitUnary(ast, context);
+      this.isInsideAssignment = false;
+    } else {
+      super.visitUnary(ast, context);
     }
   }
 

@@ -15,6 +15,35 @@ import ts from 'typescript';
  * Useful for figuring out whether an expression assigns to
  * something or not.
  */
-export function isWriteBinaryOperator(kind: ts.BinaryOperator): boolean {
+function isWriteBinaryOperator(kind: ts.BinaryOperator): boolean {
   return kind >= ts.SyntaxKind.FirstAssignment && kind <= ts.SyntaxKind.LastAssignment;
+}
+
+/**
+ * Whether the given expression is written to by its parent, either through
+ * an assignment (`x = 1`, `x += 1`, etc.) or an update (`x++`, `--x`, etc.).
+ *
+ * Wrappers that preserve the assignment target are skipped, e.g. `x!++` or `(x as any) = 1`.
+ */
+export function isWrittenTo(node: ts.Node): boolean {
+  while (
+    ts.isParenthesizedExpression(node.parent) ||
+    ts.isAsExpression(node.parent) ||
+    ts.isNonNullExpression(node.parent) ||
+    ts.isSatisfiesExpression(node.parent)
+  ) {
+    node = node.parent;
+  }
+
+  const parent = node.parent;
+
+  if (ts.isBinaryExpression(parent)) {
+    return parent.left === node && isWriteBinaryOperator(parent.operatorToken.kind);
+  }
+
+  return (
+    (ts.isPrefixUnaryExpression(parent) || ts.isPostfixUnaryExpression(parent)) &&
+    (parent.operator === ts.SyntaxKind.PlusPlusToken ||
+      parent.operator === ts.SyntaxKind.MinusMinusToken)
+  );
 }
