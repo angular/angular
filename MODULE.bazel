@@ -172,8 +172,8 @@ cldr_xml_data(
     },
 )
 
-bazel_dep(name = "rules_rust", version = "0.75.0")
-bazel_dep(name = "rules_rust_wasm_bindgen", version = "0.75.0")
+bazel_dep(name = "rules_rust", version = "0.76.2")
+bazel_dep(name = "rules_rust_wasm_bindgen", version = "0.76.2")
 
 rust = use_extension("@rules_rust//rust:extensions.bzl", "rust")
 rust.toolchain(
