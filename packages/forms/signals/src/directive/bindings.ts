@@ -6,6 +6,8 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
+import type {Signal} from '@angular/core';
+import type {ValidationError} from '../api/rules';
 import type {ReadonlyFieldState} from '../api/types';
 
 /**
@@ -58,7 +60,11 @@ const CONTROL_BINDING_TO_FIELD_STATE_KEY = /* @__PURE__ */ (() => {
 export function readFieldStateBindingValue(
   fieldState: ReadonlyFieldState<unknown>,
   key: ControlBindingKey,
+  bindingErrors: Signal<readonly ValidationError.WithFieldTree[]>,
 ): unknown {
+  if (key === FIELD_STATE_KEY_TO_CONTROL_BINDING.errors) {
+    return bindingErrors();
+  }
   const property = CONTROL_BINDING_TO_FIELD_STATE_KEY[key];
   return fieldState[property]?.();
 }

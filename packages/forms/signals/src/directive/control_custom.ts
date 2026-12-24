@@ -37,12 +37,7 @@ export function customControlCreate(
 
     // Bind remaining field state properties.
     for (const name of CONTROL_BINDING_NAMES) {
-      let value: unknown;
-      if (name === 'errors') {
-        value = parent.errors();
-      } else {
-        value = readFieldStateBindingValue(state, name);
-      }
+      const value = readFieldStateBindingValue(state, name, parent.errors);
       if (bindingUpdated(bindings, name, value)) {
         host.setInputOnDirectives(name, value);
 

@@ -59,6 +59,8 @@ import {
   transformedValue,
 } from '@angular/forms/signals';
 import {act, actAsync} from '@angular/private/testing';
+import {InputValidityMonitor} from '../../src/directive/input_validity_monitor';
+import {TestInputValidityMonitor} from './test_input_validity_monitor';
 
 describe('ControlValueAccessor', () => {
   @Component({
@@ -955,6 +957,164 @@ describe('ControlValueAccessor', () => {
 
         act(() => fixture.componentInstance.required.set(true));
         expect(dir.errors()).toEqual([requiredError({fieldTree: fixture.componentInstance.f})]);
+      });
+
+      it('should isolate native input parse errors from a sibling CVA control and its NgControl', async () => {
+        TestBed.configureTestingModule({
+          providers: [
+            TestInputValidityMonitor,
+            {provide: InputValidityMonitor, useExisting: TestInputValidityMonitor},
+          ],
+        });
+        const validityMonitor = TestBed.inject(TestInputValidityMonitor);
+
+        @Component({
+          selector: 'cva-with-errors',
+          template: '',
+          changeDetection: ChangeDetectionStrategy.OnPush,
+        })
+        class CvaWithErrors implements ControlValueAccessor {
+          readonly ngControl = inject(NgControl);
+          readonly errors = input<readonly WithOptionalFieldTree<ValidationError>[]>([]);
+
+          constructor() {
+            this.ngControl.valueAccessor = this;
+          }
+
+          writeValue(): void {}
+          registerOnChange(): void {}
+          registerOnTouched(): void {}
+        }
+
+        @Component({
+          imports: [FormField, CvaWithErrors],
+          template: `
+            <input type="number" [formField]="f" />
+            <cva-with-errors [formField]="f" />
+          `,
+          changeDetection: ChangeDetectionStrategy.OnPush,
+        })
+        class TestCmp {
+          readonly f = form(signal<number | null>(20), (p) => {
+            min(p, 10);
+          });
+          readonly cva = viewChild.required(CvaWithErrors);
+        }
+
+        const fixture = TestBed.createComponent(TestCmp);
+        await fixture.whenStable();
+
+        const inputEl = fixture.nativeElement.querySelector('input') as HTMLInputElement;
+        const cva = fixture.componentInstance.cva();
+        const field = fixture.componentInstance.f;
+
+        expect(field().errors()).toEqual([]);
+        expect(cva.errors()).toEqual([]);
+        expect(cva.ngControl.errors).toBeNull();
+
+        // Trigger a parse error on the native number input.
+        validityMonitor.setInputState(inputEl, '', true);
+        await fixture.whenStable();
+
+        expect(field().invalid()).toBe(true);
+        expect(field().errors()).toEqual([jasmine.objectContaining({kind: 'parse'})]);
+        expect(cva.errors()).toEqual([]);
+        expect(cva.ngControl.errors).toBeNull();
+        expect(cva.ngControl.invalid).toBe(true);
+
+        // Clear the parse error and trigger a field-level min error instead.
+        validityMonitor.setInputState(inputEl, '5', false);
+        await fixture.whenStable();
+
+        expect(field().errors()).toEqual([jasmine.objectContaining({kind: 'min'})]);
+        expect(cva.errors()).toEqual([jasmine.objectContaining({kind: 'min'})]);
+        expect(cva.ngControl.errors).toEqual({min: jasmine.objectContaining({kind: 'min'})});
+      });
+
+      it('should isolate NG_VALIDATORS errors to the originating CVA and its NgControl', async () => {
+        const legacyErrors = signal<ValidationErrors | null>(null);
+
+        @Component({
+          selector: 'validating-cva',
+          template: '',
+          changeDetection: ChangeDetectionStrategy.OnPush,
+          providers: [
+            {provide: NG_VALIDATORS, useExisting: forwardRef(() => ValidatingCva), multi: true},
+          ],
+        })
+        class ValidatingCva implements ControlValueAccessor, Validator {
+          readonly ngControl = inject(NgControl);
+          readonly errors = input<readonly WithOptionalFieldTree<ValidationError>[]>([]);
+
+          constructor() {
+            this.ngControl.valueAccessor = this;
+          }
+
+          writeValue(): void {}
+          registerOnChange(): void {}
+          registerOnTouched(): void {}
+
+          validate(): ValidationErrors | null {
+            return legacyErrors();
+          }
+        }
+
+        @Component({
+          selector: 'sibling-cva',
+          template: '',
+          changeDetection: ChangeDetectionStrategy.OnPush,
+        })
+        class SiblingCva implements ControlValueAccessor {
+          readonly ngControl = inject(NgControl);
+          readonly errors = input<readonly WithOptionalFieldTree<ValidationError>[]>([]);
+
+          constructor() {
+            this.ngControl.valueAccessor = this;
+          }
+
+          writeValue(): void {}
+          registerOnChange(): void {}
+          registerOnTouched(): void {}
+        }
+
+        @Component({
+          imports: [FormField, ValidatingCva, SiblingCva],
+          template: `
+            <validating-cva [formField]="f" />
+            <sibling-cva [formField]="f" />
+          `,
+          changeDetection: ChangeDetectionStrategy.OnPush,
+        })
+        class TestCmp {
+          readonly f = form(signal('test'));
+          readonly validatingCva = viewChild.required(ValidatingCva);
+          readonly siblingCva = viewChild.required(SiblingCva);
+        }
+
+        const fixture = TestBed.createComponent(TestCmp);
+        await fixture.whenStable();
+
+        const {f, validatingCva, siblingCva} = fixture.componentInstance;
+
+        expect(f().errors()).toEqual([]);
+        expect(validatingCva().errors()).toEqual([]);
+        expect(siblingCva().errors()).toEqual([]);
+        expect(validatingCva().ngControl.errors).toBeNull();
+        expect(siblingCva().ngControl.errors).toBeNull();
+
+        legacyErrors.set({legacyParse: true});
+        await fixture.whenStable();
+
+        expect(f().invalid()).toBe(true);
+        expect(f().errors()).toEqual([jasmine.objectContaining({kind: 'legacyParse'})]);
+        expect(validatingCva().errors()).toEqual([jasmine.objectContaining({kind: 'legacyParse'})]);
+        expect(validatingCva().ngControl.errors).toEqual({
+          legacyParse: jasmine.objectContaining({kind: 'legacyParse', context: true}),
+        });
+        expect(validatingCva().ngControl.invalid).toBe(true);
+        expect(siblingCva().errors()).toEqual([]);
+        expect(siblingCva().ngControl.errors).toBeNull();
+        expect(siblingCva().ngControl.invalid).toBe(true);
       });
     });
 
