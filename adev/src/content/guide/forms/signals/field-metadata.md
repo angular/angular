@@ -181,7 +181,6 @@ To combine contributions, pass a reducer to `createMetadataKey()`. A reducer des
 
 ```ts
 import {createMetadataKey, MetadataReducer, form, metadata} from '@angular/forms/signals';
-import {model} from '@angular/core';
 
 const HELP = createMetadataKey<string, string[]>(MetadataReducer.list());
 
