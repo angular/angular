@@ -381,6 +381,27 @@ runInEachFileSystem(() => {
       expect(evaluate(`declare const x: true;`, `x`)).toEqual(true);
     });
 
+    it('resolves literal types of implicitly declared variables in declaration files', () => {
+      const value = evaluate(`import {template} from './decl';`, 'template', [
+        {name: _('/decl.d.ts'), contents: `export const template: '<div></div>';`},
+      ]);
+      expect(value).toBe('<div></div>');
+    });
+
+    it('retains a reference to an ambient module variable with a non-literal type', () => {
+      const value = evaluate(`import html from './app.html';`, 'html', [
+        {
+          name: _('/types.ts'),
+          contents: `declare module '*.html' { const content: string; export default content; }`,
+        },
+      ]);
+      expect(value instanceof Reference).toBe(true);
+    });
+
+    it('keeps uninitialized local variables undefined even with a literal type', () => {
+      expect(evaluate(`let x: 'foo';`, 'x')).toBeUndefined();
+    });
+
     it('supports declarations of tuples', () => {
       expect(evaluate(`declare const x: ['foo', 42, null, true];`, `x`)).toEqual([
         'foo',

@@ -890,18 +890,19 @@ function literal(
 }
 
 function isVariableDeclarationDeclared(node: ts.VariableDeclaration): boolean {
-  if (node.parent === undefined || !ts.isVariableDeclarationList(node.parent)) {
+  // Variables in declaration files and ambient modules can omit their own `declare` modifier.
+  const ambientContext = ts.findAncestor(node, (ancestor) => {
+    if (ts.isSourceFile(ancestor)) {
+      return ancestor.isDeclarationFile;
+    }
+    if (ts.isVariableStatement(ancestor) || ts.isModuleDeclaration(ancestor)) {
+      return (
+        ts.getModifiers(ancestor)?.some((mod) => mod.kind === ts.SyntaxKind.DeclareKeyword) ?? false
+      );
+    }
     return false;
-  }
-  const declList = node.parent;
-  if (declList.parent === undefined || !ts.isVariableStatement(declList.parent)) {
-    return false;
-  }
-  const varStmt = declList.parent;
-  const modifiers = ts.getModifiers(varStmt);
-  return (
-    modifiers !== undefined && modifiers.some((mod) => mod.kind === ts.SyntaxKind.DeclareKeyword)
-  );
+  });
+  return ambientContext !== undefined;
 }
 
 const EMPTY = {};
