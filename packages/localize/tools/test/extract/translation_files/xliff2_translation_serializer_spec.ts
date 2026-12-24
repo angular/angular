@@ -423,6 +423,45 @@ runInEachFileSystem(() => {
             );
           });
 
+          it('should render close tag placeholders for repeated elements whose name ends in a number', () => {
+            const serializer = new Xliff2TranslationSerializer(
+              'xx',
+              absoluteFrom('/project'),
+              useLegacyIds,
+              options,
+            );
+            const output = serializer.serialize([
+              mockMessage(
+                '12',
+                ['a', 'b', 'c', 'd', 'e'],
+                [
+                  'START_TAG_APP_STEP_1',
+                  'CLOSE_TAG_APP_STEP_1',
+                  'START_TAG_APP_STEP_1_1',
+                  'CLOSE_TAG_APP_STEP_1',
+                ],
+                {},
+              ),
+              mockMessage(
+                '13',
+                ['a', 'b', 'c', 'd', 'e'],
+                [
+                  'START_TAG_APP_STEP_1',
+                  'START_TAG_APP_STEP_1_1',
+                  'CLOSE_TAG_APP_STEP_1',
+                  'CLOSE_TAG_APP_STEP_1',
+                ],
+                {},
+              ),
+            ]);
+            expect(output).toContain(
+              '<source>a<pc id="0" equivStart="START_TAG_APP_STEP_1" equivEnd="CLOSE_TAG_APP_STEP_1" type="other">b</pc>c<pc id="1" equivStart="START_TAG_APP_STEP_1_1" equivEnd="CLOSE_TAG_APP_STEP_1" type="other">d</pc>e</source>',
+            );
+            expect(output).toContain(
+              '<source>a<pc id="0" equivStart="START_TAG_APP_STEP_1" equivEnd="CLOSE_TAG_APP_STEP_1" type="other">b<pc id="1" equivStart="START_TAG_APP_STEP_1_1" equivEnd="CLOSE_TAG_APP_STEP_1" type="other">c</pc>d</pc>e</source>',
+            );
+          });
+
           it('should render custom placeholders that are named like one half of a tag', () => {
             const serializer = new Xliff2TranslationSerializer(
               'xx',

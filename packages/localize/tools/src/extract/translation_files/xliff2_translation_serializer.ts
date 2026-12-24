@@ -223,7 +223,8 @@ interface Placeholder {
  *
  * Their names can end in different numbers. For example, both `START_LINK` and `START_LINK_1` are
  * closed by `CLOSE_LINK`, but the `START_TAG_STEP_1` of a `<step-1>` element is closed by
- * `CLOSE_TAG_STEP_1`.
+ * `CLOSE_TAG_STEP_1`, and so is the `START_TAG_STEP_1_1` of another `<step-1>`. The numbers can be
+ * ignored, because elements are always nested properly.
  *
  * Placeholders can also be named by the author of the message, so these prefixes do not guarantee
  * that there is another half. For example, `START_DATE` in
@@ -251,9 +252,9 @@ function pairPlaceholders(names: string[]): Placeholder[] {
   return placeholders;
 }
 
-/** Strip the `START_` or `CLOSE_` prefix and any numeric suffix from the `placeholder` name. */
+/** Strip the `START_` or `CLOSE_` prefix and any numeric suffixes from the `placeholder` name. */
 function getTagForPlaceholder(placeholder: string): string {
-  return placeholder.replace(/^(START_|CLOSE_)/, '').replace(/_\d+$/, '');
+  return placeholder.replace(/^(START_|CLOSE_)/, '').replace(/(_\d+)+$/, '');
 }
 
 /**
