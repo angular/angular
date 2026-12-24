@@ -320,7 +320,7 @@ To respond to this event, take the following steps.
 
 <docs-workflow>
 
-<docs-step title="Listen to ngOnSubmit">
+<docs-step title="Listen to ngSubmit">
 Bind the form's [`ngSubmit`](api/forms/NgForm#ngSubmit) event property to the actor-form component's `onSubmit()` method.
 
 <docs-code header="actor-form.component.html (ngSubmit)" path="adev/src/content/examples/forms/src/app/actor-form/actor-form.component.html" region="ngSubmit"/>
