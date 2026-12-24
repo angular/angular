@@ -58,6 +58,11 @@
       "matchPackageNames": ["@types/jasmine", "jasmine", "jasmine-core"],
       "matchUpdateTypes": ["major"],
       "enabled": false
+    },
+    {
+      "matchDepTypes": ["overrides"],
+      "matchPackageNames": ["lru-cache"],
+      "enabled": false
     }
   ]
 }
