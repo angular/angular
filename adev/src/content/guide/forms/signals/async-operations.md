@@ -141,7 +141,7 @@ request: ({value}) => ({
   url: '/api/validate',
   method: 'POST',
   body: {username: value()},
-}) // prettier-ignore
+}); // prettier-ignore
 ```
 
 ### Success and error handlers
@@ -156,7 +156,7 @@ onSuccess: (response: { valid: boolean; message?: string }) => {
     kind: 'invalid',
     message: response.message || 'Validation failed',
   };
-} // prettier-ignore
+}; // prettier-ignore
 ```
 
 Return multiple errors when needed:
@@ -177,7 +177,7 @@ onSuccess: (response: { usernameTaken: boolean; profanity: boolean }) => {
     });
   }
   return errors.length > 0 ? errors : undefined;
-} // prettier-ignore
+}; // prettier-ignore
 ```
 
 The type for `onSuccess` can be specified either directly in the parameter, or with the `parse` property of `validateHttp`'s `options`.
@@ -206,7 +206,7 @@ onError: (error) => {
     kind: 'serverError',
     message: 'Could not verify. Please try again later.',
   };
-} // prettier-ignore
+}; // prettier-ignore
 ```
 
 ### HTTP options
@@ -636,7 +636,6 @@ Async validation only runs after synchronous validation passes. This prevents un
 
 ```ts
 import {form, required, minLength, validateHttp} from '@angular/forms/signals';
-import {model} from '@angular/core';
 
 form(model, (schemaPath) => {
   // 1. These synchronous validation rules run first
@@ -675,7 +674,6 @@ Always validate format before making async requests. This catches errors instant
 
 ```ts
 import {form, required, email, validateHttp} from '@angular/forms/signals';
-import {model} from '@angular/core';
 
 form(model, (schemaPath) => {
   // Validate format first
