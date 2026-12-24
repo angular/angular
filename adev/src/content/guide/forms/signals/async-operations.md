@@ -141,7 +141,7 @@ request: ({value}) => ({
   url: '/api/validate',
   method: 'POST',
   body: {username: value()},
-}) // prettier-ignore
+}); // prettier-ignore
 ```
 
 ### Success and error handlers
@@ -156,7 +156,7 @@ onSuccess: (response: { valid: boolean; message?: string }) => {
     kind: 'invalid',
     message: response.message || 'Validation failed',
   };
-} // prettier-ignore
+}; // prettier-ignore
 ```
 
 Return multiple errors when needed:
@@ -177,7 +177,7 @@ onSuccess: (response: { usernameTaken: boolean; profanity: boolean }) => {
     });
   }
   return errors.length > 0 ? errors : undefined;
-} // prettier-ignore
+}; // prettier-ignore
 ```
 
 The type for `onSuccess` can be specified either directly in the parameter, or with the `parse` property of `validateHttp`'s `options`.
@@ -206,7 +206,7 @@ onError: (error) => {
     kind: 'serverError',
     message: 'Could not verify. Please try again later.',
   };
-} // prettier-ignore
+}; // prettier-ignore
 ```
 
 ### HTTP options
