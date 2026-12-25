@@ -6,7 +6,7 @@ Angular — Deliver web apps with confidence 🚀
 
 - [What is Angular](https://angular.dev/overview)
 - [Installation guide](https://angular.dev/installation)
-- [Style Guide](https://next.angular.dev/style-guide)
+- [Style Guide](https://angular.dev/style-guide)
 
 ## Components
 
@@ -117,7 +117,7 @@ Angular — Deliver web apps with confidence 🚀
 ## Animations
 - [Animations your content](https://angular.dev/guide/animations/css)
 - [Route transition animation](https://angular.dev/guide/routing/route-transition-animations)
-- [Migrating to native CSS animations](https://next.angular.dev/guide/animations/migration)
+- [Migrating to native CSS animations](https://angular.dev/guide/animations/migration)
 
 ## APIs
 - [API reference](https://angular.dev/api)
