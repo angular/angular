@@ -77,6 +77,15 @@ function processLexicalScope(
             break;
         }
         break;
+      case ir.OpKind.DestructureVariable:
+        for (const leaf of ir.getDestructuringLeaves(op.pattern)) {
+          if (localDefinitions.has(leaf.variable.identifier)) {
+            continue;
+          }
+          localDefinitions.set(leaf.variable.identifier, leaf.varXref);
+          scope.set(leaf.variable.identifier, leaf.varXref);
+        }
+        break;
       case ir.OpKind.Animation:
       case ir.OpKind.AnimationListener:
       case ir.OpKind.Listener:

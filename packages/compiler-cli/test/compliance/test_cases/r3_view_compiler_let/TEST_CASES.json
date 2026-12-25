@@ -333,6 +333,96 @@
           "failureMessage": "Incorrect template"
         }
       ]
+    },
+    {
+      "description": "should support object destructuring in @let",
+      "inputFiles": ["let_destructuring_object.ts"],
+      "expectations": [
+        {
+          "files": [
+            {
+              "expected": "let_destructuring_object_template.js",
+              "generated": "let_destructuring_object.js"
+            }
+          ],
+          "failureMessage": "Incorrect template"
+        }
+      ]
+    },
+    {
+      "description": "should support array and nested destructuring in @let",
+      "inputFiles": ["let_destructuring_array.ts"],
+      "expectations": [
+        {
+          "files": [
+            {
+              "expected": "let_destructuring_array_template.js",
+              "generated": "let_destructuring_array.js"
+            }
+          ],
+          "failureMessage": "Incorrect template"
+        }
+      ]
+    },
+    {
+      "description": "should store only destructured @let bindings used in child views or listeners",
+      "inputFiles": ["let_destructuring_child_view.ts"],
+      "expectations": [
+        {
+          "files": [
+            {
+              "expected": "let_destructuring_child_view_template.js",
+              "generated": "let_destructuring_child_view.js"
+            }
+          ],
+          "failureMessage": "Incorrect template"
+        }
+      ]
+    },
+    {
+      "description": "should handle pipes in destructured @let declarations",
+      "inputFiles": ["let_destructuring_with_pipe.ts"],
+      "expectations": [
+        {
+          "files": [
+            {
+              "expected": "let_destructuring_with_pipe_template.js",
+              "generated": "let_destructuring_with_pipe.js"
+            }
+          ],
+          "failureMessage": "Incorrect template"
+        }
+      ]
+    },
+    {
+      "description": "should support empty destructuring patterns in @let",
+      "inputFiles": ["let_destructuring_empty.ts"],
+      "expectations": [
+        {
+          "files": [
+            {
+              "expected": "let_destructuring_empty_template.js",
+              "generated": "let_destructuring_empty.js"
+            }
+          ],
+          "failureMessage": "Incorrect template"
+        }
+      ]
+    },
+    {
+      "description": "should handle invalid forward references to destructured @let bindings",
+      "inputFiles": ["let_destructuring_invalid_forward_ref.ts"],
+      "expectations": [
+        {
+          "files": [
+            {
+              "expected": "let_destructuring_invalid_forward_ref_template.js",
+              "generated": "let_destructuring_invalid_forward_ref.js"
+            }
+          ],
+          "failureMessage": "Incorrect template"
+        }
+      ]
     }
   ]
 }

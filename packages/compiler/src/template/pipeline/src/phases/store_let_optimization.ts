@@ -6,6 +6,7 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
+import * as o from '../../../../output/output_ast';
 import * as ir from '../../ir';
 import {CompilationJob} from '../compilation';
 
@@ -14,7 +15,9 @@ import {CompilationJob} from '../compilation';
  */
 export function optimizeStoreLet(job: CompilationJob): void {
   const letUsedExternally = new Set<ir.XrefId>();
+  const keepDeclareLet = new Set<ir.XrefId>();
   const declareLetOps = new Map<ir.XrefId, ir.DeclareLetOp>();
+  const destructuredLetTargets = new Set<ir.XrefId>();
 
   // Since `@let` declarations can be referenced in child views, both in
   // the creation block (via listeners) and in the update block, we have
@@ -24,29 +27,52 @@ export function optimizeStoreLet(job: CompilationJob): void {
       // Take advantage that we're already looking through all the ops and track some more info.
       if (op.kind === ir.OpKind.DeclareLet) {
         declareLetOps.set(op.xref, op);
+      } else if (op.kind === ir.OpKind.DestructureVariable) {
+        // Keep the anchor `declareLet` if the initializer uses pipes, because pipes can use DI
+        // which requires the TNode created by `declareLet`.
+        if (hasPipe(op.initializer)) {
+          keepDeclareLet.add(op.target);
+        }
+        for (const leaf of ir.getDestructuringLeaves(op.pattern)) {
+          destructuredLetTargets.add(leaf.target);
+        }
       }
 
       ir.visitExpressionsInOp(op, (expr) => {
         if (expr instanceof ir.ContextLetReferenceExpr) {
           letUsedExternally.add(expr.target);
+          keepDeclareLet.add(expr.target);
+        } else if (expr instanceof ir.StoreLetExpr && hasPipe(expr)) {
+          keepDeclareLet.add(expr.target);
         }
       });
     }
   }
 
+  for (const [xref, declareOp] of declareLetOps) {
+    if (!keepDeclareLet.has(xref)) {
+      ir.OpList.remove<ir.CreateOp>(declareOp);
+    }
+  }
+
   for (const unit of job.units) {
     for (const op of unit.update) {
+      if (
+        op.kind === ir.OpKind.Statement &&
+        op.statement instanceof o.ExpressionStatement &&
+        op.statement.expr instanceof ir.StoreLetExpr &&
+        destructuredLetTargets.has(op.statement.expr.target) &&
+        !letUsedExternally.has(op.statement.expr.target)
+      ) {
+        ir.OpList.remove<ir.UpdateOp>(op);
+        continue;
+      }
+
       ir.transformExpressionsInOp(
         op,
         (expr) => {
           // If a @let isn't used in other views, we don't have to store its value.
           if (expr instanceof ir.StoreLetExpr && !letUsedExternally.has(expr.target)) {
-            // Furthermore, if the @let isn't using pipes, we can also drop its declareLet op.
-            // We need to keep the declareLet if there are pipes, because they can use DI which
-            // requires the TNode created by declareLet.
-            if (!hasPipe(expr)) {
-              ir.OpList.remove<ir.CreateOp>(declareLetOps.get(expr.target)!);
-            }
             return expr.value;
           }
           return expr;
@@ -57,8 +83,8 @@ export function optimizeStoreLet(job: CompilationJob): void {
   }
 }
 
-/** Determines if a `storeLet` expression contains a pipe. */
-function hasPipe(root: ir.StoreLetExpr): boolean {
+/** Determines if an expression contains a pipe. */
+function hasPipe(root: o.Expression): boolean {
   let result = false;
 
   ir.transformExpressionsInExpression(

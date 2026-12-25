@@ -1278,17 +1278,87 @@ function getComputedForLoopVariableExpression(
 }
 
 function ingestLetDeclaration(unit: ViewCompilationUnit, node: t.LetDeclaration) {
-  const target = unit.job.allocateXrefId();
+  if (node.name instanceof t.LetIdentifierBinding) {
+    const target = unit.job.allocateXrefId();
 
-  unit.create.push(ir.createDeclareLetOp(target, node.name, node.sourceSpan));
+    unit.create.push(ir.createDeclareLetOp(target, node.name.name, node.sourceSpan));
+    unit.update.push(
+      ir.createStoreLetOp(
+        target,
+        node.name.name,
+        convertAst(node.value, unit.job, node.valueSpan),
+        node.sourceSpan,
+      ),
+    );
+    return;
+  }
+
+  let firstTarget: ir.XrefId | null = null;
+  const convertPattern = (pattern: t.LetBindingPattern): ir.LetDestructuringPattern => {
+    if (pattern instanceof t.LetIdentifierBinding) {
+      const target = unit.job.allocateXrefId();
+      if (firstTarget === null) {
+        firstTarget = target;
+      }
+      unit.create.push(ir.createDeclareLetOp(target, pattern.name, node.sourceSpan));
+      return {
+        kind: 'identifier',
+        leaf: {
+          target,
+          varXref: unit.job.allocateXrefId(),
+          variable: {
+            kind: ir.SemanticVariableKind.Identifier,
+            name: null,
+            identifier: pattern.name,
+            local: true,
+          },
+        },
+      };
+    }
+
+    if (pattern instanceof t.LetObjectBindingPattern) {
+      return {
+        kind: 'object',
+        properties: pattern.properties.map((prop) => ({
+          propertyName: prop.propertyName,
+          quoted: prop.quoted,
+          binding: convertPattern(prop.binding),
+        })),
+      };
+    }
+
+    return {
+      kind: 'array',
+      elements: pattern.elements.map((el) => (el === null ? null : convertPattern(el))),
+    };
+  };
+
+  const irPattern = convertPattern(node.name);
+  if (firstTarget === null) {
+    // Empty destructuring pattern (e.g. `@let {} = expr;`): still allocate an anchor slot in case
+    // `expr` contains a pipe; `optimizeStoreLet` drops it if no pipe is present.
+    firstTarget = unit.job.allocateXrefId();
+    unit.create.push(ir.createDeclareLetOp(firstTarget, '', node.sourceSpan));
+  }
+
   unit.update.push(
-    ir.createStoreLetOp(
-      target,
-      node.name,
+    ir.createDestructureVariableOp(
+      firstTarget,
+      irPattern,
       convertAst(node.value, unit.job, node.valueSpan),
       node.sourceSpan,
     ),
   );
+
+  for (const leaf of ir.getDestructuringLeaves(irPattern)) {
+    unit.update.push(
+      ir.createStatementOp<ir.UpdateOp>(
+        new o.ExpressionStatement(
+          new ir.StoreLetExpr(leaf.target, new ir.ReadVariableExpr(leaf.varXref), node.sourceSpan),
+        ),
+      ),
+    );
+  }
 }
 
 /**

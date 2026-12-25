@@ -258,6 +258,11 @@ export enum OpKind {
   StoreLet,
 
   /**
+   * An update-time operation that declares multiple local variables via destructuring.
+   */
+  DestructureVariable,
+
+  /**
    * The start of an i18n block.
    */
   I18nStart,
