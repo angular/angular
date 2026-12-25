@@ -39,6 +39,12 @@ import {
   noopImageLoader,
 } from './image_loaders/image_loader';
 import {LCPImageObserver} from './lcp_image_observer';
+import {
+  PictureGroup,
+  PictureImageHost,
+  PictureRegistry,
+  selectPicturePreloadCandidates,
+} from './picture_registry';
 import {PreconnectLinkChecker} from './preconnect_link_checker';
 import {PreloadLinkCreator} from './preload-link-creator';
 import {
@@ -238,10 +244,14 @@ export class NgOptimizedImage implements OnInit, OnChanges {
   private imgElement: HTMLImageElement = inject(ElementRef).nativeElement;
   private injector = inject(Injector);
   private destroyRef = inject(DestroyRef);
+  private pictureRegistry = inject(PictureRegistry);
 
   // An LCP image observer should be injected only in development mode.
   // Do not assign it to `null` to avoid having a redundant property in the production bundle.
   private lcpObserver?: LCPImageObserver;
+  private pictureGroup?: PictureGroup;
+  private pictureHost?: PictureImageHost;
+  private autoSizesTeardownRegistered = false;
 
   /**
    * Calculate the rewritten `src` once and store it.
@@ -377,6 +387,20 @@ export class NgOptimizedImage implements OnInit, OnChanges {
   ngOnInit(): void {
     performanceMarkFeature('NgOptimizedImage');
 
+    const parent = this.imgElement.parentNode;
+    if (parent != null && parent.nodeName.toUpperCase() === 'PICTURE') {
+      const group = this.pictureRegistry.getOrCreate(parent);
+      const host = this.createPictureImageHost();
+      this.pictureGroup = group;
+      this.pictureHost = host;
+      group.image = host;
+      this.destroyRef.onDestroy(() => {
+        if (group.image === host) {
+          group.image = null;
+        }
+      });
+    }
+
     if (ngDevMode) {
       const ngZone = this.injector.get(NgZone);
       assertNonEmptyInputValue(this.ngSrc, 'ngSrc', this.ngSrc, imgDirectiveDetails);
@@ -410,7 +434,13 @@ export class NgOptimizedImage implements OnInit, OnChanges {
         // Only check for distorted images when not in fill mode, where
         // images may be intentionally stretched, cropped or letterboxed.
         ngZone.runOutsideAngular(() =>
-          assertNoImageDistortion(this, this.imgElement, this.renderer, this.destroyRef),
+          assertNoImageDistortion(
+            this,
+            this.imgElement,
+            this.renderer,
+            this.destroyRef,
+            this.pictureGroup,
+          ),
         );
       }
       assertValidLoadingInput(this);
@@ -471,6 +501,14 @@ export class NgOptimizedImage implements OnInit, OnChanges {
     // for analysis of the directive's performance.
     this.setHostAttribute('ng-img', 'true');
 
+    // Initialize sibling `<source ngSrc>` elements before setting `src`/`srcset` on `<img>` so
+    // the browser sees populated `<source>` candidates before starting the `<img>` fetch.
+    if (this.pictureGroup && this.pictureHost) {
+      for (const source of this.pictureGroup.sources) {
+        source.initializeWithImage(this.pictureHost);
+      }
+    }
+
     // The `src` and `srcset` attributes should be set last since other attributes
     // could affect the image's loading behavior.
     const rewrittenSrcset = this.updateSrcAndSrcset();
@@ -493,18 +531,32 @@ export class NgOptimizedImage implements OnInit, OnChanges {
 
     if (typeof ngServerMode !== 'undefined' && ngServerMode && this.priority) {
       const preloadLinkCreator = this.injector.get(PreloadLinkCreator);
-      preloadLinkCreator.createPreloadLinkTag(
-        this.renderer,
-        this.getRewrittenSrc(),
-        rewrittenSrcset,
-        this.sizes,
-        this.imgElement.getAttribute('crossorigin'),
-      );
+      if (this.pictureGroup && this.pictureGroup.sources.size > 0) {
+        const orderedSources = this.pictureGroup.getOrderedSources(this.imgElement.parentNode!);
+        const candidates = selectPicturePreloadCandidates(orderedSources);
+        preloadLinkCreator.createPicturePreloadLinkTags(this.renderer, candidates);
+      } else {
+        preloadLinkCreator.createPreloadLinkTag(
+          this.renderer,
+          this.getRewrittenSrc(),
+          rewrittenSrcset,
+          this.sizes,
+          this.imgElement.getAttribute('crossorigin'),
+        );
+      }
     }
   }
 
   private setAutoSizes(sizes: string): void {
     this.setHostAttribute('sizes', 'auto, ' + sizes);
+    this.registerAutoSizesTeardown();
+  }
+
+  private registerAutoSizesTeardown(): void {
+    if (this.autoSizesTeardownRegistered) {
+      return;
+    }
+    this.autoSizesTeardownRegistered = true;
 
     if (typeof ngServerMode !== 'undefined' && ngServerMode) {
       return;
@@ -522,6 +574,33 @@ export class NgOptimizedImage implements OnInit, OnChanges {
         this.renderer.removeAttribute(this.imgElement, 'loading');
       }
     });
+  }
+
+  private createPictureImageHost(): PictureImageHost {
+    const self = this;
+    return {
+      get priority(): boolean {
+        return self.priority;
+      },
+      get fill(): boolean {
+        return self.fill;
+      },
+      get width(): number | undefined {
+        return self.width;
+      },
+      get height(): number | undefined {
+        return self.height;
+      },
+      get sizes(): string | undefined {
+        return self.sizes;
+      },
+      get crossOrigin(): string | null {
+        return self.imgElement.getAttribute('crossorigin');
+      },
+      getLoadingBehavior: (): string => self.getLoadingBehavior(),
+      getAspectRatio: (): number | null => self.getAspectRatio(),
+      registerAutoSizesTeardown: (): void => self.registerAutoSizesTeardown(),
+    };
   }
 
   /** @docs-private */
@@ -857,6 +936,7 @@ function assertNoImageDistortion(
   img: HTMLImageElement,
   renderer: Renderer2,
   destroyRef: DestroyRef,
+  pictureGroup?: PictureGroup,
 ) {
   const callback = () => {
     removeLoadListenerFn();
@@ -882,8 +962,21 @@ function assertNoImageDistortion(
     const intrinsicHeight = img.naturalHeight;
     const intrinsicAspectRatio = intrinsicWidth / intrinsicHeight;
 
-    const suppliedWidth = dir.width!;
-    const suppliedHeight = dir.height!;
+    let suppliedWidth = dir.width!;
+    let suppliedHeight = dir.height!;
+    if (pictureGroup && img.currentSrc) {
+      for (const source of pictureGroup.sources) {
+        if (
+          source.width !== undefined &&
+          source.height !== undefined &&
+          source.ownsUrl(img.currentSrc, window)
+        ) {
+          suppliedWidth = source.width;
+          suppliedHeight = source.height;
+          break;
+        }
+      }
+    }
     const suppliedAspectRatio = suppliedWidth / suppliedHeight;
 
     // Tolerance is used to account for the impact of subpixel rendering.

@@ -73,11 +73,23 @@ export class LCPImageObserver implements OnDestroy {
 
       // Cast to `any` due to missing `element` on the `LargestContentfulPaint` type of entry.
       // See https://developer.mozilla.org/en-US/docs/Web/API/LargestContentfulPaint
-      const imgSrc = (lcpElement as any).element?.src ?? '';
+      const element = (lcpElement as any).element;
+      const currentSrc: string = element?.currentSrc || (lcpElement as any).url || '';
+      const fallbackSrc: string = element?.src ?? '';
 
       // Exclude `data:` and `blob:` URLs, since they are not supported by the directive.
-      if (imgSrc.startsWith('data:') || imgSrc.startsWith('blob:')) return;
+      if (
+        currentSrc.startsWith('data:') ||
+        currentSrc.startsWith('blob:') ||
+        fallbackSrc.startsWith('data:') ||
+        fallbackSrc.startsWith('blob:')
+      ) {
+        return;
+      }
 
+      // Prefer the resolved candidate URL when registered (e.g. a `<picture><source>` candidate),
+      // falling back to `element.src` for standard `<img>` elements with loader-rewritten `srcset`s.
+      const imgSrc = currentSrc && this.images.has(currentSrc) ? currentSrc : fallbackSrc;
       const img = this.images.get(imgSrc);
       if (!img) return;
       if (!img.priority && !img.alreadyWarnedPriority) {

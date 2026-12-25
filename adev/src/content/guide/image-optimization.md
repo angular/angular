@@ -443,6 +443,69 @@ Note that in the above example, we've invented the 'roundedCorners' property nam
 <img ngSrc="profile.jpg" width="300" height="300" [loaderParams]="{roundedCorners: true}" />
 ```
 
+## Using `NgOptimizedImage` with `<picture>`
+
+Use the `NgOptimizedSource` directive alongside `NgOptimizedImage` to optimize `<source>` elements inside a `<picture>` element for format switching and art direction.
+
+Import both `NgOptimizedImage` and `NgOptimizedSource` from `@angular/common`:
+
+```ts
+import {NgOptimizedImage, NgOptimizedSource} from '@angular/common';
+```
+
+Include both directives in your component's `imports` array:
+
+```ts
+imports: [NgOptimizedImage, NgOptimizedSource],
+```
+
+### Format switching
+
+Place `ngSrc` and `type` on each `<source>` element, and keep layout and loading attributes (`width`, `height`, `fill`, `priority`, `loading`, `decoding`, and `placeholder`) on the fallback `<img>` element:
+
+```angular-html
+<picture>
+  <source ngSrc="hero.avif" type="image/avif" />
+  <source ngSrc="hero.webp" type="image/webp" />
+  <img ngSrc="hero.jpg" width="800" height="600" priority />
+</picture>
+```
+
+Each `<source>` inherits `width`, `height`, `sizes`, `loading`, and `priority` behavior from its sibling `<img ngSrc>`. When you configure an `ImageLoader`, `NgOptimizedSource` generates optimized `srcset` URLs automatically.
+
+### Art direction
+
+Add `media` queries—and optional `width`, `height`, or `sizes` attributes—to serve differently cropped or sized images per viewport:
+
+```angular-html
+<picture>
+  <source
+    ngSrc="hero-desktop.avif"
+    media="(min-width: 768px)"
+    type="image/avif"
+    width="1200"
+    height="600"
+    sizes="100vw"
+  />
+  <source
+    ngSrc="hero-mobile.avif"
+    media="(max-width: 767px)"
+    type="image/avif"
+    width="400"
+    height="400"
+    sizes="100vw"
+  />
+  <img ngSrc="hero-desktop.jpg" width="1200" height="600" priority />
+</picture>
+```
+
+### Server-side preloading for `<picture>`
+
+When the sibling `<img ngSrc>` sets `priority`, Angular emits `<link rel="preload" as="image">` hints during SSR while counting the entire `<picture>` as a single image against the preload limit:
+
+- **Format switching only:** Angular emits one preload hint for the first `<source>` so the browser does not download fallback formats eagerly.
+- **Art direction with `media`:** Angular emits one preload hint per distinct `media` query in document order, selecting the first format for each condition. Use mutually exclusive `media` queries (for example, `(min-width: 768px)` and `(max-width: 767px)`) to avoid downloading multiple variants on page load.
+
 ## Frequently Asked Questions
 
 ### Does NgOptimizedImage support the `background-image` css property?
@@ -477,11 +540,9 @@ To do this, we recommend writing a [custom image loader](#custom-loaders) which 
 
 For maintenance reasons, we don't currently plan to support additional built-in loaders in the Angular repository. Instead, we encourage developers to publish any additional image loaders as third-party packages.
 
-### Can I use this with the `<picture>` tag
+### Can I use this with the `<picture>` tag?
 
-No, but this is on our roadmap, so stay tuned.
-
-If you're waiting on this feature, please upvote the GitHub issue [here](https://github.com/angular/angular/issues/56594).
+Yes. Use the `NgOptimizedSource` directive on `<source>` elements together with `NgOptimizedImage` on the fallback `<img>` inside the same `<picture>` element. See [Using `NgOptimizedImage` with `<picture>`](#using-ngoptimizedimage-with-picture) for examples and preloading details.
 
 ### How do I find my LCP image with Chrome DevTools?
 
