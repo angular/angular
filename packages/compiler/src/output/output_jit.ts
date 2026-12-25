@@ -144,7 +144,7 @@ export class JitEmitterVisitor extends AbstractJsEmitterVisitor {
   }
 
   override visitDeclareVarStmt(stmt: o.DeclareVarStmt, ctx: EmitterVisitorContext): any {
-    if (stmt.hasModifier(o.StmtModifier.Exported)) {
+    if (stmt.hasModifier(o.StmtModifier.Exported) && typeof stmt.name === 'string') {
       this._evalExportedVars.push(stmt.name);
     }
     return super.visitDeclareVarStmt(stmt, ctx);

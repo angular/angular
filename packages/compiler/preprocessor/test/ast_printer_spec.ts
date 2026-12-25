@@ -553,3 +553,38 @@ describe('ExpressionPrinter.emitTypes', () => {
     expect(new ExpressionPrinter('\0virtual:app').emitTypes).toBe(false);
   });
 });
+
+describe('ExpressionPrinter.visitDeclareVarStmt', () => {
+  it('escapes non-ASCII and control characters in destructuring property keys', () => {
+    const printer = new ExpressionPrinter('test.ts');
+    printer.reset();
+    const stmt = new o.DeclareVarStmt(
+      {
+        kind: 'object',
+        properties: [
+          {
+            propertyName: 'café',
+            quoted: true,
+            binding: {kind: 'identifier', name: 'a'},
+          },
+          {
+            propertyName: 'a\tb',
+            quoted: true,
+            binding: {kind: 'identifier', name: 'b'},
+          },
+          {
+            propertyName: 'x\u2028y',
+            quoted: true,
+            binding: {kind: 'identifier', name: 'c'},
+          },
+        ],
+      },
+      o.variable('obj'),
+      null,
+      o.StmtModifier.Final,
+    );
+    expect(printer.printStatement(stmt, 0)).toBe(
+      `const {'caf\\u00E9': a, 'a\\tb': b, 'x\\u2028y': c} = obj;`,
+    );
+  });
+});

@@ -1615,10 +1615,67 @@ export abstract class Statement {
   }
 }
 
+export interface IdentifierDestructuringPattern {
+  kind: 'identifier';
+  name: string;
+}
+
+export interface ObjectDestructuringProperty {
+  propertyName: string;
+  quoted: boolean;
+  binding: DestructuringPattern;
+}
+
+export interface ObjectDestructuringPattern {
+  kind: 'object';
+  properties: ObjectDestructuringProperty[];
+}
+
+export interface ArrayDestructuringPattern {
+  kind: 'array';
+  elements: (DestructuringPattern | null)[];
+}
+
+export type DestructuringPattern =
+  IdentifierDestructuringPattern | ObjectDestructuringPattern | ArrayDestructuringPattern;
+
+function arePatternsEquivalent(a: DestructuringPattern, b: DestructuringPattern): boolean {
+  if (a.kind !== b.kind) {
+    return false;
+  }
+  if (a.kind === 'identifier' && b.kind === 'identifier') {
+    return a.name === b.name;
+  }
+  if (a.kind === 'object' && b.kind === 'object') {
+    return (
+      a.properties.length === b.properties.length &&
+      a.properties.every(
+        (prop, i) =>
+          prop.propertyName === b.properties[i].propertyName &&
+          prop.quoted === b.properties[i].quoted &&
+          arePatternsEquivalent(prop.binding, b.properties[i].binding),
+      )
+    );
+  }
+  if (a.kind === 'array' && b.kind === 'array') {
+    return (
+      a.elements.length === b.elements.length &&
+      a.elements.every((el, i) => {
+        const other = b.elements[i];
+        if (el === null || other === null) {
+          return el === other;
+        }
+        return arePatternsEquivalent(el, other);
+      })
+    );
+  }
+  return false;
+}
+
 export class DeclareVarStmt extends Statement {
   public type: Type | null;
   constructor(
-    public name: string,
+    public name: string | DestructuringPattern,
     public value?: Expression | undefined,
     type?: Type | null,
     modifiers?: StmtModifier,
@@ -1631,7 +1688,11 @@ export class DeclareVarStmt extends Statement {
   override isEquivalent(stmt: Statement): boolean {
     return (
       stmt instanceof DeclareVarStmt &&
-      this.name === stmt.name &&
+      (typeof this.name === 'string' && typeof stmt.name === 'string'
+        ? this.name === stmt.name
+        : typeof this.name !== 'string' &&
+          typeof stmt.name !== 'string' &&
+          arePatternsEquivalent(this.name, stmt.name)) &&
       (this.value ? !!stmt.value && this.value.isEquivalent(stmt.value) : !stmt.value)
     );
   }
