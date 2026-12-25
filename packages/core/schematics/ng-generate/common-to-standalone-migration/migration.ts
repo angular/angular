@@ -13,7 +13,12 @@ import {Serializable} from '../../utils/tsurge/helpers/serializable';
 import {NgComponentTemplateVisitor} from '../../utils/ng_component_template';
 import {getAngularDecorators} from '../../utils/ng_decorators';
 
-import {processResolvedTemplate, hasCommonModuleInImports} from './util';
+import {
+  processResolvedTemplate,
+  hasCommonModuleInImports,
+  updateCommonImports,
+  MigratedComponent,
+} from './util';
 import {MigrationConfig} from './types';
 
 export interface CommonModuleReference {
@@ -72,6 +77,7 @@ export class CommonToStandaloneMigration extends TsurgeFunnelMigration<
     filesWithNeededImports: Map<string, string[]>,
   ): void {
     const typeChecker = info.program.getTypeChecker();
+    const migrated: MigratedComponent[] = [];
 
     const visit = (node: ts.Node): void => {
       const hasNode = ts.isClassDeclaration(node) && node.name;
@@ -116,6 +122,7 @@ export class CommonToStandaloneMigration extends TsurgeFunnelMigration<
           typeChecker,
           replacements,
           filesWithNeededImports,
+          migrated,
         );
       }
 
@@ -129,6 +136,7 @@ export class CommonToStandaloneMigration extends TsurgeFunnelMigration<
           typeChecker,
           replacements,
           filesWithNeededImports,
+          migrated,
         );
       }
 
@@ -136,6 +144,7 @@ export class CommonToStandaloneMigration extends TsurgeFunnelMigration<
     };
 
     visit(sourceFile);
+    updateCommonImports(sourceFile, info, replacements, migrated);
   }
 
   private analyzeClass(

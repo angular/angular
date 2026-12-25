@@ -1755,4 +1755,91 @@ describe('Common → standalone imports migration', () => {
       expect(content).toContain("from '@angular/common'");
     });
   });
+
+  describe('Imports across multiple components in one file', () => {
+    it('should write one valid import when two components in the same file use CommonModule', async () => {
+      writeFile(
+        '/comp.ts',
+        dedent`
+        import {Component} from '@angular/core';
+        import {CommonModule} from '@angular/common';
+
+        @Component({selector: 'app-a', imports: [CommonModule], template: \`{{ value | json }}\`})
+        export class A { value: any; }
+
+        @Component({selector: 'app-b', imports: [CommonModule], template: \`{{ value | async }}\`})
+        export class B { value: any; }
+      `,
+      );
+
+      await runMigration();
+      const content = tree.readContent('/comp.ts');
+
+      expect(content).toContain("import {JsonPipe, AsyncPipe} from '@angular/common';");
+      expect(content).not.toContain('}{');
+    });
+
+    it('should keep CommonModule when it is also used by an NgModule', async () => {
+      writeFile(
+        '/comp.ts',
+        dedent`
+        import {Component, NgModule} from '@angular/core';
+        import {CommonModule} from '@angular/common';
+
+        @Component({selector: 'app-a', imports: [CommonModule], template: \`{{ value | json }}\`})
+        export class A { value: any; }
+
+        @NgModule({imports: [CommonModule, A], exports: [CommonModule]})
+        export class M {}
+      `,
+      );
+
+      await runMigration();
+      const content = tree.readContent('/comp.ts');
+
+      expect(content).toContain("import {CommonModule, JsonPipe} from '@angular/common';");
+    });
+
+    it('should keep CommonModule when it is also used in an exported array', async () => {
+      writeFile(
+        '/comp.ts',
+        dedent`
+        import {Component} from '@angular/core';
+        import {CommonModule} from '@angular/common';
+
+        @Component({selector: 'app-a', imports: [CommonModule], template: \`{{ value | json }}\`})
+        export class A { value: any; }
+
+        export const SHARED = [CommonModule];
+      `,
+      );
+
+      await runMigration();
+      const content = tree.readContent('/comp.ts');
+
+      expectImportDeclarationToContain(content, 'CommonModule', 'JsonPipe');
+    });
+
+    it('should not duplicate an unrelated DatePipe import when two components are migrated', async () => {
+      writeFile(
+        '/comp.ts',
+        dedent`
+        import {Component} from '@angular/core';
+        import {CommonModule, DatePipe} from '@angular/common';
+
+        @Component({selector: 'app-a', imports: [CommonModule], template: \`{{ value | json }}\`})
+        export class A { value: any; }
+
+        @Component({selector: 'app-b', imports: [CommonModule], template: \`{{ value | async }}\`})
+        export class B { value: any; }
+      `,
+      );
+
+      await runMigration();
+      const content = tree.readContent('/comp.ts');
+
+      expect(content.match(/DatePipe/g)?.length).toBe(1);
+      expect(content).not.toContain('}{');
+    });
+  });
 });

@@ -263,6 +263,7 @@ export function processResolvedTemplate(
   typeChecker: ts.TypeChecker,
   replacements: Replacement[],
   filesWithNeededImports: Map<string, string[]>,
+  migrated: MigratedComponent[],
 ): void {
   const result = migrateCommonModuleUsage(template.content, componentNode, typeChecker);
 
@@ -283,26 +284,74 @@ export function processResolvedTemplate(
       replacements.push(replacement);
     }
 
-    const importManager = new ImportManager({
-      shouldUseSingleQuotes: () => true,
-    });
+    migrated.push({node: componentNode, neededImports: result.neededImports});
+  }
+}
 
-    // Always remove 'CommonModule' regardless of whether it's aliased or not
-    // ImportManager handles removing the correct import specifier
+export interface MigratedComponent {
+  node: ts.ClassDeclaration;
+  neededImports: string[];
+}
+
+/** Updates the `@angular/common` import once per file, after all components
+ * were processed. */
+export function updateCommonImports(
+  sourceFile: ts.SourceFile,
+  info: ProgramInfo,
+  replacements: Replacement[],
+  migrated: MigratedComponent[],
+): void {
+  if (migrated.length === 0) {
+    return;
+  }
+
+  const importManager = new ImportManager({shouldUseSingleQuotes: () => true});
+
+  if (!isCommonModuleStillUsed(sourceFile, info.program.getTypeChecker(), migrated)) {
     importManager.removeImport(sourceFile, commonModuleStr, angularCommonStr);
+  }
 
-    if (result.neededImports.length > 0) {
-      result.neededImports.forEach((importName) => {
-        importManager.addImport({
-          exportSymbolName: importName,
-          exportModuleSpecifier: angularCommonStr,
-          requestedFile: sourceFile,
-        });
-      });
+  for (const name of new Set(migrated.flatMap((component) => component.neededImports))) {
+    importManager.addImport({
+      exportSymbolName: name,
+      exportModuleSpecifier: angularCommonStr,
+      requestedFile: sourceFile,
+    });
+  }
+
+  applyImportManagerChanges(importManager, replacements, [sourceFile], info);
+}
+
+/** Whether `CommonModule` is referenced outside the `imports` arrays that
+ * were migrated. */
+function isCommonModuleStillUsed(
+  sourceFile: ts.SourceFile,
+  typeChecker: ts.TypeChecker,
+  migrated: MigratedComponent[],
+): boolean {
+  const migratedNodes = new Set<ts.Node>(migrated.map((component) => component.node));
+
+  const isMigratedEntry = (node: ts.Identifier): boolean =>
+    ts.isArrayLiteralExpression(node.parent) &&
+    ts.isPropertyAssignment(node.parent.parent) &&
+    node.parent.parent.name.getText() === 'imports' &&
+    ts.findAncestor(node, (n) => ts.isDecorator(n) && migratedNodes.has(n.parent)) !== undefined;
+
+  const visit = (node: ts.Node): boolean => {
+    if (ts.isImportDeclaration(node)) {
+      return false;
     }
 
-    const importReplacements: Replacement[] = [];
-    applyImportManagerChanges(importManager, importReplacements, [sourceFile], info);
-    replacements.push(...importReplacements);
-  }
+    if (
+      ts.isIdentifier(node) &&
+      isCommonModuleFromAngularCommon(typeChecker, node) &&
+      !isMigratedEntry(node)
+    ) {
+      return true;
+    }
+
+    return ts.forEachChild(node, visit) ?? false;
+  };
+
+  return visit(sourceFile);
 }
