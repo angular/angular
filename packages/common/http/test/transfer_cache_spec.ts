@@ -479,6 +479,211 @@ describe('TransferCache', () => {
       expect(cachedResponse.url).toBe(publicFinalUrl);
       expect(cachedResponse.redirected).toBeTrue();
     });
+
+    it('should normalize uppercase and explicit default-port origins in request and redirect URLs', () => {
+      configureInterceptor();
+
+      TestBed.configureTestingModule({
+        providers: [
+          {
+            provide: HTTP_TRANSFER_CACHE_ORIGIN_MAP,
+            useValue: {
+              'http://internal-domain.com': 'https://external-domain.net',
+              'https://internal-secure.com': 'http://external-plain.net/',
+            },
+          },
+        ],
+      });
+
+      const serverRequest = new HttpRequest(
+        'GET',
+        'HTTP://INTERNAL-DOMAIN.COM:80/api/items?ref=http://internal-domain.com',
+      );
+      const serverNext = jasmine.createSpy('serverNext').and.returnValue(
+        of(
+          new HttpResponse({
+            body: {ok: true},
+            url: 'HTTPS://INTERNAL-SECURE.COM:443/api/v2/items',
+            redirected: true,
+          }),
+        ),
+      );
+
+      runOnServer(() => runInterceptor(serverRequest, serverNext));
+      expect(serverNext).toHaveBeenCalledTimes(1);
+
+      const clientRequest = new HttpRequest(
+        'GET',
+        'https://external-domain.net/api/items?ref=http://internal-domain.com',
+      );
+      const clientNext = jasmine
+        .createSpy('clientNext')
+        .and.returnValue(of(new HttpResponse({body: {ok: false}})));
+
+      const cachedResponse = runInterceptor(clientRequest, clientNext);
+
+      expect(clientNext).not.toHaveBeenCalled();
+      expect(cachedResponse.body).toEqual({ok: true});
+      expect(cachedResponse.url).toBe('http://external-plain.net/api/v2/items');
+      expect(cachedResponse.redirected).toBeTrue();
+
+      const rootServerRequest = new HttpRequest('GET', 'HTTP://INTERNAL-DOMAIN.COM:80?page=1');
+      const rootServerNext = jasmine
+        .createSpy('rootServerNext')
+        .and.returnValue(of(new HttpResponse({body: 'root-ok'})));
+      runOnServer(() => runInterceptor(rootServerRequest, rootServerNext));
+
+      const rootClientNext = jasmine
+        .createSpy('rootClientNext')
+        .and.returnValue(of(new HttpResponse({body: 'network'})));
+      const cachedRoot = runInterceptor(
+        new HttpRequest('GET', 'https://external-domain.net?page=1'),
+        rootClientNext,
+      );
+      expect(rootClientNext).not.toHaveBeenCalled();
+      expect(cachedRoot.body).toBe('root-ok');
+      expect(cachedRoot.url).toBe('https://external-domain.net?page=1');
+    });
+
+    it('should strip internal userinfo and ignore non-HTTP or invalid URLs when mapping origins', () => {
+      configureInterceptor();
+
+      TestBed.configureTestingModule({
+        providers: [
+          {
+            provide: HTTP_TRANSFER_CACHE_ORIGIN_MAP,
+            useValue: Object.assign(
+              Object.create({'http://inherited.example': 'https://should-not-match.example'}),
+              {'http://internal-domain.com': 'https://external-domain.net'},
+            ),
+          },
+        ],
+      });
+
+      const userinfoReq = new HttpRequest('GET', 'http://user:secret@internal-domain.com/profile');
+      const userinfoNext = jasmine
+        .createSpy('userinfoNext')
+        .and.returnValue(of(new HttpResponse({body: 'profile-data'})));
+      runOnServer(() => runInterceptor(userinfoReq, userinfoNext));
+
+      const publicReq = new HttpRequest('GET', 'https://external-domain.net/profile');
+      const publicNext = jasmine
+        .createSpy('publicNext')
+        .and.returnValue(of(new HttpResponse({body: 'network'})));
+      const cachedProfile = runInterceptor(publicReq, publicNext);
+      expect(publicNext).not.toHaveBeenCalled();
+      expect(cachedProfile.body).toBe('profile-data');
+      expect(cachedProfile.url).toBe('https://external-domain.net/profile');
+
+      // Inherited prototype mappings must not be applied.
+      const inheritedReq = new HttpRequest('GET', 'http://inherited.example/data');
+      const inheritedNext = jasmine
+        .createSpy('inheritedNext')
+        .and.returnValue(of(new HttpResponse({body: 'inherited-data'})));
+      runOnServer(() => runInterceptor(inheritedReq, inheritedNext));
+      const inheritedFallback = jasmine
+        .createSpy('inheritedFallback')
+        .and.returnValue(of(new HttpResponse({body: 'network'})));
+      const inheritedHit = runInterceptor(
+        new HttpRequest('GET', 'http://inherited.example/data'),
+        inheritedFallback,
+      );
+      expect(inheritedFallback).not.toHaveBeenCalled();
+      expect(inheritedHit.url).toBe('http://inherited.example/data');
+
+      // Non-HTTP (blob:) and malformed URLs should pass through without throwing or corruption.
+      const blobReq = new HttpRequest('GET', 'blob:http://internal-domain.com/550e8400');
+      const blobNext = jasmine
+        .createSpy('blobNext')
+        .and.returnValue(of(new HttpResponse({body: 'blob-url-data'})));
+      runOnServer(() => runInterceptor(blobReq, blobNext));
+      const blobFallback = jasmine
+        .createSpy('blobFallback')
+        .and.returnValue(of(new HttpResponse({body: 'network'})));
+      const blobHit = runInterceptor(
+        new HttpRequest('GET', 'blob:http://internal-domain.com/550e8400'),
+        blobFallback,
+      );
+      expect(blobFallback).not.toHaveBeenCalled();
+      expect(blobHit.url).toBe('blob:http://internal-domain.com/550e8400');
+
+      const invalidReq = new HttpRequest('GET', 'http://[invalid/path');
+      const invalidNext = jasmine
+        .createSpy('invalidNext')
+        .and.returnValue(of(new HttpResponse({body: 'invalid-url-data'})));
+      expect(() => runOnServer(() => runInterceptor(invalidReq, invalidNext))).not.toThrow();
+    });
+
+    it('should normalize originMap keys symmetrically and ignore non-origin, relative, empty, or prototype keys', () => {
+      configureInterceptor();
+
+      const originMap: Record<string, string> = {
+        'http://internal-domain.com/': 'https://external-domain.net',
+        'HTTP://UPPER-INTERNAL.COM': 'https://upper-external.net',
+        'http://port80-internal.com:80': 'https://port80-external.net',
+        'https://port443-internal.com:443': 'https://port443-external.net',
+        'http://[0:0:0:0:0:0:0:1]:8080': 'https://ipv6-external.net',
+        'http://port8080-internal.com:8080': 'https://port8080-external.net',
+        'http://noop-internal.com': '',
+        'http://path-key.example/api': 'https://should-not-match.example',
+        'http://dot-key.example/a/..': 'https://should-not-match.example',
+        'toString': 'https://should-not-match.example',
+        'constructor': 'https://should-not-match.example',
+      };
+      Object.defineProperty(originMap, '__proto__', {
+        value: 'https://should-not-match.example',
+        enumerable: true,
+        configurable: true,
+        writable: true,
+      });
+
+      TestBed.configureTestingModule({
+        providers: [{provide: HTTP_TRANSFER_CACHE_ORIGIN_MAP, useValue: originMap}],
+      });
+
+      const cases: Array<[serverUrl: string, expectedCachedUrl: string, payload: string]> = [
+        ['http://internal-domain.com/api', 'https://external-domain.net/api', 'trailing-slash'],
+        ['http://upper-internal.com/api', 'https://upper-external.net/api', 'uppercase'],
+        ['http://port80-internal.com/api', 'https://port80-external.net/api', 'default-port-80'],
+        [
+          'https://port443-internal.com/api',
+          'https://port443-external.net/api',
+          'default-port-443',
+        ],
+        ['http://[::1]:8080/api', 'https://ipv6-external.net/api', 'ipv6'],
+        [
+          'http://port8080-internal.com:8080/api',
+          'https://port8080-external.net/api',
+          'non-default-port',
+        ],
+        [
+          'http://port8080-internal.com/api',
+          'http://port8080-internal.com/api',
+          'non-default-port-mismatch',
+        ],
+        ['http://noop-internal.com/api', 'http://noop-internal.com/api', 'empty-mapped-origin'],
+        ['http://path-key.example/api', 'http://path-key.example/api', 'path-key-ignored'],
+        ['http://dot-key.example/api', 'http://dot-key.example/api', 'dot-key-ignored'],
+        ['/api/foo', '/api/foo', 'relative-path'],
+        ['//internal-domain.com/api', '//internal-domain.com/api', 'protocol-relative'],
+      ];
+
+      for (const [serverUrl, expectedCachedUrl, payload] of cases) {
+        const serverNext = jasmine
+          .createSpy(`serverNext:${payload}`)
+          .and.returnValue(of(new HttpResponse({body: payload})));
+        runOnServer(() => runInterceptor(new HttpRequest('GET', serverUrl), serverNext));
+        expect(serverNext).toHaveBeenCalledTimes(1);
+
+        const clientNext = jasmine
+          .createSpy(`clientNext:${payload}`)
+          .and.returnValue(of(new HttpResponse({body: 'network'})));
+        const cached = runInterceptor(new HttpRequest('GET', expectedCachedUrl), clientNext);
+        expect(clientNext).withContext(payload).not.toHaveBeenCalled();
+        expect(cached.body).withContext(payload).toBe(payload);
+        expect(cached.url).withContext(payload).toBe(expectedCachedUrl);
+      }
+    });
   });
 
   describe('withRequestsMadeViaParent()', () => {
@@ -1422,6 +1627,49 @@ describe('TransferCache', () => {
         makeRequestAndExpectNone('https://other.internal-domain.com:1234/test-1?foo=1');
       });
 
+      it('should accept valid origin forms in HTTP_TRANSFER_CACHE_ORIGIN_MAP', () => {
+        const validOrigins: Array<[mappedOrigin: string, expectedOrigin: string]> = [
+          ['https://example.com', 'https://example.com'],
+          ['https://example.com/', 'https://example.com'],
+          ['https://example.com:443', 'https://example.com:443'],
+          ['https://example.com:443/', 'https://example.com:443'],
+          ['http://example.com', 'http://example.com'],
+          ['http://example.com/', 'http://example.com'],
+          ['http://example.com:80', 'http://example.com:80'],
+          ['http://localhost:4200', 'http://localhost:4200'],
+          ['http://localhost:4200/', 'http://localhost:4200'],
+          ['http://127.0.0.1:8080', 'http://127.0.0.1:8080'],
+          ['http://[::1]', 'http://[::1]'],
+          ['http://[::1]/', 'http://[::1]'],
+          ['http://[::1]:8080', 'http://[::1]:8080'],
+          ['https://münchen.example', 'https://münchen.example'],
+          ['https://xn--mnchen-3ya.example', 'https://xn--mnchen-3ya.example'],
+          ['  https://example.com/  ', 'https://example.com'],
+        ];
+
+        for (const [mappedOrigin, expectedOrigin] of validOrigins) {
+          TestBed.resetTestingModule();
+          TestBed.configureTestingModule({
+            providers: [
+              {provide: PLATFORM_ID, useValue: PLATFORM_SERVER_ID},
+              {provide: DOCUMENT, useFactory: () => document},
+              withHttpTransferCache({}),
+              provideHttpClient(),
+              provideHttpClientTesting(),
+              {
+                provide: HTTP_TRANSFER_CACHE_ORIGIN_MAP,
+                useValue: {'http://internal-domain.com:1234': mappedOrigin},
+              },
+            ],
+          });
+
+          makeRequestAndExpectOne('http://internal-domain.com:1234/test-1', 'ok');
+          const cached = makeRequestAndExpectNone(`${expectedOrigin}/test-1`);
+          expect(cached.body).withContext(mappedOrigin).toBe('ok');
+          expect(cached.url).withContext(mappedOrigin).toBe(`${expectedOrigin}/test-1`);
+        }
+      });
+
       describe('when the origin map is configured with extra paths', () => {
         beforeEach(
           withBody('<test-app-http></test-app-http>', () => {
@@ -1459,18 +1707,85 @@ describe('TransferCache', () => {
         );
 
         it('should throw an error when the origin map is configured with extra paths', () => {
+          let caughtError: Error | undefined;
           TestBed.inject(HttpClient)
             .request('GET', 'http://internal-domain.com:1234/path/test-1')
             .subscribe({
+              next: () => fail('Expected request to error with NG02804'),
               error: (error: Error) => {
-                expect(error.message).toBe(
-                  'NG02804: Angular detected a URL with a path segment in the value provided for the ' +
-                    '`HTTP_TRANSFER_CACHE_ORIGIN_MAP` token: https://external-domain.net:443/path. ' +
-                    'The map should only contain origins without any other segments.',
-                );
+                caughtError = error;
               },
             });
+
+          expect(caughtError?.message).toBe(
+            'NG02804: Angular detected a URL with a path segment in the value provided for the ' +
+              '`HTTP_TRANSFER_CACHE_ORIGIN_MAP` token: https://external-domain.net:443/path. ' +
+              'The map should only contain origins without any other segments.',
+          );
         });
+
+        for (const invalidMappedOrigin of [
+          'https://external-domain.net:443?foo=1',
+          'https://external-domain.net:443#section',
+          '/',
+          'https://user:pass@external-domain.net:443',
+          'https://[invalid',
+          'https://external-domain.net?',
+          'https://external-domain.net#',
+          'https://external-domain.net/a/..',
+          'https://external-domain.net/.',
+          'https://external-domain.net/..',
+          'https://external-domain.net\\',
+          'https://@external-domain.net',
+          'https://:@external-domain.net',
+          'http:external-domain.net',
+          'http:/external-domain.net',
+          'http:///external-domain.net',
+          'https://external-domain.net:',
+          'https://external-domain.net:/',
+          'https://[::1]:',
+          'https://[::1]:/',
+          'https://ex\tample.com',
+          'https://ex\nample.com',
+          'https://example.com\x00',
+          'ftp://external-domain.net',
+          '//external-domain.net',
+        ]) {
+          it(`should throw NG02804 when mapped origin is invalid (${JSON.stringify(invalidMappedOrigin)})`, () => {
+            TestBed.resetTestingModule();
+            TestBed.configureTestingModule({
+              providers: [
+                {provide: PLATFORM_ID, useValue: PLATFORM_SERVER_ID},
+                {provide: DOCUMENT, useFactory: () => document},
+                withHttpTransferCache({}),
+                provideHttpClient(),
+                provideHttpClientTesting(),
+                {
+                  provide: HTTP_TRANSFER_CACHE_ORIGIN_MAP,
+                  useValue: {
+                    'http://internal-domain.com:1234': invalidMappedOrigin,
+                  },
+                },
+              ],
+            });
+
+            let caughtError: Error | undefined;
+            TestBed.inject(HttpClient)
+              .request('GET', 'http://internal-domain.com:1234/test-1')
+              .subscribe({
+                next: () => fail('Expected request to error with NG02804'),
+                error: (error: Error) => {
+                  caughtError = error;
+                },
+              });
+
+            expect(caughtError?.message).toBe(
+              'NG02804: Angular detected a URL with a path segment in the value provided for the ' +
+                `\`HTTP_TRANSFER_CACHE_ORIGIN_MAP\` token: ${invalidMappedOrigin}. ` +
+                'The map should only contain origins without any other segments.',
+            );
+          });
+        }
       });
 
       describe('on the client', () => {
@@ -1507,6 +1822,7 @@ describe('TransferCache', () => {
             makeRequestAndExpectOne('http://internal-domain.com:1234/test-1?foo=1', 'foo');
             const transferState = TestBed.inject(TransferState);
 
+            globalThis['ngServerMode'] = false;
             TestBed.resetTestingModule();
             TestBed.configureTestingModule({
               providers: [
@@ -1533,17 +1849,108 @@ describe('TransferCache', () => {
         );
 
         it('should throw an error when origin mapping is defined', () => {
+          let caughtError: Error | undefined;
           TestBed.inject(HttpClient)
             .request('GET', 'https://external-domain.net:443/test-1?foo=1')
             .subscribe({
+              next: () => fail('Expected request to error with NG02803'),
               error: (error: Error) => {
-                expect(error.message).toBe(
-                  'NG02803: Angular detected that the `HTTP_TRANSFER_CACHE_ORIGIN_MAP` token is configured and ' +
-                    'present in the client side code. Please ensure that this token is only provided in the ' +
-                    'server code of the application.',
-                );
+                caughtError = error;
               },
             });
+
+          expect(caughtError?.message).toBe(
+            'NG02803: Angular detected that the `HTTP_TRANSFER_CACHE_ORIGIN_MAP` token is configured and ' +
+              'present in the client side code. Please ensure that this token is only provided in the ' +
+              'server code of the application.',
+          );
+        });
+
+        it('should throw NG02803 on cache misses and binary-body POST requests when origin mapping is defined', () => {
+          let missError: Error | undefined;
+          TestBed.inject(HttpClient)
+            .request('GET', 'https://external-domain.net:443/uncached')
+            .subscribe({
+              next: () => fail('Expected uncached request to error with NG02803'),
+              error: (error: Error) => {
+                missError = error;
+              },
+            });
+
+          expect(missError?.message).toContain('NG02803:');
+
+          let binaryError: Error | undefined;
+          TestBed.inject(HttpClient)
+            .post('https://external-domain.net:443/upload', new Uint8Array([1, 2]).buffer, {
+              transferCache: true,
+            })
+            .subscribe({
+              next: () => fail('Expected binary POST request to error with NG02803'),
+              error: (error: Error) => {
+                binaryError = error;
+              },
+            });
+
+          expect(binaryError?.message).toContain('NG02803:');
+        });
+
+        it('should throw NG02803 in production mode when ngDevMode is false', () => {
+          const globalObj = globalThis as Record<string, unknown>;
+          const previousDevMode = globalObj['ngDevMode'];
+          globalObj['ngDevMode'] = false;
+          try {
+            let caughtError: Error | undefined;
+            TestBed.inject(HttpClient)
+              .request('GET', 'https://external-domain.net:443/test-1?foo=1')
+              .subscribe({
+                next: () => fail('Expected request to error with NG02803'),
+                error: (error: Error) => {
+                  caughtError = error;
+                },
+              });
+
+            expect(caughtError?.message).toBe('NG02803');
+          } finally {
+            globalObj['ngDevMode'] = previousDevMode;
+          }
+        });
+
+        it('should allow cache hits, cache misses, and binary-body POST requests when HTTP_TRANSFER_CACHE_ORIGIN_MAP is omitted', () => {
+          const transferState = TestBed.inject(TransferState);
+
+          TestBed.resetTestingModule();
+          TestBed.configureTestingModule({
+            providers: [
+              {provide: DOCUMENT, useFactory: () => document},
+              withHttpTransferCache({}),
+              provideHttpClient(),
+              provideHttpClientTesting(),
+              {provide: TransferState, useValue: transferState},
+              {provide: PLATFORM_ID, useValue: PLATFORM_BROWSER_ID},
+            ],
+          });
+
+          const cachedHit = makeRequestAndExpectNone(
+            'https://external-domain.net:443/test-1?foo=1',
+          );
+          expect(cachedHit.body).toBe('foo');
+
+          const missResponse = makeRequestAndExpectOne(
+            'https://external-domain.net:443/uncached',
+            'fresh',
+          );
+          expect(missResponse).toBe('fresh');
+
+          const binaryResponse = makeRequestAndExpectOne(
+            'https://external-domain.net:443/upload',
+            'uploaded',
+            {
+              method: 'POST',
+              transferCache: true,
+              body: new Uint8Array([1, 2]).buffer,
+            },
+          );
+          expect(binaryResponse).toBe('uploaded');
         });
       });
     });

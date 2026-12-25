@@ -204,7 +204,7 @@ function getHeadersToInclude(
  * @param req The request to retrieve the cached response for.
  * @param options The caching options.
  * @param transferState The transfer state to retrieve the cached response from.
- * @param originMap The origin map to map the request URL to the origin. (Not needed when `storeKey` is provided).
+ * @param originMap The origin map to map the request URL to the origin on the server and validate client usage.
  * @param storeKey The key to use to store the cached response in the transfer state. (If not provided, it will be computed from the request and originMap).
  * @param skipUseCacheChecks Whether to skip the use cache checks. (Only disable when the checks have been performed beforehand).
  */
@@ -223,7 +223,7 @@ export function retrieveStateFromCache(
   if (typeof ngServerMode !== 'undefined' && !ngServerMode && originMap) {
     throw new RuntimeError(
       RuntimeErrorCode.HTTP_ORIGIN_MAP_USED_IN_CLIENT,
-      ngDevMode &&
+      (typeof ngDevMode === 'undefined' || ngDevMode) &&
         'Angular detected that the `HTTP_TRANSFER_CACHE_ORIGIN_MAP` token is configured and ' +
           'present in the client side code. Please ensure that this token is only provided in the ' +
           'server code of the application.',
@@ -305,32 +305,28 @@ export function transferCacheInterceptorFn(
 
   const transferState = inject(TransferState);
   const originMap = inject(HTTP_TRANSFER_CACHE_ORIGIN_MAP, {optional: true});
-  const requestUrl =
-    typeof ngServerMode !== 'undefined' && ngServerMode && originMap
-      ? mapRequestOriginUrl(req.url, originMap)
-      : req.url;
-  const storeKey = makeCacheKey(req, requestUrl);
-  if (storeKey === null) {
-    return next(req);
-  }
-
-  const cachedResponse = retrieveStateFromCache(
-    req,
-    options,
-    transferState,
-    /** originMap */ null,
-    storeKey,
-    /** skipUseCacheChecks */ true,
-  );
-
-  if (cachedResponse) {
-    return of(cachedResponse);
-  }
-
-  const event$ = next(req);
   if (typeof ngServerMode !== 'undefined' && ngServerMode) {
+    const requestUrl = originMap ? mapRequestOriginUrl(req.url, originMap) : req.url;
+    const storeKey = makeCacheKey(req, requestUrl);
+    if (storeKey === null) {
+      return next(req);
+    }
+
+    const cachedResponse = retrieveStateFromCache(
+      req,
+      options,
+      transferState,
+      originMap,
+      storeKey,
+      /** skipUseCacheChecks */ true,
+    );
+
+    if (cachedResponse) {
+      return of(cachedResponse);
+    }
+
     // Request not found in cache. Make the request and cache it if on the server.
-    return event$.pipe(
+    return next(req).pipe(
       tap((event: HttpEvent<unknown>) => {
         if (event instanceof HttpResponse) {
           const {headers, body, status, statusText, url, redirected} = event;
@@ -365,7 +361,16 @@ export function transferCacheInterceptorFn(
     );
   }
 
-  return event$;
+  const cachedResponse = retrieveStateFromCache(
+    req,
+    options,
+    transferState,
+    originMap,
+    undefined,
+    /** skipUseCacheChecks */ true,
+  );
+
+  return cachedResponse ? of(cachedResponse) : next(req);
 }
 
 /** @returns true when the request contains authentication or cookie headers. */
@@ -580,9 +585,67 @@ function appendMissingHeadersDetection(
   });
 }
 
+const URL_AUTHORITY_PREFIX = /^\s*[a-zA-Z][a-zA-Z\d+\-.]*:[/\\]{2,}[^/?#\\]*/;
+const MAPPED_ORIGIN_PATTERN = /^https?:\/\/[^/?#\\@\s\x00-\x1f]+\/?$/i;
+const TRAILING_EMPTY_PORT_PATTERN = /:\s*\/?$/;
+
+function parseStrictOrigin(url: string): URL | null {
+  const trimmedUrl = url.trim();
+  if (!MAPPED_ORIGIN_PATTERN.test(trimmedUrl) || TRAILING_EMPTY_PORT_PATTERN.test(trimmedUrl)) {
+    return null;
+  }
+
+  let parsedUrl: URL;
+  try {
+    parsedUrl = new URL(trimmedUrl);
+  } catch {
+    return null;
+  }
+
+  if (
+    (parsedUrl.protocol !== 'http:' && parsedUrl.protocol !== 'https:') ||
+    parsedUrl.pathname !== '/' ||
+    parsedUrl.search !== '' ||
+    parsedUrl.hash !== '' ||
+    parsedUrl.username !== '' ||
+    parsedUrl.password !== ''
+  ) {
+    return null;
+  }
+
+  return parsedUrl;
+}
+
+function lookupMappedOrigin(origin: string, originMap: Record<string, string>): string | undefined {
+  if (Object.hasOwn(originMap, origin)) {
+    return originMap[origin];
+  }
+
+  for (const key of Object.keys(originMap)) {
+    const parsedKey = parseStrictOrigin(key);
+    if (parsedKey !== null && parsedKey.origin === origin) {
+      return originMap[key];
+    }
+  }
+
+  return undefined;
+}
+
 function mapRequestOriginUrl(url: string, originMap: Record<string, string>): string {
-  const origin = new URL(url, 'resolve://').origin;
-  const mappedOrigin = originMap[origin];
+  let parsedUrl: URL;
+  try {
+    parsedUrl = new URL(url, 'resolve://');
+  } catch {
+    // Malformed URLs cannot be parsed to extract an origin; leave the URL unchanged so
+    // downstream interceptors or the HTTP backend handle the invalid URL normally.
+    return url;
+  }
+
+  if (parsedUrl.protocol !== 'http:' && parsedUrl.protocol !== 'https:') {
+    return url;
+  }
+
+  const mappedOrigin = lookupMappedOrigin(parsedUrl.origin, originMap);
   if (!mappedOrigin) {
     return url;
   }
@@ -591,11 +654,26 @@ function mapRequestOriginUrl(url: string, originMap: Record<string, string>): st
     verifyMappedOrigin(mappedOrigin);
   }
 
-  return url.replace(origin, mappedOrigin);
+  const trimmedMappedOrigin = mappedOrigin.trim();
+  if (!trimmedMappedOrigin) {
+    return url;
+  }
+  const normalizedMappedOrigin = trimmedMappedOrigin.endsWith('/')
+    ? trimmedMappedOrigin.slice(0, -1)
+    : trimmedMappedOrigin;
+  const match = URL_AUTHORITY_PREFIX.exec(url);
+  if (match !== null) {
+    const remainder = url.slice(match[0].length);
+    if (!remainder.startsWith('\\')) {
+      return normalizedMappedOrigin + remainder;
+    }
+  }
+
+  return normalizedMappedOrigin + parsedUrl.pathname + parsedUrl.search + parsedUrl.hash;
 }
 
 function verifyMappedOrigin(url: string): void {
-  if (new URL(url, 'resolve://').pathname !== '/') {
+  if (parseStrictOrigin(url) === null) {
     throw new RuntimeError(
       RuntimeErrorCode.HTTP_ORIGIN_MAP_CONTAINS_PATH,
       'Angular detected a URL with a path segment in the value provided for the ' +
