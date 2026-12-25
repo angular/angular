@@ -8,7 +8,9 @@
 
 import {DOCUMENT} from '@angular/common';
 import {
+  afterNextRender,
   Injectable,
+  Injector,
   CSP_NONCE,
   inject,
   type OnDestroy,
@@ -38,6 +40,7 @@ export abstract class InputValidityMonitor {
 export class AnimationInputValidityMonitor extends InputValidityMonitor implements OnDestroy {
   private readonly document = inject(DOCUMENT);
   private readonly cspNonce = inject(CSP_NONCE, {optional: true});
+  private readonly injector = inject(Injector);
   private readonly injectedStyles = new WeakMap<Document | ShadowRoot, HTMLStyleElement>();
 
   /** Starts watching the given element for validity state changes. */
@@ -50,9 +53,16 @@ export class AnimationInputValidityMonitor extends InputValidityMonitor implemen
       return;
     }
 
-    const rootNode = element.getRootNode() as Document | ShadowRoot;
-    if (!this.injectedStyles.has(rootNode)) {
-      this.injectedStyles.set(rootNode, this.createAnimationStyle(rootNode));
+    if (element.isConnected) {
+      this.ensureAnimationStyle(element);
+    } else {
+      // Embedded views (e.g. `@if` and `@for`) are created before they are attached to the DOM, so
+      // the root node of the element isn't its document or shadow root yet.
+      const renderRef = afterNextRender(
+        {write: () => this.ensureAnimationStyle(element)},
+        {injector: this.injector},
+      );
+      destroyRef.onDestroy(() => renderRef.destroy());
     }
 
     const onAnimationStart = (event: Event) => {
@@ -72,6 +82,14 @@ export class AnimationInputValidityMonitor extends InputValidityMonitor implemen
 
   override isBadInput(element: HTMLInputElement): boolean {
     return element.validity?.badInput ?? false;
+  }
+
+  /** Adds the animation styles to the root node of the element, unless it already has them. */
+  private ensureAnimationStyle(element: HTMLInputElement): void {
+    const rootNode = element.getRootNode() as Document | ShadowRoot;
+    if (!this.injectedStyles.has(rootNode)) {
+      this.injectedStyles.set(rootNode, this.createAnimationStyle(rootNode));
+    }
   }
 
   private createAnimationStyle(rootNode: Document | ShadowRoot): HTMLStyleElement {
