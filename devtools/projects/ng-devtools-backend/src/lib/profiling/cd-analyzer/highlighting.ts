@@ -53,7 +53,7 @@ function initCdHighlighting(cdAnalyzer: CdAnalyzer) {
 
       const currentHighlight = activeHighlights.get(element)?.deref();
 
-      // We check if the highlight is already detroyed, before attempting to destroy it.
+      // We check if the highlight is already destroyed, before attempting to destroy it.
       // This is needed in order to avoid warning messages for already destroyed instance.
       // In the case of CD highlighting, this can occur due to WeakRef<Highlight> not being
       // immediately cleared by GC after all references had been removed.

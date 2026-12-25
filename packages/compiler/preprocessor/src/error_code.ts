@@ -89,7 +89,7 @@ export enum ErrorCode {
   UNDECORATED_CLASS_USING_ANGULAR_FEATURES = 2007,
 
   /**
-   * Raised when an component cannot resolve an external resource, such as a template or a style
+   * Raised when a component cannot resolve an external resource, such as a template or a style
    * sheet.
    */
   COMPONENT_RESOURCE_NOT_FOUND = 2008,

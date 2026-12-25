@@ -161,7 +161,7 @@ export function typeToValue(
         return namespaceImport(typeNode, firstDecl.parent);
       }
 
-      // The first symbol name refers to the local name of the namespace, which is is discarded
+      // The first symbol name refers to the local name of the namespace, which is discarded
       // as a new namespace import will be generated. This is followed by the symbol name that needs
       // to be imported and any remaining names that constitute the complete path to the value.
       const [_ns, importedName, ...nestedPath] = symbols.symbolNames;

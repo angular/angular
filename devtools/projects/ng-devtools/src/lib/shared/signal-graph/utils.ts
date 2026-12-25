@@ -63,7 +63,7 @@ export function getNodeNames(n: DebugSignalGraphNode | DevtoolsSignalGraphNode):
 
 /**
  * Checks whether a `DebugSignalGraphNode` is part of a cluster
- * and returns the the cluster and signal names, if it's affirmative.
+ * and returns the cluster and signal names, if it's affirmative.
  *
  * Intended for format: <Cluster_Type>#<Cluster_Name>.<Compound_Node_Name>
  */

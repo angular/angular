@@ -144,7 +144,7 @@ export function analyzeFile(
       // Visiting the same parameters that we're about to remove can throw off the reference
       // counting logic below. If we run into an initializer, we always visit its initializer
       // and optionally visit the modifiers/decorators if it's not due to be deleted. Note that
-      // here we technically aren't dealing with the the full list of classes, but the parent class
+      // here we technically aren't dealing with the full list of classes, but the parent class
       // will have been visited by the time we reach the parameters.
       if (node.initializer) {
         walk(node.initializer);
