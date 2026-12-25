@@ -12,6 +12,7 @@ import {
   TmplAstBoundAttribute,
   TmplAstElement,
   TmplAstLetDeclaration,
+  TmplAstLetIdentifierBinding,
   TmplAstNode,
   TmplAstTemplate,
   TmplAstTextAttribute,
@@ -239,7 +240,8 @@ export async function getTargetDetailsAtTemplatePosition(
       case SymbolKind.LetDeclaration: {
         if (
           !(templateTarget instanceof TmplAstLetDeclaration) ||
-          isWithin(position, templateTarget.nameSpan)
+          (templateTarget.name instanceof TmplAstLetIdentifierBinding &&
+            isWithin(position, templateTarget.nameSpan))
         ) {
           if (symbol.localVarLocation) {
             details.push({
@@ -423,11 +425,17 @@ export function createLocationKey(ds: Location | {uri: string; range: Range}): s
   return `${ds.uri}:${ds.range.start.line}:${ds.range.start.character}:${ds.range.end.line}:${ds.range.end.character}`;
 }
 
+export interface RenameLocation extends Location {
+  prefixText?: string;
+  suffixText?: string;
+}
+
 export async function convertToTemplateDocumentSpan(
   shimLocation: Location,
   hybridCompiler: HybridCompiler,
   requiredNodeText?: string,
-): Promise<Location | null> {
+  forRename = false,
+): Promise<RenameLocation | null> {
   const rawUri = shimLocation.uri;
   const filePath = rawUri.startsWith('file:') ? fileURLToPath(rawUri) : rawUri;
 
@@ -489,6 +497,7 @@ export async function convertToTemplateDocumentSpan(
   }
 
   let exactSpan = {start: mapped.start, end: mapped.end};
+  let targetNode: unknown = null;
   const targetClass = metadata?.classes.find((c) => {
     if (typeCheckId && typeCheckIdMap) {
       const key = makeClassKey(c.className, c.span.start);
@@ -519,6 +528,7 @@ export async function convertToTemplateDocumentSpan(
             node = matchingAttr;
           }
         }
+        targetNode = node;
         if (node) {
           if (node.keySpan) {
             exactSpan = {
@@ -559,11 +569,29 @@ export async function convertToTemplateDocumentSpan(
   const startPos = offsetToPosition(templateContent, exactSpan.start);
   const endPos = offsetToPosition(templateContent, exactSpan.end);
 
-  return {
+  const result: RenameLocation = {
     uri: URI.file(await canonicalizePath(templatePath)).toString(),
     range: {
       start: startPos,
       end: endPos,
     },
   };
+
+  if (forRename && requiredNodeText !== undefined) {
+    const shimNode = findTightestNode(tcbSf, startOffset);
+    if (
+      shimNode?.parent &&
+      ts.isBindingElement(shimNode.parent) &&
+      targetNode instanceof TmplAstLetIdentifierBinding &&
+      targetNode.isShorthand
+    ) {
+      if (shimNode.parent.name === shimNode) {
+        result.prefixText = `${requiredNodeText}: `;
+      } else if (shimNode.parent.propertyName === shimNode) {
+        result.suffixText = `: ${requiredNodeText}`;
+      }
+    }
+  }
+
+  return result;
 }

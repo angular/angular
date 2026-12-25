@@ -68,7 +68,7 @@ export async function onRename(
     changes[loc.uri] ??= [];
     changes[loc.uri].push({
       range: loc.range,
-      newText: params.newName,
+      newText: (loc.prefixText ?? '') + params.newName + (loc.suffixText ?? ''),
     });
   }
 

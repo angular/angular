@@ -38,6 +38,7 @@ import {canonicalizePath} from '../src/utils.js';
 import {TestFileManager} from './test_file_manager.js';
 import {Writable, Readable} from 'stream';
 import {RenameInfo} from '../src/references_and_rename.js';
+import {RenameLocation} from '../src/references_and_rename_utils.js';
 
 /** Directory containing this file (and the spec files). */
 const TESTS_DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -475,7 +476,10 @@ export class TestEnv {
     return await ls.getRenameInfo(filePath, offset, position, fileContent);
   }
 
-  async findRenameLocations(ls: LanguageService, filePath: string): Promise<Location[] | null> {
+  async findRenameLocations(
+    ls: LanguageService,
+    filePath: string,
+  ): Promise<RenameLocation[] | null> {
     const {offset, position, fileContent} = await this.getCursorContext(filePath);
     return await ls.findRenameLocations(filePath, offset, position, fileContent);
   }

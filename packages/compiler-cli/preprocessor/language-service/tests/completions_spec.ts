@@ -3074,6 +3074,57 @@ foo\`,
         expectContain(completions, CompletionItemKind.Property, ['hasRing', 'size']);
       });
     });
+
+    it('should not provide global completions inside a destructuring pattern or on its bindings', async () => {
+      const cases = [
+        {name: 'before_pattern', template: '@let ¦{ a } = obj;'},
+        {name: 'before_eq', template: '@let { a } ¦= obj;'},
+        {name: 'obj_ws', template: '@let { a, ¦ } = obj;'},
+        {name: 'arr_ws', template: '@let [ ¦ ] = arr;'},
+        {name: 'binding', template: '@let { a¦ } = obj;'},
+        {name: 'prop_key', template: '@let { a¦: alias } = obj;'},
+      ];
+
+      for (const {name, template} of cases) {
+        const appTs = `
+          import {Component} from '@angular/core';
+
+          @Component({
+            selector: 'app-cmp',
+            template: \`${template}\`,
+          })
+          export class AppCmp {
+            title = 'hello';
+            obj = {a: 1};
+            arr = [1];
+          }
+        `;
+        await env.run(`let_destruct_no_comp_${name}.ts`, appTs, async (ls, filePath) => {
+          const completions = await env.getCompletionsAtPosition(ls, filePath);
+          expect(completions).toBeNull();
+        });
+      }
+    });
+
+    it('should complete a destructured let declaration without a terminating character', async () => {
+      const appTs = `
+        import {Component} from '@angular/core';
+
+        @Component({
+          selector: 'app-cmp',
+          template: '@let {name} = ¦',
+        })
+        export class AppCmp {
+          title = 'App';
+          hero = 123;
+        }
+      `;
+
+      await env.run('let_destruct_incomplete_test.ts', appTs, async (ls, filePath) => {
+        const completions = await env.getCompletionsAtPosition(ls, filePath);
+        expectContain(completions, CompletionItemKind.Property, ['hero', 'title']);
+      });
+    });
   });
 
   describe('host bindings', () => {

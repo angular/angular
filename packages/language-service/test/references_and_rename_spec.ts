@@ -1491,6 +1491,99 @@ describe('find references and rename locations', () => {
         assertTextSpans(renameLocations, ['hobbit']);
       });
     });
+
+    describe('when cursor is on a destructured @let binding', () => {
+      it('should find references and rename locations for renamed destructured binding', () => {
+        const files = {
+          'app.ts': `
+          import {Component} from '@angular/core';
+
+          @Component({
+            templateUrl: './template.ng.html',
+          })
+          export class AppCmp {
+            data = {name: 'Frodo', age: 50};
+          }`,
+          'template.ng.html': `
+            @let {name: hobbit, age} = data;
+            {{hobbit}} {{age}}
+          `,
+        };
+        env = LanguageServiceTestEnv.setup();
+        const project = env.addProject('test', files);
+        const file = project.openFile('template.ng.html');
+        file.moveCursorToText('name: hob¦bit');
+
+        const refs = getReferencesAtPosition(file)!;
+        expect(refs.length).toBe(2);
+        assertFileNames(refs, ['template.ng.html']);
+        assertTextSpans(refs, ['hobbit']);
+
+        const renameLocations = getRenameLocationsAtPosition(file)!;
+        expect(renameLocations.length).toBe(2);
+        assertFileNames(renameLocations, ['template.ng.html']);
+        assertTextSpans(renameLocations, ['hobbit']);
+        expect(renameLocations.every((loc) => loc.prefixText === undefined)).toBe(true);
+      });
+
+      it('should include prefixText when renaming a shorthand destructured @let binding', () => {
+        const files = {
+          'app.ts': `
+          import {Component} from '@angular/core';
+
+          @Component({
+            templateUrl: './template.ng.html',
+          })
+          export class AppCmp {
+            data = {name: 'Frodo'};
+          }`,
+          'template.ng.html': `
+            @let {name} = data;
+            {{name}}
+          `,
+        };
+        env = LanguageServiceTestEnv.setup();
+        const project = env.addProject('test', files);
+        const file = project.openFile('template.ng.html');
+        file.moveCursorToText('{{na¦me}}');
+
+        const renameLocations = getRenameLocationsAtPosition(file)!;
+        expect(renameLocations.length).toBe(2);
+        assertFileNames(renameLocations, ['template.ng.html']);
+        assertTextSpans(renameLocations, ['name']);
+        const declLocation = renameLocations.find((loc) => loc.prefixText !== undefined);
+        expect(declLocation?.prefixText).toBe('name: ');
+      });
+
+      it('should include suffixText when renaming the underlying property of a shorthand @let binding', () => {
+        const files = {
+          'app.ts': `
+          import {Component} from '@angular/core';
+
+          @Component({
+            templateUrl: './template.ng.html',
+          })
+          export class AppCmp {
+            data = {name: 'Frodo'};
+          }`,
+          'template.ng.html': `
+            @let {name} = data;
+            {{name}}
+          `,
+        };
+        env = LanguageServiceTestEnv.setup();
+        const project = env.addProject('test', files);
+        const appFile = project.openFile('app.ts');
+        appFile.moveCursorToText('data = {na¦me:');
+
+        const renameLocations = getRenameLocationsAtPosition(appFile)!;
+        expect(renameLocations.length).toBe(2);
+        const templateLocation = renameLocations.find((loc) =>
+          loc.fileName.endsWith('template.ng.html'),
+        );
+        expect(templateLocation?.suffixText).toBe(': name');
+      });
+    });
   });
 
   describe('when cursor is on symbol referenced in host bindings', () => {

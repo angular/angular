@@ -177,6 +177,36 @@ describe('inlay hints', () => {
       const numberHints = hints.filter((h) => h.text === ': number');
       expect(numberHints.length).toBeGreaterThanOrEqual(2);
     });
+
+    it('should provide type hints for destructured @let declarations', () => {
+      const files = {
+        'app.ts': `
+          import {Component} from '@angular/core';
+
+          @Component({
+            selector: 'app-cmp',
+            template: \`
+              @let {a, b: label, pair: [first, second]} = data;
+              {{ a }} {{ label }} {{ first }} {{ second }}
+            \`,
+          })
+          export class AppCmp {
+            data: {a: number; b: string; pair: [boolean, number]} = {
+              a: 1,
+              b: 'hi',
+              pair: [true, 2],
+            };
+          }
+        `,
+      };
+      project = env.addProject('test', files);
+      const appFile = project.openFile('app.ts');
+
+      const hints = appFile.getInlayHints();
+      expect(hints.some((h) => h.text === ': number')).toBe(true);
+      expect(hints.some((h) => h.text === ': string')).toBe(true);
+      expect(hints.some((h) => h.text === ': boolean')).toBe(true);
+    });
   });
 
   describe('event parameters', () => {

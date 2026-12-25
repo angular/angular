@@ -5,7 +5,12 @@
  * Use of this source code is governed by an MIT-style license that can be
  * found in the LICENSE file at https://angular.dev/license
  */
-import {AST, TmplAstNode} from '@angular/compiler';
+import {
+  AST,
+  TmplAstLetIdentifierBinding,
+  TmplAstLetObjectBindingProperty,
+  TmplAstNode,
+} from '@angular/compiler';
 import {
   absoluteFrom,
   MetaKind,
@@ -26,6 +31,7 @@ import {
   getTargetDetailsAtTemplatePosition,
   TemplateLocationDetails,
 } from './references_and_rename_utils';
+import {getTargetAtPosition, TargetNodeKind} from './template_target';
 import {collectMemberMethods, findTightestNode} from './utils/ts_utils';
 import {getTypeCheckInfoAtPosition, TypeCheckInfo} from './utils';
 
@@ -149,7 +155,7 @@ interface DirectFromTemplateRenameContext {
   templatePosition: number;
 
   /** The target node in the template AST that corresponds to the template position. */
-  requestNode: AST | TmplAstNode;
+  requestNode: AST | TmplAstNode | TmplAstLetIdentifierBinding | TmplAstLetObjectBindingProperty;
 }
 
 type IndirectRenameContext = PipeRenameContext | SelectorRenameContext;
@@ -313,7 +319,30 @@ export class RenameBuilder {
           if (entry === null) {
             return null;
           }
-          entries.push(entry);
+          let renameEntry: ts.RenameLocation = entry;
+          // If renaming a shorthand `@let {a}` binding or its underlying property, emit the
+          // appropriate prefix/suffix so `{a}` becomes `{a: newName}` or `{newProp: a}`.
+          const shimNode = this.getTsNodeAtPosition(location.fileName, location.textSpan.start);
+          if (shimNode?.parent && ts.isBindingElement(shimNode.parent)) {
+            const templateInfo = getTypeCheckInfoAtPosition(
+              entry.fileName,
+              entry.textSpan.start,
+              this.compiler,
+            );
+            const target = templateInfo
+              ? getTargetAtPosition(templateInfo.nodes, entry.textSpan.start)
+              : null;
+            const targetNode =
+              target?.context.kind === TargetNodeKind.RawTemplateNode ? target.context.node : null;
+            if (targetNode instanceof TmplAstLetIdentifierBinding && targetNode.isShorthand) {
+              if (shimNode.parent.name === shimNode) {
+                renameEntry = {...entry, prefixText: `${expectedRenameText}: `};
+              } else if (shimNode.parent.propertyName === shimNode) {
+                renameEntry = {...entry, suffixText: `: ${expectedRenameText}`};
+              }
+            }
+          }
+          entries.push(renameEntry);
         } else {
           if (!isDirectRenameContext(renameRequest)) {
             // Discard any non-template results for non-direct renames. We should only rename

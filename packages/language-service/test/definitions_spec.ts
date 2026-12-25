@@ -514,6 +514,57 @@ describe('definitions', () => {
     assertFileNames(Array.from(definitions), ['app.html']);
   });
 
+  it('gets definition for destructured @let bindings and property keys', () => {
+    const files = {
+      'app.html': '',
+      'app.ts': `
+         import {Component} from '@angular/core';
+
+         interface User {
+           name: string;
+           age: number;
+         }
+
+         @Component({
+           templateUrl: '/app.html',
+         })
+         export class AppCmp {
+           user!: User;
+         }
+       `,
+    };
+    const env = LanguageServiceTestEnv.setup();
+    const project = env.addProject('test', files);
+    const template = project.openFile('app.html');
+    template.contents = '@let {name: userName, age} = user; {{userName}} {{age}}';
+    project.expectNoSourceDiagnostics();
+
+    template.moveCursorToText('{{user¦Name}}');
+    const {definitions: aliasDefs} = getDefinitionsAndAssertBoundSpan(env, template);
+    expect(aliasDefs[0].name).toEqual('userName');
+    expect(aliasDefs[0].kind).toBe(ts.ScriptElementKind.variableElement);
+    expect(aliasDefs[0].textSpan).toBe('userName');
+    assertFileNames(Array.from(aliasDefs), ['app.html']);
+
+    template.moveCursorToText('@let {na¦me: userName');
+    const {definitions: propDefs} = getDefinitionsAndAssertBoundSpan(env, template);
+    expect(propDefs[0].name).toEqual('name');
+    assertFileNames(Array.from(propDefs), ['app.ts']);
+
+    // Shorthand destructured property navigates to the underlying property on User.
+    template.moveCursorToText('userName, a¦ge} = user;');
+    const {definitions: shorthandDefs} = getDefinitionsAndAssertBoundSpan(env, template);
+    expect(shorthandDefs[0].name).toEqual('age');
+    assertFileNames(Array.from(shorthandDefs), ['app.ts']);
+
+    // Usage of shorthand binding navigates back to the local @let declaration.
+    template.moveCursorToText('{{a¦ge}}');
+    const {definitions: usageDefs} = getDefinitionsAndAssertBoundSpan(env, template);
+    expect(usageDefs[0].name).toEqual('age');
+    expect(usageDefs[0].kind).toBe(ts.ScriptElementKind.variableElement);
+    assertFileNames(Array.from(usageDefs), ['app.html']);
+  });
+
   it('gets definition for a method in a void expression', () => {
     const files = {
       'app.html': '',

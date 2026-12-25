@@ -10,6 +10,8 @@ import {
   TmplAstBlockNode,
   TmplAstBoundAttribute,
   TmplAstDeferredTrigger,
+  TmplAstLetIdentifierBinding,
+  TmplAstLetObjectBindingProperty,
   TmplAstNode,
   TmplAstTextAttribute,
 } from '@angular/compiler';
@@ -57,7 +59,7 @@ export class QuickInfoBuilder {
     private readonly tsLS: ts.LanguageService,
     private readonly compiler: NgCompiler,
     private readonly component: ts.ClassDeclaration,
-    private node: TmplAstNode | AST,
+    private node: TmplAstNode | AST | TmplAstLetIdentifierBinding | TmplAstLetObjectBindingProperty,
     private readonly positionDetails: TemplateTarget,
   ) {
     this.typeChecker = this.compiler.getCurrentProgram().getTypeChecker();
@@ -243,7 +245,8 @@ export class QuickInfoBuilder {
 
   private getQuickInfoForDirectiveSymbol(
     dir: DirectiveSymbol,
-    node: TmplAstNode | AST = this.node,
+    node: TmplAstNode | AST | TmplAstLetIdentifierBinding | TmplAstLetObjectBindingProperty = this
+      .node,
   ): ts.QuickInfo {
     const kind = dir.isComponent ? DisplayInfoKind.COMPONENT : DisplayInfoKind.DIRECTIVE;
     const info = this.getQuickInfoFromTypeDefAtLocation(dir.tcbLocation);

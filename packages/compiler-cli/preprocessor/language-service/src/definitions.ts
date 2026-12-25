@@ -26,6 +26,7 @@ import {LocationLink} from 'vscode-languageserver';
 import {URI} from 'vscode-uri';
 import {
   PropertyRead,
+  TmplAstLetIdentifierBinding,
   TmplAstVariable,
   TmplAstReference,
   TmplAstTextAttribute,
@@ -198,10 +199,14 @@ export class DefinitionBuilder {
       case SymbolKind.Reference:
       case SymbolKind.Variable: {
         const loc =
-          ngSymbol.tcbLocation ||
-          ngSymbol.localVarLocation ||
-          ngSymbol.targetLocation ||
-          ngSymbol.referenceVarLocation;
+          ngSymbol.kind === SymbolKind.LetDeclaration &&
+          node instanceof TmplAstLetIdentifierBinding &&
+          node.isShorthand
+            ? ngSymbol.initializerLocation
+            : ngSymbol.tcbLocation ||
+              ngSymbol.localVarLocation ||
+              ngSymbol.targetLocation ||
+              ngSymbol.referenceVarLocation;
         if (!loc) return null;
         const pos = offsetToPosition(tcbResult.code, loc.positionInFile);
 
