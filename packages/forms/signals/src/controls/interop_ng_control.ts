@@ -18,6 +18,7 @@ import {
   type ValidationErrors,
   type ValidatorFn,
 } from '@angular/forms';
+import type {ValidationError} from '../api/rules';
 import type {ReadonlyFieldState} from '../api/types';
 
 // TODO: Also consider supporting (if possible):
@@ -61,7 +62,11 @@ interface CombinedControl {
  * equivalent in signal forms.
  */
 export class InteropNgControl implements CombinedControl {
-  constructor(protected field: () => ReadonlyFieldState<unknown>) {}
+  constructor(
+    protected field: () => ReadonlyFieldState<unknown>,
+    private readonly fieldErrors: () => ValidationError.WithFieldTree[] = () =>
+      this.field().errors(),
+  ) {}
 
   readonly control: AbstractControl<any, any> = this as unknown as AbstractControl<any, any>;
 
@@ -91,7 +96,7 @@ export class InteropNgControl implements CombinedControl {
   }
 
   get errors(): ValidationErrors | null {
-    return signalErrorsToValidationErrors(this.field().errors());
+    return signalErrorsToValidationErrors(this.fieldErrors());
   }
 
   get pristine(): boolean {

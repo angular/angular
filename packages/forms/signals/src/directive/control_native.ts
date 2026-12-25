@@ -112,7 +112,7 @@ export function nativeControlCreate(
     const state = parent.state();
 
     for (const name of CONTROL_BINDING_NAMES) {
-      const value = readFieldStateBindingValue(state, name);
+      const value = readFieldStateBindingValue(state, name, parent.errors);
       if (bindingUpdated(bindings, name, value)) {
         host.setInputOnDirectives(name, value);
         if (parent.elementAcceptsNativeProperty(name)) {
