@@ -365,7 +365,12 @@ class HtmlAstToIvyAst implements html.Visitor {
       this.reportError('@let declaration value cannot be empty', decl.valueSpan);
     }
 
-    return new t.LetDeclaration(decl.name, value, decl.sourceSpan, decl.nameSpan, decl.valueSpan);
+    const name: t.LetBindingPattern =
+      decl.name instanceof html.LetIdentifierBinding
+        ? new t.LetIdentifierBinding(decl.name.name, decl.sourceSpan, decl.nameSpan)
+        : convertHtmlLetBindingPattern(decl.name);
+
+    return new t.LetDeclaration(name, value, decl.sourceSpan, decl.nameSpan, decl.valueSpan);
   }
 
   visitBlockParameter() {
@@ -1073,8 +1078,41 @@ class NonBindableVisitor implements html.Visitor {
   }
 
   visitLetDeclaration(decl: html.LetDeclaration, context: any) {
-    return new t.Text(`@let ${decl.name} = ${decl.value};`, decl.sourceSpan);
+    return new t.Text(`@let ${decl.nameSpan.toString()} = ${decl.value};`, decl.sourceSpan);
   }
+}
+
+function convertHtmlLetBindingPattern(pattern: html.LetBindingPattern): t.LetBindingPattern {
+  if (pattern instanceof html.LetIdentifierBinding) {
+    return new t.LetIdentifierBinding(
+      pattern.name,
+      pattern.sourceSpan,
+      pattern.sourceSpan,
+      pattern.isShorthand,
+    );
+  }
+
+  if (pattern instanceof html.LetObjectBindingPattern) {
+    return new t.LetObjectBindingPattern(
+      pattern.properties.map(
+        (prop) =>
+          new t.LetObjectBindingProperty(
+            prop.propertyName,
+            prop.propertyNameSpan,
+            convertHtmlLetBindingPattern(prop.binding),
+            prop.isShorthand,
+            prop.quoted,
+            prop.sourceSpan,
+          ),
+      ),
+      pattern.sourceSpan,
+    );
+  }
+
+  return new t.LetArrayBindingPattern(
+    pattern.elements.map((el) => (el === null ? null : convertHtmlLetBindingPattern(el))),
+    pattern.sourceSpan,
+  );
 }
 
 const NON_BINDABLE_VISITOR = new NonBindableVisitor();

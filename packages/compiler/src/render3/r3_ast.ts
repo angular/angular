@@ -630,17 +630,86 @@ export class UnknownBlock implements Node {
   }
 }
 
-export class LetDeclaration implements Node {
+export type LetBindingPattern =
+  LetIdentifierBinding | LetObjectBindingPattern | LetArrayBindingPattern;
+
+export class LetIdentifierBinding {
+  declaration!: LetDeclaration;
+
+  get isDestructured(): boolean {
+    return this.declaration.name !== this;
+  }
+
   constructor(
     public name: string,
+    public sourceSpan: ParseSourceSpan,
+    public nameSpan: ParseSourceSpan,
+    public isShorthand: boolean = false,
+  ) {}
+}
+
+export class LetObjectBindingProperty {
+  constructor(
+    public propertyName: string,
+    public propertyNameSpan: ParseSourceSpan,
+    public binding: LetBindingPattern,
+    public isShorthand: boolean,
+    public quoted: boolean,
+    public sourceSpan: ParseSourceSpan,
+  ) {}
+}
+
+export class LetObjectBindingPattern {
+  constructor(
+    public properties: LetObjectBindingProperty[],
+    public sourceSpan: ParseSourceSpan,
+  ) {}
+}
+
+export class LetArrayBindingPattern {
+  constructor(
+    public elements: (LetBindingPattern | null)[],
+    public sourceSpan: ParseSourceSpan,
+  ) {}
+}
+
+export class LetDeclaration implements Node {
+  constructor(
+    public name: LetBindingPattern,
     public value: AST,
     public sourceSpan: ParseSourceSpan,
     public nameSpan: ParseSourceSpan,
     public valueSpan: ParseSourceSpan,
-  ) {}
+  ) {
+    for (const binding of getLetDeclarationBindings(this)) {
+      binding.declaration = this;
+    }
+  }
 
   visit<Result>(visitor: Visitor<Result>): Result {
     return visitor.visitLetDeclaration(this);
+  }
+}
+
+export function getLetDeclarationBindings(decl: LetDeclaration): LetIdentifierBinding[] {
+  const bindings: LetIdentifierBinding[] = [];
+  collectLetBindings(decl.name, bindings);
+  return bindings;
+}
+
+function collectLetBindings(pattern: LetBindingPattern, out: LetIdentifierBinding[]): void {
+  if (pattern instanceof LetIdentifierBinding) {
+    out.push(pattern);
+  } else if (pattern instanceof LetObjectBindingPattern) {
+    for (const prop of pattern.properties) {
+      collectLetBindings(prop.binding, out);
+    }
+  } else {
+    for (const el of pattern.elements) {
+      if (el !== null) {
+        collectLetBindings(el, out);
+      }
+    }
   }
 }
 
