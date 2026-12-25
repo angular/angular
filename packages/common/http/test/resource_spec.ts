@@ -6,14 +6,23 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {ApplicationRef, Injector, resourceFromSnapshots, signal} from '@angular/core';
+import {
+  ApplicationRef,
+  createEnvironmentInjector,
+  EnvironmentInjector,
+  Injector,
+  resourceFromSnapshots,
+  signal,
+} from '@angular/core';
 import {TestBed} from '@angular/core/testing';
 import {isNode} from '@angular/private/testing';
-import {Observable} from 'rxjs';
+import {EMPTY, Observable, Subject, throwError} from 'rxjs';
 import {
   HttpContext,
   HttpContextToken,
+  HttpErrorResponse,
   HttpEventType,
+  HttpHeaders,
   httpResource,
   HttpResourceRef,
   HttpResponse,
@@ -626,5 +635,564 @@ describe('httpResource', () => {
       // The request should now have been evaluated
       expect(requestEvaluated).toBe(true);
     });
+
+    it('should not consume or parse cached TransferState when destroyed before being read', () => {
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [
+          provideHttpClient(),
+          provideHttpClientTesting(),
+          withHttpTransferCache({includeHeaders: ['X-Total-Count']}),
+        ],
+      });
+
+      globalThis['ngServerMode'] = true;
+      TestBed.inject(HttpClient).get('/data').subscribe();
+      TestBed.inject(HttpTestingController)
+        .expectOne('/data')
+        .flush([1, 2, 3], {status: 203, statusText: 'OK', headers: {'X-Total-Count': '42'}});
+
+      globalThis['ngServerMode'] = false;
+      const injector = TestBed.inject(Injector);
+      const parse = jasmine.createSpy('parse').and.callFake((v: unknown) => v);
+
+      const res = httpResource(() => '/data', {injector, parse});
+      res.destroy();
+
+      expect(res.status()).toBe('idle');
+      expect(res.statusCode()).toBeUndefined();
+      expect(res.headers()).toBeUndefined();
+      expect(res.progress()).toBeUndefined();
+      expect(parse).not.toHaveBeenCalled();
+
+      // Another resource can still hydrate normally from TransferState.
+      const active = httpResource(() => '/data', {injector, parse});
+      expect(active.headers()?.get('X-Total-Count')).toBe('42');
+      expect(active.value()).toEqual([1, 2, 3]);
+      expect(parse).toHaveBeenCalledTimes(1);
+
+      // Destroying after partial metadata read must also clear unread statusCode.
+      active.destroy();
+      expect(active.status()).toBe('idle');
+      expect(active.headers()).toBeUndefined();
+      expect(active.statusCode()).toBeUndefined();
+    });
+
+    it('should not parse cached TransferState when set() is called before being read', () => {
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [
+          provideHttpClient(),
+          provideHttpClientTesting(),
+          withHttpTransferCache({includeHeaders: ['X-Total-Count']}),
+        ],
+      });
+
+      globalThis['ngServerMode'] = true;
+      TestBed.inject(HttpClient).get('/data').subscribe();
+      TestBed.inject(HttpTestingController)
+        .expectOne('/data')
+        .flush([1, 2, 3], {status: 203, statusText: 'OK', headers: {'X-Total-Count': '42'}});
+
+      globalThis['ngServerMode'] = false;
+      const injector = TestBed.inject(Injector);
+      const parse = jasmine.createSpy('parse').and.callFake((v: unknown) => v);
+
+      const res = httpResource(() => '/data', {injector, parse});
+      res.set(['local']);
+
+      expect(res.status()).toBe('local');
+      expect(res.value()).toEqual(['local']);
+      expect(res.statusCode()).toBeUndefined();
+      expect(res.headers()).toBeUndefined();
+      expect(res.progress()).toBeUndefined();
+      expect(parse).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('error encapsulation and lifecycle cleanup', () => {
+    it('should encapsulate non-Error rejections from interceptors', async () => {
+      for (const nonError of [undefined, null, 'Unauthorized', {code: 401}]) {
+        TestBed.resetTestingModule();
+        TestBed.configureTestingModule({
+          providers: [provideHttpClient(withInterceptors([() => throwError(() => nonError)]))],
+        });
+
+        const res = httpResource(() => '/data', {injector: TestBed.inject(Injector)});
+        await TestBed.inject(ApplicationRef).whenStable();
+
+        expect(res.status())
+          .withContext(`nonError=${String(nonError)}`)
+          .toBe('error');
+        expect(res.error())
+          .withContext(`nonError=${String(nonError)}`)
+          .toBeInstanceOf(Error);
+        expect(res.error()!.cause)
+          .withContext(`nonError=${String(nonError)}`)
+          .toBe(nonError);
+        expect(() => res.value())
+          .withContext(`nonError=${String(nonError)}`)
+          .toThrowError(/Resource is currently in an error state/);
+      }
+    });
+
+    it('should preserve HttpErrorResponse instances verbatim', async () => {
+      const httpError = new HttpErrorResponse({
+        status: 403,
+        statusText: 'Forbidden',
+        headers: new HttpHeaders({'X-Reason': 'denied'}),
+        error: {reason: 'denied'},
+      });
+
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [provideHttpClient(withInterceptors([() => throwError(() => httpError)]))],
+      });
+
+      const res = httpResource(() => '/data', {injector: TestBed.inject(Injector)});
+      await TestBed.inject(ApplicationRef).whenStable();
+
+      expect(res.status()).toBe('error');
+      expect(res.error()).toBe(httpError);
+      expect(res.statusCode()).toBe(403);
+      expect(res.headers()?.get('X-Reason')).toBe('denied');
+    });
+
+    it('should clear headers, statusCode, and progress on destroy()', async () => {
+      const backend = TestBed.inject(HttpTestingController);
+      const res = httpResource(() => ({url: '/data', reportProgress: true}), {
+        injector: TestBed.inject(Injector),
+      });
+      TestBed.tick();
+      const req = backend.expectOne('/data');
+      req.event({type: HttpEventType.DownloadProgress, loaded: 50, total: 100});
+      req.flush([1, 2], {status: 201, statusText: 'Created', headers: {'X-Tag': 'v1'}});
+      await TestBed.inject(ApplicationRef).whenStable();
+
+      expect(res.status()).toBe('resolved');
+      expect(res.statusCode()).toBe(201);
+      expect(res.headers()?.get('X-Tag')).toBe('v1');
+      expect(res.progress()).toEqual({
+        type: HttpEventType.DownloadProgress,
+        loaded: 50,
+        total: 100,
+      });
+
+      res.destroy();
+
+      expect(res.status()).toBe('idle');
+      expect(res.headers()).toBeUndefined();
+      expect(res.statusCode()).toBeUndefined();
+      expect(res.progress()).toBeUndefined();
+    });
+
+    it('should clear metadata when the owning injector is destroyed', async () => {
+      const childInjector = createEnvironmentInjector([], TestBed.inject(EnvironmentInjector));
+      const backend = TestBed.inject(HttpTestingController);
+      const res = httpResource(() => ({url: '/data', reportProgress: true}), {
+        injector: childInjector,
+      });
+      TestBed.tick();
+      const req = backend.expectOne('/data');
+      req.event({type: HttpEventType.DownloadProgress, loaded: 10, total: 20});
+      req.flush('ok', {status: 200, statusText: 'OK', headers: {'X-A': '1'}});
+      await TestBed.inject(ApplicationRef).whenStable();
+
+      expect(res.statusCode()).toBe(200);
+      expect(res.headers()?.get('X-A')).toBe('1');
+      expect(res.progress()).toBeDefined();
+
+      childInjector.destroy();
+
+      expect(res.status()).toBe('idle');
+      expect(res.headers()).toBeUndefined();
+      expect(res.statusCode()).toBeUndefined();
+      expect(res.progress()).toBeUndefined();
+    });
+
+    it('should not expose statusCode before the response settles while status is still loading', async () => {
+      const backend = TestBed.inject(HttpTestingController);
+      const res = httpResource(() => '/data', {injector: TestBed.inject(Injector)});
+      TestBed.tick();
+      const req = backend.expectOne('/data');
+      req.flush([1], {status: 201, statusText: 'Created', headers: {'X-A': '1'}});
+
+      // Immediately after flush, before the loader promise microtask settles, status is still loading.
+      expect(res.status()).toBe('loading');
+      expect(res.headers()).toBeUndefined();
+      expect(res.statusCode()).toBeUndefined();
+
+      await TestBed.inject(ApplicationRef).whenStable();
+      expect(res.status()).toBe('resolved');
+      expect(res.headers()?.get('X-A')).toBe('1');
+      expect(res.statusCode()).toBe(201);
+    });
+
+    it('should unsubscribe non-completing observables on destroy, set, reload, and param change', async () => {
+      let activeSubscriptions = 0;
+      let subjects: Subject<HttpEvent<unknown>>[] = [];
+
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [
+          provideHttpClient(
+            withInterceptors([
+              () =>
+                new Observable<HttpEvent<unknown>>((subscriber) => {
+                  activeSubscriptions++;
+                  const subject = new Subject<HttpEvent<unknown>>();
+                  subjects.push(subject);
+                  const inner = subject.subscribe(subscriber);
+                  return () => {
+                    activeSubscriptions--;
+                    inner.unsubscribe();
+                  };
+                }),
+            ]),
+          ),
+        ],
+      });
+
+      const url = signal('/a');
+      const res = httpResource(() => url(), {injector: TestBed.inject(Injector)});
+      TestBed.tick();
+      expect(activeSubscriptions).toBe(1);
+
+      // Emit a Response without completing (e.g., cache-then-revalidate / streaming interceptor).
+      subjects[0].next(
+        new HttpResponse({body: 'v1', status: 200, headers: new HttpHeaders({'X-Ver': '1'})}),
+      );
+      await flushMicrotasks();
+      expect(res.value()).toBe('v1');
+      expect(res.statusCode()).toBe(200);
+      expect(activeSubscriptions).toBe(1);
+
+      // Changing params must unsubscribe the first stream even though it already emitted a Response.
+      url.set('/b');
+      TestBed.tick();
+      expect(activeSubscriptions).toBe(1);
+      subjects[1].next(
+        new HttpResponse({body: 'v2', status: 202, headers: new HttpHeaders({'X-Ver': '2'})}),
+      );
+      await flushMicrotasks();
+      expect(res.value()).toBe('v2');
+      expect(res.statusCode()).toBe(202);
+
+      // Reload must unsubscribe the second stream.
+      res.reload();
+      TestBed.tick();
+      expect(activeSubscriptions).toBe(1);
+      subjects[2].next(
+        new HttpResponse({body: 'v3', status: 200, headers: new HttpHeaders({'X-Ver': '3'})}),
+      );
+      await flushMicrotasks();
+      expect(res.value()).toBe('v3');
+
+      // set() must unsubscribe the third stream and release its PendingTask.
+      res.set('local');
+      expect(activeSubscriptions).toBe(0);
+      expect(res.value()).toBe('local');
+      expect(res.statusCode()).toBeUndefined();
+      expect(res.headers()).toBeUndefined();
+      await TestBed.inject(ApplicationRef).whenStable();
+
+      // Reload and destroy() must unsubscribe the fourth stream and release its PendingTask.
+      res.reload();
+      TestBed.tick();
+      expect(activeSubscriptions).toBe(1);
+      subjects[3].next(
+        new HttpResponse({body: 'v4', status: 200, headers: new HttpHeaders({'X-Ver': '4'})}),
+      );
+      await flushMicrotasks();
+      expect(res.value()).toBe('v4');
+
+      res.destroy();
+      expect(activeSubscriptions).toBe(0);
+      expect(res.statusCode()).toBeUndefined();
+      expect(res.headers()).toBeUndefined();
+      await TestBed.inject(ApplicationRef).whenStable();
+    });
+
+    it('should clear stale headers and statusCode when a streaming request later emits a non-HTTP error', async () => {
+      const subject = new Subject<HttpEvent<unknown>>();
+
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [provideHttpClient(withInterceptors([() => subject]))],
+      });
+
+      const res = httpResource(() => '/stream', {injector: TestBed.inject(Injector)});
+      TestBed.tick();
+      subject.next(
+        new HttpResponse({body: 'v1', status: 200, headers: new HttpHeaders({'X-Ver': '1'})}),
+      );
+      await flushMicrotasks();
+      expect(res.status()).toBe('resolved');
+      expect(res.statusCode()).toBe(200);
+      expect(res.headers()?.get('X-Ver')).toBe('1');
+
+      subject.error(new Error('stream dropped'));
+      await TestBed.inject(ApplicationRef).whenStable();
+      expect(res.status()).toBe('error');
+      expect(res.error()?.message).toBe('stream dropped');
+      expect(res.statusCode()).toBeUndefined();
+      expect(res.headers()).toBeUndefined();
+    });
+
+    it('should ignore emissions and metadata updates after synchronous abort during subscribe', async () => {
+      let unsubscribed = false;
+
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [
+          provideHttpClient(
+            withInterceptors([
+              () =>
+                new Observable<HttpEvent<unknown>>((subscriber) => {
+                  res.set('local value');
+                  subscriber.next({type: HttpEventType.DownloadProgress, loaded: 50, total: 100});
+                  subscriber.next(
+                    new HttpResponse({
+                      body: 'stale response',
+                      status: 200,
+                      headers: new HttpHeaders({'X-Stale': 'true'}),
+                    }),
+                  );
+                  return () => {
+                    unsubscribed = true;
+                  };
+                }),
+            ]),
+          ),
+        ],
+      });
+
+      const res = httpResource(() => '/data', {injector: TestBed.inject(Injector)});
+      TestBed.tick();
+      await TestBed.inject(ApplicationRef).whenStable();
+
+      expect(unsubscribed).toBeTrue();
+      expect(res.status()).toBe('local');
+      expect(res.value()).toBe('local value');
+      expect(res.statusCode()).toBeUndefined();
+      expect(res.headers()).toBeUndefined();
+      expect(res.progress()).toBeUndefined();
+    });
+
+    it('should settle cleanly when an in-flight request is aborted before emitting', async () => {
+      let unsubscribed = false;
+      let subscriberRef: {
+        next: (v: HttpEvent<unknown>) => void;
+        error: (e: unknown) => void;
+      } | null = null;
+
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [
+          provideHttpClient(
+            withInterceptors([
+              () =>
+                new Observable<HttpEvent<unknown>>((subscriber) => {
+                  subscriberRef = {
+                    next: (v) => subscriber.next(v),
+                    error: (e) => subscriber.error(e),
+                  };
+                  return () => {
+                    unsubscribed = true;
+                  };
+                }),
+            ]),
+          ),
+        ],
+      });
+
+      const res = httpResource(() => '/data', {injector: TestBed.inject(Injector)});
+      TestBed.tick();
+      expect(res.status()).toBe('loading');
+
+      res.destroy();
+      expect(unsubscribed).toBeTrue();
+      expect(subscriberRef).not.toBeNull();
+
+      await TestBed.inject(ApplicationRef).whenStable();
+      expect(res.status()).toBe('idle');
+      expect(res.statusCode()).toBeUndefined();
+      expect(res.headers()).toBeUndefined();
+    });
+
+    it('should handle synchronous throws from interceptors without breaking error state', async () => {
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [
+          provideHttpClient(
+            withInterceptors([
+              () => {
+                throw new Error('sync interceptor failure');
+              },
+            ]),
+          ),
+        ],
+      });
+
+      const res = httpResource(() => '/data', {injector: TestBed.inject(Injector)});
+      TestBed.tick();
+      await TestBed.inject(ApplicationRef).whenStable();
+
+      expect(res.status()).toBe('error');
+      expect(res.error()?.message).toBe('sync interceptor failure');
+      expect(res.statusCode()).toBeUndefined();
+      expect(res.headers()).toBeUndefined();
+    });
+
+    it('should handle EMPTY observable completion in dev and production modes', async () => {
+      const prevNgDevMode = (globalThis as any).ngDevMode;
+      try {
+        for (const devMode of [true, false]) {
+          (globalThis as any).ngDevMode = devMode;
+          TestBed.resetTestingModule();
+          TestBed.configureTestingModule({
+            providers: [provideHttpClient(withInterceptors([() => EMPTY]))],
+          });
+
+          const res = httpResource(() => '/data', {injector: TestBed.inject(Injector)});
+          TestBed.tick();
+          await TestBed.inject(ApplicationRef).whenStable();
+
+          expect(res.status()).toBe('error');
+          expect(res.error()?.message).toContain('NG0991');
+          if (devMode) {
+            expect(res.error()?.message).toContain('Resource completed before producing a value');
+          }
+          expect(res.statusCode()).toBeUndefined();
+          expect(res.headers()).toBeUndefined();
+        }
+      } finally {
+        (globalThis as any).ngDevMode = prevNgDevMode;
+      }
+    });
+
+    it('should update value, headers, and statusCode across multiple responses from a streaming observable', async () => {
+      const subject = new Subject<HttpEvent<unknown>>();
+      let unsubscribed = false;
+
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [
+          provideHttpClient(
+            withInterceptors([
+              () =>
+                new Observable<HttpEvent<unknown>>((subscriber) => {
+                  const inner = subject.subscribe(subscriber);
+                  return () => {
+                    unsubscribed = true;
+                    inner.unsubscribe();
+                  };
+                }),
+            ]),
+          ),
+        ],
+      });
+
+      const res = httpResource(() => '/stream', {injector: TestBed.inject(Injector)});
+      TestBed.tick();
+
+      subject.next(
+        new HttpResponse({body: 'first', status: 200, headers: new HttpHeaders({'X-Seq': '1'})}),
+      );
+      await flushMicrotasks();
+      expect(res.status()).toBe('resolved');
+      expect(res.value()).toBe('first');
+      expect(res.statusCode()).toBe(200);
+      expect(res.headers()?.get('X-Seq')).toBe('1');
+
+      subject.next(
+        new HttpResponse({body: 'second', status: 206, headers: new HttpHeaders({'X-Seq': '2'})}),
+      );
+      expect(res.value()).toBe('second');
+      expect(res.statusCode()).toBe(206);
+      expect(res.headers()?.get('X-Seq')).toBe('2');
+
+      res.destroy();
+      expect(unsubscribed).toBeTrue();
+      await TestBed.inject(ApplicationRef).whenStable();
+    });
+
+    it('should ignore parse() return or throw if parse() synchronously aborts the load via set()', async () => {
+      for (const shouldThrow of [false, true]) {
+        TestBed.resetTestingModule();
+        TestBed.configureTestingModule({
+          providers: [provideHttpClient(), provideHttpClientTesting()],
+        });
+
+        const backend = TestBed.inject(HttpTestingController);
+        const res = httpResource<string>(() => '/data', {
+          injector: TestBed.inject(Injector),
+          parse: () => {
+            res.set('from-parse');
+            if (shouldThrow) {
+              throw new Error('ignored after set');
+            }
+            return 'stale-return';
+          },
+        });
+
+        TestBed.tick();
+        backend
+          .expectOne('/data')
+          .flush('raw', {status: 200, statusText: 'OK', headers: {'X-A': '1'}});
+        await TestBed.inject(ApplicationRef).whenStable();
+
+        expect(res.status()).withContext(`shouldThrow=${shouldThrow}`).toBe('local');
+        expect(res.value()).withContext(`shouldThrow=${shouldThrow}`).toBe('from-parse');
+        expect(res.statusCode()).withContext(`shouldThrow=${shouldThrow}`).toBeUndefined();
+        expect(res.headers()).withContext(`shouldThrow=${shouldThrow}`).toBeUndefined();
+      }
+    });
+
+    it('should ignore synchronous error or complete callbacks after abort during subscribe', async () => {
+      for (const mode of ['error', 'complete'] as const) {
+        let unsubscribed = false;
+        TestBed.resetTestingModule();
+        TestBed.configureTestingModule({
+          providers: [
+            provideHttpClient(
+              withInterceptors([
+                () =>
+                  new Observable<HttpEvent<unknown>>((subscriber) => {
+                    res.set('local value');
+                    if (mode === 'error') {
+                      subscriber.error(
+                        new HttpErrorResponse({
+                          status: 500,
+                          headers: new HttpHeaders({'X-Err': '1'}),
+                        }),
+                      );
+                    } else {
+                      subscriber.complete();
+                    }
+                    return () => {
+                      unsubscribed = true;
+                    };
+                  }),
+              ]),
+            ),
+          ],
+        });
+
+        const res = httpResource(() => '/data', {injector: TestBed.inject(Injector)});
+        TestBed.tick();
+        await TestBed.inject(ApplicationRef).whenStable();
+
+        expect(unsubscribed).withContext(`mode=${mode}`).toBeTrue();
+        expect(res.status()).withContext(`mode=${mode}`).toBe('local');
+        expect(res.value()).withContext(`mode=${mode}`).toBe('local value');
+        expect(res.statusCode()).withContext(`mode=${mode}`).toBeUndefined();
+        expect(res.headers()).withContext(`mode=${mode}`).toBeUndefined();
+      }
+    });
   });
 });
+
+function flushMicrotasks(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, 0));
+}

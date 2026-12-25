@@ -233,7 +233,7 @@ function makeHttpResourceFn<TRaw>(responseType: ResponseType) {
     request: RawRequestType,
     options?: HttpResourceOptions<TResult, TRaw>,
   ): HttpResourceRef<TResult> {
-    if (ngDevMode && !options?.injector) {
+    if ((typeof ngDevMode === 'undefined' || ngDevMode) && !options?.injector) {
       assertInInjectionContext(httpResource);
     }
     const injector = options?.injector ?? inject(Injector);
@@ -313,7 +313,8 @@ function parseCachedResponse<T>(
  * response is read and parsed only once, so that the value, `headers` and `statusCode`, which are
  * computed separately, all come from it. Only the parts the resource exposes are kept, and only as
  * long as they can still be used: the value until it is handed to the resource, and the headers
- * and status code until the resource moves to another request, reloads or gets a value set.
+ * and status code until the resource moves to another request, reloads, is destroyed, or gets a
+ * value set.
  */
 function createInitialResponseCache<T>(
   readCachedResponse: (request: HttpRequest<unknown>) => HttpResponse<unknown> | null,
@@ -432,7 +433,9 @@ class HttpResourceImpl<T>
     this.status() === 'resolved' || this.status() === 'error' ? this._headers() : undefined,
   );
   readonly progress = this._progress.asReadonly();
-  readonly statusCode = this._statusCode.asReadonly();
+  readonly statusCode = computed(() =>
+    this.status() === 'resolved' || this.status() === 'error' ? this._statusCode() : undefined,
+  );
 
   constructor(
     injector: Injector,
@@ -452,16 +455,8 @@ class HttpResourceImpl<T>
       ({params: request, abortSignal}) => {
         let sub: Subscription | undefined;
         // In the unlikely case the request returns synchronously we want to make sure the observable
-        // is subscribe even if it isn't initialized yet.
+        // is unsubscribed even if `sub` isn't initialized yet.
         let aborted = false;
-
-        // `once: true`: calling unsubscribe() here (on abort) doesn't trigger the error/complete
-        // callbacks below, so without it this listener wouldn't get removed on the abort path.
-        const onAbort = () => {
-          aborted = true;
-          sub?.unsubscribe();
-        };
-        abortSignal.addEventListener('abort', onAbort, {once: true});
 
         // The resource is requesting a response, so it has moved off the cached one.
         this.releaseInitialResponse?.();
@@ -471,50 +466,91 @@ class HttpResourceImpl<T>
         let resolve: ((value: Signal<ResourceStreamItem<T>>) => void) | undefined;
         const promise = new Promise<Signal<ResourceStreamItem<T>>>((r) => (resolve = r));
 
-        const send = (value: ResourceStreamItem<T>): void => {
-          stream.set(value);
-          resolve?.(stream);
-          resolve = undefined;
+        const resolveOnce = (): void => {
+          if (resolve) {
+            const resolveFn = resolve;
+            resolve = undefined;
+            resolveFn(stream);
+          }
         };
 
-        sub = this.client.request(request!).subscribe({
-          next: (event) => {
-            switch (event.type) {
-              case HttpEventType.Response:
-                this._headers.set(event.headers);
-                this._statusCode.set(event.status);
-                try {
-                  send({value: parse ? parse(event.body) : (event.body as T)});
-                } catch (error) {
-                  send({error: encapsulateResourceError(error)});
-                }
-                break;
-              case HttpEventType.DownloadProgress:
-                this._progress.set(event);
-                break;
-            }
-          },
-          error: (error) => {
-            if (error instanceof HttpErrorResponse) {
-              this._headers.set(error.headers);
-              this._statusCode.set(error.status);
-            }
+        const send = (value: ResourceStreamItem<T>): void => {
+          stream.set(value);
+          resolveOnce();
+        };
 
-            send({error});
-            abortSignal.removeEventListener('abort', onAbort);
-          },
-          complete: () => {
-            if (resolve) {
-              send({
-                error: new ɵRuntimeError(
-                  ɵRuntimeErrorCode.RESOURCE_COMPLETED_BEFORE_PRODUCING_VALUE,
-                  ngDevMode && 'Resource completed before producing a value',
-                ),
-              });
-            }
-            abortSignal.removeEventListener('abort', onAbort);
-          },
-        });
+        // `once: true`: calling unsubscribe() here (on abort) doesn't trigger the error/complete
+        // callbacks below, so without it this listener wouldn't get removed on the abort path.
+        const onAbort = () => {
+          aborted = true;
+          sub?.unsubscribe();
+          // Resolve the promise if it hasn't settled yet so `ResourceImpl.loadEffect()` exits
+          // cleanly instead of remaining suspended on an unsettled promise.
+          resolveOnce();
+        };
+        abortSignal.addEventListener('abort', onAbort, {once: true});
+
+        try {
+          sub = this.client.request(request!).subscribe({
+            next: (event) => {
+              if (aborted || abortSignal.aborted) {
+                return;
+              }
+              switch (event.type) {
+                case HttpEventType.Response:
+                  this._headers.set(event.headers);
+                  this._statusCode.set(event.status);
+                  try {
+                    const value = parse ? parse(event.body) : (event.body as T);
+                    if (!aborted && !abortSignal.aborted) {
+                      send({value});
+                    }
+                  } catch (error) {
+                    if (!aborted && !abortSignal.aborted) {
+                      send({error: encapsulateResourceError(error)});
+                    }
+                  }
+                  break;
+                case HttpEventType.DownloadProgress:
+                  this._progress.set(event);
+                  break;
+              }
+            },
+            error: (error) => {
+              abortSignal.removeEventListener('abort', onAbort);
+              if (aborted || abortSignal.aborted) {
+                return;
+              }
+              if (error instanceof HttpErrorResponse) {
+                this._headers.set(error.headers);
+                this._statusCode.set(error.status);
+              } else {
+                this._headers.set(undefined);
+                this._statusCode.set(undefined);
+              }
+
+              send({error: encapsulateResourceError(error)});
+            },
+            complete: () => {
+              abortSignal.removeEventListener('abort', onAbort);
+              if (aborted || abortSignal.aborted) {
+                return;
+              }
+              if (resolve) {
+                send({
+                  error: new ɵRuntimeError(
+                    ɵRuntimeErrorCode.RESOURCE_COMPLETED_BEFORE_PRODUCING_VALUE,
+                    (typeof ngDevMode === 'undefined' || ngDevMode) &&
+                      'Resource completed before producing a value',
+                  ),
+                });
+              }
+            },
+          });
+        } catch (error) {
+          abortSignal.removeEventListener('abort', onAbort);
+          throw error;
+        }
 
         if (aborted) {
           sub.unsubscribe();
@@ -528,6 +564,7 @@ class HttpResourceImpl<T>
       injector,
       undefined,
       initialResponse?.getStream,
+      /* isStreaming */ true,
     );
     this.getInitialResponse = initialResponse?.get;
     this.releaseInitialResponse = initialResponse?.release;
@@ -550,8 +587,17 @@ class HttpResourceImpl<T>
   }
 
   override set(value: T): void {
-    super.set(value);
     this.releaseInitialResponse?.();
+    super.set(value);
+
+    this._headers.set(undefined);
+    this._progress.set(undefined);
+    this._statusCode.set(undefined);
+  }
+
+  override destroy(): void {
+    this.releaseInitialResponse?.();
+    super.destroy();
 
     this._headers.set(undefined);
     this._progress.set(undefined);
