@@ -27,9 +27,9 @@ After installing Angular DevTools, you can find the extension under the Angular 
 
 When you open the extension, you'll see two additional tabs:
 
-- [Components](#components) - lets you explore the components and directives in your application and preview or edit their state.
+- [Components](#debug-your-application) - lets you explore the components and directives in your application and preview or edit their state.
 
-- [Profiler](#profiler) - lets you profile your application and understand what the performance bottleneck is during change detection execution.
+- [Profiler](#profile-your-application) - lets you profile your application and understand what the performance bottleneck is during change detection execution.
 
 ![devtools tabs](assets/devtools-tabs.png)
 
