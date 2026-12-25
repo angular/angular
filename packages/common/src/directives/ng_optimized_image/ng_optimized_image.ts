@@ -290,6 +290,12 @@ export class NgOptimizedImage implements OnInit, OnChanges {
    */
   private _renderedSrc: string | null = null;
 
+  /** Removes the listeners that wait for the image to load in order to remove the placeholder. */
+  private removePlaceholderListeners?: VoidFunction;
+
+  /** Placeholder that was set when there was no image to wait for, it's kept for the next image. */
+  private pendingPlaceholder?: string | boolean;
+
   /**
    * Name of the source image.
    * Image name will be processed by the image loader and the final URL will be applied as the `src`
@@ -578,6 +584,24 @@ export class NgOptimizedImage implements OnInit, OnChanges {
       }
     }
 
+    if (changes['placeholder'] && !changes['placeholder'].isFirstChange()) {
+      this.pendingPlaceholder = this.placeholder;
+    }
+
+    // The placeholder is removed by resetting this input once the image is loaded, so a new value
+    // would bring it back for good. Show it only while an image is loading. This has to run after
+    // the `src` is updated, because that is what resets `complete` when there is a new image.
+    if (this.pendingPlaceholder) {
+      if (this.imgElement.complete) {
+        // The image has already loaded or failed to load, there are no events left to wait for.
+        this.placeholder = false;
+      } else {
+        this.placeholder = this.pendingPlaceholder;
+        this.pendingPlaceholder = undefined;
+        this.removePlaceholderOnLoad(this.imgElement);
+      }
+    }
+
     if (
       ngDevMode &&
       changes['placeholder']?.currentValue &&
@@ -774,10 +798,19 @@ export class NgOptimizedImage implements OnInit, OnChanges {
   }
 
   private removePlaceholderOnLoad(img: HTMLImageElement): void {
-    const callback = () => {
-      const changeDetectorRef = this.injector.get(ChangeDetectorRef);
+    // The placeholder can be updated multiple times before the image loads. Replace the listeners
+    // instead of reusing them, because the existing ones might still run for the previous image,
+    // e.g. when an `(error)` handler switches to a fallback image.
+    this.removePlaceholderListeners?.();
+
+    const removeListeners = () => {
       removeLoadListenerFn();
       removeErrorListenerFn();
+      unregisterOnDestroyFn();
+    };
+    const callback = () => {
+      const changeDetectorRef = this.injector.get(ChangeDetectorRef);
+      removeListeners();
       this.placeholder = false;
       changeDetectorRef.markForCheck();
     };
@@ -788,10 +821,9 @@ export class NgOptimizedImage implements OnInit, OnChanges {
     // Clean up listeners once the view is destroyed, before the image
     // loads or fails to load, to avoid element from being captured
     // in memory and redundant change detection.
-    this.destroyRef.onDestroy(() => {
-      removeLoadListenerFn();
-      removeErrorListenerFn();
-    });
+    const unregisterOnDestroyFn = this.destroyRef.onDestroy(removeListeners);
+
+    this.removePlaceholderListeners = removeListeners;
 
     callOnLoadIfImageIsLoaded(img, callback);
   }

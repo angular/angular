@@ -1426,6 +1426,95 @@ describe('Image directive', () => {
       expect(parseInlineStyles(img).has('background-image')).toBe(false);
     });
 
+    describe('updated after initialization', () => {
+      // Lazy images don't load inside of a hidden element, which prevents the browser
+      // from dispatching its own `load` and `error` events during the tests.
+      @Component({
+        template: `
+          <div hidden>
+            <img [ngSrc]="ngSrc()" [placeholder]="placeholder()" width="400" height="300" />
+          </div>
+        `,
+        imports: [NgOptimizedImage],
+      })
+      class TestComponent {
+        ngSrc = signal('a.png');
+        placeholder = signal<string | boolean>(false);
+      }
+
+      async function createImage() {
+        setupTestingModule({component: TestComponent});
+        const fixture = TestBed.createComponent(TestComponent);
+        await fixture.whenStable();
+        const img = (fixture.nativeElement as HTMLElement).querySelector('img')!;
+        return {fixture, img, ...fixture.componentInstance};
+      }
+
+      it('should remove the placeholder once the new image is loaded', async () => {
+        const {fixture, img, ngSrc, placeholder} = await createImage();
+
+        for (const name of ['b', 'c']) {
+          ngSrc.set(`${name}.png`);
+          placeholder.set(`placeholder-${name}.png`);
+          await fixture.whenStable();
+          expect(parseInlineStyles(img).get('background-image')).toContain(
+            `placeholder-${name}.png`,
+          );
+
+          img.dispatchEvent(new Event('load'));
+          await fixture.whenStable();
+          expect(parseInlineStyles(img).has('background-image')).toBe(false);
+        }
+      });
+
+      for (const {state, naturalWidth} of [
+        {state: 'loaded', naturalWidth: 400},
+        {state: 'failed to load', naturalWidth: 0},
+      ]) {
+        it(`should keep the placeholder for the next image if the current one ${state}`, async () => {
+          const {fixture, img, ngSrc, placeholder} = await createImage();
+          Object.defineProperty(img, 'complete', {value: true, configurable: true});
+          Object.defineProperty(img, 'naturalWidth', {value: naturalWidth});
+
+          placeholder.set('placeholder.png');
+          await fixture.whenStable();
+          expect(parseInlineStyles(img).has('background-image')).toBe(false);
+
+          Object.defineProperty(img, 'complete', {value: false});
+          ngSrc.set('b.png');
+          await fixture.whenStable();
+          expect(parseInlineStyles(img).get('background-image')).toContain('placeholder.png');
+
+          img.dispatchEvent(new Event('load'));
+          await fixture.whenStable();
+          expect(parseInlineStyles(img).has('background-image')).toBe(false);
+
+          // The placeholder is only used for one image.
+          ngSrc.set('c.png');
+          await fixture.whenStable();
+          expect(parseInlineStyles(img).has('background-image')).toBe(false);
+        });
+      }
+
+      it('should keep a single pair of listeners while the image is loading', async () => {
+        const {fixture, img, placeholder} = await createImage();
+        const addEventListenerSpy = spyOn(img, 'addEventListener').and.callThrough();
+        const removeEventListenerSpy = spyOn(img, 'removeEventListener').and.callThrough();
+
+        for (const url of ['placeholder-1.png', 'placeholder-2.png']) {
+          placeholder.set(url);
+          await fixture.whenStable();
+          expect(parseInlineStyles(img).get('background-image')).toContain(url);
+        }
+        // One `load` and one `error` listener.
+        expect(addEventListenerSpy.calls.count() - removeEventListenerSpy.calls.count()).toBe(2);
+
+        img.dispatchEvent(new Event('load'));
+        await fixture.whenStable();
+        expect(parseInlineStyles(img).has('background-image')).toBe(false);
+      });
+    });
+
     it('should use the placeholderResolution set in imageConfig', async () => {
       const imageConfig = {
         placeholderResolution: 30,
