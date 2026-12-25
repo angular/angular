@@ -6,8 +6,9 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {DestroyRef} from '@angular/core';
+import {Component, DestroyRef, signal, ViewEncapsulation} from '@angular/core';
 import {TestBed} from '@angular/core/testing';
+import {form, FormField} from '../../public_api';
 import {InputValidityMonitor} from '../../src/directive/input_validity_monitor';
 
 describe('InputValidityMonitor', () => {
@@ -105,6 +106,82 @@ describe('InputValidityMonitor', () => {
       document.body.removeChild(host2);
     });
   });
+
+  describe('inputs created in embedded views', () => {
+    it('should share a single <style> in document.head', async () => {
+      @Component({
+        imports: [FormField],
+        template: `
+          @for (item of f.items; track item) {
+            <div class="row"><input type="date" [formField]="item" /></div>
+          }
+        `,
+      })
+      class App {
+        readonly model = signal({items: ['2026-01-01', '2026-01-02']});
+        readonly f = form(this.model);
+      }
+
+      const initialStyleCount = document.head.querySelectorAll('style').length;
+      const fixture = TestBed.createComponent(App);
+      await fixture.whenStable();
+      fixture.componentInstance.model.update(({items}) => ({items: [...items, '2026-01-03']}));
+      await fixture.whenStable();
+
+      const element: HTMLElement = fixture.nativeElement;
+      const inputs = Array.from(element.querySelectorAll('input'));
+      expect(inputs.length).toBe(3);
+      expect(element.querySelectorAll('style').length).toBe(0);
+      expect(document.head.querySelectorAll('style').length).toBe(initialStyleCount + 1);
+      for (const input of inputs) {
+        expect(input.matches(':last-child')).toBe(true);
+        expect(getComputedStyle(input).animationName).toBe('ng-valid');
+      }
+    });
+
+    it('should share a single <style> in a ShadowRoot', async () => {
+      @Component({
+        imports: [FormField],
+        encapsulation: ViewEncapsulation.ShadowDom,
+        template: `
+          @for (item of f.items; track item) {
+            <div class="row"><input type="date" [formField]="item" /></div>
+          }
+        `,
+      })
+      class App {
+        readonly f = form(signal({items: ['2026-01-01', '2026-01-02']}));
+      }
+
+      const fixture = TestBed.createComponent(App);
+      await fixture.whenStable();
+
+      const root: ShadowRoot = fixture.nativeElement.shadowRoot;
+      const inputs = Array.from(root.querySelectorAll('input'));
+      const monitorStyles = Array.from(root.querySelectorAll('style')).filter((style) =>
+        style.textContent!.includes('ng-invalid'),
+      );
+      expect(inputs.length).toBe(2);
+      expect(monitorStyles.length).toBe(1);
+      expect(monitorStyles[0].parentNode).toBe(root);
+      for (const input of inputs) {
+        expect(getComputedStyle(input).animationName).toBe('ng-valid');
+      }
+    });
+
+    it('should fall back to document.head when the input is disconnected', () => {
+      const initialStyleCount = document.head.querySelectorAll('style').length;
+      const container = document.createElement('div');
+      const input = document.createElement('input');
+      container.appendChild(input);
+
+      monitor.watchValidity(destroyRef, input, () => {});
+
+      expect(container.querySelectorAll('style').length).toBe(0);
+      expect(document.head.querySelectorAll('style').length).toBe(initialStyleCount + 1);
+    });
+  });
+
   describe('isBadInput', () => {
     it('should return false when validity.badInput is not set or false', () => {
       const element = document.createElement('input');
