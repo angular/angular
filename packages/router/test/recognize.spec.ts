@@ -1553,6 +1553,32 @@ describe('recognize', () => {
       checkActivatedRoute(children[0], 'c', {}, ComponentC);
       checkActivatedRoute(children[1], 'b', {}, ComponentB, 'constructor');
     });
+
+    it('matches empty-path routes for outlets named after Object.prototype properties', async () => {
+      const s = await recognize(
+        [
+          {path: '', component: ComponentA},
+          {path: '', outlet: 'toString', component: ComponentB},
+        ],
+        '/',
+      );
+      const children = s.root.children;
+      expect(children.length).toBe(2);
+      checkActivatedRoute(children[0], '', {}, ComponentA);
+      checkActivatedRoute(children[1], '', {}, ComponentB, 'toString');
+
+      const protoState = await recognize(
+        [
+          {path: 'a', component: ComponentA},
+          {path: '', outlet: '__proto__', component: ComponentB},
+        ],
+        '/a',
+      );
+      const protoChildren = protoState.root.children;
+      expect(protoChildren.length).toBe(2);
+      checkActivatedRoute(protoChildren[0], 'a', {}, ComponentA);
+      checkActivatedRoute(protoChildren[1], '', {}, ComponentB, '__proto__');
+    });
   });
 });
 

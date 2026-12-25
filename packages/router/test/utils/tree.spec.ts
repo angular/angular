@@ -6,7 +6,7 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {Tree, TreeNode} from '../../src/utils/tree';
+import {nodeChildrenAsMap, Tree, TreeNode} from '../../src/utils/tree';
 
 describe('tree', () => {
   it('should return the root of the tree', () => {
@@ -51,5 +51,16 @@ describe('tree', () => {
   it('should return the path to the root', () => {
     const t = new Tree<any>(new TreeNode<number>(1, [new TreeNode<number>(2, [])])) as any;
     expect(t.pathFromRoot(2)).toEqual([1, 2]);
+  });
+
+  it('should return a null-prototype map from nodeChildrenAsMap', () => {
+    const protoChild = new TreeNode({outlet: '__proto__'}, []);
+    const root = new TreeNode({outlet: 'primary'}, [protoChild]);
+    const map = nodeChildrenAsMap(root);
+
+    expect(Object.getPrototypeOf(map)).toBeNull();
+    expect(Object.keys(map)).toEqual(['__proto__']);
+    expect(map['__proto__']).toBe(protoChild);
+    expect(map['toString']).toBeUndefined();
   });
 });

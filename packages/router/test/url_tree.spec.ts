@@ -14,6 +14,8 @@ import {
   exactMatchOptions,
   isActive,
   subsetMatchOptions,
+  UrlSegmentGroup,
+  UrlTree,
 } from '../src/url_tree';
 
 describe('UrlTree', () => {
@@ -151,6 +153,33 @@ describe('UrlTree', () => {
         const t2 = serializer.parse('/one/two(right:three)');
         expect(containsTree(t1, t2, exactMatchOptions)).toBe(false);
       });
+
+      it('should handle outlets named after Object.prototype properties without throwing', () => {
+        const plainContainer = serializer.parse('/one');
+        expect(
+          containsTree(plainContainer, serializer.parse('/(toString:two)'), exactMatchOptions),
+        ).toBe(false);
+        expect(
+          containsTree(plainContainer, serializer.parse('/(constructor:two)'), exactMatchOptions),
+        ).toBe(false);
+        expect(
+          containsTree(plainContainer, serializer.parse('/(__proto__:two)'), exactMatchOptions),
+        ).toBe(false);
+        expect(
+          containsTree(
+            serializer.parse('/(toString:two)'),
+            serializer.parse('/(toString:two)'),
+            exactMatchOptions,
+          ),
+        ).toBe(true);
+        expect(
+          containsTree(
+            serializer.parse('/(__proto__:two)'),
+            serializer.parse('/(__proto__:two)'),
+            exactMatchOptions,
+          ),
+        ).toBe(true);
+      });
     });
 
     describe('isActive', () => {
@@ -220,6 +249,37 @@ describe('UrlTree', () => {
         const t1 = serializer.parse('/one');
         const t2 = serializer.parse('/one/two');
         expect(containsTree(t1, t2, subsetMatchOptions)).toBe(false);
+      });
+
+      it('should handle outlets named after Object.prototype properties without throwing', () => {
+        expect(
+          containsTree(
+            serializer.parse('/'),
+            serializer.parse('/(toString:two)'),
+            subsetMatchOptions,
+          ),
+        ).toBe(false);
+        expect(
+          containsTree(
+            serializer.parse('/one'),
+            serializer.parse('/(constructor:two)'),
+            subsetMatchOptions,
+          ),
+        ).toBe(false);
+        expect(
+          containsTree(
+            serializer.parse('/'),
+            serializer.parse('/(__proto__:two)'),
+            subsetMatchOptions,
+          ),
+        ).toBe(false);
+        expect(
+          containsTree(
+            new UrlTree(new UrlSegmentGroup([], {})),
+            serializer.parse('/(valueOf:two)'),
+            subsetMatchOptions,
+          ),
+        ).toBe(false);
       });
 
       it('should return true when queryParams are the same', () => {

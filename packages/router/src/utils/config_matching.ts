@@ -167,21 +167,27 @@ function addEmptyPathsToChildrenIfNeeded(
   routes: Route[],
   children: {[name: string]: UrlSegmentGroup},
 ): {[name: string]: UrlSegmentGroup} {
-  const res: {[name: string]: UrlSegmentGroup} = {};
+  // Keyed by outlet name, which can be `__proto__`, so use a null-prototype map.
+  const res: {[name: string]: UrlSegmentGroup} = Object.create(null);
   for (const r of routes) {
-    if (emptyPathMatch(segmentGroup, slicedSegments, r) && !children[getOutlet(r)]) {
+    const outlet = getOutlet(r);
+    if (
+      emptyPathMatch(segmentGroup, slicedSegments, r) &&
+      (!Object.hasOwn(children, outlet) || !children[outlet])
+    ) {
       const s = new UrlSegmentGroup([], {});
-      res[getOutlet(r)] = s;
+      res[outlet] = s;
     }
   }
-  return {...children, ...res};
+  return Object.assign(Object.create(null), children, res);
 }
 
 function createChildrenForEmptyPaths(
   routes: Route[],
   primarySegment: UrlSegmentGroup,
 ): {[name: string]: UrlSegmentGroup} {
-  const res: {[name: string]: UrlSegmentGroup} = {};
+  // Keyed by outlet name, which can be `__proto__`, so use a null-prototype map.
+  const res: {[name: string]: UrlSegmentGroup} = Object.create(null);
   res[PRIMARY_OUTLET] = primarySegment;
 
   for (const r of routes) {

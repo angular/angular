@@ -99,7 +99,8 @@ export function createSegmentGroupFromRoute(route: ActivatedRouteSnapshot): UrlS
   function createSegmentGroupFromRouteRecursive(
     currentRoute: ActivatedRouteSnapshot,
   ): UrlSegmentGroup {
-    const childOutlets: {[outlet: string]: UrlSegmentGroup} = {};
+    // Keyed by outlet name, which can be `__proto__`, so use a null-prototype map.
+    const childOutlets: {[outlet: string]: UrlSegmentGroup} = Object.create(null);
     for (const childSnapshot of currentRoute.children) {
       const root = createSegmentGroupFromRouteRecursive(childSnapshot);
       childOutlets[childSnapshot.outlet] = root;
@@ -281,7 +282,8 @@ function computeNavigation(commands: readonly any[]): Navigation {
   const res: any[] = commands.reduce((res, cmd, cmdIdx) => {
     if (typeof cmd === 'object' && cmd != null) {
       if (cmd.outlets) {
-        const outlets: {[k: string]: any} = {};
+        // Keyed by outlet name, which can be `__proto__`, so use a null-prototype map.
+        const outlets: {[k: string]: any} = Object.create(null);
         Object.entries(cmd.outlets).forEach(([name, commands]) => {
           outlets[name] = typeof commands === 'string' ? commands.split('/') : commands;
         });
@@ -465,12 +467,15 @@ function updateSegmentGroupChildren(
         commands = [commands];
       }
       if (commands !== null) {
-        children[outlet] = updateSegmentGroup(segmentGroup.children[outlet], startIndex, commands);
+        const existingSegmentGroup = Object.hasOwn(segmentGroup.children, outlet)
+          ? segmentGroup.children[outlet]
+          : undefined;
+        children[outlet] = updateSegmentGroup(existingSegmentGroup, startIndex, commands);
       }
     });
 
     Object.entries(segmentGroup.children).forEach(([childOutlet, child]) => {
-      if (outlets[childOutlet] === undefined) {
+      if (!Object.hasOwn(outlets, childOutlet) || outlets[childOutlet] === undefined) {
         children[childOutlet] = child;
       }
     });
@@ -551,7 +556,8 @@ function createNewSegmentGroup(
 function createNewSegmentChildren(outlets: {[name: string]: readonly unknown[] | string}): {
   [outlet: string]: UrlSegmentGroup;
 } {
-  const children: {[outlet: string]: UrlSegmentGroup} = {};
+  // Keyed by outlet name, which can be `__proto__`, so use a null-prototype map.
+  const children: {[outlet: string]: UrlSegmentGroup} = Object.create(null);
   Object.entries(outlets).forEach(([outlet, commands]) => {
     if (typeof commands === 'string') {
       commands = [commands];

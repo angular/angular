@@ -105,7 +105,8 @@ export function nodeChildrenAsMap<T extends {outlet: string}>(
 ): {
   [outlet: string]: TreeNode<T>;
 } {
-  const map: {[outlet: string]: TreeNode<T>} = {};
+  // Keyed by outlet name, which can be `__proto__`, so use a null-prototype map.
+  const map: {[outlet: string]: TreeNode<T>} = Object.create(null);
 
   if (node) {
     node.children.forEach((child) => (map[child.value.outlet] = child));

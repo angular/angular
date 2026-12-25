@@ -182,8 +182,8 @@ function equalSegmentGroups(
     return false;
   }
   if (container.numberOfChildren !== containee.numberOfChildren) return false;
-  for (const c in containee.children) {
-    if (!container.children[c]) return false;
+  for (const c of Object.keys(containee.children)) {
+    if (!Object.hasOwn(container.children, c) || !container.children[c]) return false;
     if (!equalSegmentGroups(container.children[c], containee.children[c], matrixParams))
       return false;
   }
@@ -220,8 +220,8 @@ function containsSegmentGroupHelper(
   } else if (container.segments.length === containeePaths.length) {
     if (!equalPath(container.segments, containeePaths)) return false;
     if (!matrixParamsMatch(container.segments, containeePaths, matrixParams)) return false;
-    for (const c in containee.children) {
-      if (!container.children[c]) return false;
+    for (const c of Object.keys(containee.children)) {
+      if (!Object.hasOwn(container.children, c) || !container.children[c]) return false;
       if (!containsSegmentGroup(container.children[c], containee.children[c], matrixParams)) {
         return false;
       }

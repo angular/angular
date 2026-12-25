@@ -10,7 +10,7 @@ import {Component, Injectable} from '@angular/core';
 import {ComponentFixture, TestBed} from '@angular/core/testing';
 import {By} from '@angular/platform-browser';
 
-import {createUrlTreeFromSnapshot} from '../src/create_url_tree';
+import {createUrlTreeFromSegmentGroup, createUrlTreeFromSnapshot} from '../src/create_url_tree';
 import {QueryParamsHandling, Routes} from '../src/models';
 import {Router} from '../src/router';
 import {RouterModule} from '../src/router_module';
@@ -855,6 +855,77 @@ describe('createUrlTreeFromSnapshot', () => {
       c: '4',
     });
     expect(router.serializeUrl(tree)).toEqual('/a?c=4');
+  });
+
+  it('should handle outlets named after Object.prototype properties when updating UrlTrees', () => {
+    const serializer = new DefaultUrlSerializer();
+
+    // Updating an absent Object.prototype-named outlet on a plain-object children map must not
+    // read Object.prototype[outlet] as an existing UrlSegmentGroup.
+    const addedToString = createUrlTreeFromSegmentGroup(
+      serializer.parse('/a').root,
+      [{outlets: {toString: ['x']}}],
+      null,
+      null,
+      serializer,
+    );
+    expect(serializer.serialize(addedToString)).toEqual('/a(toString:x)');
+
+    // Updating the primary outlet must preserve an active Object.prototype-named secondary outlet.
+    const preservedToString = createUrlTreeFromSegmentGroup(
+      serializer.parse('/a(toString:x)').root,
+      ['/b'],
+      null,
+      null,
+      serializer,
+    );
+    expect(serializer.serialize(preservedToString)).toEqual('/b(toString:x)');
+
+    // Explicitly passing null still clears the Object.prototype-named outlet.
+    const clearedToString = createUrlTreeFromSegmentGroup(
+      serializer.parse('/a(toString:x)').root,
+      [{outlets: {toString: null}}],
+      null,
+      null,
+      serializer,
+    );
+    expect(serializer.serialize(clearedToString)).toEqual('/a');
+  });
+
+  it('should handle outlets named "__proto__" in outlet commands', () => {
+    const serializer = new DefaultUrlSerializer();
+    const protoOutlets: {[key: string]: string[]} = Object.create(null);
+    protoOutlets['__proto__'] = ['b'];
+
+    const updatedProto = createUrlTreeFromSegmentGroup(
+      serializer.parse('/a').root,
+      [{outlets: protoOutlets}],
+      null,
+      null,
+      serializer,
+    );
+    expect(serializer.serialize(updatedProto)).toEqual('/a(__proto__:b)');
+
+    const nestedProto = createUrlTreeFromSegmentGroup(
+      serializer.parse('/').root,
+      ['/a', {outlets: protoOutlets}],
+      null,
+      null,
+      serializer,
+    );
+    expect(serializer.serialize(nestedProto)).toEqual('/a/(__proto__:b)');
+  });
+
+  it('should preserve outlets named "__proto__" in createUrlTreeFromSnapshot', async () => {
+    const router = TestBed.inject(Router);
+    router.resetConfig([
+      {path: 'a', component: class {}},
+      {path: 'b', outlet: '__proto__', component: class {}},
+    ]);
+    await router.navigateByUrl('/a(__proto__:b)');
+
+    const fromSnapshot = createUrlTreeFromSnapshot(router.routerState.snapshot.root, []);
+    expect(router.serializeUrl(fromSnapshot)).toEqual('/a(__proto__:b)');
   });
 });
 
