@@ -308,6 +308,12 @@ export class ResourceImpl<T, R> extends BaseWritableResource<T> implements Resou
       source: this.extRequest,
       // Compute the state of the resource given a change in status.
       computation: (extRequest, previous) => {
+        // The params can still change after the resource is destroyed. Nothing would load the new
+        // request at that point, so stay in the idle state rather than loading forever.
+        if (this.destroyed) {
+          return {extRequest, status: 'idle', previousStatus: 'idle', stream: undefined};
+        }
+
         const {request, error} = extRequest;
         let status: ResourceInternalStatus | undefined = extRequest.status;
         let stream: Signal<ResourceStreamItem<T>> | undefined;

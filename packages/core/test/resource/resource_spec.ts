@@ -598,6 +598,56 @@ describe('resource', () => {
     expect(aborted).toEqual([{counter: 0}]);
   });
 
+  it('should stay idle when the params change after the resource is destroyed', async () => {
+    const id = signal(0);
+    const loaded: number[] = [];
+    const res = resource({
+      params: () => id(),
+      loader: async ({params}) => {
+        loaded.push(params);
+        return params;
+      },
+      injector: TestBed.inject(Injector),
+    });
+
+    TestBed.tick();
+    await flushMicrotasks();
+    expect(res.value()).toBe(0);
+
+    res.destroy();
+    expect(res.status()).toBe('idle');
+
+    id.set(1);
+    TestBed.tick();
+    await flushMicrotasks();
+
+    expect(res.status()).toBe('idle');
+    expect(res.isLoading()).toBeFalse();
+    expect(res.value()).toBe(undefined);
+    expect(loaded).toEqual([0]);
+  });
+
+  it('should stay idle when the params throw after the resource is destroyed', () => {
+    const fail = signal(false);
+    const res = resource({
+      params: () => {
+        if (fail()) {
+          throw new Error('params failed');
+        }
+        return 0;
+      },
+      loader: async ({params}) => params,
+      injector: TestBed.inject(Injector),
+    });
+
+    res.destroy();
+    fail.set(true);
+
+    expect(res.status()).toBe('idle');
+    expect(res.error()).toBe(undefined);
+    expect(res.value()).toBe(undefined);
+  });
+
   it('should reuse the same abort reason when aborting in-progress resource loads', async () => {
     const signals: AbortSignal[] = [];
     const injector = createEnvironmentInjector([], TestBed.inject(EnvironmentInjector));
