@@ -622,7 +622,12 @@ class EmitterVisitor extends AbstractEmitterVisitor {
     withSpan(ctx, stmt.sourceSpan, () => {
       const varKind = stmt.hasModifier(o.StmtModifier.Final) ? 'const' : 'let';
       this.printLeadingComments(stmt, ctx);
-      ctx.print(stmt, `${varKind} ${stmt.name}`);
+      ctx.print(stmt, `${varKind} `);
+      if (typeof stmt.name === 'string') {
+        ctx.print(stmt, stmt.name);
+      } else {
+        this.printDestructuringPattern(stmt, stmt.name, ctx);
+      }
       stmt.type?.visitType(this, ctx);
 
       if (stmt.value) {
@@ -633,7 +638,26 @@ class EmitterVisitor extends AbstractEmitterVisitor {
     ctx.println(stmt, ';');
 
     if (stmt.hasModifier(o.StmtModifier.Final)) {
-      this.constVariableNames.add(stmt.name);
+      if (typeof stmt.name === 'string') {
+        this.constVariableNames.add(stmt.name);
+      } else {
+        const addNames = (pattern: o.DestructuringPattern): void => {
+          if (pattern.kind === 'identifier') {
+            this.constVariableNames.add(pattern.name);
+          } else if (pattern.kind === 'object') {
+            for (const prop of pattern.properties) {
+              addNames(prop.binding);
+            }
+          } else {
+            for (const el of pattern.elements) {
+              if (el !== null) {
+                addNames(el);
+              }
+            }
+          }
+        };
+        addNames(stmt.name);
+      }
     }
   }
 
