@@ -167,7 +167,12 @@ export class ConstantPool {
     for (const current of this.statements) {
       // Arrow functions are saved as variables so we check if the
       // value of the variable is the same as the arrow function.
-      if (isArrow && current instanceof o.DeclareVarStmt && current.value?.isEquivalent(fn)) {
+      if (
+        isArrow &&
+        current instanceof o.DeclareVarStmt &&
+        typeof current.name === 'string' &&
+        current.value?.isEquivalent(fn)
+      ) {
         return o.variable(current.name);
       }
 

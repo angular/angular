@@ -10217,6 +10217,219 @@ suppress
           `Cannot read @let declaration 'value' before it has been defined.`,
         );
       });
+
+      it('should infer types for object and array destructuring in @let', () => {
+        env.write(
+          'test.ts',
+          `
+          import {Component} from '@angular/core';
+
+          @Component({
+            template: \`
+              @let {a, b: renamed, nested: [first, , third]} = data;
+              {{acceptsString(a)}}
+              {{acceptsNumber(renamed)}}
+              {{acceptsString(first)}}
+              {{acceptsNumber(third)}}
+            \`,
+          })
+          export class Main {
+            data: {a: number; b: string; nested: [boolean, number, string]} = {
+              a: 1,
+              b: 'hi',
+              nested: [true, 2, 'three'],
+            };
+            acceptsString(v: string) {}
+            acceptsNumber(v: number) {}
+          }
+        `,
+        );
+
+        const diags = env.driveDiagnostics();
+        expect(diags.length).toBe(4);
+        expect(getSourceCodeForDiagnostic(diags[0])).toBe('a');
+        expect(diags[0].messageText).toBe(
+          `Argument of type 'number' is not assignable to parameter of type 'string'.`,
+        );
+        expect(getSourceCodeForDiagnostic(diags[1])).toBe('renamed');
+        expect(diags[1].messageText).toBe(
+          `Argument of type 'string' is not assignable to parameter of type 'number'.`,
+        );
+        expect(getSourceCodeForDiagnostic(diags[2])).toBe('first');
+        expect(diags[2].messageText).toBe(
+          `Argument of type 'boolean' is not assignable to parameter of type 'string'.`,
+        );
+        expect(getSourceCodeForDiagnostic(diags[3])).toBe('third');
+        expect(diags[3].messageText).toBe(
+          `Argument of type 'string' is not assignable to parameter of type 'number'.`,
+        );
+      });
+
+      it('should report nonexistent properties and non-iterable targets in @let destructuring', () => {
+        env.write(
+          'test.ts',
+          `
+          import {Component} from '@angular/core';
+
+          @Component({
+            template: \`
+              @let {missing} = obj;
+              @let [item] = num;
+            \`,
+          })
+          export class Main {
+            obj = {a: 1};
+            num = 123;
+          }
+        `,
+        );
+
+        const diags = env.driveDiagnostics();
+        expect(diags.length).toBe(2);
+        expect(getSourceCodeForDiagnostic(diags[0])).toBe('missing');
+        expect(diags[0].messageText).toBe(
+          `Property 'missing' does not exist on type '{ a: number; }'.`,
+        );
+        expect(getSourceCodeForDiagnostic(diags[1])).toBe('[item]');
+        expect(diags[1].messageText).toBe(
+          `Type 'number' must have a '[Symbol.iterator]()' method that returns an iterator.`,
+        );
+      });
+
+      it('should report conflicting bindings within and across destructured @let declarations', () => {
+        env.write(
+          'test.ts',
+          `
+          import {Component} from '@angular/core';
+
+          @Component({
+            template: \`
+              @let {a, b: a} = {a: 1, b: 2};
+              @let [c] = [1];
+              @let c = 2;
+            \`,
+          })
+          export class Main {}
+        `,
+        );
+
+        const diags = env.driveDiagnostics();
+        expect(diags.length).toBe(2);
+        expect(diags[0].messageText).toBe(
+          `Cannot declare @let called 'a' as there is another symbol in the template with the same name.`,
+        );
+        expect(diags[1].messageText).toBe(
+          `Cannot declare @let called 'c' as there is another symbol in the template with the same name.`,
+        );
+      });
+
+      it('should report reading a destructured @let binding before definition or in its own initializer', () => {
+        env.write(
+          'test.ts',
+          `
+          import {Component} from '@angular/core';
+
+          @Component({
+            template: \`
+              {{a}}
+              @let {a, b} = {a: 1, b: a};
+            \`,
+          })
+          export class Main {}
+        `,
+        );
+
+        const diags = env.driveDiagnostics();
+        expect(diags.length).toBe(2);
+        expect(diags[0].messageText).toBe(
+          `Cannot read @let declaration 'a' before it has been defined.`,
+        );
+        expect(diags[1].messageText).toBe(
+          `Cannot read @let declaration 'a' before it has been defined.`,
+        );
+      });
+
+      it('should report illegal writes to destructured @let bindings', () => {
+        env.write(
+          'test.ts',
+          `
+          import {Component} from '@angular/core';
+
+          @Component({
+            template: \`
+              @let {a} = {a: 1};
+              <button (click)="a = 2"></button>
+            \`,
+          })
+          export class Main {}
+        `,
+        );
+
+        const diags = env.driveDiagnostics();
+        expect(diags.length).toBe(1);
+        expect(diags[0].messageText).toBe(`Cannot assign to @let declaration 'a'.`);
+      });
+
+      it('should allow two-way binding to a destructured writable signal @let', () => {
+        env.write(
+          'test.ts',
+          `
+          import {Component, Directive, EventEmitter, Input, Output, signal} from '@angular/core';
+
+          @Directive({selector: '[modelDir]'})
+          export class ModelDir {
+            @Input() value!: number;
+            @Output() valueChange = new EventEmitter<number>();
+          }
+
+          @Component({
+            imports: [ModelDir],
+            template: \`
+              @let {sig} = data;
+              <div modelDir [(value)]="sig"></div>
+            \`,
+          })
+          export class Main {
+            data = {sig: signal(1)};
+          }
+        `,
+        );
+
+        const diags = env.driveDiagnostics();
+        expect(diags.length).toBe(0);
+      });
+
+      it('should not be able to write to a destructured non-signal @let in a two-way binding', () => {
+        env.write(
+          'test.ts',
+          `
+          import {Component, Directive, EventEmitter, Input, Output} from '@angular/core';
+
+          @Directive({selector: '[modelDir]'})
+          export class ModelDir {
+            @Input() value!: number;
+            @Output() valueChange = new EventEmitter<number>();
+          }
+
+          @Component({
+            imports: [ModelDir],
+            template: \`
+              @let {plain} = data;
+              <div modelDir [(value)]="plain"></div>
+            \`,
+          })
+          export class Main {
+            data = {plain: 2};
+          }
+        `,
+        );
+
+        const diags = env.driveDiagnostics();
+        expect(diags.length).toBe(1);
+        expect(diags[0].messageText).toBe(
+          `Cannot use non-signal @let declaration 'plain' in a two-way binding expression. @let declarations are read-only.`,
+        );
+      });
     });
 
     describe('unused standalone imports', () => {
