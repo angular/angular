@@ -291,6 +291,330 @@ describe('AsyncPipe', () => {
     it('should throw when given an invalid object', () => {
       expect(() => pipe.transform('some bogus object' as any)).toThrowError();
     });
+
+    it('should keep throwing for the same invalid object and recover when given a valid source', () => {
+      const invalid = 'some bogus object' as any;
+
+      expect(() => pipe.transform(invalid)).toThrowError(/InvalidPipeArgument/);
+      expect(() => pipe.transform(invalid)).toThrowError(/InvalidPipeArgument/);
+      expect(pipe.transform(null)).toBeNull();
+      expect(pipe.transform(of('recovered'))).toBe('recovered');
+    });
+
+    it('should recover cleanly when switching from a valid observable to an invalid object and back', () => {
+      expect(pipe.transform(of('initial'))).toBe('initial');
+      expect(() => pipe.transform({} as any)).toThrowError(/InvalidPipeArgument/);
+      expect(pipe.transform(of('recovered'))).toBe('recovered');
+    });
+  });
+
+  describe('error recovery during subscription and disposal', () => {
+    it('should recover when a subscribable throws synchronously during subscribe()', () => {
+      const failingSubscribable: Subscribable<string> = {
+        subscribe(): Unsubscribable {
+          throw new Error('sync subscribe error');
+        },
+      };
+
+      expect(() => pipe.transform(failingSubscribable)).toThrowError('sync subscribe error');
+      expect(() => pipe.transform(failingSubscribable)).toThrowError('sync subscribe error');
+      expect(pipe.transform(null)).toBeNull();
+      expect(pipe.transform(of('recovered'))).toBe('recovered');
+    });
+
+    it('should clear partially updated state when a subscribable emits and then throws synchronously', () => {
+      const failingSubscribable: Subscribable<string> = {
+        subscribe(observer: any): Unsubscribable {
+          observer.next('stale');
+          throw new Error('subscribe failed');
+        },
+      };
+
+      expect(() => pipe.transform(failingSubscribable)).toThrowError('subscribe failed');
+      expect(pipe.transform(null)).toBeNull();
+      expect(pipe.transform(of('fresh'))).toBe('fresh');
+    });
+
+    it('should recover when a PromiseLike throws synchronously from then()', () => {
+      const failingPromiseLike: PromiseLike<string> = {
+        then(): never {
+          throw new Error('then failed');
+        },
+      };
+
+      expect(() => pipe.transform(failingPromiseLike)).toThrowError('then failed');
+      expect(() => pipe.transform(failingPromiseLike)).toThrowError('then failed');
+      expect(pipe.transform(null)).toBeNull();
+      expect(pipe.transform(of('recovered'))).toBe('recovered');
+    });
+
+    it('should reset internal state and not double-dispose when unsubscribe() throws', () => {
+      let unsubscribeCalls = 0;
+      const throwingTeardown: Subscribable<string> = {
+        subscribe(observer: any): Unsubscribable {
+          observer.next('before');
+          return {
+            unsubscribe() {
+              unsubscribeCalls++;
+              throw new Error('teardown failed');
+            },
+          };
+        },
+      };
+
+      expect(pipe.transform(throwingTeardown)).toBe('before');
+      expect(() => pipe.transform(of('next'))).toThrowError('teardown failed');
+      expect(unsubscribeCalls).toBe(1);
+      expect(pipe.transform(of('next'))).toBe('next');
+      expect(unsubscribeCalls).toBe(1);
+    });
+
+    it('should clear state and ChangeDetectorRef on ngOnDestroy even if unsubscribe() throws', () => {
+      let unsubscribeCalls = 0;
+      const throwingTeardown: Subscribable<string> = {
+        subscribe(): Unsubscribable {
+          return {
+            unsubscribe() {
+              unsubscribeCalls++;
+              throw new Error('destroy teardown failed');
+            },
+          };
+        },
+      };
+
+      pipe.transform(throwingTeardown);
+      expect(() => pipe.ngOnDestroy()).toThrowError('destroy teardown failed');
+      expect(() => pipe.ngOnDestroy()).not.toThrow();
+      expect(unsubscribeCalls).toBe(1);
+
+      const emitter = new EventEmitter<string>();
+      pipe.transform(emitter);
+      emitter.next('after destroy');
+      expect(ref.markForCheck).not.toHaveBeenCalled();
+    });
+
+    it('should ignore emissions and errors fired synchronously during unsubscribe()', () => {
+      const errorSpy = spyOn(TestBed.inject(ErrorHandler), 'handleError');
+      const reentrantTeardown: Subscribable<string> = {
+        subscribe(observer: any): Unsubscribable {
+          observer.next('initial');
+          return {
+            unsubscribe() {
+              observer.next('during teardown');
+              observer.error(new Error('teardown error'));
+            },
+          };
+        },
+      };
+
+      expect(pipe.transform(reentrantTeardown)).toBe('initial');
+      expect(pipe.transform(null)).toBeNull();
+      expect(pipe.transform(null)).toBeNull();
+      expect(errorSpy).not.toHaveBeenCalled();
+    });
+
+    it('should immediately unsubscribe and clear state when ngOnDestroy() is called synchronously inside subscribe()', () => {
+      let unsubCalls = 0;
+      const reentrantDestroy: Subscribable<string> = {
+        subscribe(observer: any): Unsubscribable {
+          observer.next('v1');
+          pipe.ngOnDestroy();
+          return {
+            unsubscribe() {
+              unsubCalls++;
+            },
+          };
+        },
+      };
+
+      expect(pipe.transform(reentrantDestroy)).toBeNull();
+      expect(unsubCalls).toBe(1);
+      expect(() => pipe.ngOnDestroy()).not.toThrow();
+      expect(unsubCalls).toBe(1);
+
+      const emitter = new EventEmitter<string>();
+      pipe.transform(emitter);
+      emitter.next('after destroy');
+      expect(ref.markForCheck).not.toHaveBeenCalled();
+    });
+
+    it('should handle re-entrant transform() to a new source synchronously inside subscribe()', () => {
+      let unsub1Calls = 0;
+      let unsub2Calls = 0;
+      let next2: ((value: string) => void) | null = null;
+      const obs2: Subscribable<string> = {
+        subscribe(observer: any): Unsubscribable {
+          next2 = (v: string) => observer.next(v);
+          observer.next('v2');
+          return {
+            unsubscribe() {
+              unsub2Calls++;
+            },
+          };
+        },
+      };
+      const obs1: Subscribable<string> = {
+        subscribe(observer: any): Unsubscribable {
+          observer.next('v1');
+          pipe.transform(obs2);
+          return {
+            unsubscribe() {
+              unsub1Calls++;
+            },
+          };
+        },
+      };
+
+      expect(pipe.transform(obs1)).toBe('v2');
+      expect(unsub1Calls).toBe(1);
+      expect(unsub2Calls).toBe(0);
+
+      next2!('v2-updated');
+      expect(pipe.transform(obs2)).toBe('v2-updated');
+      expect(ref.markForCheck).toHaveBeenCalledTimes(1);
+
+      pipe.ngOnDestroy();
+      expect(unsub1Calls).toBe(1);
+      expect(unsub2Calls).toBe(1);
+    });
+
+    it('should handle re-entrant transform(null) synchronously inside subscribe()', () => {
+      let unsub1Calls = 0;
+      const obs1: Subscribable<string> = {
+        subscribe(observer: any): Unsubscribable {
+          observer.next('v1');
+          pipe.transform(null);
+          return {
+            unsubscribe() {
+              unsub1Calls++;
+            },
+          };
+        },
+      };
+
+      expect(pipe.transform(obs1)).toBeNull();
+      expect(unsub1Calls).toBe(1);
+      expect(pipe.transform(of('recovered'))).toBe('recovered');
+      expect(() => pipe.ngOnDestroy()).not.toThrow();
+      expect(unsub1Calls).toBe(1);
+    });
+
+    it('should preserve a re-entrantly subscribed source if the outer subscribe() throws', () => {
+      let obs2SubscribeCalls = 0;
+      let unsub2Calls = 0;
+      let next2: ((value: string) => void) | null = null;
+      const obs2: Subscribable<string> = {
+        subscribe(observer: any): Unsubscribable {
+          obs2SubscribeCalls++;
+          next2 = (v: string) => observer.next(v);
+          observer.next('v2-initial');
+          return {
+            unsubscribe() {
+              unsub2Calls++;
+            },
+          };
+        },
+      };
+      const obs1: Subscribable<string> = {
+        subscribe(): Unsubscribable {
+          pipe.transform(obs2);
+          throw new Error('outer subscribe failed');
+        },
+      };
+
+      expect(() => pipe.transform(obs1)).toThrowError('outer subscribe failed');
+      expect(obs2SubscribeCalls).toBe(1);
+      expect(unsub2Calls).toBe(0);
+      expect(pipe.transform(obs2)).toBe('v2-initial');
+      expect(obs2SubscribeCalls).toBe(1);
+
+      next2!('v2-next');
+      expect(pipe.transform(obs2)).toBe('v2-next');
+      expect(ref.markForCheck).toHaveBeenCalledTimes(1);
+
+      pipe.ngOnDestroy();
+      expect(unsub2Calls).toBe(1);
+    });
+
+    it('should handle re-entrant ngOnDestroy() and transform() inside PromiseLike.then()', () => {
+      const errorSpy = spyOn(TestBed.inject(ErrorHandler), 'handleError');
+      let capturedResolve: ((value: string) => void) | null = null;
+      let capturedReject: ((reason: unknown) => void) | null = null;
+
+      const reentrantSwitchPromiseLike: PromiseLike<string> = {
+        then(onfulfilled?: any, onrejected?: any): any {
+          capturedResolve = onfulfilled;
+          capturedReject = onrejected;
+          pipe.transform(of('switched'));
+          return reentrantSwitchPromiseLike;
+        },
+      };
+
+      expect(pipe.transform(reentrantSwitchPromiseLike)).toBe('switched');
+      capturedResolve!('stale');
+      capturedReject!(new Error('stale error'));
+      expect(pipe.transform(null)).toBeNull();
+      expect(ref.markForCheck).not.toHaveBeenCalled();
+      expect(errorSpy).not.toHaveBeenCalled();
+
+      let destroyedResolve: ((value: string) => void) | null = null;
+      let destroyedReject: ((reason: unknown) => void) | null = null;
+      const reentrantDestroyPromiseLike: PromiseLike<string> = {
+        then(onfulfilled?: any, onrejected?: any): any {
+          destroyedResolve = onfulfilled;
+          destroyedReject = onrejected;
+          pipe.ngOnDestroy();
+          return reentrantDestroyPromiseLike;
+        },
+      };
+
+      expect(pipe.transform(reentrantDestroyPromiseLike)).toBeNull();
+      destroyedResolve!('after destroy');
+      destroyedReject!(new Error('after destroy error'));
+      expect(ref.markForCheck).not.toHaveBeenCalled();
+      expect(errorSpy).not.toHaveBeenCalled();
+    });
+
+    it('should recover in a standalone component template after an invalid value', async () => {
+      const errors: unknown[] = [];
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [
+          {
+            provide: ErrorHandler,
+            useValue: {
+              handleError: (err: unknown) => {
+                errors.push(err);
+              },
+            },
+          },
+        ],
+      });
+
+      @Component({
+        imports: [AsyncPipe],
+        template: '{{ source() | async }}',
+      })
+      class RecoveryComponent {
+        readonly source = signal<Observable<string> | null>(of('initial'));
+      }
+
+      const fixture = TestBed.createComponent(RecoveryComponent);
+      await fixture.whenStable();
+      expect(fixture.nativeElement.textContent).toBe('initial');
+
+      fixture.componentInstance.source.set('invalid' as any);
+      try {
+        await fixture.whenStable();
+      } catch (err) {
+        errors.push(err);
+      }
+      expect(errors.some((err) => String(err).includes('InvalidPipeArgument'))).toBeTrue();
+
+      fixture.componentInstance.source.set(of('recovered'));
+      await fixture.whenStable();
+      expect(fixture.nativeElement.textContent).toBe('recovered');
+    });
   });
 
   it('should be available as a standalone pipe', async () => {

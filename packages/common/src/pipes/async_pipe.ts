@@ -158,14 +158,17 @@ export class AsyncPipe implements OnDestroy, PipeTransform {
   }
 
   ngOnDestroy(): void {
-    if (this._subscription) {
-      this._dispose();
+    try {
+      if (this._subscription || this._obj) {
+        this._dispose();
+      }
+    } finally {
+      // Clear the `ChangeDetectorRef` and its association with the view data, to mitigate
+      // potential memory leaks in Observables that could otherwise cause the view data to
+      // be retained.
+      // https://github.com/angular/angular/issues/17624
+      this._ref = null;
     }
-    // Clear the `ChangeDetectorRef` and its association with the view data, to mitigate
-    // potential memory leaks in Observables that could otherwise cause the view data to
-    // be retained.
-    // https://github.com/angular/angular/issues/17624
-    this._ref = null;
   }
 
   // NOTE(@benlesh): Because Observable has deprecated a few call patterns for `subscribe`,
@@ -200,13 +203,40 @@ export class AsyncPipe implements OnDestroy, PipeTransform {
   }
 
   private _subscribe(obj: Subscribable<any> | PromiseLike<any> | EventEmitter<any>): void {
+    const strategy = this._selectStrategy(obj);
     this._obj = obj;
-    this._strategy = this._selectStrategy(obj);
-    this._subscription = this._strategy.createSubscription(
-      obj,
-      (value: Object) => this._updateLatestValue(obj, value),
-      (e) => this.applicationErrorHandler(e),
-    );
+    this._strategy = strategy;
+    let subscription: Unsubscribable | PromiseLike<any>;
+    try {
+      subscription = strategy.createSubscription(
+        obj,
+        (value: Object) => this._updateLatestValue(obj, value),
+        (e) => {
+          if (obj === this._obj) {
+            this.applicationErrorHandler(e);
+          }
+        },
+      );
+    } catch (e) {
+      if (this._obj === obj && this._subscription === null) {
+        this._obj = null;
+        this._strategy = null;
+        this._latestValue = null;
+      }
+      throw e;
+    }
+
+    // If the pipe was disposed or switched to another source re-entrantly during
+    // `createSubscription`, immediately dispose the returned subscription instead of leaking
+    // it or overwriting the newer subscription.
+    if (this._obj !== obj || this._subscription !== null) {
+      if (subscription) {
+        strategy.dispose(subscription);
+      }
+      return;
+    }
+
+    this._subscription = subscription;
   }
 
   private _selectStrategy(
@@ -224,12 +254,15 @@ export class AsyncPipe implements OnDestroy, PipeTransform {
   }
 
   private _dispose(): void {
-    // Note: `dispose` is only called if a subscription has been initialized before, indicating
-    // that `this._strategy` is also available.
-    this._strategy!.dispose(this._subscription!);
+    const strategy = this._strategy;
+    const subscription = this._subscription;
     this._latestValue = null;
     this._subscription = null;
     this._obj = null;
+    this._strategy = null;
+    if (strategy && subscription) {
+      strategy.dispose(subscription);
+    }
   }
 
   private _updateLatestValue(async: any, value: Object): void {
