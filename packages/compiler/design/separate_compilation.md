@@ -707,7 +707,7 @@ library that is reusable and composable into an application.
 
 ### Angular 5.0
 
-The `ng_module` rule invokes `ngc`[<sup>1<sup>](#ngc_wrapped) to produce
+The `ng_module` rule invokes `ngc`[<sup>1<sup>](#myfootnote1) to produce
 the Angular output. However, `ng_module` uses a feature, the `.ngsummary.json`
 file, not normally used and is often difficult to configure correctly.
 
