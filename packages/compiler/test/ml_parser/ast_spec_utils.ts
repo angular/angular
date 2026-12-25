@@ -8,7 +8,7 @@
 
 import * as html from '../../src/ml_parser/ast';
 import {ParseTreeResult} from '../../src/ml_parser/parser';
-import {ParseLocation} from '../../src/parse_util';
+import {ParseLocation, ParseSourceSpan} from '../../src/parse_util';
 
 export function humanizeDom(parseResult: ParseTreeResult, addSourceSpan: boolean = false): any[] {
   if (parseResult.errors.length > 0) {
@@ -118,7 +118,9 @@ class _Humanizer implements html.Visitor {
   }
 
   visitLetDeclaration(decl: html.LetDeclaration) {
-    const res = this._appendContext(decl, [html.LetDeclaration, decl.name, decl.value]);
+    const name =
+      decl.name instanceof html.LetIdentifierBinding ? decl.name.name : decl.nameSpan.toString();
+    const res = this._appendContext(decl, [html.LetDeclaration, name, decl.value]);
 
     if (this.includeSourceSpan) {
       res.push(decl.nameSpan?.toString() ?? null);
@@ -126,9 +128,43 @@ class _Humanizer implements html.Visitor {
     }
 
     this.result.push(res);
+
+    if (!(decl.name instanceof html.LetIdentifierBinding)) {
+      this._humanizeLetBindingPattern(decl.name);
+    }
   }
 
-  private _appendContext(ast: html.Node, input: any[]): any[] {
+  private _humanizeLetBindingPattern(pattern: html.LetBindingPattern) {
+    if (pattern instanceof html.LetIdentifierBinding) {
+      this.result.push(this._appendContext(pattern, [html.LetIdentifierBinding, pattern.name]));
+    } else if (pattern instanceof html.LetObjectBindingPattern) {
+      this.result.push(this._appendContext(pattern, [html.LetObjectBindingPattern]));
+      for (const prop of pattern.properties) {
+        const res = this._appendContext(prop, [
+          html.LetObjectBindingProperty,
+          prop.propertyName,
+          prop.isShorthand,
+          prop.quoted,
+        ]);
+        if (this.includeSourceSpan) {
+          res.push(prop.propertyNameSpan.toString());
+        }
+        this.result.push(res);
+        this._humanizeLetBindingPattern(prop.binding);
+      }
+    } else {
+      this.result.push(this._appendContext(pattern, [html.LetArrayBindingPattern]));
+      for (const el of pattern.elements) {
+        if (el !== null) {
+          this._humanizeLetBindingPattern(el);
+        } else {
+          this.result.push([null]);
+        }
+      }
+    }
+  }
+
+  private _appendContext(ast: {sourceSpan: ParseSourceSpan}, input: any[]): any[] {
     if (!this.includeSourceSpan) return input;
     input.push(ast.sourceSpan.toString());
     if (ast.sourceSpan.fullStart.offset !== ast.sourceSpan.start.offset) {

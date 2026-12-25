@@ -1339,6 +1339,82 @@ describe('HtmlParser', () => {
           [html.LetDeclaration, 'foo', '', '@let foo =', 'foo =', ''],
         ]);
       });
+
+      it('should parse destructuring @let declarations into HTML AST nodes with source spans', () => {
+        expect(
+          humanizeDomSourceSpans(parser.parse('@let {a, b: [c, , d]} = getObj();', 'TestCmp')),
+        ).toEqual([
+          [
+            html.LetDeclaration,
+            '{a, b: [c, , d]}',
+            'getObj()',
+            '@let {a, b: [c, , d]} = getObj();',
+            '{a, b: [c, , d]}',
+            'getObj()',
+          ],
+          [html.LetObjectBindingPattern, '{a, b: [c, , d]}'],
+          [html.LetObjectBindingProperty, 'a', true, false, 'a', 'a'],
+          [html.LetIdentifierBinding, 'a', 'a'],
+          [html.LetObjectBindingProperty, 'b', false, false, 'b: [c, , d]', 'b'],
+          [html.LetArrayBindingPattern, '[c, , d]'],
+          [html.LetIdentifierBinding, 'c', 'c'],
+          [null],
+          [html.LetIdentifierBinding, 'd', 'd'],
+        ]);
+      });
+
+      it('should report errors for unsupported destructuring features in HTML parser', () => {
+        expect(humanizeErrors(parser.parse('@let {a = 1} = obj;', 'TestCmp').errors)).toEqual([
+          [null, 'Default values are not supported in @let destructuring', '0:8'],
+        ]);
+        expect(humanizeErrors(parser.parse('@let {a, ...rest} = obj;', 'TestCmp').errors)).toEqual([
+          [null, 'Rest elements are not supported in @let destructuring', '0:9'],
+        ]);
+        expect(humanizeErrors(parser.parse('@let {[key]: a} = obj;', 'TestCmp').errors)).toEqual([
+          [null, 'Computed property names are not supported in @let destructuring', '0:6'],
+        ]);
+        expect(humanizeErrors(parser.parse(`@let {'a'} = obj;`, 'TestCmp').errors)).toEqual([
+          [null, `Expected ':' after property name in @let destructuring`, '0:6'],
+        ]);
+        expect(humanizeErrors(parser.parse('@let {010: a} = obj;', 'TestCmp').errors)).toEqual([
+          [null, 'Expected a property name in @let object destructuring', '0:6'],
+        ]);
+        expect(humanizeErrors(parser.parse('@let {a: = 1} = obj;', 'TestCmp').errors)).toEqual([
+          [
+            null,
+            'Expected an identifier, object pattern, or array pattern in @let destructuring',
+            '0:9',
+          ],
+        ]);
+        expect(humanizeErrors(parser.parse('@let [a, , = 1] = arr;', 'TestCmp').errors)).toEqual([
+          [
+            null,
+            'Expected an identifier, object pattern, or array pattern in @let destructuring',
+            '0:11',
+          ],
+        ]);
+      });
+
+      it('should properly unescape JS escape sequences in quoted destructuring keys', () => {
+        const res = parser.parse(
+          `@let {'\\u0061': a, '\\u{62}': b, '\\x63': c, '\\0': d, 'e\\\nf': e} = obj;`,
+          'TestCmp',
+        );
+        expect(res.errors).toEqual([]);
+        const decl = res.rootNodes[0] as html.LetDeclaration;
+        const pattern = decl.name as html.LetObjectBindingPattern;
+        expect(pattern.properties.map((p) => p.propertyName)).toEqual(['a', 'b', 'c', '\0', 'ef']);
+
+        expect(humanizeErrors(parser.parse(`@let {'\\u123': a} = obj;`, 'TestCmp').errors)).toEqual(
+          [[null, 'Expected a property name in @let object destructuring', '0:6']],
+        );
+        expect(humanizeErrors(parser.parse(`@let {'\\x1': a} = obj;`, 'TestCmp').errors)).toEqual([
+          [null, 'Expected a property name in @let object destructuring', '0:6'],
+        ]);
+        expect(humanizeErrors(parser.parse(`@let {'\\01': a} = obj;`, 'TestCmp').errors)).toEqual([
+          [null, 'Expected a property name in @let object destructuring', '0:6'],
+        ]);
+      });
     });
 
     describe('ignored syntax', () => {
