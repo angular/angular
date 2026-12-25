@@ -6,7 +6,7 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {Component, input, model, signal} from '@angular/core';
+import {Component, effect, input, model, signal} from '@angular/core';
 import {TestBed} from '@angular/core/testing';
 import {
   form,
@@ -18,6 +18,35 @@ import {
   type ValidationError,
 } from '../../public_api';
 import {act} from '@angular/private/testing';
+
+describe('transformedValue', () => {
+  it('should not track the raw value when calling `update`', () => {
+    @Component({template: ''})
+    class TestCmp {
+      readonly value = model(1);
+      readonly rawValue = transformedValue(this.value, {
+        parse: (rawValue: string) => ({value: Number(rawValue)}),
+        format: (value) => String(value),
+      });
+    }
+
+    const {rawValue, value} = TestBed.createComponent(TestCmp).componentInstance;
+    let runs = 0;
+    TestBed.runInInjectionContext(() =>
+      effect(() => {
+        // Limit the updates, so that the test fails instead of running forever.
+        if (++runs < 5) {
+          rawValue.update((current) => `${current}0`);
+        }
+      }),
+    );
+
+    TestBed.tick();
+    expect(runs).toBe(1);
+    expect(rawValue()).toBe('10');
+    expect(value()).toBe(10);
+  });
+});
 
 describe('parse errors', () => {
   it('should only pass parse errors through to the originating custom control', async () => {

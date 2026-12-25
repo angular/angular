@@ -10,6 +10,7 @@ import {
   computed,
   Signal,
   signal,
+  untracked,
   WritableSignal,
   ɵRuntimeError as RuntimeError,
 } from '@angular/core';
@@ -95,7 +96,7 @@ function getControlValueSignal<T>(options: CompatFieldNodeOptions) {
   };
 
   value.update = (fn: (current: T) => T) => {
-    value.set(fn(value()));
+    value.set(fn(untracked(value)));
   };
 
   return value;
