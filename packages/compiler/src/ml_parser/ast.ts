@@ -170,9 +170,45 @@ export class BlockParameter implements BaseNode {
   }
 }
 
-export class LetDeclaration implements BaseNode {
+export type LetBindingPattern =
+  LetIdentifierBinding | LetObjectBindingPattern | LetArrayBindingPattern;
+
+export class LetIdentifierBinding {
   constructor(
     public name: string,
+    public sourceSpan: ParseSourceSpan,
+    public isShorthand: boolean,
+  ) {}
+}
+
+export class LetObjectBindingProperty {
+  constructor(
+    public propertyName: string,
+    public propertyNameSpan: ParseSourceSpan,
+    public binding: LetBindingPattern,
+    public isShorthand: boolean,
+    public quoted: boolean,
+    public sourceSpan: ParseSourceSpan,
+  ) {}
+}
+
+export class LetObjectBindingPattern {
+  constructor(
+    public properties: LetObjectBindingProperty[],
+    public sourceSpan: ParseSourceSpan,
+  ) {}
+}
+
+export class LetArrayBindingPattern {
+  constructor(
+    public elements: (LetBindingPattern | null)[],
+    public sourceSpan: ParseSourceSpan,
+  ) {}
+}
+
+export class LetDeclaration implements BaseNode {
+  constructor(
+    public name: LetBindingPattern,
     public value: string,
     public sourceSpan: ParseSourceSpan,
     readonly nameSpan: ParseSourceSpan,
