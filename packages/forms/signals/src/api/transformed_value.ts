@@ -11,6 +11,7 @@ import {
   linkedSignal,
   type ModelSignal,
   type Signal,
+  untracked,
   type WritableSignal,
 } from '@angular/core';
 import {createParser} from '../util/parser';
@@ -150,7 +151,7 @@ export function transformedValue<TValue, TRaw>(
     originalSet(newRawValue);
   };
   result.update = (updateFn: (value: TRaw) => TRaw) => {
-    result.set(updateFn(rawValue()));
+    result.set(updateFn(untracked(rawValue)));
   };
 
   return result;

@@ -6,7 +6,7 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {ApplicationRef, Injector, signal} from '@angular/core';
+import {ApplicationRef, effect, Injector, signal} from '@angular/core';
 import {TestBed} from '@angular/core/testing';
 import {FormControl, FormGroup, Validators} from '@angular/forms';
 import {compatForm, CompatValidationError} from '../../../compat/public_api';
@@ -62,6 +62,25 @@ describe('Forms compat', () => {
     expect(f.age().value()).toBe(100);
     expect(f.age().valid()).toBe(true);
     expect(f().valid()).toBe(true);
+  });
+
+  it('should not track the control value when calling `update`', () => {
+    const control = new FormControl(1, {nonNullable: true});
+    const f = compatForm(signal({age: control}), {injector: TestBed.inject(Injector)});
+    let runs = 0;
+    TestBed.runInInjectionContext(() =>
+      effect(() => {
+        // Limit the updates, so that the test fails instead of running forever.
+        if (++runs < 5) {
+          f.age().value.update((current) => current + 1);
+        }
+      }),
+    );
+
+    TestBed.tick();
+    expect(runs).toBe(1);
+    expect(f.age().value()).toBe(2);
+    expect(control.value).toBe(2);
   });
 
   it('can be in root', () => {
