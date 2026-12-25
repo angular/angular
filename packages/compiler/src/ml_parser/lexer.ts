@@ -409,7 +409,18 @@ class _Tokenizer {
       return;
     }
 
-    const startToken = this._endToken([this._getLetDeclarationName()]);
+    let startToken: Token;
+    const isDestructured =
+      this._cursor.peek() === chars.$LBRACE || this._cursor.peek() === chars.$LBRACKET;
+    if (isDestructured) {
+      startToken = this._endToken([]);
+      if (!this._consumeLetDestructuringPattern()) {
+        startToken.type = TokenType.INCOMPLETE_LET;
+        return;
+      }
+    } else {
+      startToken = this._endToken([this._getLetDeclarationName()]);
+    }
 
     // Skip over white space before the equals character.
     this._attemptCharCodeUntilFn(isNotWhitespace);
@@ -432,7 +443,9 @@ class _Tokenizer {
       this._endToken([]);
     } else {
       startToken.type = TokenType.INCOMPLETE_LET;
-      startToken.sourceSpan = this._cursor.getSpan(start);
+      if (!isDestructured) {
+        startToken.sourceSpan = this._cursor.getSpan(start);
+      }
     }
   }
 
@@ -455,6 +468,130 @@ class _Tokenizer {
     });
 
     return this._cursor.getChars(nameCursor).trim();
+  }
+
+  private _consumeLetDestructuringPattern(): boolean {
+    const stack: number[] = [];
+
+    while (this._cursor.peek() !== chars.$EOF) {
+      const char = this._cursor.peek();
+
+      if (chars.isWhitespace(char)) {
+        this._attemptCharCodeUntilFn(isNotWhitespace);
+        continue;
+      }
+
+      // Semicolons, HTML tag starts, and block starts cannot appear outside of string literals
+      // in a destructuring pattern. Stopping on `<` and `@` also prevents unclosed patterns
+      // during editing from swallowing subsequent HTML tags or enclosing blocks.
+      if (char === chars.$SEMICOLON || char === chars.$LT || char === chars.$AT) {
+        return false;
+      }
+
+      if (char === chars.$LBRACE) {
+        stack.push(chars.$RBRACE);
+        this._emitLetDelimiterToken(TokenType.LET_OBJECT_START);
+      } else if (char === chars.$RBRACE) {
+        if (stack.pop() !== chars.$RBRACE) {
+          return false;
+        }
+        this._emitLetDelimiterToken(TokenType.LET_OBJECT_END);
+        if (stack.length === 0) {
+          return true;
+        }
+      } else if (char === chars.$LBRACKET) {
+        stack.push(chars.$RBRACKET);
+        this._emitLetDelimiterToken(TokenType.LET_ARRAY_START);
+      } else if (char === chars.$RBRACKET) {
+        if (stack.pop() !== chars.$RBRACKET) {
+          return false;
+        }
+        this._emitLetDelimiterToken(TokenType.LET_ARRAY_END);
+        if (stack.length === 0) {
+          return true;
+        }
+      } else if (char === chars.$COLON) {
+        this._emitLetDelimiterToken(TokenType.LET_COLON);
+      } else if (char === chars.$COMMA) {
+        this._emitLetDelimiterToken(TokenType.LET_COMMA);
+      } else {
+        const start = this._cursor.clone();
+        if (!this._consumeLetPatternPiece()) {
+          return false;
+        }
+        this._beginToken(TokenType.LET_IDENTIFIER, start);
+        this._endToken([this._cursor.getChars(start)]);
+      }
+    }
+
+    return false;
+  }
+
+  private _emitLetDelimiterToken(type: TokenType): void {
+    this._beginToken(type);
+    this._cursor.advance();
+    this._endToken([]);
+  }
+
+  private _consumeLetPatternPiece(): boolean {
+    const first = this._cursor.peek();
+
+    if (first === chars.$SQ || first === chars.$DQ) {
+      this._cursor.advance();
+      while (this._cursor.peek() !== chars.$EOF) {
+        const char = this._cursor.peek();
+        if (char === first) {
+          this._cursor.advance();
+          return true;
+        }
+        if (chars.isNewLine(char)) {
+          return false;
+        }
+        if (char === chars.$BACKSLASH) {
+          this._cursor.advance();
+          const escaped = this._cursor.peek();
+          if (escaped === chars.$EOF) {
+            return false;
+          }
+          // Handle CRLF line continuation (`\\\r\n`).
+          if (escaped === chars.$CR) {
+            this._cursor.advance();
+            if (this._cursor.peek() === chars.$LF) {
+              this._cursor.advance();
+            }
+            continue;
+          }
+        }
+        this._cursor.advance();
+      }
+      return false;
+    }
+
+    if (first === chars.$EQ || first === chars.$LPAREN || first === chars.$RPAREN) {
+      this._cursor.advance();
+      return true;
+    }
+
+    this._attemptCharCodeUntilFn(
+      (code) =>
+        code === chars.$EOF ||
+        chars.isWhitespace(code) ||
+        code === chars.$LBRACE ||
+        code === chars.$RBRACE ||
+        code === chars.$LBRACKET ||
+        code === chars.$RBRACKET ||
+        code === chars.$LPAREN ||
+        code === chars.$RPAREN ||
+        code === chars.$COLON ||
+        code === chars.$COMMA ||
+        code === chars.$EQ ||
+        code === chars.$SEMICOLON ||
+        code === chars.$LT ||
+        code === chars.$AT ||
+        code === chars.$SQ ||
+        code === chars.$DQ,
+    );
+    return true;
   }
 
   private _consumeLetDeclarationValue(): void {
