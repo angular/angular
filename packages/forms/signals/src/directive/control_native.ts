@@ -76,11 +76,6 @@ export function nativeControlCreate(
     nativeEl.removeEventListener('blur', onBlur);
   });
 
-  // TODO: move extraction to first update pass?
-  if (isInput(input) && inputRequiresValidityTracking(input)) {
-    validityMonitor.watchValidity(parent.destroyRef, input, () => parser.setRawValue(undefined));
-  }
-
   parent.registerAsBinding();
 
   // The native `<select>` tracks its `value` by keeping track of the selected `<option>`.
@@ -135,6 +130,13 @@ export function nativeControlCreate(
 
     if (controlValueChanged || radioValueChanged) {
       setNativeControlValue(input, controlValue);
+    }
+
+    // Embedded views (e.g. `@if` and `@for`) are created before they are attached to the DOM. Wait
+    // for the first update pass, so that the monitor can find the document or shadow root of the
+    // input.
+    if (!updateMode && isInput(input) && inputRequiresValidityTracking(input)) {
+      validityMonitor.watchValidity(parent.destroyRef, input, () => parser.setRawValue(undefined));
     }
 
     updateMode = true;
