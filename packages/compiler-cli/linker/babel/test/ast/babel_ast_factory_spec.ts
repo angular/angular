@@ -523,6 +523,101 @@ describe('BabelAstFactory', () => {
     });
   });
 
+  describe('createVariableDeclaration() with destructuring pattern', () => {
+    it('should create an object destructuring declaration with identifier, quoted, and numeric keys', () => {
+      const initializer = expression.ast`obj`;
+      const stmt = factory.createVariableDeclaration(
+        {
+          kind: 'object',
+          properties: [
+            {propertyName: 'a', quoted: false, binding: {kind: 'identifier', name: 'a_r1'}},
+            {propertyName: 'str-key', quoted: true, binding: {kind: 'identifier', name: 'b_r2'}},
+            {propertyName: '0', quoted: false, binding: {kind: 'identifier', name: 'c_r3'}},
+          ],
+        },
+        initializer,
+        'const',
+        null,
+      );
+      expect(generate(stmt).code).toEqual(
+        ['const {', '  a: a_r1,', '  "str-key": b_r2,', '  "0": c_r3', '} = obj;'].join('\n'),
+      );
+    });
+
+    it('should create an array destructuring declaration preserving leading, middle, and trailing elisions', () => {
+      const initializer = expression.ast`arr`;
+      const stmt = factory.createVariableDeclaration(
+        {
+          kind: 'array',
+          elements: [
+            null,
+            {kind: 'identifier', name: 'first_r1'},
+            null,
+            {kind: 'identifier', name: 'second_r2'},
+            null,
+          ],
+        },
+        initializer,
+        'let',
+        null,
+      );
+      expect(generate(stmt).code).toEqual('let [, first_r1,, second_r2,,] = arr;');
+    });
+
+    it('should create a nested destructuring declaration', () => {
+      const initializer = expression.ast`data`;
+      const stmt = factory.createVariableDeclaration(
+        {
+          kind: 'object',
+          properties: [
+            {
+              propertyName: 'nested',
+              quoted: false,
+              binding: {
+                kind: 'array',
+                elements: [
+                  {
+                    kind: 'object',
+                    properties: [
+                      {
+                        propertyName: 'x',
+                        quoted: false,
+                        binding: {kind: 'identifier', name: 'x_r1'},
+                      },
+                    ],
+                  },
+                ],
+              },
+            },
+          ],
+        },
+        initializer,
+        'var',
+        null,
+      );
+      expect(generate(stmt).code).toEqual(
+        ['var {', '  nested: [{', '    x: x_r1', '  }]', '} = data;'].join('\n'),
+      );
+    });
+
+    it('should create empty object and array destructuring declarations', () => {
+      const emptyObj = factory.createVariableDeclaration(
+        {kind: 'object', properties: []},
+        expression.ast`getObj()`,
+        'const',
+        null,
+      );
+      const emptyArr = factory.createVariableDeclaration(
+        {kind: 'array', elements: []},
+        expression.ast`getArr()`,
+        'const',
+        null,
+      );
+      expect(generate(emptyObj).code).toEqual('const {} = getObj();');
+      expect(generate(emptyArr).code).toEqual('const [] = getArr();');
+    });
+  });
+
   describe('createRegularExpressionLiteral()', () => {
     it('should create a regular expressions without flags', () => {
       const regex = factory.createRegularExpressionLiteral('^\\d+-foo$', null);
