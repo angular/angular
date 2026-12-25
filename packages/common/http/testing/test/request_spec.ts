@@ -154,6 +154,30 @@ describe('HttpClient TestRequest', () => {
     expect(error?.responseType).toBe('cors');
   });
 
+  it('should preserve redirected when it is false', () => {
+    let response: HttpResponse<unknown> | undefined;
+    client.get('/some-url', {observe: 'response'}).subscribe((res) => {
+      response = res;
+    });
+
+    backend.expectOne('/some-url').flush({}, {redirected: false});
+
+    expect(response?.redirected).toBeFalse();
+  });
+
+  it('should leave redirected and responseType undefined when they are not provided', () => {
+    let response: HttpResponse<unknown> | undefined;
+    client.get('/some-url', {observe: 'response'}).subscribe((res) => {
+      response = res;
+    });
+
+    backend.expectOne('/some-url').flush({});
+
+    expect(response).toBeDefined();
+    expect(response?.redirected).toBeUndefined();
+    expect(response?.responseType).toBeUndefined();
+  });
+
   it('should set the url on a flushed response', () => {
     let response: HttpResponse<unknown> | undefined;
     client.get('/some-url', {observe: 'response'}).subscribe((res) => {
