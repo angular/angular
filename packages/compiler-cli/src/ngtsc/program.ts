@@ -204,7 +204,7 @@ export class NgtscProgram implements api.Program {
         }
         res = diagnostics;
       }
-      return res;
+      return this.removeUnusedMembersReadByAngular(res);
     });
   }
 
@@ -302,7 +302,7 @@ export class NgtscProgram implements api.Program {
 
     this.compiler.perfRecorder.memory(PerfCheckpoint.PreEmit);
 
-    const res = this.compiler.perfRecorder.inPhase(PerfPhase.TypeScriptEmit, () => {
+    const emit = () => {
       const {transformers} = this.compiler.prepareEmit();
       const ignoreFiles = this.compiler.ignoreForEmit;
       const emitCallback = (opts?.emitCallback ??
@@ -373,7 +373,11 @@ export class NgtscProgram implements api.Program {
       // Run the emit, including a custom transformer that will downlevel the Ivy decorators in
       // code.
       return ((opts && opts.mergeEmitResultsCallback) || mergeEmitResults)(emitResults);
-    });
+    };
+
+    const res = this.compiler.perfRecorder.inPhase(PerfPhase.TypeScriptEmit, () =>
+      this.options.noEmitOnError ? this.withFilteredSemanticDiagnostics(emit) : emit(),
+    );
 
     // Record performance analysis information to disk if we've been asked to do so.
     if (this.options.tracePerformance !== undefined) {
@@ -384,6 +388,33 @@ export class NgtscProgram implements api.Program {
       );
     }
     return res;
+  }
+
+  private removeUnusedMembersReadByAngular(
+    diagnostics: readonly ts.Diagnostic[],
+  ): readonly ts.Diagnostic[] {
+    return diagnostics.filter(
+      (diag) => !this.compiler.isUnusedMemberReadByAngular(diag, OptimizeFor.WholeProgram),
+    );
+  }
+
+  /**
+   * With `noEmitOnError`, TypeScript asks the program for its semantic diagnostics when emitting a
+   * file and skips the file if there are any. Leave out the ones that `getTsSemanticDiagnostics`
+   * does not report either while running the given emit.
+   */
+  private withFilteredSemanticDiagnostics<T>(emit: () => T): T {
+    const program = this.tsProgram;
+    const getSemanticDiagnostics = program.getSemanticDiagnostics;
+    program.getSemanticDiagnostics = ((...args: Parameters<typeof getSemanticDiagnostics>) =>
+      this.removeUnusedMembersReadByAngular(
+        getSemanticDiagnostics(...args),
+      )) as typeof getSemanticDiagnostics;
+    try {
+      return emit();
+    } finally {
+      program.getSemanticDiagnostics = getSemanticDiagnostics;
+    }
   }
 
   getIndexedComponents(): Map<DeclarationNode, IndexedComponent<DeclarationNode>> {

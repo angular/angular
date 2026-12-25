@@ -12,6 +12,8 @@ import {
   IndexingContext,
   LEGACY_OPTIONAL_CHAINING_DEFAULT,
   NodeAdapter,
+  TmplAstHostElement,
+  TmplAstNode,
   TypeCheckingConfig,
 } from '@angular/compiler';
 import ts from 'typescript';
@@ -81,6 +83,7 @@ import {
   LocalMetadataRegistry,
   MetadataReader,
   MetadataReaderWithIndex,
+  MetaKind,
   PipeMeta,
   ResourceRegistry,
 } from '../../metadata';
@@ -114,7 +117,7 @@ import {
   signalMetadataTransform,
   TraitCompiler,
 } from '../../transform';
-import {TemplateTypeCheckerImpl} from '../../typecheck';
+import {getUnusedMember, isMemberRead, TemplateTypeCheckerImpl} from '../../typecheck';
 import {OptimizeFor, TemplateTypeChecker} from '../../typecheck/api';
 import {
   ALL_DIAGNOSTIC_FACTORIES,
@@ -696,6 +699,52 @@ export class NgCompiler {
       }
       return diag;
     });
+  }
+
+  /**
+   * Whether a diagnostic from TypeScript reports a private member as unused even though the template
+   * or the host bindings of its class read it, which TypeScript does not know about.
+   */
+  isUnusedMemberReadByAngular(diagnostic: ts.Diagnostic, optimizeFor: OptimizeFor): boolean {
+    const member = getUnusedMember(diagnostic);
+    if (member === null) {
+      return false;
+    }
+
+    const {clazz, name} = member;
+    const meta = this.getMeta(clazz);
+    if (meta === null || meta.kind !== MetaKind.Directive) {
+      return false;
+    }
+
+    const {templateTypeChecker} = this.ensureAnalyzed();
+    let template: TmplAstNode[] | null = null;
+    let hostElement: TmplAstHostElement | null = null;
+    try {
+      template = templateTypeChecker.getTemplate(clazz, optimizeFor);
+      hostElement = templateTypeChecker.getHostElement(clazz, optimizeFor);
+    } catch (err: unknown) {
+      if (!isFatalDiagnosticError(err)) {
+        throw err;
+      }
+    }
+
+    // Reading the template may have generated type-checking code, so keep track of the new program.
+    const program = this.programDriver.getProgram();
+    this.incrementalStrategy.setIncrementalState(this.incrementalCompilation.state, program);
+    this.currentProgram = program;
+
+    if (template === null && meta.isComponent) {
+      // The component has errors, so it is not known what its template reads. Those errors are only
+      // reported if TypeScript has none, so do not hide them behind one that may be wrong.
+      return true;
+    }
+
+    return isMemberRead(
+      name,
+      [...(template ?? []), ...(hostElement?.bindings ?? []), ...(hostElement?.listeners ?? [])],
+      (expression) => templateTypeChecker.getExpressionTarget(expression, clazz) !== null,
+    );
   }
 
   /**

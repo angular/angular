@@ -275,4 +275,17 @@ const NGP_KNOWN_NGTSC_FAILURES: ReadonlySet<string> = new Set([
   'ngtsc xi18n should extract xlf2',
   'ngtsc xi18n should extract xmb',
   'ngtsc xi18n should not emit js',
+
+  // NGP reports the diagnostics of TypeScript's unused check as is, including the ones for private
+  // members that are read in the template or in host bindings.
+  'unused private members should keep reporting template errors in incremental builds',
+  'unused private members should not report members that are read in an external template',
+  'unused private members should not report members that are read in host bindings',
+  'unused private members should not report members that are read in the template',
+  'unused private members should not report parameter properties that are read in the template',
+  'unused private members should report members that are not read in the template',
+  'unused private members should report members that are only written to in the template',
+  'unused private members should report members that are shadowed by a template declaration',
+  'unused private members should report members with the name of a member that another component reads',
+  'unused private members should report the errors of a component instead of its unused members',
 ]);
