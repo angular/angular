@@ -33,6 +33,7 @@ import {
 import {
   ENTER_CLASSNAME,
   eraseStyles,
+  getStyleDeclaration,
   LEAVE_CLASSNAME,
   NG_ANIMATING_CLASSNAME,
   NG_ANIMATING_SELECTOR,
@@ -1801,8 +1802,9 @@ function isTriggerEventValid(eventName: string): boolean {
 }
 
 function cloakElement(element: any, value?: string) {
-  const oldValue = element.style.display;
-  element.style.display = value != null ? value : 'none';
+  const styleDeclaration = getStyleDeclaration(element);
+  const oldValue = styleDeclaration.display;
+  styleDeclaration.display = value != null ? value : 'none';
   return oldValue;
 }
 

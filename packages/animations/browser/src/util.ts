@@ -132,20 +132,45 @@ export function normalizeStyles(styles: ɵStyleDataMap | Array<ɵStyleDataMap>):
   return Array.isArray(styles) ? new Map(...styles) : new Map(styles);
 }
 
+export function getStyleDeclaration(element: any): CSSStyleDeclaration {
+  const style = element.style;
+
+  // Named form controls can shadow HTMLFormElement.style. Only accept a value
+  // that implements the CSSStyleDeclaration API before falling back to the
+  // property getter on the prototype chain.
+  if (style != null && typeof style.setProperty === 'function') {
+    return style;
+  }
+
+  for (
+    let prototype = Object.getPrototypeOf(element);
+    prototype;
+    prototype = Object.getPrototypeOf(prototype)
+  ) {
+    const styleGetter = Object.getOwnPropertyDescriptor(prototype, 'style')?.get;
+    if (styleGetter) {
+      return styleGetter.call(element);
+    }
+  }
+  return style;
+}
+
 export function setStyles(element: any, styles: ɵStyleDataMap, formerStyles?: ɵStyleDataMap): void {
+  const styleDeclaration = getStyleDeclaration(element) as any;
   styles.forEach((val, prop) => {
     const camelProp = dashCaseToCamelCase(prop);
     if (formerStyles && !formerStyles.has(prop)) {
-      formerStyles.set(prop, element.style[camelProp]);
+      formerStyles.set(prop, styleDeclaration[camelProp]);
     }
-    element.style[camelProp] = val;
+    styleDeclaration[camelProp] = val;
   });
 }
 
 export function eraseStyles(element: any, styles: ɵStyleDataMap): void {
+  const styleDeclaration = getStyleDeclaration(element) as any;
   styles.forEach((_, prop) => {
     const camelProp = dashCaseToCamelCase(prop);
-    element.style[camelProp] = '';
+    styleDeclaration[camelProp] = '';
   });
 }
 
