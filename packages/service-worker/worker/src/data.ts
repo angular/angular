@@ -284,7 +284,7 @@ export class DataGroup {
     }
     const table = await this.lruTable;
     try {
-      return table.write('lru', this._lru!.state);
+      await table.write('lru', this._lru!.state);
     } catch (err) {
       // Writing lru cache table failed. This could be a result of a full storage.
       // Continue serving clients as usual.
@@ -436,35 +436,40 @@ export class DataGroup {
   ): [Promise<Response | undefined>, Promise<Response>] {
     // If there is a timeout configured, race a timeout Promise with the network fetch.
     // Otherwise, just fetch from the network directly.
+    let networkFetch: Promise<Response>;
+    try {
+      networkFetch = this.scope.fetch(req);
+    } catch (err) {
+      networkFetch = Promise.reject(err);
+    }
+    const safeNetworkFetch = (async () => {
+      try {
+        return await networkFetch;
+      } catch {
+        return this.adapter.newResponse(null, {
+          status: 504,
+          statusText: 'Gateway Timeout',
+        });
+      }
+    })();
+    const networkFetchUndefinedError = (async () => {
+      try {
+        return await networkFetch;
+      } catch {
+        return undefined;
+      }
+    })();
+
     if (this.config.timeoutMs !== undefined) {
-      const networkFetch = this.scope.fetch(req);
-      const safeNetworkFetch = (async () => {
-        try {
-          return await networkFetch;
-        } catch {
-          return this.adapter.newResponse(null, {
-            status: 504,
-            statusText: 'Gateway Timeout',
-          });
-        }
-      })();
-      const networkFetchUndefinedError = (async () => {
-        try {
-          return await networkFetch;
-        } catch {
-          return undefined;
-        }
-      })();
       // Construct a Promise<undefined> for the timeout.
       const timeout = this.adapter.timeout(this.config.timeoutMs) as Promise<undefined>;
       // Race that with the network fetch. This will either be a Response, or `undefined`
       // in the event that the request errored or timed out.
       return [Promise.race([networkFetchUndefinedError, timeout]), safeNetworkFetch];
-    } else {
-      const networkFetch = this.safeFetch(req);
-      // Do a plain fetch.
-      return [networkFetch, networkFetch];
     }
+
+    // Do a plain fetch.
+    return [networkFetchUndefinedError, safeNetworkFetch];
   }
 
   private async safeCacheResponse(
@@ -614,7 +619,7 @@ export class DataGroup {
 
   private async safeFetch(req: Request): Promise<Response> {
     try {
-      return this.scope.fetch(req);
+      return await this.scope.fetch(req);
     } catch {
       return this.adapter.newResponse(null, {
         status: 504,

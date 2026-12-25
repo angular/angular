@@ -7,7 +7,7 @@
  */
 
 import {CacheDatabase} from '../src/db-cache';
-import {Driver} from '../src/driver';
+import {Driver, DriverReadyState} from '../src/driver';
 import {Manifest} from '../src/manifest';
 import {MockCache} from '../testing/cache';
 import {MockRequest} from '../testing/fetch';
@@ -34,6 +34,8 @@ import {envIsSupported} from '../testing/utils';
     .addFile('/refresh/data', 'this is some data')
     .addFile('/fresh-opaque/data', 'this is some fresh data')
     .addFile('/perf-opaque/data', 'this is some perf data')
+    .addFile('/api-no-timeout/data', 'this is perf data without timeout')
+    .addFile('/fresh-no-timeout/data', 'this is fresh data without timeout')
     .build();
 
   const distUpdate = new MockFileSystemBuilder()
@@ -110,6 +112,24 @@ import {envIsSupported} from '../testing/utils';
         maxAge: 5000,
         version: 1,
         cacheOpaqueResponses: true,
+        cacheQueryOptions: {ignoreVary: true},
+      },
+      {
+        name: 'testPerfNoTimeout',
+        maxSize: 3,
+        strategy: 'performance',
+        patterns: ['^/api-no-timeout/.*$'],
+        maxAge: 5000,
+        version: 1,
+        cacheQueryOptions: {ignoreVary: true},
+      },
+      {
+        name: 'testFreshNoTimeout',
+        maxSize: 3,
+        strategy: 'freshness',
+        patterns: ['^/fresh-no-timeout/.*$'],
+        maxAge: 5000,
+        version: 1,
         cacheQueryOptions: {ignoreVary: true},
       },
     ],
@@ -249,6 +269,37 @@ import {envIsSupported} from '../testing/utils';
         server.clearRequests();
         await makeRequest(scope, '/api/a?v=2');
         server.assertNoOtherRequests();
+      });
+
+      it('returns 504 when offline without timeoutMs and response is not cached', async () => {
+        server.online = false;
+        const [resPromise, done] = scope.handleFetch(
+          new MockRequest('/api-no-timeout/data'),
+          'default',
+        );
+        const res = await resPromise;
+        await done;
+        expect(res?.status).toBe(504);
+        expect(res?.statusText).toBe('Gateway Timeout');
+      });
+
+      it('keeps serving expired cache requests when syncLru rejects asynchronously', async () => {
+        expect(await makeRequest(scope, '/api/test')).toEqual('version 1');
+        server.clearRequests();
+        scope.advance(10000);
+        scope.updateServerState(serverUpdate);
+
+        const putError = new Error("Can't touch this");
+        spyOn(MockCache.prototype, 'put').and.callFake(() => Promise.reject(putError));
+        spyOn(driver.debugger, 'log');
+
+        expect(await makeRequest(scope, '/api/test')).toEqual('version 2');
+        expect(driver.state).toBe(DriverReadyState.NORMAL);
+        expect(driver.debugger.log).toHaveBeenCalledWith(
+          putError,
+          'DataGroup(testPerf@1).syncLru()',
+        );
+        serverUpdate.assertSawRequestFor('/api/test');
       });
     });
 
@@ -396,6 +447,70 @@ import {envIsSupported} from '../testing/utils';
         // Unpausing allows the worker to continue with caching.
         serverUpdate.unpause();
         await done;
+      });
+
+      it('falls back to cache when offline without timeoutMs', async () => {
+        expect(await makeRequest(scope, '/fresh-no-timeout/data')).toEqual(
+          'this is fresh data without timeout',
+        );
+        server.assertSawRequestFor('/fresh-no-timeout/data');
+        server.clearRequests();
+
+        server.online = false;
+
+        expect(await makeRequest(scope, '/fresh-no-timeout/data')).toEqual(
+          'this is fresh data without timeout',
+        );
+        server.assertNoOtherRequests();
+      });
+
+      it('returns 504 when offline without timeoutMs and response is not cached', async () => {
+        server.online = false;
+        const [resPromise, done] = scope.handleFetch(
+          new MockRequest('/fresh-no-timeout/data'),
+          'default',
+        );
+        const res = await resPromise;
+        await done;
+        expect(res?.status).toBe(504);
+        expect(res?.statusText).toBe('Gateway Timeout');
+      });
+    });
+
+    describe('mutating requests', () => {
+      it('returns 504 when offline', async () => {
+        server.online = false;
+        const [resPromise, done] = scope.handleFetch(
+          new MockRequest('/api/test', {method: 'POST'}),
+          'default',
+        );
+        const res = await resPromise;
+        await done;
+        expect(res?.status).toBe(504);
+        expect(res?.statusText).toBe('Gateway Timeout');
+      });
+
+      it('keeps serving mutating requests when syncLru rejects asynchronously', async () => {
+        expect(await makeRequest(scope, '/api/test')).toEqual('version 1');
+        server.clearRequests();
+
+        const putError = new Error("Can't touch this");
+        spyOn(MockCache.prototype, 'put').and.callFake(() => Promise.reject(putError));
+        spyOn(driver.debugger, 'log');
+
+        const [resPromise, done] = scope.handleFetch(
+          new MockRequest('/api/test', {method: 'POST'}),
+          'default',
+        );
+        const res = await resPromise;
+        await done;
+        expect(await res?.text()).toEqual('version 1');
+        expect(driver.state).toBe(DriverReadyState.NORMAL);
+        expect(driver.debugger.log).toHaveBeenCalledWith(
+          putError,
+          'DataGroup(testPerf@1).syncLru()',
+        );
+        server.assertSawRequestFor('/api/test');
       });
     });
   });

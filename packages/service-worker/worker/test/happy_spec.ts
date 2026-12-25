@@ -2449,6 +2449,26 @@ import {envIsSupported} from '../testing/utils';
         server.assertSawRequestFor('/api/foo');
       });
 
+      it('keeps serving mutating api requests when cache writes reject asynchronously', async () => {
+        // Initialize the SW.
+        expect(await makeRequest(scope, '/foo.txt')).toEqual('this is foo');
+        await driver.initialized;
+        server.clearRequests();
+
+        // Make the caches reject asynchronously, matching real CacheStorage.put() failures.
+        const putError = new Error("Can't touch this");
+        spyOn(MockCache.prototype, 'put').and.callFake(() => Promise.reject(putError));
+        spyOn(driver.debugger, 'log');
+        expect(
+          await makeRequest(scope, '/api/foo', 'default', {
+            method: 'post',
+          }),
+        ).toEqual('this is api foo');
+        expect(driver.state).toBe(DriverReadyState.NORMAL);
+        expect(driver.debugger.log).toHaveBeenCalledWith(putError, 'DataGroup(api@42).syncLru()');
+        server.assertSawRequestFor('/api/foo');
+      });
+
       it('enters degraded mode when something goes wrong with the latest version', async () => {
         await driver.initialized;
 
