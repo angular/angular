@@ -26,7 +26,12 @@
             "polyfills": [],
             "tsConfig": "tsconfig.app.json",
             "inlineStyleLanguage": "scss",
-            "assets": ["src/favicon.ico", "src/robots.txt", "src/llms.txt", "src/assets"],
+            "assets": [
+              {"glob": "favicon.ico", "input": "src", "output": "", "followSymlinks": true},
+              {"glob": "robots.txt", "input": "src", "output": "", "followSymlinks": true},
+              {"glob": "llms.txt", "input": "src", "output": "", "followSymlinks": true},
+              "src/assets"
+            ],
             "styles": ["@angular/docs/styles/global-styles.scss", "./src/local-styles.scss"],
             "scripts": [],
             "webWorkerTsConfig": "tsconfig.worker.json",
