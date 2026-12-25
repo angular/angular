@@ -59,6 +59,9 @@ export class TestRequest {
         };
         status?: number;
         statusText?: string;
+        url?: string;
+        redirected?: boolean;
+        responseType?: ResponseType;
     }): void;
     // (undocumented)
     request: HttpRequest<any>;

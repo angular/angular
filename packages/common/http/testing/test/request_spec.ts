@@ -6,7 +6,7 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {HttpClient, HttpRequest, HttpErrorResponse} from '../../index';
+import {HttpClient, HttpRequest, HttpErrorResponse, HttpResponse} from '../../index';
 import {HttpTestingController, provideHttpClientTesting} from '../index';
 import {TestRequest} from '../src/request';
 import {provideHttpClient, withNoXsrfProtection} from '../../src/provider';
@@ -123,6 +123,101 @@ describe('HttpClient TestRequest', () => {
     backend.expectOne('/and-another-url').flush(null);
   });
 
+  it('should set redirected and responseType on a flushed response', () => {
+    let response: HttpResponse<unknown> | undefined;
+    client.get('/some-url', {observe: 'response'}).subscribe((res) => {
+      response = res;
+    });
+
+    backend.expectOne('/some-url').flush({}, {redirected: true, responseType: 'cors'});
+
+    expect(response?.redirected).toBeTrue();
+    expect(response?.responseType).toBe('cors');
+  });
+
+  it('should set redirected and responseType on a flushed error response', () => {
+    let error: HttpErrorResponse | undefined;
+    client.get('/some-url').subscribe({
+      error: (err: HttpErrorResponse) => {
+        error = err;
+      },
+    });
+
+    backend.expectOne('/some-url').flush(null, {
+      status: 404,
+      statusText: 'Not Found',
+      redirected: true,
+      responseType: 'cors',
+    });
+
+    expect(error?.redirected).toBeTrue();
+    expect(error?.responseType).toBe('cors');
+  });
+
+  it('should preserve redirected when it is false', () => {
+    let response: HttpResponse<unknown> | undefined;
+    client.get('/some-url', {observe: 'response'}).subscribe((res) => {
+      response = res;
+    });
+
+    backend.expectOne('/some-url').flush({}, {redirected: false});
+
+    expect(response?.redirected).toBeFalse();
+  });
+
+  it('should leave redirected and responseType undefined when they are not provided', () => {
+    let response: HttpResponse<unknown> | undefined;
+    client.get('/some-url', {observe: 'response'}).subscribe((res) => {
+      response = res;
+    });
+
+    backend.expectOne('/some-url').flush({});
+
+    expect(response).toBeDefined();
+    expect(response?.redirected).toBeUndefined();
+    expect(response?.responseType).toBeUndefined();
+  });
+
+  it('should set the url on a flushed response', () => {
+    let response: HttpResponse<unknown> | undefined;
+    client.get('/some-url', {observe: 'response'}).subscribe((res) => {
+      response = res;
+    });
+
+    backend.expectOne('/some-url').flush({}, {url: '/login', redirected: true});
+
+    expect(response?.url).toBe('/login');
+  });
+
+  it('should set the url on a flushed error response', () => {
+    let error: HttpErrorResponse | undefined;
+    client.get('/some-url').subscribe({
+      error: (err: HttpErrorResponse) => {
+        error = err;
+      },
+    });
+
+    backend.expectOne('/some-url').flush(null, {
+      status: 404,
+      statusText: 'Not Found',
+      url: '/not-found',
+      redirected: true,
+    });
+
+    expect(error?.url).toBe('/not-found');
+  });
+
+  it('should use the request url with params when no url is provided', () => {
+    let response: HttpResponse<unknown> | undefined;
+    client.get('/some-url', {observe: 'response', params: {query: 'hello'}}).subscribe((res) => {
+      response = res;
+    });
+
+    backend.expectOne('/some-url?query=hello').flush({});
+
+    expect(response?.url).toBe('/some-url?query=hello');
+  });
+
   describe('successful errors', () => {
     let request: TestRequest;
     let observer: Observer<any>;
@@ -159,6 +254,25 @@ describe('HttpClient TestRequest', () => {
         expect(lastError).toBeInstanceOf(HttpErrorResponse);
         expect(lastError.status).toBe(404);
         expect(lastError.statusText).toBe('Not Found');
+      });
+
+      it('should set redirected and responseType on the HttpErrorResponse', () => {
+        request.error(new ProgressEvent('error'), {redirected: true, responseType: 'cors'});
+
+        expect(lastError.redirected).toBeTrue();
+        expect(lastError.responseType).toBe('cors');
+      });
+
+      it('should set the url on the HttpErrorResponse', () => {
+        request.error(new ProgressEvent('error'), {url: '/redirected'});
+
+        expect(lastError.url).toBe('/redirected');
+      });
+
+      it('should use the request url on the HttpErrorResponse when no url is provided', () => {
+        request.error(new ProgressEvent('error'));
+
+        expect(lastError.url).toBe('/test');
       });
     } else {
       it('dummy test for node tests', () => {
