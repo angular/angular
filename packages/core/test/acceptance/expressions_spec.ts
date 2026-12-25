@@ -10,6 +10,20 @@ import {Component} from '../../src/core';
 import {TestBed} from '../../testing';
 
 describe('expressions', () => {
+  it('should preserve the precedence of expressions wrapped in nested parentheses', async () => {
+    @Component({
+      // prettier-ignore
+      template: '{{ ((typeof value)).length }}|{{ ((!value)).toString() }}|{{ ((-value)) ** 2 }}|{{ (((1))).toFixed(1) }}',
+    })
+    class App {
+      value = 5;
+    }
+
+    const fixture = TestBed.createComponent(App);
+    await fixture.whenStable();
+    expect(fixture.nativeElement.textContent).toBe('6|false|25|1.0');
+  });
+
   it('should support nullish coalescing operator', async () => {
     // Nullish should not pass a null value (as hinted by the TCB)
     // https://github.com/angular/angular/issues/37622

@@ -39,6 +39,21 @@ import type {CompilationJob} from '../compilation';
  *    JIT mode) where removing them would change the semantics of the expression.
  */
 export function stripNonrequiredParentheses(job: CompilationJob): void {
+  // Collapse nested parentheses first, e.g. `((!a)).b` to `(!a).b`. The checks below only look at
+  // the expression directly inside of the parentheses, so they'd consider both pairs non-required.
+  for (const unit of job.units) {
+    for (const op of unit.ops()) {
+      ir.transformExpressionsInOp(
+        op,
+        (expr) =>
+          expr instanceof o.ParenthesizedExpr && expr.expr instanceof o.ParenthesizedExpr
+            ? expr.expr
+            : expr,
+        ir.VisitorContextFlag.None,
+      );
+    }
+  }
+
   // Check which parentheses are required.
   const requiredParens = new Set<o.ParenthesizedExpr>();
   for (const unit of job.units) {
