@@ -467,7 +467,7 @@ mod tests {
         assert!(components.is_some());
 
         // invalidating a virtual file causes it to be entirely removed. We will no longer
-        // have an associaton to the template
+        // have an association to the template
         analyzer
             .invalidate_files(vec![FileInvalidation {
                 file_path: "/project/app.ts".to_string(),

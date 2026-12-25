@@ -94,7 +94,7 @@ export class CdAnalyzerImpl implements CdAnalyzer {
         this.inCd = true;
 
         runOutsideAngular(() => {
-          // The queued microtask quarantees that it will
+          // The queued microtask guarantees that it will
           // be executed right after the current synchronous CD cycle
           // completes, marking its end.
           queueMicrotask(() => {

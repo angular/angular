@@ -346,7 +346,7 @@ describe('directive-forest-filter-fn-generator', () => {
       expect(baz.endIdx).toEqual(29);
     });
 
-    it('should match multiple directives irrespetive of order', () => {
+    it('should match multiple directives irrespective of order', () => {
       const filterFn = directiveForestFilterFnGenerator('[Baz][BarDir]');
       const matches = filterFn('app-foo-cmp[BarDirective][BazDirective]');
 
