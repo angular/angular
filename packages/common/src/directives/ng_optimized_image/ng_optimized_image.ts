@@ -290,6 +290,12 @@ export class NgOptimizedImage implements OnInit, OnChanges {
    */
   private _renderedSrc: string | null = null;
 
+  /** Removes the listeners that wait for the image to load in order to remove the placeholder. */
+  private removePlaceholderListeners?: VoidFunction;
+
+  /** Placeholder that was set when there was no image to wait for, it's kept for the next image. */
+  private pendingPlaceholder?: string | boolean;
+
   /**
    * Name of the source image.
    * Image name will be processed by the image loader and the final URL will be applied as the `src`
@@ -472,7 +478,12 @@ export class NgOptimizedImage implements OnInit, OnChanges {
       }
     }
     if (this.placeholder) {
-      this.removePlaceholderOnLoad(this.imgElement);
+      if (isImageLoaded(this.imgElement)) {
+        // An image rendered on the server might have loaded before the hydration.
+        this.placeholder = false;
+      } else {
+        this.removePlaceholderOnLoad(this.imgElement);
+      }
     }
     this.setHostAttributes();
   }
@@ -563,9 +574,11 @@ export class NgOptimizedImage implements OnInit, OnChanges {
         'disableOptimizedSrcset',
       ]);
     }
+    let isNewImage = false;
     if (changes['ngSrc'] && !changes['ngSrc'].isFirstChange()) {
       const oldSrc = this._renderedSrc;
       this.updateSrcAndSrcset(true);
+      isNewImage = oldSrc !== this._renderedSrc;
 
       if (ngDevMode) {
         const newSrc = this._renderedSrc;
@@ -575,6 +588,28 @@ export class NgOptimizedImage implements OnInit, OnChanges {
             this.lcpObserver!.updateImage(oldSrc, newSrc);
           });
         }
+      }
+    }
+
+    if (changes['placeholder'] && !changes['placeholder'].isFirstChange()) {
+      // The current listeners might still run for the previous image, e.g. when an `(error)`
+      // handler switches to a fallback image.
+      this.removePlaceholderListeners?.();
+      this.pendingPlaceholder = this.placeholder;
+    }
+
+    // The placeholder is removed by resetting this input once the image is loaded, so a new value
+    // would bring it back for good. Show it only while an image is loading.
+    if (this.pendingPlaceholder) {
+      // `complete` might still describe the previous image right after the `src` is updated, so it's
+      // only used when there is no new image. Unlike `isImageLoaded`, it's also `true` for an image
+      // that failed to load, which won't dispatch any more events.
+      if (isNewImage || !this.imgElement.complete) {
+        this.placeholder = this.pendingPlaceholder;
+        this.pendingPlaceholder = undefined;
+        this.removePlaceholderOnLoad(this.imgElement);
+      } else {
+        this.placeholder = false;
       }
     }
 
@@ -774,10 +809,15 @@ export class NgOptimizedImage implements OnInit, OnChanges {
   }
 
   private removePlaceholderOnLoad(img: HTMLImageElement): void {
-    const callback = () => {
-      const changeDetectorRef = this.injector.get(ChangeDetectorRef);
+    const removeListeners = () => {
       removeLoadListenerFn();
       removeErrorListenerFn();
+      unregisterOnDestroyFn();
+      this.removePlaceholderListeners = undefined;
+    };
+    const callback = () => {
+      const changeDetectorRef = this.injector.get(ChangeDetectorRef);
+      removeListeners();
       this.placeholder = false;
       changeDetectorRef.markForCheck();
     };
@@ -788,12 +828,9 @@ export class NgOptimizedImage implements OnInit, OnChanges {
     // Clean up listeners once the view is destroyed, before the image
     // loads or fails to load, to avoid element from being captured
     // in memory and redundant change detection.
-    this.destroyRef.onDestroy(() => {
-      removeLoadListenerFn();
-      removeErrorListenerFn();
-    });
+    const unregisterOnDestroyFn = this.destroyRef.onDestroy(removeListeners);
 
-    callOnLoadIfImageIsLoaded(img, callback);
+    this.removePlaceholderListeners = removeListeners;
   }
 
   private setHostAttribute(name: string, value: string): void {
