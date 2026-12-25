@@ -100,6 +100,25 @@ describe('Built-in image directive loaders', () => {
       ).toBe(`${path}/img.png?auto=format&bri=50&con=20&sat=-20`);
     });
 
+    it('should preserve commas in the values of a transform string', () => {
+      const path = 'https://somesite.imgix.net';
+      const loader = createImgixLoader(path);
+      expect(
+        loader({src: '/img.png', loaderParams: {transform: 'fit=crop,crop=faces,edges,bri=50'}}),
+      ).toBe(`${path}/img.png?auto=format&fit=crop&crop=faces,edges&bri=50`);
+    });
+
+    it('should preserve commas in the values of a transform object', () => {
+      const path = 'https://somesite.imgix.net';
+      const loader = createImgixLoader(path);
+      expect(
+        loader({
+          src: '/img.png',
+          loaderParams: {transform: {fit: 'crop', crop: 'faces,edges', bri: '50'}},
+        }),
+      ).toBe(`${path}/img.png?auto=format&fit=crop&crop=faces,edges&bri=50`);
+    });
+
     it('should combine width and transform parameters', () => {
       const path = 'https://somesite.imgix.net';
       const loader = createImgixLoader(path);

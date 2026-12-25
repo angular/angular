@@ -63,8 +63,10 @@ function createImgixUrl(path: string, config: ImageLoaderConfig) {
 
   // Allows users to add any Imgix transformation parameters as a string or object
   if (config.loaderParams?.['transform']) {
-    const transform = normalizeLoaderTransform(config.loaderParams['transform'], '=').split(',');
-    params.push(...transform);
+    const transform = normalizeLoaderTransform(config.loaderParams['transform'], '=');
+    // Only split on commas that are followed by a new `key=` pair, because Imgix values can contain
+    // commas themselves (e.g. `crop=faces,edges`).
+    params.push(...transform.split(/,(?=[^,=]+=)/));
   }
 
   const url = new URL(`${path}/${config.src}`);
