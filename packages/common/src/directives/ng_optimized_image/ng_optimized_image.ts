@@ -478,7 +478,12 @@ export class NgOptimizedImage implements OnInit, OnChanges {
       }
     }
     if (this.placeholder) {
-      this.removePlaceholderOnLoad(this.imgElement);
+      if (isImageLoaded(this.imgElement)) {
+        // An image rendered on the server might have loaded before the hydration.
+        this.placeholder = false;
+      } else {
+        this.removePlaceholderOnLoad(this.imgElement);
+      }
     }
     this.setHostAttributes();
   }
@@ -569,9 +574,11 @@ export class NgOptimizedImage implements OnInit, OnChanges {
         'disableOptimizedSrcset',
       ]);
     }
+    let isNewImage = false;
     if (changes['ngSrc'] && !changes['ngSrc'].isFirstChange()) {
       const oldSrc = this._renderedSrc;
       this.updateSrcAndSrcset(true);
+      isNewImage = oldSrc !== this._renderedSrc;
 
       if (ngDevMode) {
         const newSrc = this._renderedSrc;
@@ -585,20 +592,24 @@ export class NgOptimizedImage implements OnInit, OnChanges {
     }
 
     if (changes['placeholder'] && !changes['placeholder'].isFirstChange()) {
+      // The current listeners might still run for the previous image, e.g. when an `(error)`
+      // handler switches to a fallback image.
+      this.removePlaceholderListeners?.();
       this.pendingPlaceholder = this.placeholder;
     }
 
     // The placeholder is removed by resetting this input once the image is loaded, so a new value
-    // would bring it back for good. Show it only while an image is loading. This has to run after
-    // the `src` is updated, because that is what resets `complete` when there is a new image.
+    // would bring it back for good. Show it only while an image is loading.
     if (this.pendingPlaceholder) {
-      if (this.imgElement.complete) {
-        // The image has already loaded or failed to load, there are no events left to wait for.
-        this.placeholder = false;
-      } else {
+      // `complete` might still describe the previous image right after the `src` is updated, so it's
+      // only used when there is no new image. Unlike `isImageLoaded`, it's also `true` for an image
+      // that failed to load, which won't dispatch any more events.
+      if (isNewImage || !this.imgElement.complete) {
         this.placeholder = this.pendingPlaceholder;
         this.pendingPlaceholder = undefined;
         this.removePlaceholderOnLoad(this.imgElement);
+      } else {
+        this.placeholder = false;
       }
     }
 
@@ -798,15 +809,11 @@ export class NgOptimizedImage implements OnInit, OnChanges {
   }
 
   private removePlaceholderOnLoad(img: HTMLImageElement): void {
-    // The placeholder can be updated multiple times before the image loads. Replace the listeners
-    // instead of reusing them, because the existing ones might still run for the previous image,
-    // e.g. when an `(error)` handler switches to a fallback image.
-    this.removePlaceholderListeners?.();
-
     const removeListeners = () => {
       removeLoadListenerFn();
       removeErrorListenerFn();
       unregisterOnDestroyFn();
+      this.removePlaceholderListeners = undefined;
     };
     const callback = () => {
       const changeDetectorRef = this.injector.get(ChangeDetectorRef);
@@ -824,8 +831,6 @@ export class NgOptimizedImage implements OnInit, OnChanges {
     const unregisterOnDestroyFn = this.destroyRef.onDestroy(removeListeners);
 
     this.removePlaceholderListeners = removeListeners;
-
-    callOnLoadIfImageIsLoaded(img, callback);
   }
 
   private setHostAttribute(name: string, value: string): void {
