@@ -6,6 +6,8 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
+import type {DestructuringPattern} from '@angular/compiler';
+
 /**
  * Used to create transpiler specific AST nodes from Angular Output AST nodes in an abstract way.
  *
@@ -310,7 +312,7 @@ export interface AstFactory<TStatement, TExpression, TType> {
    * @param variableType whether this variable should be declared as `var`, `let` or `const`.
    */
   createVariableDeclaration(
-    variableName: string,
+    variableName: string | DestructuringPattern,
     initializer: TExpression | null,
     variableType: VariableDeclarationType,
     type: TType | null,

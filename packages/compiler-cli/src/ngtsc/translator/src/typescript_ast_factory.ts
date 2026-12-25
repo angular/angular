@@ -5,6 +5,7 @@
  * Use of this source code is governed by an MIT-style license that can be
  * found in the LICENSE file at https://angular.dev/license
  */
+import type {DestructuringPattern} from '@angular/compiler';
 import ts from 'typescript';
 
 import {
@@ -20,6 +21,8 @@ import {
   VariableDeclarationType,
 } from './api/ast_factory';
 import {tsNumericExpression} from './ts_util';
+
+const VALID_JS_IDENTIFIER = /^[a-zA-Z_$][a-zA-Z0-9_$]*$/;
 
 /**
  * Different optimizers use different annotations on a function or method call to indicate its pure
@@ -423,7 +426,7 @@ export class TypeScriptAstFactory implements AstFactory<ts.Statement, ts.Express
   }
 
   createVariableDeclaration(
-    variableName: string,
+    variableName: string | DestructuringPattern,
     initializer: ts.Expression | null,
     variableType: VariableDeclarationType,
     type: ts.TypeNode | null,
@@ -433,7 +436,7 @@ export class TypeScriptAstFactory implements AstFactory<ts.Statement, ts.Express
       ts.factory.createVariableDeclarationList(
         [
           ts.factory.createVariableDeclaration(
-            variableName,
+            typeof variableName === 'string' ? variableName : this.createBindingName(variableName),
             undefined,
             type ?? undefined,
             initializer ?? undefined,
@@ -441,6 +444,37 @@ export class TypeScriptAstFactory implements AstFactory<ts.Statement, ts.Express
         ],
         this.VAR_TYPES[variableType],
       ),
+    );
+  }
+
+  private createBindingName(pattern: DestructuringPattern): ts.BindingName {
+    if (pattern.kind === 'identifier') {
+      return ts.factory.createIdentifier(pattern.name);
+    }
+    if (pattern.kind === 'object') {
+      return ts.factory.createObjectBindingPattern(
+        pattern.properties.map((prop) => {
+          const propName =
+            prop.quoted || !VALID_JS_IDENTIFIER.test(prop.propertyName)
+              ? ts.factory.createStringLiteral(prop.propertyName)
+              : ts.factory.createIdentifier(prop.propertyName);
+          return ts.factory.createBindingElement(
+            undefined,
+            propName,
+            this.createBindingName(prop.binding),
+          );
+        }),
+      );
+    }
+    const elements = pattern.elements.map((el) =>
+      el === null
+        ? ts.factory.createOmittedExpression()
+        : ts.factory.createBindingElement(undefined, undefined, this.createBindingName(el)),
+    );
+    const hasTrailingElision =
+      pattern.elements.length > 0 && pattern.elements[pattern.elements.length - 1] === null;
+    return ts.factory.createArrayBindingPattern(
+      ts.factory.createNodeArray(elements, hasTrailingElision),
     );
   }
 
