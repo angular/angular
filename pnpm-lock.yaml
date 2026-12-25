@@ -361,8 +361,8 @@ importers:
         specifier: ^6.0.0
         version: 6.0.1
       diff:
-        specifier: ^9.0.0
-        version: 9.0.0
+        specifier: ^10.0.0
+        version: 10.0.1
       domino:
         specifier: https://github.com/angular/domino.git#15dc0d0d52ab593f7d014f9f33cbd9a8afc1d28c
         version: '@angular/domino@https://codeload.github.com/angular/domino/tar.gz/15dc0d0d52ab593f7d014f9f33cbd9a8afc1d28c'
@@ -701,8 +701,8 @@ importers:
         specifier: 1.0.7
         version: 1.0.7
       diff:
-        specifier: 9.0.0
-        version: 9.0.0
+        specifier: 10.0.1
+        version: 10.0.1
       emoji-regex:
         specifier: 11.0.0
         version: 11.0.0
@@ -825,8 +825,8 @@ importers:
         specifier: ^1.1.8
         version: 1.6.4
       diff:
-        specifier: ~9.0.0
-        version: 9.0.0
+        specifier: ~10.0.0
+        version: 10.0.1
       emoji-regex:
         specifier: ~11.0.0
         version: 11.0.0
@@ -6677,6 +6677,9 @@ packages:
 
   didyoumean@1.2.2:
     resolution: {integrity: sha512-gxtyfqMg7GKyhQmb056K7M3xszy/myH8w+B4RT+QXBQsvAOdc3XymqDDPHx1BgPgsdAA5SIifona89YtRATDzw==}
+
+  diff@10.0.1:
+    resolution: {integrity: sha512-fWUzbsVHDNoW/++dd0s3nrRiidk2uU12VJYV+km5D1KrDmYeBytG2aNcdHQqB/M2dHGBtrKAV2/sFVCvk1392w==}
 
   diff@4.0.4:
     resolution: {integrity: sha512-X07nttJQkwkfKfvTPG/KSnE2OMdcUCao6+eXF3wmnIQRn2aPAHH3VxDbDOdegkd6JbPsXqShpvEOHfAT+nCNwQ==}
@@ -16356,6 +16359,8 @@ snapshots:
   di@0.0.1: {}
 
   didyoumean@1.2.2: {}
+
+  diff@10.0.1: {}
 
   diff@4.0.4: {}
 

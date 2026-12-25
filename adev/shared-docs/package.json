@@ -15,7 +15,7 @@
   },
   "dependencies": {
     "@webcontainer/api": "^1.1.8",
-    "diff": "~9.0.0",
+    "diff": "~10.0.0",
     "emoji-regex": "~11.0.0",
     "fflate": "^0.8.2",
     "jsdom": "~31.3.0",
