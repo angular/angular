@@ -6,8 +6,18 @@ export async function generateSitemap(deployment: Deployment, distDir: string): 
   /** Timestamp string used to of the last file update. */
   const lastModifiedTimestamp = new Date().toISOString();
   /** An object containing all of the routes available within the application. */
-  const {routes} = JSON.parse(await readFile(join(distDir, 'prerendered-routes.json'), 'utf-8'));
-  const routePaths = Object.keys(routes);
+  const {routes} = JSON.parse(
+    await readFile(join(distDir, 'prerendered-routes.json'), 'utf-8'),
+  ) as {
+    routes: Record<string, {redirectTo?: string}>;
+  };
+  /**
+   * The paths to list in the sitemap. Routes which redirect are prerendered as a stub page that
+   * only forwards to the target, so they are left out in favor of the page they point to.
+   */
+  const routePaths = Object.entries(routes)
+    .filter(([, route]) => route.redirectTo === undefined)
+    .map(([path]) => path);
 
   /** The generated sitemap string. */
   const sitemap = `<?xml version="1.0" encoding="UTF-8"?>
