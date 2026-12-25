@@ -28,4 +28,23 @@ describe('HeaderService', () => {
       'https://angular.dev/some/link',
     );
   });
+
+  it('should keep the social media URL meta tags in sync with the canonical link', () => {
+    // setCanonical assumes there are preexisting elements
+    const head = document.querySelector('head')!;
+    const metaEls = ['og:url', 'twitter:url'].map((property) => {
+      const metaEl = document.createElement('meta');
+      metaEl.setAttribute('property', property);
+      metaEl.setAttribute('content', 'https://angular.dev/');
+      head.appendChild(metaEl);
+      return metaEl;
+    });
+
+    service.setCanonical('/some/link#fragment');
+
+    for (const metaEl of metaEls) {
+      expect(metaEl.getAttribute('content')).toBe('https://angular.dev/some/link');
+      metaEl.remove();
+    }
+  });
 });
