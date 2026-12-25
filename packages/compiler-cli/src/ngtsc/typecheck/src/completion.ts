@@ -14,7 +14,7 @@ import {
   PropertyRead,
   SafePropertyRead,
   ThisReceiver,
-  TmplAstLetDeclaration,
+  TmplAstLetIdentifierBinding,
   TmplAstNode,
   TmplAstReference,
   TmplAstTemplate,
@@ -280,7 +280,7 @@ export class CompletionEngine {
           kind: CompletionKind.Reference,
           node,
         });
-      } else if (node instanceof TmplAstLetDeclaration) {
+      } else if (node instanceof TmplAstLetIdentifierBinding) {
         templateContext.set(node.name, {
           kind: CompletionKind.LetDeclaration,
           node,

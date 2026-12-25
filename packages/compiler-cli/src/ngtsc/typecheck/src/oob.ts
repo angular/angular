@@ -25,7 +25,7 @@ import {
   TmplAstHoverDeferredTrigger,
   TmplAstIfBlockBranch,
   TmplAstInteractionDeferredTrigger,
-  TmplAstLetDeclaration,
+  TmplAstLetIdentifierBinding,
   TmplAstReference,
   TmplAstSwitchBlockCase,
   TmplAstTemplate,
@@ -500,7 +500,11 @@ export class OutOfBandDiagnosticRecorderImpl implements OutOfBandDiagnosticRecor
     );
   }
 
-  illegalWriteToLetDeclaration(id: TypeCheckId, node: AST, target: TmplAstLetDeclaration): void {
+  illegalWriteToLetDeclaration(
+    id: TypeCheckId,
+    node: AST,
+    target: TmplAstLetIdentifierBinding,
+  ): void {
     const sourceSpan = this.resolver.toTemplateParseSourceSpan(id, node.sourceSpan);
     if (sourceSpan === null) {
       throw new Error(`Assertion failure: no SourceLocation found for property write.`);
@@ -521,7 +525,7 @@ export class OutOfBandDiagnosticRecorderImpl implements OutOfBandDiagnosticRecor
   letUsedBeforeDefinition(
     id: TypeCheckId,
     node: PropertyRead,
-    target: TmplAstLetDeclaration,
+    target: TmplAstLetIdentifierBinding,
   ): void {
     const sourceSpan = this.resolver.toTemplateParseSourceSpan(id, node.sourceSpan);
     if (sourceSpan === null) {
@@ -540,7 +544,7 @@ export class OutOfBandDiagnosticRecorderImpl implements OutOfBandDiagnosticRecor
     );
   }
 
-  conflictingDeclaration(id: TypeCheckId, decl: TmplAstLetDeclaration): void {
+  conflictingDeclaration(id: TypeCheckId, decl: TmplAstLetIdentifierBinding): void {
     const mapping = this.resolver.getTemplateSourceMapping(id);
     const errorMsg = `Cannot declare @let called '${decl.name}' as there is another symbol in the template with the same name.`;
 

@@ -117,5 +117,44 @@ runInEachFileSystem(() => {
 
       expect(diags.length).toBe(0);
     });
+
+    it('should report individual unused bindings in object destructuring', () => {
+      const diags = diagnose(`
+        @let {used, unused, renamed: alsoUnused} = {used: 1, unused: 2, renamed: 3};
+        {{used}}
+      `);
+
+      expect(diags.length).toBe(2);
+      expect(diags[0].category).toBe(ts.DiagnosticCategory.Warning);
+      expect(diags[0].code).toBe(ngErrorCode(ErrorCode.UNUSED_LET_DECLARATION));
+      expect(getSourceCodeForDiagnostic(diags[0])).toBe('unused');
+      expect(diags[0].messageText).toContain(
+        '@let unused is declared but its value is never read.',
+      );
+      expect(getSourceCodeForDiagnostic(diags[1])).toBe('alsoUnused');
+      expect(diags[1].messageText).toContain(
+        '@let alsoUnused is declared but its value is never read.',
+      );
+    });
+
+    it('should report individual unused bindings in array destructuring', () => {
+      const diags = diagnose(`
+        @let [first, , second] = [1, 2, 3];
+        {{second}}
+      `);
+
+      expect(diags.length).toBe(1);
+      expect(getSourceCodeForDiagnostic(diags[0])).toBe('first');
+      expect(diags[0].messageText).toContain('@let first is declared but its value is never read.');
+    });
+
+    it('should not report when all destructured @let bindings are used', () => {
+      const diags = diagnose(`
+        @let {a, b: [c, d]} = {a: 1, b: [2, 3]};
+        {{a}} {{c}} {{d}}
+      `);
+
+      expect(diags.length).toBe(0);
+    });
   });
 });

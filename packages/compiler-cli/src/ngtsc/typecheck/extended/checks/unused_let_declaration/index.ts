@@ -6,7 +6,14 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {AST, ASTWithSource, TmplAstLetDeclaration, TmplAstNode} from '@angular/compiler';
+import {
+  AST,
+  ASTWithSource,
+  getLetDeclarationBindings,
+  TmplAstLetDeclaration,
+  TmplAstLetIdentifierBinding,
+  TmplAstNode,
+} from '@angular/compiler';
 import ts from 'typescript';
 
 import {ErrorCode, ExtendedTemplateDiagnosticName} from '../../../../diagnostics';
@@ -19,8 +26,8 @@ import {
 } from '../../api';
 
 interface ClassAnalysis {
-  allLetDeclarations: Set<TmplAstLetDeclaration>;
-  usedLetDeclarations: Set<TmplAstLetDeclaration>;
+  allLetDeclarations: Set<TmplAstLetIdentifierBinding>;
+  usedLetDeclarations: Set<TmplAstLetIdentifierBinding>;
 }
 
 /**
@@ -40,14 +47,14 @@ class UnusedLetDeclarationCheck extends TemplateCheckWithVisitor<ErrorCode.UNUSE
     const diagnostics: NgTemplateDiagnostic<ErrorCode.UNUSED_LET_DECLARATION>[] = [];
     const {allLetDeclarations, usedLetDeclarations} = this.getAnalysis(component);
 
-    for (const decl of allLetDeclarations) {
-      if (!usedLetDeclarations.has(decl)) {
+    for (const binding of allLetDeclarations) {
+      if (!usedLetDeclarations.has(binding)) {
         diagnostics.push(
           ctx.makeTemplateDiagnostic(
-            decl.sourceSpan,
+            binding.sourceSpan,
             formatExtendedError(
               ErrorCode.UNUSED_LET_DECLARATION,
-              `@let ${decl.name} is declared but its value is never read.`,
+              `@let ${binding.name} is declared but its value is never read.`,
             ),
           ),
         );
@@ -64,12 +71,15 @@ class UnusedLetDeclarationCheck extends TemplateCheckWithVisitor<ErrorCode.UNUSE
     node: TmplAstNode | AST,
   ): NgTemplateDiagnostic<ErrorCode.UNUSED_LET_DECLARATION>[] {
     if (node instanceof TmplAstLetDeclaration) {
-      this.getAnalysis(component).allLetDeclarations.add(node);
+      const all = this.getAnalysis(component).allLetDeclarations;
+      for (const binding of getLetDeclarationBindings(node)) {
+        all.add(binding);
+      }
     } else if (node instanceof AST) {
       const unwrappedNode = node instanceof ASTWithSource ? node.ast : node;
       const target = ctx.templateTypeChecker.getExpressionTarget(unwrappedNode, component);
 
-      if (target !== null && target instanceof TmplAstLetDeclaration) {
+      if (target instanceof TmplAstLetIdentifierBinding) {
         this.getAnalysis(component).usedLetDeclarations.add(target);
       }
     }

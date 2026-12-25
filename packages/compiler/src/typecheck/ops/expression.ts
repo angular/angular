@@ -20,7 +20,7 @@ import {
   Unary,
   unwrapWriteTarget,
 } from '../../expression_parser/ast';
-import {LetDeclaration} from '../../render3/r3_ast';
+import {LetIdentifierBinding} from '../../render3/r3_ast';
 import {Identifiers as R3Identifiers} from '../../render3/r3_identifiers';
 import {TemplateEntity} from '../../render3/view/t2_api';
 import {astToTcbExpr} from '../expression';
@@ -129,7 +129,10 @@ export class TcbExpressionTranslator {
       // `ImplicitReceiver` is resolved in the branch below.
       const target = this.tcb.boundTarget.getExpressionTarget(ast);
       const targetExpression = target === null ? null : this.getTargetNodeExpression(target, ast);
-      if (target instanceof LetDeclaration && !this.isValidLetDeclarationAccess(target, ast)) {
+      if (
+        target instanceof LetIdentifierBinding &&
+        !this.isValidLetDeclarationAccess(target, ast)
+      ) {
         this.tcb.oobRecorder.letUsedBeforeDefinition(this.tcb.id, ast, target);
         // Cast the expression to `any` so we don't produce additional diagnostics.
         // We don't use `markIgnoreForDiagnostics` here, because it won't prevent duplicate
@@ -179,7 +182,7 @@ export class TcbExpressionTranslator {
       // Ignore diagnostics from TS produced for writes to `@let` and re-report them using
       // our own infrastructure. We can't rely on the TS reporting, because it includes
       // the name of the auto-generated TCB variable name.
-      if (target instanceof LetDeclaration) {
+      if (target instanceof LetIdentifierBinding) {
         result.markIgnoreDiagnostics();
         this.tcb.oobRecorder.illegalWriteToLetDeclaration(this.tcb.id, read, target);
       }
@@ -312,9 +315,10 @@ export class TcbExpressionTranslator {
     return expr;
   }
 
-  protected isValidLetDeclarationAccess(target: LetDeclaration, ast: PropertyRead): boolean {
-    const targetStart = target.sourceSpan.start.offset;
-    const targetEnd = target.sourceSpan.end.offset;
+  protected isValidLetDeclarationAccess(target: LetIdentifierBinding, ast: PropertyRead): boolean {
+    const declSpan = target.declaration.sourceSpan;
+    const targetStart = declSpan.start.offset;
+    const targetEnd = declSpan.end.offset;
     const astStart = ast.sourceSpan.start;
 
     // We only flag local references that occur before the declaration, because embedded views
