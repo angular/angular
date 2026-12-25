@@ -66469,7 +66469,7 @@ import { readFile as readFile2, writeFile as writeFile4 } from "node:fs/promises
 async function generateSitemap(deployment, distDir) {
   const lastModifiedTimestamp = (/* @__PURE__ */ new Date()).toISOString();
   const { routes } = JSON.parse(await readFile2(join4(distDir, "prerendered-routes.json"), "utf-8"));
-  const routePaths = Object.keys(routes);
+  const routePaths = Object.entries(routes).filter(([, route]) => route.redirectTo === void 0).map(([path3]) => path3);
   const sitemap = `<?xml version="1.0" encoding="UTF-8"?>
   <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   ${routePaths.map((route) => `<url>
