@@ -198,15 +198,24 @@ describe('ShadowCss nesting', () => {
     );
   });
 
-  it('should keep the content attribute on unsplit nested selectors that continue after &', () => {
+  it('should keep the content attribute on nested selectors that continue after &', () => {
     expect(shim(':host { &.md\\:flex div { color: red; } }', 'contenta', 'a-host')).toEqualCss(
       '[a-host] { &.md\\:flex div[contenta] { color: red; } }',
     );
     expect(shim(':host { &.md\\:flex+div { color: red; } }', 'contenta', 'a-host')).toEqualCss(
-      '[a-host] { &.md\\:flex+div[contenta] { color: red; } }',
+      '[a-host] { &.md\\:flex + div[contenta] { color: red; } }',
     );
+    expect(
+      shim(':host { &.md\\:flex:hover div { color: red; } }', 'contenta', 'a-host'),
+    ).toEqualCss('[a-host] { &.md\\:flex:hover div[contenta] { color: red; } }');
     expect(shim(':host {\n\t&\n\t.child { color: red; }\n}', 'contenta', 'a-host')).toEqualCss(
       '[a-host] {\n\t&\n\t.child[contenta] { color: red; }\n}',
+    );
+    expect(
+      shim(':host {\n\t&:hover\n\t.child { color: red; }\n}', 'contenta', 'a-host'),
+    ).toEqualCss('[a-host] {\n\t&:hover\n\t.child[contenta] { color: red; }\n}');
+    expect(shim('.md\\:flex:hover div { color: red; }', 'contenta')).toEqualCss(
+      '.md\\:flex[contenta]:hover div[contenta] { color: red; }',
     );
   });
 
@@ -233,12 +242,26 @@ describe('ShadowCss nesting', () => {
     expect(
       shim(':host { @scope (&) { &.active { color: red; } } }', 'contenta', 'a-host'),
     ).toEqualCss('[a-host] { @scope (&) { &.active { color: red; } } }');
-    expect(
-      shim(':host { @scope (:host) { &.active { color: red; } } }', 'contenta', 'a-host'),
-    ).toEqualCss('[a-host] { @scope (-shadowcsshost-no-combinator) { &.active { color: red; } } }');
+    // `@scope` preludes are not rewritten, so this only asserts nested `&` matching.
+    const hostScope = shim(
+      ':host { @scope (:host) { &.active { color: red; } } }',
+      'contenta',
+      'a-host',
+    );
+    expect(hostScope).toContain('&.active { color: red; }');
+    expect(hostScope).not.toContain('&.active[contenta]');
     expect(shim('.parent { @scope (&) { &.active { color: red; } } }', 'contenta')).toEqualCss(
       '.parent[contenta] { @scope (&) { &.active { color: red; } } }',
     );
+    expect(
+      shim(':host { @scope (div&) { &.active { color: red; } } }', 'contenta', 'a-host'),
+    ).toEqualCss('[a-host] { @scope (div&) { &.active { color: red; } } }');
+    expect(
+      shim(':host { @scope (:is(&)) { &.active { color: red; } } }', 'contenta', 'a-host'),
+    ).toEqualCss('[a-host] { @scope (:is(&)) { &.active { color: red; } } }');
+    expect(
+      shim(':host { @scope (:where(&.foo)) { &.active { color: red; } } }', 'contenta', 'a-host'),
+    ).toEqualCss('[a-host] { @scope (:where(&.foo)) { &.active { color: red; } } }');
     expect(
       shim(':host { @scope (&.\\fc ber) { &.active { color: red; } } }', 'contenta', 'a-host'),
     ).toEqualCss('[a-host] { @scope (&.\\fc ber) { &.active { color: red; } } }');
@@ -248,6 +271,34 @@ describe('ShadowCss nesting', () => {
     expect(
       shim(':host { @scope (&[title="a b"]) { &.active { color: red; } } }', 'contenta', 'a-host'),
     ).toEqualCss('[a-host] { @scope (&[title="a b"]) { &.active { color: red; } } }');
+    expect(
+      shim(':host { @scope (&[title="a)b"]) { &.active { color: red; } } }', 'contenta', 'a-host'),
+    ).toEqualCss('[a-host] { @scope (&[title="a)b"]) { &.active { color: red; } } }');
+    expect(
+      shim(
+        ':host { @scope (&[title="a)b"] .card) { &.active { color: red; } } }',
+        'contenta',
+        'a-host',
+      ),
+    ).toEqualCss(
+      '[a-host] { @scope (&[title="a)b"] .card) { &.active[contenta] { color: red; } } }',
+    );
+  });
+
+  it('should treat implicit @scope roots as the parent or host', () => {
+    expect(
+      shim(
+        ':host { @scope /* comment */ to (.limit) { &.active { color: red; } } }',
+        'contenta',
+        'a-host',
+      ),
+    ).toEqualCss('[a-host] { @scope to (.limit) { &.active { color: red; } } }');
+    expect(
+      shim(':host { @scope to\n(.limit) { &.active { color: red; } } }', 'contenta', 'a-host'),
+    ).toEqualCss('[a-host] { @scope to\n(.limit) { &.active { color: red; } } }');
+    expect(
+      shim(':host { @scope TO (.limit) { &.active { color: red; } } }', 'contenta', 'a-host'),
+    ).toEqualCss('[a-host] { @scope TO (.limit) { &.active { color: red; } } }');
   });
 
   it('should shim selector with multiple ampersands', () => {

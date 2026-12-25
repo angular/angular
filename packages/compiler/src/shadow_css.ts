@@ -460,31 +460,7 @@ export class ShadowCss {
    * @param returnOnClosingParen Whether to return when exiting the current level of parentheses nesting
    */
   private *_splitOnTopLevelCommas(text: string, returnOnClosingParen: boolean): Generator<string> {
-    const length = text.length;
-    let parens = 0;
-    let prev = 0;
-
-    for (let i = 0; i < length; i++) {
-      const charCode = text.charCodeAt(i);
-
-      if (charCode === chars.$LPAREN) {
-        parens++;
-      } else if (charCode === chars.$RPAREN) {
-        parens--;
-        if (parens < 0 && returnOnClosingParen) {
-          // Found an extra closing paren.
-          yield text.slice(prev, i);
-          return;
-        }
-      } else if (charCode === chars.$COMMA && parens === 0) {
-        // Found a top-level comma, yield the current chunk
-        yield text.slice(prev, i);
-        prev = i + 1;
-      }
-    }
-
-    // Yield the final chunk
-    yield text.slice(prev);
+    yield* splitOnTopLevelCommas(text, returnOnClosingParen);
   }
 
   /*
@@ -899,7 +875,7 @@ export class ShadowCss {
     // is used here to not break selectors within nested parenthesis up to three
     // nested layers.
     const sep =
-      /( |>|\+|~(?!=))(?!([^)(]*(?:\([^)(]*(?:\([^)(]*(?:\([^)(]*\)[^)(]*)*\)[^)(]*)*\)[^)(]*)*\)))\s*/g;
+      /([ \t\n\r\f]|>|\+|~(?!=))(?!([^)(]*(?:\([^)(]*(?:\([^)(]*(?:\([^)(]*\)[^)(]*)*\)[^)(]*)*\)[^)(]*)*\)))\s*/g;
 
     // If a selector appears before :host it should not be shimmed as it
     // matches on ancestor elements and not on elements in the host's shadow
@@ -930,11 +906,19 @@ export class ShadowCss {
       //  p { color: red}
       const part = selector.slice(startIndex, res.index);
 
-      // A space following an escaped hex value and followed by another hex character
-      // (ie: ".\fc ber" for ".über") is not a separator between 2 selectors
-      // also keep in mind that backslashes are replaced by a placeholder by SafeSelector
+      // Leading whitespace after a comma split, such as `.foo,\n.bar`, is not a combinator.
+      // Keep it unchanged so multiline selectors preserve sourcemap line numbers.
+      if (part.trim() === '' && isCssWhitespace(separator)) {
+        scopedSelector += selector.slice(startIndex, sep.lastIndex);
+        startIndex = sep.lastIndex;
+        continue;
+      }
+
+      // A whitespace following an escaped hex value and followed by another hex character
+      // (ie: ".\fc ber" for ".über") is not a separator between 2 selectors.
+      // Backslashes are replaced by a placeholder by SafeSelector.
       // These escaped selectors happen for example when esbuild runs with optimization.minify.
-      if (part.match(/__(?:esc|hex)-ph-(\d+)__/) && selector[res.index + 1]?.match(/[a-fA-F\d]/)) {
+      if (isCssWhitespace(separator) && isHexEscapeTerminatingWhitespace(selector, res.index)) {
         continue;
       }
 
@@ -1153,36 +1137,21 @@ export function processRules(input: string, ruleCallback: (rule: CssRule) => Css
 }
 
 /**
- * Whether the last compound selector contains `&` outside of any parentheses. Attribute selectors
- * and escaped characters have already been replaced with placeholders by `SafeSelector`.
- *
- * Some selectors reach this check unsplit, for example when a descendant combinator is a tab or
- * newline, or when an escaped class is followed by a tag name that looks like a hex continuation.
- * Resetting on combinators and whitespace keeps the content attribute on the final target.
- * Whitespace that terminates a CSS hex escape, as in `.\fc ber` for `.über`, is not a combinator.
+ * Whether a compound selector contains `&` outside of any parentheses. Attribute selectors and
+ * escaped characters have already been replaced with placeholders by `SafeSelector`.
  */
 function hasTopLevelNestingSelector(compound: string): boolean {
   let depth = 0;
-  let hasAmpersand = false;
-  for (let i = 0; i < compound.length; i++) {
-    const char = compound[i];
+  for (const char of compound) {
     if (char === '(') {
       depth++;
     } else if (char === ')' && depth > 0) {
       depth--;
-    } else if (depth === 0) {
-      if (char === '&') {
-        hasAmpersand = true;
-      } else if (isCssWhitespace(char)) {
-        if (!isHexEscapeTerminatingWhitespace(compound, i)) {
-          hasAmpersand = false;
-        }
-      } else if (char === '>' || char === '+' || char === '~' || char === ',') {
-        hasAmpersand = false;
-      }
+    } else if (char === '&' && depth === 0) {
+      return true;
     }
   }
-  return hasAmpersand;
+  return false;
 }
 
 function isCssWhitespace(char: string): boolean {
@@ -1193,19 +1162,51 @@ function isCssWhitespace(char: string): boolean {
  * Whitespace following an escaped hex value and followed by another hex character is part of the
  * escaped identifier, not a descendant combinator. Hex escapes use `__hex-ph-N__` placeholders.
  */
-function isHexEscapeTerminatingWhitespace(compound: string, index: number): boolean {
-  if (!isCssWhitespace(compound[index]) || !/[a-fA-F\d]/.test(compound[index + 1] ?? '')) {
+function isHexEscapeTerminatingWhitespace(selector: string, index: number): boolean {
+  if (!isCssWhitespace(selector[index]) || !/[a-fA-F\d]/.test(selector[index + 1] ?? '')) {
     return false;
   }
 
   let cursor = index - 1;
   let hexDigits = 0;
-  while (cursor >= 0 && hexDigits < 5 && /[a-fA-F\d]/.test(compound[cursor])) {
+  while (cursor >= 0 && hexDigits < 5 && /[a-fA-F\d]/.test(selector[cursor])) {
     cursor--;
     hexDigits++;
   }
 
-  return /__hex-ph-\d+__$/.test(compound.slice(0, cursor + 1));
+  return /__hex-ph-\d+__$/.test(selector.slice(0, cursor + 1));
+}
+
+/**
+ * Generator function that splits a string on top-level commas (commas that are not inside parentheses).
+ * Yields each part of the string between top-level commas. Terminates if an extra closing paren is found.
+ */
+function* splitOnTopLevelCommas(text: string, returnOnClosingParen: boolean): Generator<string> {
+  const length = text.length;
+  let parens = 0;
+  let prev = 0;
+
+  for (let i = 0; i < length; i++) {
+    const charCode = text.charCodeAt(i);
+
+    if (charCode === chars.$LPAREN) {
+      parens++;
+    } else if (charCode === chars.$RPAREN) {
+      parens--;
+      if (parens < 0 && returnOnClosingParen) {
+        // Found an extra closing paren.
+        yield text.slice(prev, i);
+        return;
+      }
+    } else if (charCode === chars.$COMMA && parens === 0) {
+      // Found a top-level comma, yield the current chunk
+      yield text.slice(prev, i);
+      prev = i + 1;
+    }
+  }
+
+  // Yield the final chunk
+  yield text.slice(prev);
 }
 
 /**
@@ -1214,13 +1215,13 @@ function isHexEscapeTerminatingWhitespace(compound: string, index: number): bool
  */
 function scopeRootIsParentOrHost(selector: string): boolean {
   const trimmed = selector.trim();
-  if (!trimmed.startsWith('@scope')) {
+  if (!trimmed.toLowerCase().startsWith('@scope')) {
     return true;
   }
 
-  const prelude = trimmed.slice('@scope'.length).trim();
+  const prelude = trimmed.slice('@scope'.length);
   // Nested `@scope` with no scope-start uses the parent element as the scoping root.
-  if (!prelude || prelude.startsWith('to ') || prelude.startsWith('to(')) {
+  if (isImplicitScopeStart(prelude)) {
     return true;
   }
 
@@ -1229,7 +1230,40 @@ function scopeRootIsParentOrHost(selector: string): boolean {
     return true;
   }
 
-  return splitTopLevelSelectorList(scopeStart).every(isParentOrHostScopeRoot);
+  return [...splitOnTopLevelCommas(scopeStart, false)].every(selectorRefersToParentOrHost);
+}
+
+function isImplicitScopeStart(prelude: string): boolean {
+  let i = skipScopePreludeNoise(prelude, 0);
+  if (i >= prelude.length) {
+    return true;
+  }
+
+  if (prelude.slice(i, i + 2).toLowerCase() !== 'to') {
+    return false;
+  }
+
+  i += 2;
+  return (
+    i >= prelude.length ||
+    isCssWhitespace(prelude[i]) ||
+    prelude[i] === '(' ||
+    prelude.startsWith(COMMENT_PLACEHOLDER, i)
+  );
+}
+
+function skipScopePreludeNoise(prelude: string, index: number): number {
+  let i = index;
+  while (i < prelude.length) {
+    if (isCssWhitespace(prelude[i])) {
+      i++;
+    } else if (prelude.startsWith(COMMENT_PLACEHOLDER, i)) {
+      i += COMMENT_PLACEHOLDER.length;
+    } else {
+      break;
+    }
+  }
+  return i;
 }
 
 function extractScopeStart(prelude: string): string | null {
@@ -1238,60 +1272,19 @@ function extractScopeStart(prelude: string): string | null {
     return null;
   }
 
-  let depth = 0;
-  for (let i = start; i < prelude.length; i++) {
-    if (prelude[i] === '(') {
-      depth++;
-    } else if (prelude[i] === ')') {
-      depth--;
-      if (depth === 0) {
-        return prelude.slice(start + 1, i);
-      }
-    }
-  }
-  return null;
+  const end = findMatchingParen(prelude, start);
+  return end === -1 ? null : prelude.slice(start + 1, end);
 }
 
-function splitTopLevelSelectorList(selectorList: string): string[] {
-  const parts: string[] = [];
+/**
+ * Find the `)` matching the `(` at `openIndex`, ignoring parentheses inside strings or escapes.
+ */
+function findMatchingParen(text: string, openIndex: number): number {
   let depth = 0;
-  let start = 0;
-  for (let i = 0; i < selectorList.length; i++) {
-    const char = selectorList[i];
-    if (char === '(') {
-      depth++;
-    } else if (char === ')' && depth > 0) {
-      depth--;
-    } else if (char === ',' && depth === 0) {
-      parts.push(selectorList.slice(start, i));
-      start = i + 1;
-    }
-  }
-  parts.push(selectorList.slice(start));
-  return parts;
-}
-
-function isParentOrHostScopeRoot(selector: string): boolean {
-  const trimmed = selector.trim();
-  if (!trimmed || hasTopLevelCombinator(trimmed)) {
-    return false;
-  }
-  return (
-    trimmed === '&' ||
-    trimmed.startsWith('&') ||
-    trimmed.startsWith(':host') ||
-    trimmed.startsWith(_polyfillHost)
-  );
-}
-
-function hasTopLevelCombinator(selector: string): boolean {
-  let depth = 0;
-  let bracketDepth = 0;
   let quote: string | null = null;
 
-  for (let i = 0; i < selector.length; i++) {
-    const char = selector[i];
-
+  for (let i = openIndex; i < text.length; i++) {
+    const char = text[i];
     if (quote !== null) {
       if (char === '\\') {
         i++;
@@ -1302,67 +1295,100 @@ function hasTopLevelCombinator(selector: string): boolean {
     }
 
     if (char === '\\') {
-      i = consumeCssEscape(selector, i);
+      i++;
       continue;
     }
 
-    if (bracketDepth > 0) {
-      if (char === '"' || char === "'") {
-        quote = char;
-      } else if (char === '[') {
-        bracketDepth++;
-      } else if (char === ']') {
-        bracketDepth--;
-      }
-      continue;
-    }
-
-    if (char === '[') {
-      bracketDepth++;
+    if (char === '"' || char === "'") {
+      quote = char;
     } else if (char === '(') {
+      depth++;
+    } else if (char === ')') {
+      depth--;
+      if (depth === 0) {
+        return i;
+      }
+    }
+  }
+  return -1;
+}
+
+function selectorRefersToParentOrHost(selector: string): boolean {
+  const safeSelector = new SafeSelector(selector.trim()).content().trim();
+  if (!safeSelector || hasTopLevelCombinator(safeSelector)) {
+    return false;
+  }
+  return compoundRefersToParentOrHost(safeSelector);
+}
+
+function compoundRefersToParentOrHost(compound: string): boolean {
+  // `:host` is rewritten to the polyfill placeholder before at-rule preludes are inspected.
+  if (compound.startsWith(':host') || compound.startsWith(_polyfillHost)) {
+    return true;
+  }
+
+  const isOrWhereArgs = unwrapIsOrWhere(compound);
+  if (isOrWhereArgs !== null) {
+    const args = [...splitOnTopLevelCommas(isOrWhereArgs, false)];
+    return args.length > 0 && args.every(selectorRefersToParentOrHost);
+  }
+
+  return hasParentAmpersand(compound);
+}
+
+function unwrapIsOrWhere(compound: string): string | null {
+  const match = /^:(?:is|where)\(/i.exec(compound);
+  if (match === null) {
+    return null;
+  }
+
+  const end = findMatchingParen(compound, match[0].length - 1);
+  return end === compound.length - 1 ? compound.slice(match[0].length, end) : null;
+}
+
+function hasParentAmpersand(compound: string): boolean {
+  let depth = 0;
+  let notDepth = -1;
+
+  for (let i = 0; i < compound.length; i++) {
+    if (compound.startsWith(':not(', i) && notDepth === -1) {
+      notDepth = depth;
+    }
+
+    const char = compound[i];
+    if (char === '(') {
       depth++;
     } else if (char === ')' && depth > 0) {
       depth--;
-    } else if (
-      depth === 0 &&
-      (isCssWhitespace(char) || char === '>' || char === '+' || char === '~')
-    ) {
+      if (notDepth !== -1 && depth === notDepth) {
+        notDepth = -1;
+      }
+    } else if (char === '&' && notDepth === -1) {
       return true;
     }
   }
   return false;
 }
 
-/**
- * Consume a CSS escape starting at `backslashIndex`. Hex escapes may be followed by one
- * whitespace terminator; that whitespace is part of the identifier, not a combinator.
- */
-function consumeCssEscape(selector: string, backslashIndex: number): number {
-  let i = backslashIndex + 1;
-  if (i >= selector.length) {
-    return backslashIndex;
-  }
-
-  if (/[a-fA-F\d]/.test(selector[i])) {
-    let digits = 1;
-    i++;
-    while (i < selector.length && digits < 6 && /[a-fA-F\d]/.test(selector[i])) {
-      i++;
-      digits++;
-    }
-    // Match the existing ShadowCss splitter: whitespace after a hex escape is part of the
-    // identifier only when the next character is also a hex digit, as in `.\fc ber`.
-    if (
-      i < selector.length &&
-      isCssWhitespace(selector[i]) &&
-      /[a-fA-F\d]/.test(selector[i + 1] ?? '')
+function hasTopLevelCombinator(selector: string): boolean {
+  let depth = 0;
+  for (let i = 0; i < selector.length; i++) {
+    const char = selector[i];
+    if (char === '(') {
+      depth++;
+    } else if (char === ')' && depth > 0) {
+      depth--;
+    } else if (
+      depth === 0 &&
+      ((isCssWhitespace(char) && !isHexEscapeTerminatingWhitespace(selector, i)) ||
+        char === '>' ||
+        char === '+' ||
+        char === '~')
     ) {
-      i++;
+      return true;
     }
-    return i - 1;
   }
-
-  return i;
+  return false;
 }
 
 class StringWithEscapedBlocks {
