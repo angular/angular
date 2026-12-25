@@ -50,7 +50,7 @@ export class AnimationInputValidityMonitor extends InputValidityMonitor implemen
       return;
     }
 
-    const rootNode = element.getRootNode() as Document | ShadowRoot;
+    const rootNode = this.getStyleRoot(element);
     if (!this.injectedStyles.has(rootNode)) {
       this.injectedStyles.set(rootNode, this.createAnimationStyle(rootNode));
     }
@@ -72,6 +72,19 @@ export class AnimationInputValidityMonitor extends InputValidityMonitor implemen
 
   override isBadInput(element: HTMLInputElement): boolean {
     return element.validity?.badInput ?? false;
+  }
+
+  /** Gets the document or shadow root that the styles for the given element belong in. */
+  private getStyleRoot(element: HTMLInputElement): Document | ShadowRoot {
+    const rootNode = element.getRootNode();
+    if (
+      rootNode.nodeType === 9 /* Node.DOCUMENT_NODE */ ||
+      (typeof ShadowRoot !== 'undefined' && rootNode instanceof ShadowRoot)
+    ) {
+      return rootNode as Document | ShadowRoot;
+    }
+    // The element is disconnected, so fall back to the main document.
+    return this.document;
   }
 
   private createAnimationStyle(rootNode: Document | ShadowRoot): HTMLStyleElement {
