@@ -965,6 +965,32 @@ describe('quick info', () => {
           expectedDisplayString: `(let) name: string`,
         });
       });
+
+      it('should get quick info for destructured @let bindings and property keys', () => {
+        expectQuickInfo({
+          templateOverride: `@let {nam¦e, id: heroId} = hero; {{name}} {{heroId}}`,
+          expectedSpanText: `name`,
+          expectedDisplayString: `(let) name: string`,
+        });
+
+        expectQuickInfo({
+          templateOverride: `@let {name, id: hero¦Id} = hero; {{name}} {{heroId}}`,
+          expectedSpanText: `heroId`,
+          expectedDisplayString: `(let) heroId: number`,
+        });
+
+        expectQuickInfo({
+          templateOverride: `@let {name, i¦d: heroId} = hero; {{name}} {{heroId}}`,
+          expectedSpanText: `id`,
+          expectedDisplayString: `(property) Hero.id: number`,
+        });
+
+        expectQuickInfo({
+          templateOverride: `@let [firs¦t, , third] = ['a', 1, true]; {{first}} {{third}}`,
+          expectedSpanText: `first`,
+          expectedDisplayString: `(let) first: string`,
+        });
+      });
     });
 
     it('should work for object literal with shorthand property declarations', () => {

@@ -36,7 +36,11 @@ import {
   TmplAstIcu,
   TmplAstIfBlock,
   TmplAstIfBlockBranch,
+  TmplAstLetArrayBindingPattern,
+  TmplAstLetBindingPattern,
   TmplAstLetDeclaration,
+  TmplAstLetIdentifierBinding,
+  TmplAstLetObjectBindingPattern,
   TmplAstNode,
   TmplAstReference,
   TmplAstSwitchBlock,
@@ -55,10 +59,14 @@ import {
 
 import {
   isBoundEventWithSyntheticHandler,
+  isLetBindingTargetNode,
   isTemplateNodeWithKeyAndValue,
   isWithin,
   isWithinKeyValue,
+  LetBindingTargetNode,
 } from './template_utils';
+
+export {isLetBindingTargetNode, type LetBindingTargetNode};
 
 /**
  * Contextual information for a target position within the template.
@@ -155,7 +163,7 @@ export interface CallExpressionInArgContext {
  */
 export interface RawTemplateNode {
   kind: TargetNodeKind.RawTemplateNode;
-  node: TmplAstNode;
+  node: TmplAstNode | LetBindingTargetNode;
 }
 
 /**
@@ -254,7 +262,9 @@ export function getTargetAtPosition(
       node: candidate,
     };
   } else if (candidate instanceof AST) {
-    const parents = path.filter((value: AST | TmplAstNode): value is AST => value instanceof AST);
+    const parents = path.filter(
+      (value: AST | TmplAstNode | LetBindingTargetNode): value is AST => value instanceof AST,
+    );
     // Remove the current node from the parents list.
     parents.pop();
 
@@ -310,9 +320,15 @@ export function getTargetAtPosition(
 
   let parent: TmplAstNode | AST | null = null;
   if (nodeInContext.kind === TargetNodeKind.TwoWayBindingContext && path.length >= 3) {
-    parent = path[path.length - 3];
+    const p = path[path.length - 3];
+    if (!isLetBindingTargetNode(p)) {
+      parent = p;
+    }
   } else if (path.length >= 2) {
-    parent = path[path.length - 2];
+    const p = path[path.length - 2];
+    if (!isLetBindingTargetNode(p)) {
+      parent = p;
+    }
   }
 
   return {position, context: nodeInContext, template: context, parent};
@@ -326,9 +342,12 @@ export function getTargetAtPosition(
 class TemplateTargetVisitor implements TmplAstVisitor {
   // We need to keep a path instead of the last node because we might need more
   // context for the last node, for example what is the parent node?
-  readonly path: Array<TmplAstNode | AST> = [];
+  readonly path: Array<TmplAstNode | AST | LetBindingTargetNode> = [];
 
-  static visitTemplate(template: TmplAstNode[], position: number): Array<TmplAstNode | AST> {
+  static visitTemplate(
+    template: TmplAstNode[],
+    position: number,
+  ): Array<TmplAstNode | AST | LetBindingTargetNode> {
     const visitor = new TemplateTargetVisitor(position);
     visitor.visitAll(template);
     const {path} = visitor;
@@ -359,7 +378,8 @@ class TemplateTargetVisitor implements TmplAstVisitor {
       return;
     }
 
-    const last: TmplAstNode | AST | undefined = this.path[this.path.length - 1];
+    const last: TmplAstNode | AST | LetBindingTargetNode | undefined =
+      this.path[this.path.length - 1];
     const withinKeySpanOfLastNode =
       last && isTemplateNodeWithKeyAndValue(last) && isWithin(this.position, last.keySpan);
     const withinKeySpanOfCurrentNode =
@@ -570,7 +590,44 @@ class TemplateTargetVisitor implements TmplAstVisitor {
   visitUnknownBlock(_block: TmplAstUnknownBlock) {}
 
   visitLetDeclaration(decl: TmplAstLetDeclaration) {
+    if (
+      !(decl.name instanceof TmplAstLetIdentifierBinding) &&
+      isWithin(this.position, decl.nameSpan)
+    ) {
+      this.visitLetBindingPattern(decl.name);
+    }
     this.visitBinding(decl.value);
+  }
+
+  private visitLetBindingPattern(pattern: TmplAstLetBindingPattern): void {
+    if (!isWithin(this.position, pattern.sourceSpan)) {
+      return;
+    }
+
+    if (pattern instanceof TmplAstLetIdentifierBinding) {
+      this.path.push(pattern);
+    } else if (pattern instanceof TmplAstLetObjectBindingPattern) {
+      for (const prop of pattern.properties) {
+        if (!isWithin(this.position, prop.sourceSpan)) {
+          continue;
+        }
+        if (prop.isShorthand) {
+          this.visitLetBindingPattern(prop.binding);
+        } else if (isWithin(this.position, prop.propertyNameSpan)) {
+          this.path.push(prop);
+        } else {
+          this.visitLetBindingPattern(prop.binding);
+        }
+        return;
+      }
+    } else if (pattern instanceof TmplAstLetArrayBindingPattern) {
+      for (const el of pattern.elements) {
+        if (el !== null && isWithin(this.position, el.sourceSpan)) {
+          this.visitLetBindingPattern(el);
+          return;
+        }
+      }
+    }
   }
 
   visitAll(nodes: TmplAstNode[]) {
@@ -591,7 +648,7 @@ class ExpressionVisitor extends RecursiveAstVisitor {
     super();
   }
 
-  override visit(node: AST, path: Array<TmplAstNode | AST>) {
+  override visit(node: AST, path: Array<TmplAstNode | AST | LetBindingTargetNode>) {
     if (node instanceof ASTWithSource) {
       // In order to reduce noise, do not include `ASTWithSource` in the path.
       // For the purpose of source spans, there is no difference between

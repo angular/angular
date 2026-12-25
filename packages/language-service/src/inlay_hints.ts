@@ -28,10 +28,10 @@ import {
   TmplAstBoundEvent,
   TmplAstBoundText,
   TmplAstDeferredBlock,
+  getLetDeclarationBindings,
   TmplAstForLoopBlock,
   TmplAstIfBlockBranch,
   TmplAstLetDeclaration,
-  TmplAstNode,
   TmplAstRecursiveVisitor,
   TmplAstReference,
   TmplAstSwitchBlock,
@@ -642,27 +642,24 @@ export function getInlayHintsForTemplate(
     }
 
     override visitLetDeclaration(decl: TmplAstLetDeclaration): void {
-      // Handle @let declarations: @let result = expression
-      if (
-        mergedConfig.letDeclarationTypes &&
-        decl.nameSpan &&
-        isInSpan(decl.nameSpan.start.offset)
-      ) {
-        const symbol = ttc.getSymbolOfNode(decl, typeCheckInfo.declaration);
-        if (symbol && symbol.kind === SymbolKind.LetDeclaration) {
-          const letSymbol = symbol as LetDeclarationSymbol;
-          const typeStr = formatType(ttc.getTypeOfSymbol(letSymbol)!);
-          // Skip hint if type matches variable name (like TypeScript does)
-          if (shouldShowVariableTypeHint(typeStr, decl.name)) {
-            hints.push(
-              createTypeHint(
-                decl.nameSpan.end.offset,
-                ttc.getTypeOfSymbol(letSymbol)!,
-                typeStr,
-                false,
-                true,
-              ),
-            );
+      // Handle @let declarations: @let result = expression, @let {a, b: c} = expression
+      if (!mergedConfig.letDeclarationTypes) {
+        return;
+      }
+
+      for (const binding of getLetDeclarationBindings(decl)) {
+        if (binding.nameSpan && isInSpan(binding.nameSpan.start.offset)) {
+          const symbol = ttc.getSymbolOfNode(binding, typeCheckInfo.declaration);
+          if (symbol && symbol.kind === SymbolKind.LetDeclaration) {
+            const letSymbol = symbol as LetDeclarationSymbol;
+            const type = ttc.getTypeOfSymbol(letSymbol);
+            if (type) {
+              const typeStr = formatType(type);
+              // Skip hint if type matches variable name (like TypeScript does)
+              if (shouldShowVariableTypeHint(typeStr, binding.name)) {
+                hints.push(createTypeHint(binding.nameSpan.end.offset, type, typeStr, false, true));
+              }
+            }
           }
         }
       }

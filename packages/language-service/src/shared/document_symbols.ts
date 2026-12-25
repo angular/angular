@@ -24,6 +24,7 @@ import {
   TmplAstHoverDeferredTrigger,
   TmplAstIfBlock,
   TmplAstIfBlockBranch,
+  getLetDeclarationBindings,
   TmplAstInteractionDeferredTrigger,
   TmplAstLetDeclaration,
   TmplAstNode,
@@ -762,12 +763,14 @@ export class TemplateSymbolVisitor extends TmplAstRecursiveVisitor {
   }
 
   override visitLetDeclaration(decl: TmplAstLetDeclaration): void {
-    const symbol: SharedTemplateDocumentSymbol = {
-      text: `@let ${decl.name}`,
-      kind: 'let',
-      spans: [toTextSpan(decl.sourceSpan)],
-      nameSpan: toTextSpan(decl.nameSpan),
-    };
-    this.addSymbol(symbol);
+    for (const binding of getLetDeclarationBindings(decl)) {
+      const symbol: SharedTemplateDocumentSymbol = {
+        text: `@let ${binding.name}`,
+        kind: 'let',
+        spans: [toTextSpan(decl.sourceSpan)],
+        nameSpan: toTextSpan(binding.nameSpan),
+      };
+      this.addSymbol(symbol);
+    }
   }
 }

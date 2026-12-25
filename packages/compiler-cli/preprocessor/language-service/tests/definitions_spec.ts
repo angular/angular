@@ -998,4 +998,32 @@ describe('Definitions with TS 7 binary', () => {
       await env.expectDefinitionAtCursor(ls, filePath, 'self_host_dir.ts');
     });
   });
+
+  it('gets definition for shorthand destructured @let property', async () => {
+    const modelTs = `
+      export interface User {
+        name: string;
+        age: number;
+      }
+    `;
+    await env.createFile('models/user.ts', modelTs);
+
+    const appTsContent = `
+      import {Component} from '@angular/core';
+      import {User} from '../models/user';
+
+      @Component({
+        selector: 'app-cmp',
+        template: '@let {name: userName, a¦ge} = user; {{userName}} {{age}}',
+      })
+      export class AppCmp {
+        user!: User;
+      }
+    `;
+
+    await env.run('components/let_shorthand_def_test.ts', appTsContent, async (ls, filePath) => {
+      await ls.getTcb(filePath, {line: 0, character: 0});
+      await env.expectDefinitionAtCursor(ls, filePath, 'user.ts');
+    });
+  });
 });

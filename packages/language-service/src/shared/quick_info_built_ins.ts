@@ -42,7 +42,7 @@ export interface BuiltInQuickInfo {
   type?: string;
 }
 
-export function isDollarAny(node: TmplAstNode | AST): node is Call {
+export function isDollarAny(node: unknown): node is Call {
   return (
     node instanceof Call &&
     node.receiver instanceof PropertyRead &&
@@ -63,7 +63,7 @@ export function getDollarAnyQuickInfo(node: Call): BuiltInQuickInfo {
   };
 }
 
-export function isDollarSafeNavigationMigration(node: TmplAstNode | AST): node is Call {
+export function isDollarSafeNavigationMigration(node: unknown): node is Call {
   return (
     node instanceof Call &&
     node.receiver instanceof PropertyRead &&
@@ -86,7 +86,9 @@ export function getDollarSafeNavigationMigrationQuickInfo(node: Call): BuiltInQu
 }
 
 // TODO(atscott): Create special quick info for `ng-template` and `ng-container` as well.
-export function getNgTemplateQuickInfo(node: TmplAstNode | AST): BuiltInQuickInfo {
+export function getNgTemplateQuickInfo(
+  node: Parameters<typeof getTextSpanOfNode>[0],
+): BuiltInQuickInfo {
   return {
     name: 'ng-template',
     kind: 'template',

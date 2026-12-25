@@ -64,7 +64,9 @@ export function createDollarSafeNavigationMigration(node: Call): ts.QuickInfo {
   return toTsQuickInfo(getDollarSafeNavigationMigrationQuickInfo(node));
 }
 
-export function createNgTemplateQuickInfo(node: TmplAstNode | AST): ts.QuickInfo {
+export function createNgTemplateQuickInfo(
+  node: Parameters<typeof getNgTemplateQuickInfo>[0],
+): ts.QuickInfo {
   return toTsQuickInfo(getNgTemplateQuickInfo(node));
 }
 

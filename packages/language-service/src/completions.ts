@@ -24,6 +24,8 @@ import {
   TmplAstBoundEvent as BoundEvent,
   TmplAstElement,
   TmplAstLetDeclaration,
+  TmplAstLetIdentifierBinding,
+  TmplAstLetObjectBindingProperty,
   TmplAstNode,
   TmplAstReference,
   TmplAstSwitchBlock,
@@ -151,7 +153,9 @@ let directiveInfoForCompletionDetailCache = new Map<string, DirectiveInfoForComp
  *
  * @param N type of the template node in question, narrowed accordingly.
  */
-export class CompletionBuilder<N extends TmplAstNode | AST> {
+export class CompletionBuilder<
+  N extends TmplAstNode | AST | TmplAstLetIdentifierBinding | TmplAstLetObjectBindingProperty,
+> {
   private readonly typeChecker: ts.TypeChecker;
   private readonly templateTypeChecker: TemplateTypeChecker;
   private readonly nodeParent: TmplAstNode | AST | null;
@@ -204,7 +208,11 @@ export class CompletionBuilder<N extends TmplAstNode | AST> {
   }
 
   private isLetCompletion(): this is LetCompletionBuilder {
-    return this.node instanceof TmplAstLetDeclaration;
+    return (
+      this.node instanceof TmplAstLetDeclaration &&
+      (this.node.name instanceof TmplAstLetIdentifierBinding ||
+        !isWithin(this.position, this.node.nameSpan))
+    );
   }
 
   private isBlockCompletion(): this is CompletionBuilder<TmplAstText> {
@@ -359,7 +367,9 @@ export class CompletionBuilder<N extends TmplAstNode | AST> {
    * expressions.
    */
   private isPropertyExpressionCompletion(
-    this: CompletionBuilder<TmplAstNode | AST>,
+    this: CompletionBuilder<
+      TmplAstNode | AST | TmplAstLetIdentifierBinding | TmplAstLetObjectBindingProperty
+    >,
   ): this is PropertyExpressionCompletionBuilder {
     return (
       this.node instanceof PropertyRead ||
@@ -687,7 +697,7 @@ export class CompletionBuilder<N extends TmplAstNode | AST> {
     }
     const {componentContext, templateContext} = completions;
     if (templateContext.has(entryName)) {
-      const node: TmplAstReference | TmplAstVariable | TmplAstLetDeclaration =
+      const node: TmplAstReference | TmplAstVariable | TmplAstLetIdentifierBinding =
         templateContext.get(entryName)!.node;
       const symbol = this.templateTypeChecker.getSymbolOfNode(
         node,

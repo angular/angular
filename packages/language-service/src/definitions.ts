@@ -11,6 +11,8 @@ import {
   TmplAstBoundAttribute,
   TmplAstBoundEvent,
   TmplAstElement,
+  TmplAstLetIdentifierBinding,
+  TmplAstLetObjectBindingProperty,
   TmplAstNode,
   TmplAstTemplate,
   TmplAstTextAttribute,
@@ -48,7 +50,7 @@ import {
 } from './utils';
 
 interface DefinitionMeta {
-  node: AST | TmplAstNode;
+  node: AST | TmplAstNode | TmplAstLetIdentifierBinding | TmplAstLetObjectBindingProperty;
   parent: AST | TmplAstNode | null;
   symbol: Symbol;
 }
@@ -147,7 +149,17 @@ export class DefinitionBuilder {
       case SymbolKind.Variable:
       case SymbolKind.Reference: {
         const definitions: ts.DefinitionInfo[] = [];
-        if (symbol.declaration !== node) {
+        const isAtDeclaration =
+          symbol.declaration === node ||
+          (symbol.kind === SymbolKind.LetDeclaration && symbol.declaration.declaration === node);
+        if (
+          isAtDeclaration &&
+          symbol.kind === SymbolKind.LetDeclaration &&
+          symbol.declaration.isShorthand
+        ) {
+          return this.getDefinitionsForSymbols({tcbLocation: symbol.initializerLocation});
+        }
+        if (!isAtDeclaration) {
           const tcbLocation =
             symbol.kind === SymbolKind.Reference
               ? symbol.referenceVarLocation
@@ -165,7 +177,11 @@ export class DefinitionBuilder {
               containerKind: ts.ScriptElementKind.unknown,
               kind: ts.ScriptElementKind.variableElement,
               textSpan: getTextSpanOfNode(symbol.declaration),
-              contextSpan: toTextSpan(symbol.declaration.sourceSpan),
+              contextSpan: toTextSpan(
+                symbol.kind === SymbolKind.LetDeclaration
+                  ? symbol.declaration.declaration.sourceSpan
+                  : symbol.declaration.sourceSpan,
+              ),
               fileName: mapping.templateUrl,
             });
           }
@@ -284,7 +300,7 @@ export class DefinitionBuilder {
 
   private getTypeDefinitionsForTemplateInstance(
     symbol: TemplateSymbol | ElementSymbol | DomBindingSymbol | DirectiveSymbol,
-    node: AST | TmplAstNode,
+    node: AST | TmplAstNode | TmplAstLetIdentifierBinding | TmplAstLetObjectBindingProperty,
   ): ts.DefinitionInfo[] {
     switch (symbol.kind) {
       case SymbolKind.Template: {
@@ -316,7 +332,7 @@ export class DefinitionBuilder {
   }
 
   private getDirectiveTypeDefsForBindingNode(
-    node: TmplAstNode | AST,
+    node: TmplAstNode | AST | TmplAstLetIdentifierBinding | TmplAstLetObjectBindingProperty,
     parent: TmplAstNode | AST | null,
     component: ts.ClassDeclaration,
   ) {
