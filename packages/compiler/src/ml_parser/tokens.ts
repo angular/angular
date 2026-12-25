@@ -40,6 +40,13 @@ export const enum TokenType {
   BLOCK_PARAMETER,
   INCOMPLETE_BLOCK_OPEN,
   LET_START,
+  LET_OBJECT_START,
+  LET_OBJECT_END,
+  LET_ARRAY_START,
+  LET_ARRAY_END,
+  LET_IDENTIFIER,
+  LET_COLON,
+  LET_COMMA,
   LET_VALUE,
   LET_END,
   INCOMPLETE_LET,
@@ -78,6 +85,13 @@ export type Token =
   | BlockCloseToken
   | IncompleteBlockOpenToken
   | LetStartToken
+  | LetObjectStartToken
+  | LetObjectEndToken
+  | LetArrayStartToken
+  | LetArrayEndToken
+  | LetIdentifierToken
+  | LetColonToken
+  | LetCommaToken
   | LetValueToken
   | LetEndToken
   | IncompleteLetToken
@@ -245,7 +259,42 @@ export interface IncompleteBlockOpenToken extends TokenBase {
 
 export interface LetStartToken extends TokenBase {
   type: TokenType.LET_START;
+  parts: [name: string] | [];
+}
+
+export interface LetObjectStartToken extends TokenBase {
+  type: TokenType.LET_OBJECT_START;
+  parts: [];
+}
+
+export interface LetObjectEndToken extends TokenBase {
+  type: TokenType.LET_OBJECT_END;
+  parts: [];
+}
+
+export interface LetArrayStartToken extends TokenBase {
+  type: TokenType.LET_ARRAY_START;
+  parts: [];
+}
+
+export interface LetArrayEndToken extends TokenBase {
+  type: TokenType.LET_ARRAY_END;
+  parts: [];
+}
+
+export interface LetIdentifierToken extends TokenBase {
+  type: TokenType.LET_IDENTIFIER;
   parts: [name: string];
+}
+
+export interface LetColonToken extends TokenBase {
+  type: TokenType.LET_COLON;
+  parts: [];
+}
+
+export interface LetCommaToken extends TokenBase {
+  type: TokenType.LET_COMMA;
+  parts: [];
 }
 
 export interface LetValueToken extends TokenBase {
@@ -260,7 +309,7 @@ export interface LetEndToken extends TokenBase {
 
 export interface IncompleteLetToken extends TokenBase {
   type: TokenType.INCOMPLETE_LET;
-  parts: [name: string];
+  parts: [name: string] | [];
 }
 
 export interface ProcessingInstructionToken extends TokenBase {
