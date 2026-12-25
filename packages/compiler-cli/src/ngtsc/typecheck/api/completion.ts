@@ -6,7 +6,7 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {TmplAstLetDeclaration, TmplAstReference, TmplAstVariable} from '@angular/compiler';
+import {TmplAstLetIdentifierBinding, TmplAstReference, TmplAstVariable} from '@angular/compiler';
 
 import {TcbLocation} from './symbols';
 
@@ -56,9 +56,9 @@ export interface LetDeclarationCompletion {
   kind: CompletionKind.LetDeclaration;
 
   /**
-   * The `TmplAstLetDeclaration` from the template which should be available as a completion.
+   * The `TmplAstLetIdentifierBinding` from the template which should be available as a completion.
    */
-  node: TmplAstLetDeclaration;
+  node: TmplAstLetIdentifierBinding;
 }
 
 /**

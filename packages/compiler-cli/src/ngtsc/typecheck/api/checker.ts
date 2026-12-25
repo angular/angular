@@ -17,6 +17,8 @@ import {
   TemplateEntity,
   TmplAstElement,
   TmplAstHostElement,
+  TmplAstLetIdentifierBinding,
+  TmplAstLetObjectBindingProperty,
   TmplAstNode,
   TmplAstTemplate,
   TmplAstTextAttribute,
@@ -168,7 +170,10 @@ export interface TemplateTypeChecker {
     node: TmplAstTemplate | TmplAstElement,
     component: ts.ClassDeclaration,
   ): TemplateSymbol | ElementSymbol | null;
-  getSymbolOfNode(node: AST | TmplAstNode, component: ts.ClassDeclaration): Symbol | null;
+  getSymbolOfNode(
+    node: AST | TmplAstNode | TmplAstLetIdentifierBinding | TmplAstLetObjectBindingProperty,
+    component: ts.ClassDeclaration,
+  ): Symbol | null;
 
   /**
    * Translates a symbol's TCB location to its corresponding ts.Type using the program's type checker.

@@ -24,7 +24,10 @@ import {
   TmplAstBoundAttribute,
   TmplAstElement,
   TmplAstIfBlock,
+  TmplAstLetBindingPattern,
   TmplAstLetDeclaration,
+  TmplAstLetIdentifierBinding,
+  TmplAstLetObjectBindingPattern,
   TmplAstNode,
   TmplAstReference,
   TmplAstSwitchBlock,
@@ -239,11 +242,7 @@ function isKnownSignalExpression(
   return path !== null && signalMembers.has(path);
 }
 
-function resolveComponentMemberPath(
-  ast: AST,
-  ctx: TemplateContext<ErrorCode.INTERPOLATED_SIGNAL_NOT_INVOKED>,
-  visited: Set<TmplAstLetDeclaration>,
-): string | null {
+function unwrapExpression(ast: AST): AST {
   while (
     ast instanceof ASTWithSource ||
     ast instanceof ParenthesizedExpression ||
@@ -251,6 +250,33 @@ function resolveComponentMemberPath(
   ) {
     ast = ast instanceof ASTWithSource ? ast.ast : ast.expression;
   }
+  return ast;
+}
+
+function findObjectPropertyPath(
+  pattern: TmplAstLetBindingPattern,
+  target: TmplAstLetIdentifierBinding,
+): string[] | null {
+  if (pattern === target) {
+    return [];
+  }
+  if (pattern instanceof TmplAstLetObjectBindingPattern) {
+    for (const prop of pattern.properties) {
+      const subPath = findObjectPropertyPath(prop.binding, target);
+      if (subPath !== null) {
+        return [prop.propertyName, ...subPath];
+      }
+    }
+  }
+  return null;
+}
+
+function resolveComponentMemberPath(
+  ast: AST,
+  ctx: TemplateContext<ErrorCode.INTERPOLATED_SIGNAL_NOT_INVOKED>,
+  visited: Set<TmplAstLetDeclaration>,
+): string | null {
+  ast = unwrapExpression(ast);
 
   if (!(ast instanceof PropertyRead) && !(ast instanceof SafePropertyRead)) {
     return null;
@@ -265,12 +291,24 @@ function resolveComponentMemberPath(
     if (target === null) {
       return ast.name;
     }
-    if (target instanceof TmplAstLetDeclaration) {
-      if (visited.has(target)) {
+    if (target instanceof TmplAstLetIdentifierBinding) {
+      if (visited.has(target.declaration)) {
         return null;
       }
-      visited.add(target);
-      return resolveComponentMemberPath(target.value, ctx, visited);
+      visited.add(target.declaration);
+      if (!target.isDestructured) {
+        return resolveComponentMemberPath(target.declaration.value, ctx, visited);
+      }
+      const propPath = findObjectPropertyPath(target.declaration.name, target);
+      if (propPath === null || propPath.length === 0) {
+        return null;
+      }
+      const unwrappedValue = unwrapExpression(target.declaration.value);
+      if (unwrappedValue instanceof ThisReceiver) {
+        return propPath.join('.');
+      }
+      const basePath = resolveComponentMemberPath(unwrappedValue, ctx, visited);
+      return basePath !== null ? `${basePath}.${propPath.join('.')}` : null;
     }
     if (target instanceof TmplAstReference) {
       // TODO: Support signal members on referenced directives/components once signalMembers is

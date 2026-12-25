@@ -15,7 +15,7 @@ import {
   Binary,
   RecursiveAstVisitor,
   TmplAstBoundEvent,
-  TmplAstLetDeclaration,
+  TmplAstLetIdentifierBinding,
   TmplAstNode,
   TmplAstRecursiveVisitor,
   TmplAstVariable,
@@ -131,7 +131,7 @@ class ExpressionsSemanticsVisitor extends RecursiveAstVisitor {
 
     const target = this.templateTypeChecker.getExpressionTarget(ast, this.component);
     const isVariable = target instanceof TmplAstVariable;
-    const isLet = target instanceof TmplAstLetDeclaration;
+    const isLet = target instanceof TmplAstLetIdentifierBinding;
 
     if (!isVariable && !isLet) {
       return;
@@ -153,7 +153,7 @@ class ExpressionsSemanticsVisitor extends RecursiveAstVisitor {
   }
 
   private makeIllegalTemplateVarDiagnostic(
-    target: TmplAstVariable | TmplAstLetDeclaration,
+    target: TmplAstVariable | TmplAstLetIdentifierBinding,
     expressionNode: TmplAstBoundEvent,
     errorMessage: string,
   ): TemplateDiagnostic {

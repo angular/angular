@@ -38,7 +38,7 @@ import {
 } from './api';
 
 type ExpressionIdentifier<T> = PropertyIdentifier<T> | MethodIdentifier<T>;
-type TmplTarget = t.Reference | t.Variable | t.LetDeclaration;
+type TmplTarget = t.Reference | t.Variable | t.LetIdentifierBinding;
 type TargetIdentifier<T> = ReferenceIdentifier<T> | VariableIdentifier | LetDeclarationIdentifier;
 type TargetIdentifierMap<T> = Map<TmplTarget, TargetIdentifier<T>>;
 type DirectiveHostNode = t.Element | t.Template;
@@ -109,9 +109,11 @@ export class IndexerVisitor<T = unknown> extends CombinedRecursiveAstVisitor {
   }
 
   override visitLetDeclaration(decl: t.LetDeclaration): void {
-    const identifier = this.targetToIdentifier(decl);
-    if (identifier !== null) {
-      this.identifiers.add(identifier);
+    for (const binding of t.getLetDeclarationBindings(decl)) {
+      const identifier = this.targetToIdentifier(binding);
+      if (identifier !== null) {
+        this.identifiers.add(identifier);
+      }
     }
     super.visitLetDeclaration(decl);
   }
@@ -288,7 +290,8 @@ export class IndexerVisitor<T = unknown> extends CombinedRecursiveAstVisitor {
       return this.targetIdentifierCache.get(node)!;
     }
 
-    const {name, sourceSpan} = node;
+    const {name} = node;
+    const sourceSpan = node instanceof t.LetIdentifierBinding ? node.nameSpan : node.sourceSpan;
     const start = this.getStartLocation(name, sourceSpan);
     if (start === null) {
       return null;
