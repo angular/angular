@@ -1015,10 +1015,7 @@ function findStylingValue(
     // consult residual styling
     let residual = isClassBased ? tNode.residualClasses : tNode.residualStyles;
     if (residual != null /** OR residual !=== undefined */) {
-      const residualValue = getStylingValue(residual, prop, alias);
-      if (alias === undefined || isStylingValuePresent(residualValue)) {
-        value = residualValue;
-      }
+      value = getStylingValue(residual, prop, alias);
     }
   }
   return value;
