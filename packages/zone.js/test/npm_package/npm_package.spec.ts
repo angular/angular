@@ -32,6 +32,17 @@ describe('Zone.js npm_package', () => {
       expect(packageJson).toContain('"main": "./bundles/zone.umd.js"');
     });
 
+    it('should only patch the async context outside of browsers', () => {
+      const {browser, require, default: neutral} = JSON.parse(packageJson).exports['.'];
+
+      for (const file of [browser.require, browser.default]) {
+        expect(readFileSync(file, 'utf-8')).not.toContain('async_hooks');
+      }
+      for (const file of [require, neutral]) {
+        expect(readFileSync(file, 'utf-8')).toContain('async_hooks');
+      }
+    });
+
     it('should contain typings', () => {
       expect(packageJson).toContain('"typings": "./zone.d.ts"');
     });
@@ -141,6 +152,8 @@ describe('Zone.js npm_package', () => {
         'zone-error.min.js',
         'zone-mix.js',
         'zone-mix.min.js',
+        'zone-neutral.js',
+        'zone-neutral.min.js',
         'zone-node.js',
         'zone-node.min.js',
         'zone-patch-canvas.js',

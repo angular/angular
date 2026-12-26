@@ -69,7 +69,10 @@ ts_project(
     testonly = True,
     srcs = glob(
         ["node/*.ts"],
-        exclude = ["node/async_context_disabled.spec.ts"],
+        exclude = [
+            "node/async_context_disabled.spec.ts",
+            "node/async_context_neutral_entry_point.spec.ts",
+        ],
     ),
     deps = [
         "//packages/zone.js:node_modules/@types/node",
@@ -98,6 +101,25 @@ ts_project(
     srcs = ["node/async_context_disabled.spec.ts"],
     deps = [
         "//packages/zone.js:node_modules/@types/node",
+        "//packages/zone.js/lib",
+    ],
+)
+
+ts_project(
+    name = "async_context_neutral_entry_point_spec",
+    testonly = True,
+    srcs = ["node/async_context_neutral_entry_point.spec.ts"],
+    deps = [
+        "//packages/zone.js:node_modules/@types/node",
+        "//packages/zone.js/lib",
+    ],
+)
+
+ts_project(
+    name = "node_neutral_entry_point",
+    testonly = True,
+    srcs = ["node_neutral_entry_point.init.ts"],
+    deps = [
         "//packages/zone.js/lib",
     ],
 )
@@ -190,6 +212,16 @@ zone_compatible_jasmine_test(
     ],
     data = [
         ":async_context_disabled_spec",
+    ],
+)
+
+zone_compatible_jasmine_test(
+    name = "test_node_neutral_entry_point",
+    bootstrap = [
+        ":node_neutral_entry_point",
+    ],
+    data = [
+        ":async_context_neutral_entry_point_spec",
     ],
 )
 

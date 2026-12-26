@@ -154,8 +154,7 @@ declare global {
 
     /**
      * Disable the restoration of the `Node.js` async context in microtasks, such as promise
-     * reactions and `queueMicrotask()` callbacks. This only applies to the `Node.js` bundles
-     * (`zone.js/node` and `zone.js/mix`).
+     * reactions and `queueMicrotask()` callbacks. This has no effect in browsers.
      *
      * `Node.js` keeps a context of its own for every asynchronous operation — the stores of the
      * active `AsyncLocalStorage` instances and the chain of async resources — and propagates it

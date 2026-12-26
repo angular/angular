@@ -1632,7 +1632,13 @@ export function initZone(): ZoneType {
           const asyncContext = (task as ZoneTask<'microTask'>)._asyncContext;
           if (asyncContext) {
             (task as ZoneTask<'microTask'>)._asyncContext = undefined;
-            asyncContext.runInAsyncScope(runMicroTask, undefined, task);
+            try {
+              asyncContext.runInAsyncScope(runMicroTask, undefined, task);
+            } catch (error) {
+              // The host can refuse to enter the context, as Cloudflare Workers does when it belongs
+              // to another request. The rest of the queue still has to run.
+              _api.onUnhandledError(error as Error);
+            }
           } else {
             runMicroTask(task);
           }

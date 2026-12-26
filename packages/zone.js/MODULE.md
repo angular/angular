@@ -26,6 +26,7 @@ Below is the full list of currently supported modules.
 | toString         | Function.toString will be patched to return native version of toString                                                  | \_\_Zone_disable_toString = true         |
 | ZoneAwarePromise | Promise.then will be patched as Zone aware MicroTask                                                                    | \_\_Zone_disable_ZoneAwarePromise = true |
 | bluebird         | Bluebird will use Zone.scheduleMicroTask as async scheduler. (By default, bluebird patch will not be loaded by zone.js) | \_\_Zone_disable_bluebird = true         |
+| asyncContext     | On the server, MicroTask will run in the AsyncLocalStorage context of the code which scheduled it                       | \_\_Zone_disable_asyncContext = true     |
 
 ### Browser
 
@@ -59,7 +60,6 @@ Below is the full list of currently supported modules.
 | nextTick                        | NodeJS patch process.nextTick as microTask                    | \_\_Zone_disable_nextTick = true                        |
 | handleUnhandledPromiseRejection | NodeJS handle unhandledPromiseRejection from ZoneAwarePromise | \_\_Zone_disable_handleUnhandledPromiseRejection = true |
 | crypto                          | NodeJS patch crypto function as macroTask                     | \_\_Zone_disable_crypto = true                          |
-| asyncContext                    | NodeJS restore the AsyncLocalStorage context in microTask     | \_\_Zone_disable_asyncContext = true                    |
 
 ### Test Framework
 
