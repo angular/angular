@@ -120,7 +120,10 @@ export class Xliff2TranslationSerializer implements TranslationSerializer {
 
   private serializeTextPart(xml: XmlFile, text: string): void {
     const pieces = extractIcuPlaceholders(text);
-    const placeholders = pairPlaceholders(pieces.filter((_, index) => index % 2 === 1));
+    const placeholders = pairPlaceholders(
+      pieces.filter((_, index) => index % 2 === 1),
+      pieces.filter((_, index) => index % 2 === 0),
+    );
     const length = pieces.length - 1;
     for (let i = 0; i < length; i += 2) {
       xml.text(pieces[i]);
@@ -221,26 +224,32 @@ interface Placeholder {
  * Find the `START_...` and `CLOSE_...` placeholders that belong together, so that they can be
  * rendered as a single `<pc>` element.
  *
- * Their names can end in different numbers. For example, both `START_LINK` and `START_LINK_1` are
- * closed by `CLOSE_LINK`, but the `START_TAG_STEP_1` of a `<step-1>` element is closed by
- * `CLOSE_TAG_STEP_1`, and so is the `START_TAG_STEP_1_1` of another `<step-1>`. The numbers can be
- * ignored, because elements are always nested properly.
- *
  * Placeholders can also be named by the author of the message, so these prefixes do not guarantee
  * that there is another half. For example, `START_DATE` in
  * `` $localize`From ${start}:START_DATE: to ${end}:END_DATE:` ``.
  *
  * @param names The names of the placeholders, in the order in which they appear in the message.
+ * @param icuTexts The text in front of each placeholder, if they are inside of an ICU expression. A
+ * pair must not reach from one case of the expression into another.
  */
-function pairPlaceholders(names: string[]): Placeholder[] {
+function pairPlaceholders(names: string[], icuTexts: string[] = []): Placeholder[] {
   const placeholders: Placeholder[] = names.map((name) => ({name}));
-  const unclosed: Placeholder[] = [];
-  for (const placeholder of placeholders) {
+  const outerBlocks: Placeholder[][] = [];
+  let unclosed: Placeholder[] = [];
+  placeholders.forEach((placeholder, i) => {
+    for (const brace of icuTexts[i]?.match(/[{}]/g) ?? []) {
+      if (brace === '{') {
+        outerBlocks.push(unclosed);
+        unclosed = [];
+      } else {
+        unclosed = outerBlocks.pop() ?? [];
+      }
+    }
+
     if (placeholder.name.startsWith('START_')) {
       unclosed.push(placeholder);
     } else if (placeholder.name.startsWith('CLOSE_')) {
-      const tag = getTagForPlaceholder(placeholder.name);
-      const index = unclosed.map(({name}) => getTagForPlaceholder(name)).lastIndexOf(tag);
+      const index = findOpeningPlaceholder(unclosed, placeholder.name, names);
       if (index !== -1) {
         unclosed[index].closingName = placeholder.name;
         placeholder.isClosing = true;
@@ -248,13 +257,43 @@ function pairPlaceholders(names: string[]): Placeholder[] {
         unclosed.splice(index);
       }
     }
-  }
+  });
   return placeholders;
 }
 
-/** Strip the `START_` or `CLOSE_` prefix and any numeric suffixes from the `placeholder` name. */
-function getTagForPlaceholder(placeholder: string): string {
-  return placeholder.replace(/^(START_|CLOSE_)/, '').replace(/(_\d+)+$/, '');
+/**
+ * Find the placeholder that is closed by `closingName`. Elements are always nested properly, so it
+ * is the innermost of the `unclosed` ones with a matching name.
+ *
+ * The compiler adds a number to a name that is already taken by a different placeholder of the same
+ * message. So `START_LINK` and `START_LINK_1` are both closed by `CLOSE_LINK`. But a number can also
+ * be a part of the name: `<step-1>` becomes `START_TAG_STEP_1` and `CLOSE_TAG_STEP_1`.
+ *
+ * The number of a closing placeholder is only an added one if the name without it is used as well.
+ * This happens for elements whose names differ in case, such as `<myCmp>` and `<mycmp>`.
+ *
+ * @returns The index of the placeholder, or -1 if there is none.
+ */
+function findOpeningPlaceholder(
+  unclosed: Placeholder[],
+  closingName: string,
+  names: string[],
+): number {
+  const tag = closingName.slice('CLOSE_'.length);
+  const baseTag = names.includes(stripNumber(closingName)) ? stripNumber(tag) : tag;
+  for (let i = unclosed.length - 1; i >= 0; i--) {
+    const openingTag = unclosed[i].name.slice('START_'.length);
+    const openingBaseTag = stripNumber(openingTag);
+    if (openingTag === tag || openingBaseTag === tag || openingBaseTag === baseTag) {
+      return i;
+    }
+  }
+  return -1;
+}
+
+/** Strip a number like `_1` from the end of the `placeholder` name. */
+function stripNumber(placeholder: string): string {
+  return placeholder.replace(/_\d+$/, '');
 }
 
 /**
@@ -265,7 +304,8 @@ function getTagForPlaceholder(placeholder: string): string {
  * and links are special cases.
  */
 function getTypeForPlaceholder(placeholder: string): string | null {
-  switch (getTagForPlaceholder(placeholder)) {
+  const tag = placeholder.replace(/^(START_|CLOSE_)/, '').replace(/_\d+$/, '');
+  switch (tag) {
     case 'BOLD_TEXT':
     case 'EMPHASISED_TEXT':
     case 'ITALIC_TEXT':

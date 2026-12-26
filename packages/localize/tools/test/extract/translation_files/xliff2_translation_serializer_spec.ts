@@ -462,6 +462,33 @@ runInEachFileSystem(() => {
             );
           });
 
+          it('should render close tag placeholders for elements whose names only differ in case', () => {
+            const serializer = new Xliff2TranslationSerializer(
+              'xx',
+              absoluteFrom('/project'),
+              useLegacyIds,
+              options,
+            );
+            const output = serializer.serialize([
+              mockMessage(
+                '14',
+                ['a', 'b', 'c', 'd', 'e', 'f', 'g'],
+                [
+                  'START_TAG_MYCMP',
+                  'CLOSE_TAG_MYCMP',
+                  'START_TAG_MYCMP_1',
+                  'START_TAG_MYCMP_2',
+                  'CLOSE_TAG_MYCMP_1',
+                  'CLOSE_TAG_MYCMP_1',
+                ],
+                {},
+              ),
+            ]);
+            expect(output).toContain(
+              '<source>a<pc id="0" equivStart="START_TAG_MYCMP" equivEnd="CLOSE_TAG_MYCMP" type="other">b</pc>c<pc id="1" equivStart="START_TAG_MYCMP_1" equivEnd="CLOSE_TAG_MYCMP_1" type="other">d<pc id="2" equivStart="START_TAG_MYCMP_2" equivEnd="CLOSE_TAG_MYCMP_1" type="other">e</pc>f</pc>g</source>',
+            );
+          });
+
           it('should render custom placeholders that are named like one half of a tag', () => {
             const serializer = new Xliff2TranslationSerializer(
               'xx',
@@ -478,6 +505,13 @@ runInEachFileSystem(() => {
                 ['START_BOLD_TEXT', 'START_DATE', 'CLOSE_BOLD_TEXT'],
                 {},
               ),
+              mockMessage('15', ['a', 'b', 'c'], ['START_PHASE_1', 'CLOSE_PHASE_2'], {}),
+              mockMessage(
+                '16',
+                ['a', 'b', 'c', 'd'],
+                ['START_TAG_APP_STEP_1', 'START_TAG_APP_STEP_2', 'CLOSE_TAG_APP_STEP_1'],
+                {},
+              ),
             ]);
             expect(output).toContain(
               '<source>a<ph id="0" equiv="START_DATE" type="other"/>b<ph id="1" equiv="END_DATE"/>c</source>',
@@ -487,6 +521,12 @@ runInEachFileSystem(() => {
             );
             expect(output).toContain(
               '<source>a<pc id="0" equivStart="START_BOLD_TEXT" equivEnd="CLOSE_BOLD_TEXT" type="fmt">b<ph id="1" equiv="START_DATE" type="other"/>c</pc>d</source>',
+            );
+            expect(output).toContain(
+              '<source>a<ph id="0" equiv="START_PHASE_1" type="other"/>b<ph id="1" equiv="CLOSE_PHASE_2" type="other"/>c</source>',
+            );
+            expect(output).toContain(
+              '<source>a<pc id="0" equivStart="START_TAG_APP_STEP_1" equivEnd="CLOSE_TAG_APP_STEP_1" type="other">b<ph id="1" equiv="START_TAG_APP_STEP_2" type="other"/>c</pc>d</source>',
             );
           });
 
@@ -509,6 +549,37 @@ runInEachFileSystem(() => {
             ]);
             expect(output).toContain(
               '<source>{VAR_PLURAL, plural, one {<pc id="0" equivStart="START_TAG_APP_STEP_1" equivEnd="CLOSE_TAG_APP_STEP_1" type="other">a</pc>} other {b <ph id="1" equiv="START_DATE" type="other"/>}}</source>',
+            );
+          });
+
+          it('should only pair placeholders within the same case of an ICU expression', () => {
+            const serializer = new Xliff2TranslationSerializer(
+              'xx',
+              absoluteFrom('/project'),
+              useLegacyIds,
+              options,
+            );
+            const output = serializer.serialize([
+              mockMessage(
+                '17',
+                ['{VAR_PLURAL, plural, =0 {Starts at {START_DATE}} other {Ends at {CLOSE_DATE}}}'],
+                [],
+                {},
+              ),
+              mockMessage(
+                '18',
+                [
+                  '{VAR_SELECT, select, a {{START_BOLD_TEXT}{VAR_PLURAL, plural, one {b} other {{START_LINK}c{CLOSE_LINK}}}{CLOSE_BOLD_TEXT}} other {d}}',
+                ],
+                [],
+                {},
+              ),
+            ]);
+            expect(output).toContain(
+              '<source>{VAR_PLURAL, plural, =0 {Starts at <ph id="0" equiv="START_DATE" type="other"/>} other {Ends at <ph id="1" equiv="CLOSE_DATE" type="other"/>}}</source>',
+            );
+            expect(output).toContain(
+              '<source>{VAR_SELECT, select, a {<pc id="0" equivStart="START_BOLD_TEXT" equivEnd="CLOSE_BOLD_TEXT" type="fmt">{VAR_PLURAL, plural, one {b} other {<pc id="1" equivStart="START_LINK" equivEnd="CLOSE_LINK" type="link">c</pc>}}</pc>} other {d}}</source>',
             );
           });
         });
