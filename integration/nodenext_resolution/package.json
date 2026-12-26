@@ -27,5 +27,5 @@
   "scripts": {
     "test": "tsc"
   },
-  "packageManager": "pnpm@12.29.0"
+  "packageManager": "pnpm@12.31.0"
 }
