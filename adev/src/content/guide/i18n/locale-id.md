@@ -32,7 +32,11 @@ For the examples in this guide, use the following languages and locales.
 | French   | Canada                   | `fr-CA`           |
 | French   | France                   | `fr-FR`           |
 
-The [Angular repository][GithubAngularAngularTreeMasterPackagesCommonLocales] includes common locales.
+A locale ID doesn't always match a locale data filename in `@angular/common/locales`.
+When no region-specific data file exists, Angular falls back to the base language data—for example, `fr-FR` uses `fr`, while Canadian French uses its own region-specific `fr-CA` data.
+
+To see the available locale data files, check `node_modules/@angular/common/locales`.
+If you need to load global locale data manually, see [Import global variants of the locale data](guide/i18n/import-global-variants).
 
 <docs-callout>
 For a list of language codes, see [ISO 639-2](https://www.loc.gov/standards/iso639-2).
@@ -84,7 +88,6 @@ Put this in a file that has an `import` or `export`. If your project already inc
 </docs-pill-row>
 
 [GuideWorkspaceConfig]: reference/configs/workspace-config 'Angular workspace configuration | Angular'
-[GithubAngularAngularTreeMasterPackagesCommonLocales]: https://github.com/angular/angular/tree/main/packages/common/locales 'angular/packages/common/locales | angular/angular | GitHub'
 [RfcEditorInfoBcp47]: https://www.rfc-editor.org/info/bcp47 'BCP 47 | RFC Editor'
 [UnicodeCldrDevelopmentCoreSpecification]: https://cldr.unicode.org/index/cldr-spec 'Core Specification | Unicode CLDR Project'
 [UnicodeCldrDevelopmentCoreSpecificationLocaleID]: https://cldr.unicode.org/index/cldr-spec/picking-the-right-language-code 'Unicode Language and Locale Identifiers - Core Specification | Unicode CLDR Project'
