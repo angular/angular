@@ -101,40 +101,46 @@ export class Xliff2TranslationSerializer implements TranslationSerializer {
 
   private serializeMessage(xml: XmlFile, message: ɵParsedMessage): void {
     this.currentPlaceholderId = 0;
+    const placeholders = pairPlaceholders(message.placeholderNames);
     const length = message.messageParts.length - 1;
     for (let i = 0; i < length; i++) {
       this.serializeTextPart(xml, message.messageParts[i]);
-      const name = message.placeholderNames[i];
+      const placeholder = placeholders[i];
       const associatedMessageId =
-        message.associatedMessageIds && message.associatedMessageIds[name];
-      this.serializePlaceholder(xml, name, message.substitutionLocations, associatedMessageId);
+        message.associatedMessageIds && message.associatedMessageIds[placeholder.name];
+      this.serializePlaceholder(
+        xml,
+        placeholder,
+        message.substitutionLocations,
+        associatedMessageId,
+      );
     }
     this.serializeTextPart(xml, message.messageParts[length]);
   }
 
   private serializeTextPart(xml: XmlFile, text: string): void {
     const pieces = extractIcuPlaceholders(text);
+    const placeholders = pairPlaceholders(
+      pieces.filter((_, index) => index % 2 === 1),
+      pieces.filter((_, index) => index % 2 === 0),
+    );
     const length = pieces.length - 1;
     for (let i = 0; i < length; i += 2) {
       xml.text(pieces[i]);
-      this.serializePlaceholder(xml, pieces[i + 1], undefined, undefined);
+      this.serializePlaceholder(xml, placeholders[i / 2], undefined, undefined);
     }
     xml.text(pieces[length]);
   }
 
   private serializePlaceholder(
     xml: XmlFile,
-    placeholderName: string,
+    {name: placeholderName, closingName: closingPlaceholderName, isClosing}: Placeholder,
     substitutionLocations: Record<string, ɵSourceLocation | undefined> | undefined,
     associatedMessageId: string | undefined,
   ): void {
     const text = substitutionLocations?.[placeholderName]?.text;
 
-    if (placeholderName.startsWith('START_')) {
-      // Replace the `START` with `CLOSE` and strip off any `_1` ids from the end.
-      const closingPlaceholderName = placeholderName
-        .replace(/^START/, 'CLOSE')
-        .replace(/_\d+$/, '');
+    if (closingPlaceholderName !== undefined) {
       const closingText = substitutionLocations?.[closingPlaceholderName]?.text;
       const attrs: Record<string, string> = {
         id: `${this.currentPlaceholderId++}`,
@@ -152,7 +158,7 @@ export class Xliff2TranslationSerializer implements TranslationSerializer {
         attrs['dispEnd'] = closingText;
       }
       xml.startTag('pc', attrs);
-    } else if (placeholderName.startsWith('CLOSE_')) {
+    } else if (isClosing) {
       xml.endTag('pc');
     } else {
       const attrs: Record<string, string> = {
@@ -204,6 +210,90 @@ export class Xliff2TranslationSerializer implements TranslationSerializer {
       message.id
     );
   }
+}
+
+interface Placeholder {
+  name: string;
+  /** The name of the placeholder that closes this one, if it wraps a part of the message. */
+  closingName?: string;
+  /** Whether this placeholder closes an earlier one. */
+  isClosing?: boolean;
+}
+
+/**
+ * Find the `START_...` and `CLOSE_...` placeholders that belong together, so that they can be
+ * rendered as a single `<pc>` element.
+ *
+ * Placeholders can also be named by the author of the message, so these prefixes do not guarantee
+ * that there is another half. For example, `START_DATE` in
+ * `` $localize`From ${start}:START_DATE: to ${end}:END_DATE:` ``.
+ *
+ * @param names The names of the placeholders, in the order in which they appear in the message.
+ * @param icuTexts The text in front of each placeholder, if they are inside of an ICU expression. A
+ * pair must not reach from one case of the expression into another.
+ */
+function pairPlaceholders(names: string[], icuTexts: string[] = []): Placeholder[] {
+  const placeholders: Placeholder[] = names.map((name) => ({name}));
+  const outerBlocks: Placeholder[][] = [];
+  let unclosed: Placeholder[] = [];
+  placeholders.forEach((placeholder, i) => {
+    for (const brace of icuTexts[i]?.match(/[{}]/g) ?? []) {
+      if (brace === '{') {
+        outerBlocks.push(unclosed);
+        unclosed = [];
+      } else {
+        unclosed = outerBlocks.pop() ?? [];
+      }
+    }
+
+    if (placeholder.name.startsWith('START_')) {
+      unclosed.push(placeholder);
+    } else if (placeholder.name.startsWith('CLOSE_')) {
+      const index = findOpeningPlaceholder(unclosed, placeholder.name, names);
+      if (index !== -1) {
+        unclosed[index].closingName = placeholder.name;
+        placeholder.isClosing = true;
+        // Anything that was opened inside of this pair can no longer be closed.
+        unclosed.splice(index);
+      }
+    }
+  });
+  return placeholders;
+}
+
+/**
+ * Find the placeholder that is closed by `closingName`. Elements are always nested properly, so it
+ * is the innermost of the `unclosed` ones with a matching name.
+ *
+ * The compiler adds a number to a name that is already taken by a different placeholder of the same
+ * message. So `START_LINK` and `START_LINK_1` are both closed by `CLOSE_LINK`. But a number can also
+ * be a part of the name: `<step-1>` becomes `START_TAG_STEP_1` and `CLOSE_TAG_STEP_1`.
+ *
+ * The number of a closing placeholder is only an added one if the name without it is used as well.
+ * This happens for elements whose names differ in case, such as `<myCmp>` and `<mycmp>`.
+ *
+ * @returns The index of the placeholder, or -1 if there is none.
+ */
+function findOpeningPlaceholder(
+  unclosed: Placeholder[],
+  closingName: string,
+  names: string[],
+): number {
+  const tag = closingName.slice('CLOSE_'.length);
+  const baseTag = names.includes(stripNumber(closingName)) ? stripNumber(tag) : tag;
+  for (let i = unclosed.length - 1; i >= 0; i--) {
+    const openingTag = unclosed[i].name.slice('START_'.length);
+    const openingBaseTag = stripNumber(openingTag);
+    if (openingTag === tag || openingBaseTag === tag || openingBaseTag === baseTag) {
+      return i;
+    }
+  }
+  return -1;
+}
+
+/** Strip a number like `_1` from the end of the `placeholder` name. */
+function stripNumber(placeholder: string): string {
+  return placeholder.replace(/_\d+$/, '');
 }
 
 /**
