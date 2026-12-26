@@ -29,7 +29,7 @@
   },
   "overrides": {
     "hosted-git-info": {
-      "lru-cache": "11.6.0"
+      "lru-cache": "11.6.6"
     }
   }
 }
