@@ -916,5 +916,58 @@ describe('References and Rename with TS 7 binary', () => {
         expect(renameLocs).toBeNull();
       });
     });
+
+    it('should include prefixText when renaming a shorthand destructured @let binding', async () => {
+      const appTsContent = `
+        import {Component} from '@angular/core';
+
+        interface User {
+          age: number;
+        }
+
+        @Component({
+          selector: 'app-cmp',
+          template: '@let {a¦ge} = user; {{age}}',
+        })
+        export class AppCmp {
+          user!: User;
+        }
+      `;
+
+      await env.run('app_let_shorthand_rename.ts', appTsContent, async (ls, filePath) => {
+        const renameLocs = await env.findRenameLocations(ls, filePath);
+        expect(renameLocs).not.toBeNull();
+        expect(renameLocs!.length).toBe(2);
+        const withPrefix = renameLocs!.filter((loc) => loc.prefixText !== undefined);
+        expect(withPrefix.length).toBe(1);
+        expect(withPrefix[0].prefixText).toBe('age: ');
+      });
+    });
+
+    it('should include suffixText when renaming a TS property referenced by a shorthand @let', async () => {
+      const appTsContent = `
+        import {Component} from '@angular/core';
+
+        interface User {
+          a¦ge: number;
+        }
+
+        @Component({
+          selector: 'app-cmp',
+          template: '@let {age} = user; {{age}}',
+        })
+        export class AppCmp {
+          user!: User;
+        }
+      `;
+
+      await env.run('app_let_shorthand_ts_rename.ts', appTsContent, async (ls, filePath) => {
+        const renameLocs = await env.findRenameLocations(ls, filePath);
+        expect(renameLocs).not.toBeNull();
+        const withSuffix = renameLocs!.filter((loc) => loc.suffixText !== undefined);
+        expect(withSuffix.length).toBe(1);
+        expect(withSuffix[0].suffixText).toBe(': age');
+      });
+    });
   });
 });

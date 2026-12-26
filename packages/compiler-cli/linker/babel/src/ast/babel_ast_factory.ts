@@ -5,6 +5,7 @@
  * Use of this source code is governed by an MIT-style license that can be
  * found in the LICENSE file at https://angular.dev/license
  */
+import type {DestructuringPattern} from '@angular/compiler';
 import {types as t} from '@babel/core';
 
 import {assert} from '../../../../linker';
@@ -21,6 +22,8 @@ import {
   UnaryOperator,
   VariableDeclarationType,
 } from '../../../../src/ngtsc/translator/src/api/ast_factory';
+
+const VALID_JS_IDENTIFIER = /^[a-zA-Z_$][a-zA-Z0-9_$]*$/;
 
 /**
  * A Babel flavored implementation of the AstFactory.
@@ -299,14 +302,38 @@ export class BabelAstFactory implements AstFactory<
   }
 
   createVariableDeclaration(
-    variableName: string,
+    variableName: string | DestructuringPattern,
     initializer: t.Expression | null,
     variableType: VariableDeclarationType,
     type: t.TSType | null,
   ): t.Statement {
-    return t.variableDeclaration(variableType, [
-      t.variableDeclarator(this.identifierWithType(variableName, type), initializer),
-    ]);
+    const id =
+      typeof variableName === 'string'
+        ? this.identifierWithType(variableName, type)
+        : this.createBindingPattern(variableName);
+    return t.variableDeclaration(variableType, [t.variableDeclarator(id, initializer)]);
+  }
+
+  private createBindingPattern(
+    pattern: DestructuringPattern,
+  ): t.Identifier | t.ObjectPattern | t.ArrayPattern {
+    if (pattern.kind === 'identifier') {
+      return t.identifier(pattern.name);
+    }
+    if (pattern.kind === 'object') {
+      return t.objectPattern(
+        pattern.properties.map((prop) => {
+          const key =
+            prop.quoted || !VALID_JS_IDENTIFIER.test(prop.propertyName)
+              ? t.stringLiteral(prop.propertyName)
+              : t.identifier(prop.propertyName);
+          return t.objectProperty(key, this.createBindingPattern(prop.binding), false, false);
+        }),
+      );
+    }
+    return t.arrayPattern(
+      pattern.elements.map((el) => (el === null ? null : this.createBindingPattern(el))),
+    );
   }
 
   createRegularExpressionLiteral(body: string, flags: string | null): t.Expression {

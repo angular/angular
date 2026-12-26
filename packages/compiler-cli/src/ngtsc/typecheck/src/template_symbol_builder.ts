@@ -25,6 +25,8 @@ import {
   TmplAstBoundEvent,
   TmplAstElement,
   TmplAstLetDeclaration,
+  TmplAstLetIdentifierBinding,
+  TmplAstLetObjectBindingProperty,
   TmplAstNode,
   TmplAstReference,
   TmplAstTemplate,
@@ -91,7 +93,10 @@ export interface SymbolBoundTarget {
  * replaced if the component's template changes.
  */
 export class SymbolBuilder {
-  private symbolCache = new Map<AST | TmplAstNode, Symbol | null>();
+  private symbolCache = new Map<
+    AST | TmplAstNode | TmplAstLetIdentifierBinding | TmplAstLetObjectBindingProperty,
+    Symbol | null
+  >();
 
   constructor(
     private readonly tcbPath: AbsoluteFsPath,
@@ -103,10 +108,14 @@ export class SymbolBuilder {
 
   getSymbol(node: TmplAstTemplate | TmplAstElement): TemplateSymbol | ElementSymbol | null;
   getSymbol(
-    node: TmplAstReference | TmplAstVariable | TmplAstLetDeclaration,
+    node: TmplAstReference | TmplAstVariable | TmplAstLetDeclaration | TmplAstLetIdentifierBinding,
   ): ReferenceSymbol | VariableSymbol | LetDeclarationSymbol | null;
-  getSymbol(node: AST | TmplAstNode): Symbol | null;
-  getSymbol(node: AST | TmplAstNode): Symbol | null {
+  getSymbol(
+    node: AST | TmplAstNode | TmplAstLetIdentifierBinding | TmplAstLetObjectBindingProperty,
+  ): Symbol | null;
+  getSymbol(
+    node: AST | TmplAstNode | TmplAstLetIdentifierBinding | TmplAstLetObjectBindingProperty,
+  ): Symbol | null {
     if (this.symbolCache.has(node)) {
       return this.symbolCache.get(node)!;
     }
@@ -126,6 +135,10 @@ export class SymbolBuilder {
       symbol = this.getSymbolOfVariable(node);
     } else if (node instanceof TmplAstLetDeclaration) {
       symbol = this.getSymbolOfLetDeclaration(node);
+    } else if (node instanceof TmplAstLetIdentifierBinding) {
+      symbol = this.getSymbolOfLetIdentifierBinding(node);
+    } else if (node instanceof TmplAstLetObjectBindingProperty) {
+      symbol = this.getSymbolOfLetObjectBindingProperty(node);
     } else if (node instanceof TmplAstReference) {
       symbol = this.getSymbolOfReference(node);
     } else if (node instanceof BindingPipe) {
@@ -574,20 +587,71 @@ export class SymbolBuilder {
   }
 
   private getSymbolOfLetDeclaration(decl: TmplAstLetDeclaration): LetDeclarationSymbol | null {
-    const node = findFirstMatchingNode(this.typeCheckBlock, {
-      withSpan: decl.sourceSpan,
-      filter: ts.isVariableDeclaration,
+    return decl.name instanceof TmplAstLetIdentifierBinding
+      ? this.getSymbolOfLetIdentifierBinding(decl.name)
+      : null;
+  }
+
+  private getSymbolOfLetIdentifierBinding(
+    binding: TmplAstLetIdentifierBinding,
+  ): LetDeclarationSymbol | null {
+    if (!binding.isDestructured) {
+      const node = findFirstMatchingNode(this.typeCheckBlock, {
+        withSpan: binding.sourceSpan,
+        filter: ts.isVariableDeclaration,
+      });
+
+      if (node === null || node.initializer === undefined) {
+        return null;
+      }
+
+      return {
+        kind: SymbolKind.LetDeclaration,
+        declaration: binding,
+        localVarLocation: this.getTcbLocationForNode(node.name),
+        initializerLocation: this.getTcbLocationForNode(node.initializer),
+      };
+    }
+
+    const bindingElement = findFirstMatchingNode(this.typeCheckBlock, {
+      withSpan: binding.nameSpan,
+      filter: (node): node is ts.BindingElement =>
+        ts.isBindingElement(node) && ts.isIdentifier(node.name),
     });
 
-    if (node === null || node.initializer === undefined) {
+    if (bindingElement === null) {
       return null;
     }
 
     return {
       kind: SymbolKind.LetDeclaration,
-      declaration: decl,
-      localVarLocation: this.getTcbLocationForNode(node.name),
-      initializerLocation: this.getTcbLocationForNode(node.initializer),
+      declaration: binding,
+      localVarLocation: this.getTcbLocationForNode(bindingElement.name),
+      initializerLocation: this.getTcbLocationForNode(
+        bindingElement.propertyName ?? bindingElement.name,
+      ),
+    };
+  }
+
+  private getSymbolOfLetObjectBindingProperty(
+    prop: TmplAstLetObjectBindingProperty,
+  ): ExpressionSymbol | null {
+    const propNameNode = findFirstMatchingNode(this.typeCheckBlock, {
+      withSpan: prop.propertyNameSpan,
+      filter: (node): node is ts.PropertyName =>
+        node.parent !== undefined &&
+        ts.isBindingElement(node.parent) &&
+        node.parent.propertyName === node,
+    });
+
+    if (propNameNode === null) {
+      return null;
+    }
+
+    return {
+      kind: SymbolKind.Expression,
+      tcbLocation: this.getTcbLocationForNode(propNameNode),
+      tcbTypeLocation: this.getTcbSpanForNode(propNameNode.parent),
     };
   }
 

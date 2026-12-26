@@ -27,7 +27,7 @@ import {
   TmplAstElement,
   TmplAstHoverDeferredTrigger,
   TmplAstInteractionDeferredTrigger,
-  TmplAstLetDeclaration,
+  TmplAstLetIdentifierBinding,
   TmplAstTemplate,
   TmplAstViewportDeferredTrigger,
   TypeCheckId,
@@ -825,13 +825,17 @@ export class NoopOobRecorder implements OutOfBandDiagnosticRecorder<TemplateDiag
   inaccessibleDeferredTriggerElement(): void {}
   controlFlowPreventingContentProjection(): void {}
   formFieldUnsupportedBinding(): void {}
-  illegalWriteToLetDeclaration(id: TypeCheckId, node: AST, target: TmplAstLetDeclaration): void {}
+  illegalWriteToLetDeclaration(
+    id: TypeCheckId,
+    node: AST,
+    target: TmplAstLetIdentifierBinding,
+  ): void {}
   letUsedBeforeDefinition(
     id: TypeCheckId,
     node: PropertyRead,
-    target: TmplAstLetDeclaration,
+    target: TmplAstLetIdentifierBinding,
   ): void {}
-  conflictingDeclaration(id: TypeCheckId, current: TmplAstLetDeclaration): void {}
+  conflictingDeclaration(id: TypeCheckId, current: TmplAstLetIdentifierBinding): void {}
   multipleMatchingComponents(
     id: TypeCheckId,
     element: TmplAstElement,

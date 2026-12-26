@@ -1381,6 +1381,9 @@ export function transformExpressionsInOp(
     case OpKind.StoreLet:
       op.value = transformExpressionsInExpression(op.value, transform, flags);
       break;
+    case OpKind.DestructureVariable:
+      op.initializer = transformExpressionsInExpression(op.initializer, transform, flags);
+      break;
     case OpKind.ForeignComponent:
       for (const [key, expr] of op.props) {
         op.props.set(key, transformExpressionsInExpression(expr, transform, flags));

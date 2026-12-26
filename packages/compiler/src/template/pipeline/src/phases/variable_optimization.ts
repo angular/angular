@@ -374,7 +374,7 @@ function collectOpInfo(
   op: ir.CreateOp | ir.UpdateOp,
   predicate: ExpressionPredicate | null,
 ): OpInfo {
-  let fences = Fence.None;
+  let fences = op.kind === ir.OpKind.DestructureVariable ? Fence.SideEffectful : Fence.None;
   const variablesUsed = new Set<ir.XrefId>();
   ir.visitExpressionsInOp(op, (expr, flags) => {
     if (!ir.isIrExpression(expr) || (predicate !== null && !predicate(flags))) {

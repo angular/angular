@@ -1444,6 +1444,207 @@ describe('HtmlLexer', () => {
         [TokenType.EOF],
       ]);
     });
+
+    it('should parse object destructuring in @let', () => {
+      expect(tokenizeAndHumanizeParts('@let {a, b: c} = obj;')).toEqual([
+        [TokenType.LET_START],
+        [TokenType.LET_OBJECT_START],
+        [TokenType.LET_IDENTIFIER, 'a'],
+        [TokenType.LET_COMMA],
+        [TokenType.LET_IDENTIFIER, 'b'],
+        [TokenType.LET_COLON],
+        [TokenType.LET_IDENTIFIER, 'c'],
+        [TokenType.LET_OBJECT_END],
+        [TokenType.LET_VALUE, 'obj'],
+        [TokenType.LET_END],
+        [TokenType.EOF],
+      ]);
+    });
+
+    it('should parse array destructuring in @let', () => {
+      expect(tokenizeAndHumanizeParts('@let [a, , b] = arr;')).toEqual([
+        [TokenType.LET_START],
+        [TokenType.LET_ARRAY_START],
+        [TokenType.LET_IDENTIFIER, 'a'],
+        [TokenType.LET_COMMA],
+        [TokenType.LET_COMMA],
+        [TokenType.LET_IDENTIFIER, 'b'],
+        [TokenType.LET_ARRAY_END],
+        [TokenType.LET_VALUE, 'arr'],
+        [TokenType.LET_END],
+        [TokenType.EOF],
+      ]);
+    });
+
+    it('should parse nested destructuring in @let', () => {
+      expect(tokenizeAndHumanizeParts('@let {a: [b, {c: d}], e} = fn();')).toEqual([
+        [TokenType.LET_START],
+        [TokenType.LET_OBJECT_START],
+        [TokenType.LET_IDENTIFIER, 'a'],
+        [TokenType.LET_COLON],
+        [TokenType.LET_ARRAY_START],
+        [TokenType.LET_IDENTIFIER, 'b'],
+        [TokenType.LET_COMMA],
+        [TokenType.LET_OBJECT_START],
+        [TokenType.LET_IDENTIFIER, 'c'],
+        [TokenType.LET_COLON],
+        [TokenType.LET_IDENTIFIER, 'd'],
+        [TokenType.LET_OBJECT_END],
+        [TokenType.LET_ARRAY_END],
+        [TokenType.LET_COMMA],
+        [TokenType.LET_IDENTIFIER, 'e'],
+        [TokenType.LET_OBJECT_END],
+        [TokenType.LET_VALUE, 'fn()'],
+        [TokenType.LET_END],
+        [TokenType.EOF],
+      ]);
+    });
+
+    it('should parse destructuring with quoted and numeric keys', () => {
+      expect(tokenizeAndHumanizeParts(`@let {'a}b': x, "c;d": y, 0: z} = obj;`)).toEqual([
+        [TokenType.LET_START],
+        [TokenType.LET_OBJECT_START],
+        [TokenType.LET_IDENTIFIER, `'a}b'`],
+        [TokenType.LET_COLON],
+        [TokenType.LET_IDENTIFIER, 'x'],
+        [TokenType.LET_COMMA],
+        [TokenType.LET_IDENTIFIER, '"c;d"'],
+        [TokenType.LET_COLON],
+        [TokenType.LET_IDENTIFIER, 'y'],
+        [TokenType.LET_COMMA],
+        [TokenType.LET_IDENTIFIER, '0'],
+        [TokenType.LET_COLON],
+        [TokenType.LET_IDENTIFIER, 'z'],
+        [TokenType.LET_OBJECT_END],
+        [TokenType.LET_VALUE, 'obj'],
+        [TokenType.LET_END],
+        [TokenType.EOF],
+      ]);
+    });
+
+    it('should parse multiline destructuring inside a block', () => {
+      expect(tokenizeAndHumanizeParts('@if (true) {@let {\n  a,\n  b: c,\n} = obj;}')).toEqual([
+        [TokenType.BLOCK_OPEN_START, 'if'],
+        [TokenType.BLOCK_PARAMETER, 'true'],
+        [TokenType.BLOCK_OPEN_END],
+        [TokenType.LET_START],
+        [TokenType.LET_OBJECT_START],
+        [TokenType.LET_IDENTIFIER, 'a'],
+        [TokenType.LET_COMMA],
+        [TokenType.LET_IDENTIFIER, 'b'],
+        [TokenType.LET_COLON],
+        [TokenType.LET_IDENTIFIER, 'c'],
+        [TokenType.LET_COMMA],
+        [TokenType.LET_OBJECT_END],
+        [TokenType.LET_VALUE, 'obj'],
+        [TokenType.LET_END],
+        [TokenType.BLOCK_CLOSE],
+        [TokenType.EOF],
+      ]);
+    });
+
+    it('should mark unbalanced destructuring in @let as incomplete', () => {
+      expect(tokenizeAndHumanizeParts('@let {a, b = obj;')).toEqual([
+        [TokenType.INCOMPLETE_LET],
+        [TokenType.LET_OBJECT_START],
+        [TokenType.LET_IDENTIFIER, 'a'],
+        [TokenType.LET_COMMA],
+        [TokenType.LET_IDENTIFIER, 'b'],
+        [TokenType.LET_IDENTIFIER, '='],
+        [TokenType.LET_IDENTIFIER, 'obj'],
+        [TokenType.TEXT, ';'],
+        [TokenType.EOF],
+      ]);
+      expect(tokenizeAndHumanizeParts('@let {a] = obj;')).toEqual([
+        [TokenType.INCOMPLETE_LET],
+        [TokenType.LET_OBJECT_START],
+        [TokenType.LET_IDENTIFIER, 'a'],
+        [TokenType.TEXT, '] = obj;'],
+        [TokenType.EOF],
+      ]);
+      expect(tokenizeAndHumanizeParts('@let {"foo')).toEqual([
+        [TokenType.INCOMPLETE_LET],
+        [TokenType.LET_OBJECT_START],
+        [TokenType.EOF],
+      ]);
+      expect(tokenizeAndHumanizeParts('@let {"\\')).toEqual([
+        [TokenType.INCOMPLETE_LET],
+        [TokenType.LET_OBJECT_START],
+        [TokenType.EOF],
+      ]);
+    });
+
+    it('should not swallow subsequent HTML tags or blocks on unclosed destructuring patterns', () => {
+      expect(tokenizeAndHumanizeParts('@if (cond) { @let {a\n  <div>hello</div>\n}')).toEqual([
+        [TokenType.BLOCK_OPEN_START, 'if'],
+        [TokenType.BLOCK_PARAMETER, 'cond'],
+        [TokenType.BLOCK_OPEN_END],
+        [TokenType.TEXT, ' '],
+        [TokenType.INCOMPLETE_LET],
+        [TokenType.LET_OBJECT_START],
+        [TokenType.LET_IDENTIFIER, 'a'],
+        [TokenType.TAG_OPEN_START, '', 'div'],
+        [TokenType.TAG_OPEN_END],
+        [TokenType.TEXT, 'hello'],
+        [TokenType.TAG_CLOSE, '', 'div'],
+        [TokenType.TEXT, '\n'],
+        [TokenType.BLOCK_CLOSE],
+        [TokenType.EOF],
+      ]);
+
+      expect(tokenizeAndHumanizeParts('@if (cond) { @let {a\n  @let b = 1;\n}')).toEqual([
+        [TokenType.BLOCK_OPEN_START, 'if'],
+        [TokenType.BLOCK_PARAMETER, 'cond'],
+        [TokenType.BLOCK_OPEN_END],
+        [TokenType.TEXT, ' '],
+        [TokenType.INCOMPLETE_LET],
+        [TokenType.LET_OBJECT_START],
+        [TokenType.LET_IDENTIFIER, 'a'],
+        [TokenType.LET_START, 'b'],
+        [TokenType.LET_VALUE, '1'],
+        [TokenType.LET_END],
+        [TokenType.TEXT, '\n'],
+        [TokenType.BLOCK_CLOSE],
+        [TokenType.EOF],
+      ]);
+    });
+
+    it('should reject unescaped newlines in quoted keys without swallowing subsequent HTML', () => {
+      expect(tokenizeAndHumanizeParts(`@let {'a\nb': x} = obj;`)).toEqual([
+        [TokenType.INCOMPLETE_LET],
+        [TokenType.LET_OBJECT_START],
+        [TokenType.TEXT, `\nb': x`],
+        [TokenType.BLOCK_CLOSE],
+        [TokenType.TEXT, ' = obj;'],
+        [TokenType.EOF],
+      ]);
+
+      expect(tokenizeAndHumanizeParts(`@let {'a: b} = obj;\n<div class='foo'></div>`)).toEqual([
+        [TokenType.INCOMPLETE_LET],
+        [TokenType.LET_OBJECT_START],
+        [TokenType.TEXT, '\n'],
+        [TokenType.TAG_OPEN_START, '', 'div'],
+        [TokenType.ATTR_NAME, '', 'class'],
+        [TokenType.ATTR_QUOTE, "'"],
+        [TokenType.ATTR_VALUE_TEXT, 'foo'],
+        [TokenType.ATTR_QUOTE, "'"],
+        [TokenType.TAG_OPEN_END],
+        [TokenType.TAG_CLOSE, '', 'div'],
+        [TokenType.EOF],
+      ]);
+
+      expect(tokenizeAndHumanizeParts(`@let {'a\\\nb': x} = obj;`)).toEqual([
+        [TokenType.LET_START],
+        [TokenType.LET_OBJECT_START],
+        [TokenType.LET_IDENTIFIER, `'a\\\nb'`],
+        [TokenType.LET_COLON],
+        [TokenType.LET_IDENTIFIER, 'x'],
+        [TokenType.LET_OBJECT_END],
+        [TokenType.LET_VALUE, 'obj'],
+        [TokenType.LET_END],
+        [TokenType.EOF],
+      ]);
+    });
   });
 
   describe('attributes', () => {

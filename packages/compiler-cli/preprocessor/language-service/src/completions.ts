@@ -23,14 +23,16 @@ import {
   TmplAstBoundAttribute,
   TmplAstBoundEvent,
   TmplAstElement,
+  getLetDeclarationBindings,
   TmplAstLetDeclaration,
+  TmplAstLetIdentifierBinding,
+  TmplAstLetObjectBindingProperty,
   TmplAstNode,
   TmplAstReference,
   TmplAstSwitchBlock,
   TmplAstTemplate,
   TmplAstText,
   TmplAstTextAttribute,
-  TmplAstVariable,
   TmplAstForLoopBlock,
   TmplAstForLoopBlockEmpty,
   TmplAstIfBlock,
@@ -79,7 +81,8 @@ import {offsetToPosition} from './tcb_ls_util.js';
 export {CompletionNodeContext};
 
 export class CompletionBuilder {
-  private readonly node: AST | TmplAstNode;
+  private readonly node:
+    AST | TmplAstNode | TmplAstLetIdentifierBinding | TmplAstLetObjectBindingProperty;
   private readonly nodeParent: AST | TmplAstNode | null;
   private readonly nodeContext: CompletionNodeContext;
   private readonly position: number;
@@ -167,8 +170,12 @@ export class CompletionBuilder {
 
   private isLetCompletion(): boolean {
     return (
-      this.node instanceof TmplAstLetDeclaration ||
-      this.nodeParent instanceof TmplAstLetDeclaration ||
+      (this.node instanceof TmplAstLetDeclaration &&
+        (this.node.name instanceof TmplAstLetIdentifierBinding ||
+          !isWithin(this.position, this.node.nameSpan))) ||
+      (this.nodeParent instanceof TmplAstLetDeclaration &&
+        !(this.node instanceof TmplAstLetIdentifierBinding) &&
+        !(this.node instanceof TmplAstLetObjectBindingProperty)) ||
       (this.node instanceof TmplAstText && /@let\b/.test(this.node.value))
     );
   }
@@ -722,7 +729,7 @@ function collectAllEntitiesInScope(
       let detail = `(variable) ${entity.name}`;
       if (entity instanceof TmplAstReference) {
         detail = `(reference) ${entity.name}`;
-      } else if (entity instanceof TmplAstLetDeclaration) {
+      } else if (entity instanceof TmplAstLetIdentifierBinding) {
         detail = `(let) ${entity.name}`;
       }
       result.set(entity.name, {name: entity.name, kind, detail});
@@ -751,11 +758,13 @@ function collectAllEntitiesInScope(
 
       if (node instanceof TmplAstLetDeclaration) {
         if (node.sourceSpan.start.offset <= offset) {
-          result.set(node.name, {
-            name: node.name,
-            kind: CompletionItemKind.Variable,
-            detail: `(let) ${node.name}`,
-          });
+          for (const binding of getLetDeclarationBindings(node)) {
+            result.set(binding.name, {
+              name: binding.name,
+              kind: CompletionItemKind.Variable,
+              detail: `(let) ${binding.name}`,
+            });
+          }
         }
       }
 
@@ -863,7 +872,7 @@ export async function getCompletionsAtPosition(
         context: {
           kind: TargetNodeKind.RawExpression,
           node: new TmplAstLetDeclaration(
-            'unknown',
+            new TmplAstLetIdentifierBinding('unknown', span, span),
             new EmptyExpr(parseSpan, absSpan),
             span,
             span,

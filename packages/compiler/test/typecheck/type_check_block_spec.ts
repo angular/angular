@@ -2437,6 +2437,72 @@ describe('type check blocks', () => {
       expect(result).toContain('const _t1 = (1);');
       expect(result).toContain('(_t1++)');
     });
+
+    it('should generate object destructuring @let declarations', () => {
+      const result = tcb(`
+        @let {a, b: renamed, 'str-key': strVal, 0: zeroVal} = data;
+        {{a}} {{renamed}} {{strVal}} {{zeroVal}}
+      `);
+
+      expect(result).toContain(
+        'const { a: _t1, b: _t2, "str-key": _t3, "0": _t4 } = (((this).data));',
+      );
+      expect(result).toContain('"" + (_t1) + (_t2) + (_t3) + (_t4);');
+    });
+
+    it('should generate array and nested destructuring @let declarations with elisions', () => {
+      const result = tcb(`
+        @let [first, , {nested: [second, , ]}] = items;
+        {{first}} {{second}}
+      `);
+
+      expect(result).toContain('const [_t1, , { nested: [_t2, ,] }] = (((this).items));');
+      expect(result).toContain('"" + (_t1) + (_t2);');
+    });
+
+    it('should generate empty object and array destructuring @let declarations', () => {
+      const result = tcb(`
+        @let {} = getObj();
+        @let [] = getArr();
+      `);
+
+      expect(result).toContain('const {} = ((this).getObj());');
+      expect(result).toContain('const [] = ((this).getArr());');
+    });
+
+    it('should resolve destructured @let bindings in child views and event listeners', () => {
+      const result = tcb(`
+        @let {a, b} = data;
+        @if (cond) {
+          {{a}}
+        }
+        <button (click)="b++"></button>
+      `);
+
+      expect(result).toContain('const { a: _t1, b: _t2 } = (((this).data));');
+      expect(result).toContain('if (((this).cond)) { "" + (_t1); }');
+      expect(result).toContain('(_t2++)');
+    });
+
+    it('should emit span info comments for destructured @let patterns, keys, and bindings', () => {
+      const result = tcb(`@let {a, b: [c, d]} = data;`, undefined, undefined, {emitSpans: true});
+
+      expect(result).toContain(
+        'const { a /*6,7*/: _t1 /*6,7*/, b /*9,10*/: [_t2 /*13,14*/, _t3 /*16,17*/] /*12,18*/ } /*5,19*/ = (((this).data /*22,26*/) /*22,26*/) /*0,27*/;',
+      );
+    });
+
+    it('should handle self-references and duplicate names in destructured @let declarations', () => {
+      const selfRef = tcb(`@let {a, b} = {a: 1, b: a};`);
+      expect(selfRef).toContain('const { a: _t1, b: _t2 } = (({ "a": 1, "b": null! as any }));');
+
+      const duplicate = tcb(`
+        @let {a, b: a} = data;
+        {{a}}
+      `);
+      expect(duplicate).toContain('const { a: _t1, b: _t2 } = (((this).data));');
+      expect(duplicate).toContain('"" + (_t1);');
+    });
   });
 
   describe('arrow functions', () => {

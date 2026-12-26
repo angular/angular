@@ -9,12 +9,11 @@
 import {
   MatchSource,
   TmplAstElement,
-  TmplAstLetDeclaration,
+  TmplAstLetIdentifierBinding,
   TmplAstReference,
   TmplAstTemplate,
   TmplAstVariable,
 } from '@angular/compiler';
-import ts from 'typescript';
 
 import {AbsoluteFsPath} from '../../file_system';
 
@@ -207,8 +206,8 @@ export interface VariableSymbol {
 export interface LetDeclarationSymbol {
   kind: SymbolKind.LetDeclaration;
 
-  /** The node in the `TemplateAst` where the `@let` is declared.  */
-  declaration: TmplAstLetDeclaration;
+  /** The node in the `TemplateAst` where the `@let` binding is declared. */
+  declaration: TmplAstLetIdentifierBinding;
 
   /**
    * The location in the shim file for the identifier of the `@let` declaration.

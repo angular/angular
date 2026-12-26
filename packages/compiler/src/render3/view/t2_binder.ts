@@ -39,6 +39,7 @@ import {
   IfBlockBranch,
   InteractionDeferredTrigger,
   LetDeclaration,
+  getLetDeclarationBindings,
   Node,
   Reference,
   SwitchBlock,
@@ -475,7 +476,9 @@ class Scope implements Visitor {
   }
 
   visitLetDeclaration(decl: LetDeclaration) {
-    this.maybeDeclare(decl);
+    for (const binding of getLetDeclarationBindings(decl)) {
+      this.maybeDeclare(binding);
+    }
   }
 
   // Unused visitors.
@@ -1164,7 +1167,9 @@ class TemplateBinder extends CombinedRecursiveAstVisitor {
     super.visitLetDeclaration(decl);
 
     if (this.rootNode !== null) {
-      this.symbols.set(decl, this.rootNode);
+      for (const binding of getLetDeclarationBindings(decl)) {
+        this.symbols.set(binding, this.rootNode);
+      }
     }
   }
 

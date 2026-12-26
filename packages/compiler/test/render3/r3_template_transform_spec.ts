@@ -218,7 +218,9 @@ class R3AstHumanizer implements t.Visitor<void> {
   }
 
   visitLetDeclaration(decl: t.LetDeclaration) {
-    this.result.push(['LetDeclaration', decl.name, unparse(decl.value)]);
+    const name =
+      decl.name instanceof t.LetIdentifierBinding ? decl.name.name : decl.nameSpan.toString();
+    this.result.push(['LetDeclaration', name, unparse(decl.value)]);
   }
 
   private visitAll(nodes: t.Node[][]) {
@@ -2854,6 +2856,118 @@ describe('R3 template transform', () => {
         ['TextAttribute', 'ngNonBindable', ''],
         ['Text', '@let foo = 123;'],
       ]);
+    });
+
+    it('should parse object destructuring in @let', () => {
+      const res = parse(`@let {a, b: renamed, 'str-key': c, 0: d} = obj;`);
+      expect(res.errors).toEqual([]);
+      const decl = res.nodes[0] as t.LetDeclaration;
+      expect(decl).toBeInstanceOf(t.LetDeclaration);
+      expect(decl.name).toBeInstanceOf(t.LetObjectBindingPattern);
+      const pattern = decl.name as t.LetObjectBindingPattern;
+      expect(pattern.properties.length).toBe(4);
+
+      expect(pattern.properties[0].propertyName).toBe('a');
+      expect(pattern.properties[0].isShorthand).toBe(true);
+      expect(pattern.properties[0].quoted).toBe(false);
+      expect((pattern.properties[0].binding as t.LetIdentifierBinding).name).toBe('a');
+      expect((pattern.properties[0].binding as t.LetIdentifierBinding).nameSpan.toString()).toBe(
+        'a',
+      );
+      expect((pattern.properties[0].binding as t.LetIdentifierBinding).declaration).toBe(decl);
+
+      expect(pattern.properties[1].propertyName).toBe('b');
+      expect(pattern.properties[1].propertyNameSpan.toString()).toBe('b');
+      expect(pattern.properties[1].isShorthand).toBe(false);
+      expect((pattern.properties[1].binding as t.LetIdentifierBinding).name).toBe('renamed');
+      expect((pattern.properties[1].binding as t.LetIdentifierBinding).nameSpan.toString()).toBe(
+        'renamed',
+      );
+
+      expect(pattern.properties[2].propertyName).toBe('str-key');
+      expect(pattern.properties[2].quoted).toBe(true);
+      expect((pattern.properties[2].binding as t.LetIdentifierBinding).name).toBe('c');
+
+      expect(pattern.properties[3].propertyName).toBe('0');
+      expect(pattern.properties[3].quoted).toBe(false);
+      expect((pattern.properties[3].binding as t.LetIdentifierBinding).name).toBe('d');
+    });
+
+    it('should parse array destructuring with elisions and nesting in @let', () => {
+      const res = parse(`@let [a, , {b: [c, d]}, ] = arr;`);
+      expect(res.errors).toEqual([]);
+      const decl = res.nodes[0] as t.LetDeclaration;
+      const pattern = decl.name as t.LetArrayBindingPattern;
+      expect(pattern).toBeInstanceOf(t.LetArrayBindingPattern);
+      expect(pattern.elements.length).toBe(3);
+      expect((pattern.elements[0] as t.LetIdentifierBinding).name).toBe('a');
+      expect(pattern.elements[1]).toBeNull();
+      const nestedObj = pattern.elements[2] as t.LetObjectBindingPattern;
+      expect(nestedObj).toBeInstanceOf(t.LetObjectBindingPattern);
+      const nestedArr = nestedObj.properties[0].binding as t.LetArrayBindingPattern;
+      expect(nestedArr).toBeInstanceOf(t.LetArrayBindingPattern);
+      expect(nestedArr.elements.map((e) => (e as t.LetIdentifierBinding).name)).toEqual(['c', 'd']);
+      expect(t.getLetDeclarationBindings(decl).map((b) => b.name)).toEqual(['a', 'c', 'd']);
+    });
+
+    it('should parse empty object and array destructuring patterns', () => {
+      const objRes = parse(`@let {} = obj;`);
+      expect(objRes.errors).toEqual([]);
+      expect(
+        ((objRes.nodes[0] as t.LetDeclaration).name as t.LetObjectBindingPattern).properties,
+      ).toEqual([]);
+
+      const arrRes = parse(`@let [] = arr;`);
+      expect(arrRes.errors).toEqual([]);
+      expect(
+        ((arrRes.nodes[0] as t.LetDeclaration).name as t.LetArrayBindingPattern).elements,
+      ).toEqual([]);
+    });
+
+    it('should report errors for unsupported default values in @let destructuring', () => {
+      expect(() => parse('@let {a = 1} = obj;')).toThrowError(
+        /Default values are not supported in @let destructuring/,
+      );
+      expect(() => parse('@let [a = 1] = arr;')).toThrowError(
+        /Default values are not supported in @let destructuring/,
+      );
+      expect(() => parse('@let {a: b = 1} = obj;')).toThrowError(
+        /Default values are not supported in @let destructuring/,
+      );
+    });
+
+    it('should report errors for unsupported rest elements in @let destructuring', () => {
+      expect(() => parse('@let {a, ...rest} = obj;')).toThrowError(
+        /Rest elements are not supported in @let destructuring/,
+      );
+      expect(() => parse('@let [a, ...rest] = arr;')).toThrowError(
+        /Rest elements are not supported in @let destructuring/,
+      );
+    });
+
+    it('should report errors for computed property names in @let destructuring', () => {
+      expect(() => parse('@let {[key]: a} = obj;')).toThrowError(
+        /Computed property names are not supported in @let destructuring/,
+      );
+    });
+
+    it('should report errors for invalid property keys without colon in @let destructuring', () => {
+      expect(() => parse(`@let {'a'} = obj;`)).toThrowError(
+        /Expected ':' after property name in @let destructuring/,
+      );
+      expect(() => parse(`@let {0} = obj;`)).toThrowError(
+        /Expected ':' after property name in @let destructuring/,
+      );
+    });
+
+    it('should recover without hanging on invalid tokens in @let destructuring', () => {
+      expect(() => parse(`@let [a, (b)] = arr;`)).toThrowError(
+        /Expected an identifier, object pattern, or array pattern/,
+      );
+      expect(() => parse(`@let {a: )} = obj;`)).toThrowError(
+        /Expected an identifier, object pattern, or array pattern/,
+      );
+      expect(() => parse(`@let [a}] = arr;`)).toThrowError(/Incomplete @let declaration/);
     });
   });
 

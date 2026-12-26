@@ -9,6 +9,8 @@ import {
   AST,
   TmplAstBoundAttribute,
   TmplAstLetDeclaration,
+  TmplAstLetIdentifierBinding,
+  TmplAstLetObjectBindingProperty,
   TmplAstNode,
   TmplAstTextAttribute,
   TmplAstVariable,
@@ -57,7 +59,7 @@ export interface TemplateLocationDetails {
   /**
    * A target node in a template.
    */
-  templateTarget: TmplAstNode | AST;
+  templateTarget: TmplAstNode | AST | TmplAstLetIdentifierBinding | TmplAstLetObjectBindingProperty;
 
   /**
    * TypeScript locations which the template node maps to. A given template node might map to
@@ -196,7 +198,8 @@ export function getTargetDetailsAtTemplatePosition(
         // somewhere in the template. Otherwise only pick up when it's within the name.
         if (
           !(templateTarget instanceof TmplAstLetDeclaration) ||
-          isWithin(position, templateTarget.nameSpan)
+          (templateTarget.name instanceof TmplAstLetIdentifierBinding &&
+            isWithin(position, templateTarget.nameSpan))
         ) {
           details.push({
             typescriptLocations: [toFilePosition(symbol.localVarLocation)],

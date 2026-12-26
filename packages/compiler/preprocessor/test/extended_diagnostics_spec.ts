@@ -669,6 +669,36 @@ describe('extended template diagnostics', () => {
     ]);
   });
 
+  it('NG8109: interpolatedSignalNotInvoked for destructured @let signal aliases', async () => {
+    const diags = await getDiagnostics({
+      '/app.ts': `
+        import {Component, signal} from '@angular/core';
+
+        @Component({
+          selector: 'app-root',
+          template: \`
+            @let {count} = this;
+            {{ count }}
+            @let {leaf: nestedLeaf} = nested;
+            {{ nestedLeaf }}
+            @let {nested: {leaf}} = this;
+            {{ leaf }}
+          \`,
+        })
+        export class App {
+          count = signal(0);
+          nested = {leaf: signal('hi')};
+        }
+      `,
+    });
+    const ng8109 = diags.filter((d) => d.code === 8109);
+    expect(ng8109.map((d) => d.messageText)).toEqual([
+      jasmine.stringMatching(/count is a function and should be invoked: count\(\)\}/),
+      jasmine.stringMatching(/nestedLeaf is a function and should be invoked: nestedLeaf\(\)\}/),
+      jasmine.stringMatching(/leaf is a function and should be invoked: leaf\(\)\}/),
+    ]);
+  });
+
   it('NG8109: respects base class inheritance, override shadowing, and template variable shadowing', async () => {
     const diags = await getDiagnostics({
       '/dts_base.d.ts': `

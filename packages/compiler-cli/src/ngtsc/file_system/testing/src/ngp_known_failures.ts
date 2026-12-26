@@ -53,6 +53,7 @@ const NGP_REQUIRES_TYPE_CHECKER: ReadonlySet<string> = new Set([
   // requires a TypeChecker (`isSignalReference`) to distinguish non-signal variables from
   // `WritableSignal` variables (since `[(dir)]="signalVar"` is valid).
   'ngtsc type checking @let declarations should not be able to write to let declaration in a two-way binding',
+  'ngtsc type checking @let declarations should not be able to write to a destructured non-signal @let in a two-way binding',
   'ngtsc type checking for loop blocks should not be able to write to loop template variables in a two-way binding',
 ]);
 

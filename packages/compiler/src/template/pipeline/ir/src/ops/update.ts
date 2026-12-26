@@ -31,6 +31,7 @@ import {
 } from '../traits';
 import type {DomPropertyOp} from './host';
 import {ListEndOp, NEW_OP, StatementOp, VariableOp} from './shared';
+import type {IdentifierVariable} from '../variable';
 
 /**
  * An operation usable on the update side of the IR.
@@ -57,6 +58,7 @@ export type UpdateOp =
   | DeferWhenOp
   | AnimationBindingOp
   | StoreLetOp
+  | DestructureVariableOp
   | ControlOp
   | BoundaryOp;
 
@@ -1115,6 +1117,91 @@ export function createStoreLetOp(
     sourceSpan,
     ...TRAIT_DEPENDS_ON_SLOT_CONTEXT,
     ...TRAIT_CONSUMES_VARS,
+    ...NEW_OP,
+  };
+}
+
+/**
+ * Leaf binding inside a destructured `@let` IR pattern.
+ */
+export interface LetDestructuringLeaf {
+  /** `XrefId` of the `DeclareLetOp` slot in `create` for this binding. */
+  target: XrefId;
+
+  /** `XrefId` of the local variable declared by the destructuring statement. */
+  varXref: XrefId;
+
+  /** Semantic variable representing this local binding. */
+  variable: IdentifierVariable;
+}
+
+/**
+ * Destructuring pattern tree used by `DestructureVariableOp`.
+ */
+export type LetDestructuringPattern =
+  | {kind: 'identifier'; leaf: LetDestructuringLeaf}
+  | {
+      kind: 'object';
+      properties: {propertyName: string; quoted: boolean; binding: LetDestructuringPattern}[];
+    }
+  | {kind: 'array'; elements: (LetDestructuringPattern | null)[]};
+
+/**
+ * Collects all leaf bindings in left-to-right order from a `LetDestructuringPattern`.
+ */
+export function getDestructuringLeaves(pattern: LetDestructuringPattern): LetDestructuringLeaf[] {
+  const leaves: LetDestructuringLeaf[] = [];
+  const visit = (node: LetDestructuringPattern): void => {
+    if (node.kind === 'identifier') {
+      leaves.push(node.leaf);
+    } else if (node.kind === 'object') {
+      for (const prop of node.properties) {
+        visit(prop.binding);
+      }
+    } else {
+      for (const el of node.elements) {
+        if (el !== null) {
+          visit(el);
+        }
+      }
+    }
+  };
+  visit(pattern);
+  return leaves;
+}
+
+/**
+ * Op declaring local variables via a JavaScript destructuring declaration.
+ */
+export interface DestructureVariableOp extends Op<UpdateOp> {
+  kind: OpKind.DestructureVariable;
+  sourceSpan: ParseSourceSpan;
+
+  /** `XrefId` of the `DeclareLetOp` used as the pipe insertion anchor in `create`. */
+  target: XrefId;
+
+  /** Destructuring pattern declaring local variables. */
+  pattern: LetDestructuringPattern;
+
+  /** Right-hand side expression evaluated once and destructured. */
+  initializer: o.Expression;
+}
+
+/**
+ * Creates a `DestructureVariableOp`.
+ */
+export function createDestructureVariableOp(
+  target: XrefId,
+  pattern: LetDestructuringPattern,
+  initializer: o.Expression,
+  sourceSpan: ParseSourceSpan,
+): DestructureVariableOp {
+  return {
+    kind: OpKind.DestructureVariable,
+    target,
+    pattern,
+    initializer,
+    sourceSpan,
     ...NEW_OP,
   };
 }

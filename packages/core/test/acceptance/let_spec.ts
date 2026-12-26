@@ -453,4 +453,529 @@ describe('@let declarations', () => {
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('0|  2|  6|');
   });
+
+  describe('destructuring', () => {
+    it('should support object destructuring with shorthand, renaming, and quoted keys', async () => {
+      @Component({
+        template: `
+          @let {a, b: renamed, 'str-key': strVal, 0: zeroVal} = data();
+          {{ a }}-{{ renamed }}-{{ strVal }}-{{ zeroVal }}
+        `,
+      })
+      class TestComponent {
+        data = signal({'a': 1, 'b': 'two', 'str-key': true, 0: 'zero'});
+      }
+
+      const fixture = TestBed.createComponent(TestComponent);
+      await fixture.whenStable();
+      expect(fixture.nativeElement.textContent.trim()).toBe('1-two-true-zero');
+
+      fixture.componentInstance.data.set({'a': 10, 'b': 'twenty', 'str-key': false, 0: 'nil'});
+      await fixture.whenStable();
+      expect(fixture.nativeElement.textContent.trim()).toBe('10-twenty-false-nil');
+    });
+
+    it('should support array destructuring with elisions and iterables', async () => {
+      @Component({
+        template: `
+          @let [first, , third] = items();
+          @let [s1, s2] = setItems();
+          {{ first }}-{{ third }}|{{ s1 }}-{{ s2 }}
+        `,
+      })
+      class TestComponent {
+        items = signal(['a', 'b', 'c']);
+        setItems = signal(new Set([10, 20, 30]));
+      }
+
+      const fixture = TestBed.createComponent(TestComponent);
+      await fixture.whenStable();
+      expect(fixture.nativeElement.textContent.trim()).toBe('a-c|10-20');
+
+      fixture.componentInstance.items.set(['x', 'y', 'z']);
+      fixture.componentInstance.setItems.set(new Set([100, 200]));
+      await fixture.whenStable();
+      expect(fixture.nativeElement.textContent.trim()).toBe('x-z|100-200');
+    });
+
+    it('should support nested object and array destructuring', async () => {
+      @Component({
+        template: `
+          @let {user: {name, scores: [firstScore, , {label: thirdLabel}]}} = state();
+          {{ name }}: {{ firstScore }} ({{ thirdLabel }})
+        `,
+      })
+      class TestComponent {
+        state = signal({
+          user: {
+            name: 'Ada',
+            scores: [100, 90, {label: 'gold'}] as [number, number, {label: string}],
+          },
+        });
+      }
+
+      const fixture = TestBed.createComponent(TestComponent);
+      await fixture.whenStable();
+      expect(fixture.nativeElement.textContent.trim()).toBe('Ada: 100 (gold)');
+    });
+
+    it('should evaluate the right-hand side expression only once per change detection', async () => {
+      let calls = 0;
+
+      @Component({
+        template: `
+          @let {a, b} = compute();
+          {{ a }}-{{ b }}
+        `,
+      })
+      class TestComponent {
+        count = signal(1);
+
+        compute() {
+          calls++;
+          return {a: this.count(), b: this.count() * 10};
+        }
+      }
+
+      const fixture = TestBed.createComponent(TestComponent);
+      await fixture.whenStable();
+      expect(fixture.nativeElement.textContent.trim()).toBe('1-10');
+      const initialCalls = calls;
+
+      fixture.componentInstance.count.set(2);
+      await fixture.whenStable();
+      expect(fixture.nativeElement.textContent.trim()).toBe('2-20');
+      expect(calls).toBe(initialCalls + 1);
+    });
+
+    it('should work across child views and event listeners', async () => {
+      const clicked: string[] = [];
+
+      @Component({
+        template: `
+          @let {a, b} = data();
+          <p>{{ a }}</p>
+          @if (show()) {
+            <span>{{ b }}</span>
+            <button (click)="onClick(a, b)"></button>
+          }
+        `,
+      })
+      class TestComponent {
+        show = signal(true);
+        data = signal({a: 'hello', b: 'world'});
+
+        onClick(a: string, b: string) {
+          clicked.push(`${a}:${b}`);
+        }
+      }
+
+      const fixture = TestBed.createComponent(TestComponent);
+      await fixture.whenStable();
+      expect(fixture.nativeElement.querySelector('p').textContent).toBe('hello');
+      expect(fixture.nativeElement.querySelector('span').textContent).toBe('world');
+
+      fixture.nativeElement.querySelector('button').click();
+      expect(clicked).toEqual(['hello:world']);
+
+      fixture.componentInstance.data.set({a: 'foo', b: 'bar'});
+      await fixture.whenStable();
+      expect(fixture.nativeElement.querySelector('span').textContent).toBe('bar');
+
+      fixture.nativeElement.querySelector('button').click();
+      expect(clicked).toEqual(['hello:world', 'foo:bar']);
+    });
+
+    it('should work with pipes in the destructured initializer', async () => {
+      @Pipe({name: 'splitPair'})
+      class SplitPairPipe implements PipeTransform {
+        transform(value: string): [string, string] {
+          const [left, right] = value.split(':');
+          return [left, right];
+        }
+      }
+
+      @Component({
+        imports: [SplitPairPipe],
+        template: `
+          @let [left, right] = input() | splitPair;
+          <span>{{ left }}</span>
+          @if (true) {
+            <em>{{ right }}</em>
+          }
+        `,
+      })
+      class TestComponent {
+        input = signal('alpha:beta');
+      }
+
+      const fixture = TestBed.createComponent(TestComponent);
+      await fixture.whenStable();
+      expect(fixture.nativeElement.querySelector('span').textContent).toBe('alpha');
+      expect(fixture.nativeElement.querySelector('em').textContent).toBe('beta');
+
+      fixture.componentInstance.input.set('gamma:delta');
+      await fixture.whenStable();
+      expect(fixture.nativeElement.querySelector('span').textContent).toBe('gamma');
+      expect(fixture.nativeElement.querySelector('em').textContent).toBe('delta');
+    });
+
+    it('should support empty object and array destructuring patterns', async () => {
+      let sideEffects = 0;
+
+      @Component({
+        template: `
+          @let {} = trackObj();
+          @let [] = trackArr();
+          ok
+        `,
+      })
+      class TestComponent {
+        trackObj() {
+          sideEffects++;
+          return {};
+        }
+        trackArr() {
+          sideEffects++;
+          return [];
+        }
+      }
+
+      const fixture = TestBed.createComponent(TestComponent);
+      await fixture.whenStable();
+      expect(fixture.nativeElement.textContent.trim()).toBe('ok');
+      expect(sideEffects).toBeGreaterThanOrEqual(2);
+    });
+
+    it('should preserve trailing array elisions and advance iterators accordingly', async () => {
+      let yieldedCount = 0;
+
+      @Component({
+        template: `
+          @let [first, , {nested: [second, , ]}] = items();
+          {{ first }}-{{ second }}
+        `,
+      })
+      class TestComponent {
+        items = signal<[string, string, {nested: Iterable<number>}]>([
+          'a',
+          'b',
+          {
+            nested: {
+              [Symbol.iterator]() {
+                const values = [10, 20, 30];
+                let i = 0;
+                return {
+                  next() {
+                    yieldedCount++;
+                    return i < values.length
+                      ? {value: values[i++], done: false}
+                      : {value: undefined, done: true};
+                  },
+                };
+              },
+            },
+          },
+        ]);
+      }
+
+      const fixture = TestBed.createComponent(TestComponent);
+      await fixture.whenStable();
+      expect(fixture.nativeElement.textContent.trim()).toBe('a-10');
+      // `[second, , ]` has 2 slots (index 0 and elided index 1), so iterator.next() must be called
+      // twice per evaluation (never 1).
+      expect(yieldedCount % 2).toBe(0);
+      expect(yieldedCount).toBeGreaterThanOrEqual(2);
+    });
+
+    it('should handle mixed local-only, child-view, and same-view listener bindings', async () => {
+      const clicked: number[] = [];
+
+      @Component({
+        template: `
+          @let {localOnly, inChild, inListener} = data();
+          <p>{{ localOnly }}</p>
+          @if (true) {
+            <span>{{ inChild }}</span>
+          }
+          <button (click)="onClick(inListener)"></button>
+        `,
+      })
+      class TestComponent {
+        data = signal({localOnly: 1, inChild: 2, inListener: 3});
+
+        onClick(value: number) {
+          clicked.push(value);
+        }
+      }
+
+      const fixture = TestBed.createComponent(TestComponent);
+      await fixture.whenStable();
+      expect(fixture.nativeElement.querySelector('p').textContent).toBe('1');
+      expect(fixture.nativeElement.querySelector('span').textContent).toBe('2');
+
+      fixture.nativeElement.querySelector('button').click();
+      expect(clicked).toEqual([3]);
+
+      fixture.componentInstance.data.set({localOnly: 10, inChild: 20, inListener: 30});
+      await fixture.whenStable();
+      expect(fixture.nativeElement.querySelector('p').textContent).toBe('10');
+      expect(fixture.nativeElement.querySelector('span').textContent).toBe('20');
+
+      fixture.nativeElement.querySelector('button').click();
+      expect(clicked).toEqual([3, 30]);
+    });
+
+    it('should access destructured @let across nested views and when declared after a child view', async () => {
+      const clicked: string[] = [];
+
+      @Component({
+        template: `
+          @if (true) {
+            @if (true) {
+              @let [innerA, innerB] = [outerA + 1, outerB + '!'];
+              <span>{{ innerA }}:{{ innerB }}</span>
+              <button (click)="log(outerA, innerB)"></button>
+            }
+          }
+          @let {outerA, outerB} = source();
+        `,
+      })
+      class TestComponent {
+        source = signal({outerA: 5, outerB: 'hi'});
+
+        log(a: number, b: string) {
+          clicked.push(`${a}-${b}`);
+        }
+      }
+
+      const fixture = TestBed.createComponent(TestComponent);
+      await fixture.whenStable();
+      expect(fixture.nativeElement.querySelector('span').textContent).toBe('6:hi!');
+
+      fixture.nativeElement.querySelector('button').click();
+      expect(clicked).toEqual(['5-hi!']);
+
+      fixture.componentInstance.source.set({outerA: 10, outerB: 'ok'});
+      await fixture.whenStable();
+      expect(fixture.nativeElement.querySelector('span').textContent).toBe('11:ok!');
+
+      fixture.nativeElement.querySelector('button').click();
+      expect(clicked).toEqual(['5-hi!', '10-ok!']);
+    });
+
+    it('should support pipes injecting ChangeDetectorRef in local-only and empty destructured @let', async () => {
+      let emptyPipeRuns = 0;
+
+      @Pipe({name: 'toPair'})
+      class ToPairPipe implements PipeTransform {
+        changeDetectorRef = inject(ChangeDetectorRef);
+
+        transform(value: number): [number, number] {
+          return [value, value * 2];
+        }
+      }
+
+      @Pipe({name: 'trackEmpty'})
+      class TrackEmptyPipe implements PipeTransform {
+        changeDetectorRef = inject(ChangeDetectorRef);
+
+        transform(value: number): Record<string, never> {
+          emptyPipeRuns++;
+          return {};
+        }
+      }
+
+      @Component({
+        imports: [ToPairPipe, TrackEmptyPipe],
+        template: `
+          @let [a, b] = value() | toPair;
+          @let {} = value() | trackEmpty;
+          {{ a }}-{{ b }}
+        `,
+      })
+      class TestComponent {
+        value = signal(3);
+      }
+
+      const fixture = TestBed.createComponent(TestComponent);
+      await fixture.whenStable();
+      expect(fixture.nativeElement.textContent.trim()).toBe('3-6');
+      expect(emptyPipeRuns).toBeGreaterThanOrEqual(1);
+
+      fixture.componentInstance.value.set(7);
+      await fixture.whenStable();
+      expect(fixture.nativeElement.textContent.trim()).toBe('7-14');
+    });
+
+    it('should support chained destructured @let declarations depending on each other', async () => {
+      @Component({
+        template: `
+          @let {x, y} = coords();
+          @let [sum, diff] = [x + y, x - y];
+          {{ sum }}/{{ diff }}
+        `,
+      })
+      class TestComponent {
+        coords = signal({x: 10, y: 4});
+      }
+
+      const fixture = TestBed.createComponent(TestComponent);
+      await fixture.whenStable();
+      expect(fixture.nativeElement.textContent.trim()).toBe('14/6');
+
+      fixture.componentInstance.coords.set({x: 20, y: 5});
+      await fixture.whenStable();
+      expect(fixture.nativeElement.textContent.trim()).toBe('25/15');
+    });
+
+    it('should give destructured @let precedence over component properties and parent @let', async () => {
+      @Component({
+        template: `
+          @let {value} = parentObj();
+          <p>{{ value }}</p>
+          @if (true) {
+            @let {value} = childObj();
+            <span>{{ value }}</span>
+          }
+        `,
+      })
+      class TestComponent {
+        value = 'component';
+        parentObj = signal({value: 'parent'});
+        childObj = signal({value: 'child'});
+      }
+
+      const fixture = TestBed.createComponent(TestComponent);
+      await fixture.whenStable();
+      expect(fixture.nativeElement.querySelector('p').textContent).toBe('parent');
+      expect(fixture.nativeElement.querySelector('span').textContent).toBe('child');
+    });
+
+    it('should work with @for loop variables and local template references', async () => {
+      @Component({
+        template: `
+          <input #box value="hello" />
+          @let {value: inputVal, tagName} = box;
+          <p>{{ inputVal }}:{{ tagName }}</p>
+          @for (entry of entries(); track $index) {
+            @let [k, v] = entry;
+            <span>{{ $index }}-{{ k }}={{ v }}|</span>
+          }
+        `,
+      })
+      class TestComponent {
+        entries = signal<[string, number][]>([
+          ['a', 1],
+          ['b', 2],
+        ]);
+      }
+
+      const fixture = TestBed.createComponent(TestComponent);
+      await fixture.whenStable();
+      expect(fixture.nativeElement.querySelector('p').textContent).toBe('hello:INPUT');
+      expect(fixture.nativeElement.textContent).toContain('0-a=1|');
+      expect(fixture.nativeElement.textContent).toContain('1-b=2|');
+    });
+
+    it('should throw if a destructured @let binding is accessed before it is initialized', async () => {
+      const errors: string[] = [];
+
+      @Directive({selector: '[earlyEmit]'})
+      class EarlyEmitDirective {
+        @Output() early = new EventEmitter<void>();
+
+        ngOnInit() {
+          this.early.emit();
+        }
+      }
+
+      @Component({
+        imports: [EarlyEmitDirective],
+        template: `
+          <div earlyEmit (early)="callback(a)"></div>
+          @let {a} = {a: 1};
+        `,
+      })
+      class TestComponent {
+        callback(_value: number) {}
+      }
+
+      TestBed.configureTestingModule({
+        imports: [TestComponent],
+        providers: [
+          {
+            provide: ErrorHandler,
+            useValue: {
+              handleError: (error: Error) => errors.push(error.message),
+            },
+          },
+        ],
+      });
+
+      const fixture = TestBed.createComponent(TestComponent);
+      try {
+        await fixture.whenStable();
+      } catch {}
+      expect(errors.length).toBe(1);
+      expect(errors[0]).toContain(
+        'Attempting to access a @let declaration whose value is not available yet',
+      );
+    });
+
+    it('should evaluate getters for unused bindings in destructured @let declarations', async () => {
+      let unusedReads = 0;
+
+      @Component({
+        template: `
+          @let {used, unused} = target;
+          {{ used }}
+        `,
+      })
+      class TestComponent {
+        target = {
+          used: 'ok',
+          get unused() {
+            unusedReads++;
+            return 'side-effect';
+          },
+        };
+      }
+
+      const fixture = TestBed.createComponent(TestComponent);
+      await fixture.whenStable();
+      expect(fixture.nativeElement.textContent.trim()).toBe('ok');
+      expect(unusedReads).toBeGreaterThanOrEqual(1);
+    });
+
+    it('should not project destructured @let declarations into ng-content', async () => {
+      @Component({
+        selector: 'projection-host',
+        template: `
+          <span class="first"><ng-content select=".first" /></span>
+          <span class="rest"><ng-content /></span>
+        `,
+      })
+      class ProjectionHost {}
+
+      @Component({
+        imports: [ProjectionHost],
+        template: `
+          <projection-host>
+            @let {a, b} = data();
+            <div class="first">{{ a }}</div>
+            <div>{{ b }}</div>
+          </projection-host>
+        `,
+      })
+      class TestComponent {
+        data = signal({a: 'one', b: 'two'});
+      }
+
+      const fixture = TestBed.createComponent(TestComponent);
+      await fixture.whenStable();
+      expect(fixture.nativeElement.querySelector('.first').textContent.trim()).toBe('one');
+      expect(fixture.nativeElement.querySelector('.rest').textContent.trim()).toBe('two');
+    });
+  });
 });

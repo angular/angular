@@ -51,7 +51,7 @@ class _SerializerVisitor implements html.Visitor {
   }
 
   visitLetDeclaration(decl: html.LetDeclaration, context: any) {
-    return `@let ${decl.name} = ${decl.value};`;
+    return `@let ${serializeLetBindingPattern(decl.name)} = ${decl.value};`;
   }
 
   private _visitAll(nodes: html.Node[], separator = '', prefix = ''): string {
@@ -63,4 +63,24 @@ const serializerVisitor = new _SerializerVisitor();
 
 export function serializeNodes(nodes: html.Node[]): string[] {
   return nodes.map((node) => node.visit(serializerVisitor, null));
+}
+
+function serializeLetBindingPattern(pattern: html.LetBindingPattern): string {
+  if (pattern instanceof html.LetIdentifierBinding) {
+    return pattern.name;
+  }
+  if (pattern instanceof html.LetObjectBindingPattern) {
+    return `{${pattern.properties
+      .map((prop) => {
+        if (prop.isShorthand) {
+          return prop.propertyName;
+        }
+        const key = prop.quoted ? `'${prop.propertyName}'` : prop.propertyName;
+        return `${key}: ${serializeLetBindingPattern(prop.binding)}`;
+      })
+      .join(', ')}}`;
+  }
+  return `[${pattern.elements
+    .map((el) => (el === null ? '' : serializeLetBindingPattern(el)))
+    .join(', ')}]`;
 }

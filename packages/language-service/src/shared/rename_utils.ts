@@ -17,6 +17,8 @@ import {
   TmplAstBoundEvent,
   TmplAstElement,
   TmplAstLetDeclaration,
+  TmplAstLetIdentifierBinding,
+  TmplAstLetObjectBindingProperty,
   TmplAstNode,
   TmplAstReference,
   TmplAstTextAttribute,
@@ -34,7 +36,7 @@ export interface RenameTextAndSpan {
  * Finds the text and `TextSpan` for the node at a position in a template.
  */
 export function getRenameTextAndSpanAtPosition(
-  node: TmplAstNode | AST,
+  node: TmplAstNode | AST | TmplAstLetIdentifierBinding | TmplAstLetObjectBindingProperty,
   position: number,
 ): RenameTextAndSpan | null {
   if (
@@ -43,8 +45,16 @@ export function getRenameTextAndSpanAtPosition(
     node instanceof TmplAstBoundEvent
   ) {
     return node.keySpan === undefined ? null : {text: node.name, span: toTextSpan(node.keySpan)};
-  } else if (node instanceof TmplAstLetDeclaration && isWithin(position, node.nameSpan)) {
-    return {text: node.nameSpan.toString(), span: toTextSpan(node.nameSpan)};
+  } else if (
+    node instanceof TmplAstLetDeclaration &&
+    node.name instanceof TmplAstLetIdentifierBinding &&
+    isWithin(position, node.nameSpan)
+  ) {
+    return {text: node.name.name, span: toTextSpan(node.nameSpan)};
+  } else if (node instanceof TmplAstLetIdentifierBinding) {
+    return {text: node.name, span: toTextSpan(node.nameSpan)};
+  } else if (node instanceof TmplAstLetObjectBindingProperty) {
+    return node.quoted ? null : {text: node.propertyName, span: toTextSpan(node.propertyNameSpan)};
   } else if (node instanceof TmplAstVariable || node instanceof TmplAstReference) {
     if (isWithin(position, node.keySpan)) {
       return {text: node.keySpan.toString(), span: toTextSpan(node.keySpan)};

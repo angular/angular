@@ -267,7 +267,7 @@ export function nodeContextFromTarget(target: TargetContext): CompletionNodeCont
  */
 export function shouldIncludeAttributeCompletion(
   completion: {kind: AttributeCompletionKind; twoWayBindingSupported?: boolean},
-  node: TmplAstNode | AST,
+  node: unknown,
   nodeContext: CompletionNodeContext,
 ): boolean {
   switch (completion.kind) {

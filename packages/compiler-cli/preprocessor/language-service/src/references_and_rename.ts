@@ -23,6 +23,7 @@ import {
   collectMemberMethods,
   getRenameTextAndSpanAtPosition,
   getTargetDetailsAtTemplatePosition,
+  RenameLocation,
 } from './references_and_rename_utils.js';
 import {getTcbPath, offsetToPosition} from './tcb_ls_util.js';
 import {canonicalizePath} from './utils.js';
@@ -502,7 +503,7 @@ export class RenameBuilder {
     offset: number,
     position: {line: number; character: number},
     fileContent: string,
-  ): Promise<Location[] | null> {
+  ): Promise<RenameLocation[] | null> {
     await ensureAllTcbs(this.hybridCompiler, this.facade, filePath);
 
     const info = await getSetup(this.hybridCompiler, filePath, position);
@@ -517,7 +518,7 @@ export class RenameBuilder {
     info: SetupResult,
     offset: number,
     _fileContent: string,
-  ): Promise<Location[] | null> {
+  ): Promise<RenameLocation[] | null> {
     const details = await getTargetDetailsAtTemplatePosition(
       info,
       offset,
@@ -546,7 +547,7 @@ export class RenameBuilder {
     }
 
     // Direct from template
-    const allLocations: Location[] = [];
+    const allLocations: RenameLocation[] = [];
     const seenKeys = new Set<string>();
 
     for (const detail of details) {
@@ -580,6 +581,7 @@ export class RenameBuilder {
               ref,
               this.hybridCompiler,
               expectedRenameText,
+              /* forRename */ true,
             );
             if (!mapped) {
               // Failed mapping or text mismatch - bail completely to prevent corrupt edits!
@@ -609,7 +611,7 @@ export class RenameBuilder {
     offset: number,
     position: {line: number; character: number},
     fileContent: string,
-  ): Promise<Location[] | null> {
+  ): Promise<RenameLocation[] | null> {
     const sf = ts.createSourceFile(filePath, fileContent, ts.ScriptTarget.Latest, true);
     const node = findTightestNode(sf, offset);
 
@@ -642,7 +644,7 @@ export class RenameBuilder {
         return null;
       }
 
-      const allLocations: Location[] = [];
+      const allLocations: RenameLocation[] = [];
       const seenKeys = new Set<string>();
 
       for (const ref of refs) {
@@ -651,6 +653,7 @@ export class RenameBuilder {
             ref,
             this.hybridCompiler,
             expectedRenameText,
+            /* forRename */ true,
           );
           if (!mapped) {
             // Failed mapping or text mismatch - bail completely

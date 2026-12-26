@@ -27,6 +27,8 @@ import {
   TmplAstBoundEvent,
   TmplAstElement,
   TmplAstHostElement,
+  TmplAstLetIdentifierBinding,
+  TmplAstLetObjectBindingProperty,
   TmplAstNode,
   TmplAstReference,
   TmplAstTemplate,
@@ -1124,7 +1126,10 @@ export class TemplateTypeCheckerImpl implements TemplateTypeChecker {
   }
   getSymbolOfNode(node: TmplAstTemplate, component: ts.ClassDeclaration): TemplateSymbol | null;
   getSymbolOfNode(node: TmplAstElement, component: ts.ClassDeclaration): ElementSymbol | null;
-  getSymbolOfNode(node: AST | TmplAstNode, component: ts.ClassDeclaration): Symbol | null {
+  getSymbolOfNode(
+    node: AST | TmplAstNode | TmplAstLetIdentifierBinding | TmplAstLetObjectBindingProperty,
+    component: ts.ClassDeclaration,
+  ): Symbol | null {
     const builder = this.getOrCreateSymbolBuilder(component);
     if (builder === null) {
       return null;

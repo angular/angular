@@ -2269,6 +2269,43 @@ describe('completions', () => {
       const completions = templateFile.getCompletionsAtPosition();
       expectContain(completions, ts.ScriptElementKind.memberVariableElement, ['hasRing', 'size']);
     });
+
+    it('should complete destructured @let bindings', () => {
+      const {templateFile} = setup(
+        `
+        @let {first, second: renamed, nested: [third]} = {first: 1, second: 'two', nested: [true]};
+        {{}}
+      `,
+        '',
+      );
+      templateFile.moveCursorToText('{{¦}}');
+      const completions = templateFile.getCompletionsAtPosition();
+      expectContain(completions, DisplayInfoKind.LET, ['first', 'renamed', 'third']);
+    });
+
+    it('should not provide global completions inside a destructuring pattern', () => {
+      const {templateFile} = setup(
+        `
+        @let { a,  } = obj;
+        @let [  ] = arr;
+        @let { b } = ;
+      `,
+        `title!: string; obj!: {a: number; b: number}; arr!: number[];`,
+      );
+
+      templateFile.moveCursorToText('@let { a, ¦ } = obj;');
+      expect(templateFile.getCompletionsAtPosition()).toBeUndefined();
+
+      templateFile.moveCursorToText('@let [ ¦ ] = arr;');
+      expect(templateFile.getCompletionsAtPosition()).toBeUndefined();
+
+      templateFile.moveCursorToText('@let { a¦,  } = obj;');
+      expect(templateFile.getCompletionsAtPosition()).toBeUndefined();
+
+      templateFile.moveCursorToText('@let { b } = ¦;');
+      const rhsCompletions = templateFile.getCompletionsAtPosition();
+      expectContain(rhsCompletions, ts.ScriptElementKind.memberVariableElement, ['title', 'obj']);
+    });
   });
 
   describe('host bindings', () => {

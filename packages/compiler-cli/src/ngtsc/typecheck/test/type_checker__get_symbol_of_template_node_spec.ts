@@ -26,7 +26,10 @@ import {
   TmplAstElement,
   TmplAstForLoopBlock,
   TmplAstIfBlock,
+  TmplAstLetArrayBindingPattern,
   TmplAstLetDeclaration,
+  TmplAstLetIdentifierBinding,
+  TmplAstLetObjectBindingPattern,
   TmplAstNode,
   TmplAstReference,
   TmplAstTemplate,
@@ -2529,6 +2532,76 @@ runInEachFileSystem(() => {
           symbol.localVarLocation,
         )!;
         expect(localVarMapping.span.toString()).toEqual('message');
+      });
+
+      it('should get accurate types and ts symbols for destructured let bindings and properties', () => {
+        const destrFile = absoluteFrom('/destr.ts');
+        const testValues = setup([
+          {
+            fileName: destrFile,
+            templates: {
+              'DestrCmp': `
+                @let {name: renamed, 'foo-bar': fb, nested: {count}, age} = user;
+                @let [first] = items;
+                {{renamed}} {{fb}} {{count}} {{age}} {{first}}
+              `,
+            },
+            source: `
+              export interface User {
+                name: string;
+                'foo-bar': boolean;
+                nested: {count: number};
+                age: number;
+              }
+              export class DestrCmp {
+                user!: User;
+                items!: [string, number];
+              }
+            `,
+          },
+        ]);
+        const ttc = testValues.templateTypeChecker;
+        const checker = testValues.program.getTypeChecker();
+        const destrSf = getSourceFileOrError(testValues.program, destrFile);
+        const destrCmp = getClass(destrSf, 'DestrCmp');
+        const destrAst = ttc.getTemplate(destrCmp)!;
+
+        const objDecl = destrAst[0] as TmplAstLetDeclaration;
+        const objPattern = objDecl.name as TmplAstLetObjectBindingPattern;
+        const [nameProp, fbProp, nestedProp, ageProp] = objPattern.properties;
+
+        // Object property keys should resolve to their actual property type, not `any`.
+        const namePropSymbol = ttc.getSymbolOfNode(nameProp, destrCmp)!;
+        assertExpressionSymbol(namePropSymbol);
+        expect(checker.typeToString(ttc.getTypeOfSymbol(namePropSymbol)!)).toBe('string');
+
+        const fbPropSymbol = ttc.getSymbolOfNode(fbProp, destrCmp)!;
+        assertExpressionSymbol(fbPropSymbol);
+        expect(checker.typeToString(ttc.getTypeOfSymbol(fbPropSymbol)!)).toBe('boolean');
+
+        const nestedPropSymbol = ttc.getSymbolOfNode(nestedProp, destrCmp)!;
+        assertExpressionSymbol(nestedPropSymbol);
+        expect(checker.typeToString(ttc.getTypeOfSymbol(nestedPropSymbol)!)).toBe(
+          '{ count: number; }',
+        );
+
+        // Shorthand destructured binding should resolve ts.Symbol to the property (`age`),
+        // not the RHS container (`user`).
+        const ageBinding = ageProp.binding as TmplAstLetIdentifierBinding;
+        const ageSymbol = ttc.getSymbolOfNode(ageBinding, destrCmp)!;
+        assertLetDeclarationSymbol(ageSymbol);
+        expect(checker.typeToString(ttc.getTypeOfSymbol(ageSymbol)!)).toBe('number');
+        expect(ttc.getTsSymbolOfSymbol(ageSymbol)?.getName()).toBe('age');
+
+        // Array destructured binding should resolve ts.Symbol to its local binding,
+        // not the RHS container (`items`).
+        const arrDecl = destrAst[1] as TmplAstLetDeclaration;
+        const arrPattern = arrDecl.name as TmplAstLetArrayBindingPattern;
+        const firstBinding = arrPattern.elements[0] as TmplAstLetIdentifierBinding;
+        const firstSymbol = ttc.getSymbolOfNode(firstBinding, destrCmp)!;
+        assertLetDeclarationSymbol(firstSymbol);
+        expect(checker.typeToString(ttc.getTypeOfSymbol(firstSymbol)!)).toBe('string');
+        expect(ttc.getTsSymbolOfSymbol(firstSymbol)?.getName()).not.toBe('items');
       });
     });
 

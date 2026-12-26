@@ -28,7 +28,7 @@ import {
   ForLoopBlockEmpty,
   HostElement,
   IfBlockBranch,
-  LetDeclaration,
+  LetIdentifierBinding,
   Node,
   Reference,
   SwitchBlockCaseGroup,
@@ -59,7 +59,7 @@ export type ReferenceTarget<DirectiveT> =
 
 /** Entity that is local to the template and defined within the template. */
 export type TemplateEntity =
-  Reference | Variable | LetDeclaration | ArrowFunctionIdentifierParameter;
+  Reference | Variable | LetIdentifierBinding | ArrowFunctionIdentifierParameter;
 
 /** Nodes that can have directives applied to them. */
 export type DirectiveOwner = Element | Template | HostElement;

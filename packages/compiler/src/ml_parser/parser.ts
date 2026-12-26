@@ -31,6 +31,7 @@ import {
   InterpolatedAttributeToken,
   InterpolatedTextToken,
   LetEndToken,
+  LetIdentifierToken,
   LetStartToken,
   LetValueToken,
   TagCloseToken,
@@ -39,6 +40,24 @@ import {
   Token,
   TokenType,
 } from './tokens';
+
+const VALID_LET_IDENTIFIER = /^[a-zA-Z_$][a-zA-Z0-9_$]*$/;
+const VALID_LET_NUMBER = /^(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/;
+const INVALID_LET_BINDING_NAMES = new Set([
+  'var',
+  'let',
+  'null',
+  'undefined',
+  'true',
+  'false',
+  'if',
+  'else',
+  'this',
+  'typeof',
+  'void',
+  'in',
+  'instanceof',
+]);
 
 /** Nodes that can contain other nodes. */
 type NodeContainer = html.Element | html.Block;
@@ -698,16 +717,34 @@ class _TreeBuilder {
   }
 
   private _consumeLet(startToken: LetStartToken) {
-    const name = startToken.parts[0];
+    let name: html.LetBindingPattern;
+    let nameSpan: ParseSourceSpan;
+    let displayName: string;
+
+    if (startToken.parts.length > 0) {
+      displayName = startToken.parts[0]!;
+      // The start token usually captures the `@let`. Construct a name span by
+      // offsetting the start by the length of any text before the name.
+      const startOffset = startToken.sourceSpan.toString().lastIndexOf(displayName);
+      const nameStart = startToken.sourceSpan.start.moveBy(startOffset);
+      nameSpan = new ParseSourceSpan(nameStart, startToken.sourceSpan.end);
+      name = new html.LetIdentifierBinding(displayName, nameSpan, false);
+    } else {
+      const pattern = this._consumeLetBindingPattern();
+      name = pattern ?? new html.LetIdentifierBinding('', startToken.sourceSpan, false);
+      nameSpan = name.sourceSpan;
+      displayName = nameSpan.toString();
+    }
+
     let valueToken: LetValueToken;
     let endToken: LetEndToken;
 
     if (this._peek.type !== TokenType.LET_VALUE) {
       this.errors.push(
         TreeError.create(
-          startToken.parts[0],
+          displayName,
           startToken.sourceSpan,
-          `Invalid @let declaration "${name}". Declaration must have a value.`,
+          `Invalid @let declaration "${displayName}". Declaration must have a value.`,
         ),
       );
       return;
@@ -719,9 +756,9 @@ class _TreeBuilder {
     if ((this._peek as Token).type !== TokenType.LET_END) {
       this.errors.push(
         TreeError.create(
-          startToken.parts[0],
+          displayName,
           startToken.sourceSpan,
-          `Unterminated @let declaration "${name}". Declaration must be terminated with a semicolon.`,
+          `Unterminated @let declaration "${displayName}". Declaration must be terminated with a semicolon.`,
         ),
       );
       return;
@@ -735,12 +772,6 @@ class _TreeBuilder {
       end,
       startToken.sourceSpan.fullStart,
     );
-
-    // The start token usually captures the `@let`. Construct a name span by
-    // offsetting the start by the length of any text before the name.
-    const startOffset = startToken.sourceSpan.toString().lastIndexOf(name);
-    const nameStart = startToken.sourceSpan.start.moveBy(startOffset);
-    const nameSpan = new ParseSourceSpan(nameStart, startToken.sourceSpan.end);
     const node = new html.LetDeclaration(
       name,
       valueToken.parts[0],
@@ -752,7 +783,270 @@ class _TreeBuilder {
     this._addToParent(node);
   }
 
+  private _consumeLetBindingPattern(
+    closeType?: TokenType.LET_OBJECT_END | TokenType.LET_ARRAY_END,
+  ): html.LetBindingPattern | null {
+    const token = this._peek;
+    if (token.type === TokenType.LET_OBJECT_START) {
+      return this._consumeLetObjectPattern();
+    }
+    if (token.type === TokenType.LET_ARRAY_START) {
+      return this._consumeLetArrayPattern();
+    }
+    if (token.type === TokenType.LET_IDENTIFIER) {
+      const raw = token.parts[0];
+      if (raw.startsWith('...')) {
+        this._reportLetPatternError(
+          token.sourceSpan,
+          'Rest elements are not supported in @let destructuring',
+          closeType,
+        );
+        return null;
+      }
+      if (VALID_LET_IDENTIFIER.test(raw)) {
+        this._advance();
+        if (INVALID_LET_BINDING_NAMES.has(raw)) {
+          this.errors.push(
+            TreeError.create(
+              null,
+              token.sourceSpan,
+              `'${raw}' cannot be used as a @let binding name`,
+            ),
+          );
+          return null;
+        }
+        return new html.LetIdentifierBinding(raw, token.sourceSpan, false);
+      }
+    }
+
+    this._reportLetPatternError(
+      token.sourceSpan,
+      'Expected an identifier, object pattern, or array pattern in @let destructuring',
+      closeType,
+    );
+    return null;
+  }
+
+  private _consumeLetObjectPattern(): html.LetObjectBindingPattern {
+    const properties: html.LetObjectBindingProperty[] = [];
+    const span = this._consumeLetPatternList(TokenType.LET_OBJECT_END, '}', (token) => {
+      if (token.type === TokenType.LET_ARRAY_START) {
+        this._reportLetPatternError(
+          token.sourceSpan,
+          'Computed property names are not supported in @let destructuring',
+          TokenType.LET_OBJECT_END,
+        );
+        return;
+      }
+
+      if (token.type === TokenType.LET_IDENTIFIER && token.parts[0].startsWith('...')) {
+        this._reportLetPatternError(
+          token.sourceSpan,
+          'Rest elements are not supported in @let destructuring',
+          TokenType.LET_OBJECT_END,
+        );
+        return;
+      }
+
+      const parsedKey =
+        token.type === TokenType.LET_IDENTIFIER ? parseLetObjectKey(token.parts[0]) : null;
+      if (parsedKey === null) {
+        this._reportLetPatternError(
+          token.sourceSpan,
+          'Expected a property name in @let object destructuring',
+          TokenType.LET_OBJECT_END,
+        );
+        return;
+      }
+
+      const keyToken = this._advance<LetIdentifierToken>();
+      const propNameSpan = keyToken.sourceSpan;
+      const {propertyName, quoted, isLiteral} = parsedKey;
+
+      if (this._peek.type === TokenType.LET_COLON) {
+        this._advance();
+        const binding = this._consumeLetBindingPattern(TokenType.LET_OBJECT_END);
+        if (binding !== null) {
+          properties.push(
+            new html.LetObjectBindingProperty(
+              propertyName,
+              propNameSpan,
+              binding,
+              /* isShorthand */ false,
+              quoted,
+              new ParseSourceSpan(propNameSpan.start, binding.sourceSpan.end),
+            ),
+          );
+        }
+      } else if (isLiteral) {
+        this._reportLetPatternError(
+          propNameSpan,
+          `Expected ':' after property name in @let destructuring`,
+          TokenType.LET_OBJECT_END,
+        );
+      } else if (INVALID_LET_BINDING_NAMES.has(propertyName)) {
+        this.errors.push(
+          TreeError.create(
+            null,
+            propNameSpan,
+            `'${propertyName}' cannot be used as a @let binding name`,
+          ),
+        );
+      } else {
+        // Shorthand property: `{foo}`.
+        properties.push(
+          new html.LetObjectBindingProperty(
+            propertyName,
+            propNameSpan,
+            new html.LetIdentifierBinding(propertyName, propNameSpan, /* isShorthand */ true),
+            /* isShorthand */ true,
+            /* quoted */ false,
+            propNameSpan,
+          ),
+        );
+      }
+    });
+
+    return new html.LetObjectBindingPattern(properties, span);
+  }
+
+  private _consumeLetArrayPattern(): html.LetArrayBindingPattern {
+    const elements: (html.LetBindingPattern | null)[] = [];
+    const span = this._consumeLetPatternList(TokenType.LET_ARRAY_END, ']', (token) => {
+      if (token.type === TokenType.LET_COMMA) {
+        // Elided element, e.g. `[, b]`.
+        elements.push(null);
+        return;
+      }
+
+      const element = this._consumeLetBindingPattern(TokenType.LET_ARRAY_END);
+      if (element !== null) {
+        elements.push(element);
+      }
+    });
+
+    return new html.LetArrayBindingPattern(elements, span);
+  }
+
+  private _consumeLetPatternList(
+    closeType: TokenType.LET_OBJECT_END | TokenType.LET_ARRAY_END,
+    closeChar: '}' | ']',
+    consumeEntry: (token: Token) => void,
+  ): ParseSourceSpan {
+    const open = this._advance();
+
+    while (this._isLetPatternToken(this._peek) && this._peek.type !== closeType) {
+      const startIndex = this._index;
+      consumeEntry(this._peek);
+
+      if (this._peek.type === TokenType.LET_IDENTIFIER && this._peek.parts[0] === '=') {
+        this._reportLetPatternError(
+          this._peek.sourceSpan,
+          'Default values are not supported in @let destructuring',
+          closeType,
+        );
+      }
+
+      if ((this._peek as Token).type === TokenType.LET_COMMA) {
+        this._advance();
+      } else if ((this._peek as Token).type === closeType) {
+        break;
+      } else if (this._isLetPatternToken(this._peek)) {
+        this._reportLetPatternError(
+          this._peek.sourceSpan,
+          `Expected ',' or '${closeChar}' in @let ${closeChar === '}' ? 'object' : 'array'} destructuring`,
+          closeType,
+        );
+        this._advanceIf(TokenType.LET_COMMA);
+      }
+
+      if (this._index === startIndex && this._isLetPatternToken(this._peek)) {
+        this._advance();
+      }
+    }
+
+    const end =
+      this._peek.type === closeType ? this._advance().sourceSpan.end : this._peek.sourceSpan.start;
+    return new ParseSourceSpan(open.sourceSpan.start, end);
+  }
+
+  private _reportLetPatternError(
+    span: ParseSourceSpan,
+    message: string,
+    closeType?: TokenType.LET_OBJECT_END | TokenType.LET_ARRAY_END,
+  ): void {
+    this.errors.push(TreeError.create(null, span, message));
+    if (closeType !== undefined) {
+      this._skipUntilLetToken(TokenType.LET_COMMA, closeType);
+    }
+  }
+
+  private _skipUntilLetToken(stop1: TokenType, stop2: TokenType): void {
+    let depth = 0;
+    while (this._isLetPatternToken(this._peek)) {
+      const token = this._peek;
+      if (depth === 0 && (token.type === stop1 || token.type === stop2)) {
+        return;
+      }
+      if (
+        token.type === TokenType.LET_OBJECT_START ||
+        token.type === TokenType.LET_ARRAY_START ||
+        (token.type === TokenType.LET_IDENTIFIER && token.parts[0] === '(')
+      ) {
+        depth++;
+      } else if (
+        token.type === TokenType.LET_OBJECT_END ||
+        token.type === TokenType.LET_ARRAY_END ||
+        (token.type === TokenType.LET_IDENTIFIER && token.parts[0] === ')')
+      ) {
+        if (depth > 0) {
+          depth--;
+        }
+      }
+      this._advance();
+    }
+  }
+
+  private _isLetPatternToken(token: Token): boolean {
+    switch (token.type) {
+      case TokenType.LET_OBJECT_START:
+      case TokenType.LET_OBJECT_END:
+      case TokenType.LET_ARRAY_START:
+      case TokenType.LET_ARRAY_END:
+      case TokenType.LET_IDENTIFIER:
+      case TokenType.LET_COLON:
+      case TokenType.LET_COMMA:
+        return true;
+      default:
+        return false;
+    }
+  }
+
   private _consumeIncompleteLet(token: IncompleteLetToken) {
+    if (token.parts.length === 0) {
+      let lastToken: Token = token;
+      while (this._isLetPatternToken(this._peek)) {
+        lastToken = this._advance();
+      }
+      if (this._peek.type === TokenType.LET_VALUE) {
+        lastToken = this._advance();
+      }
+      const span = new ParseSourceSpan(
+        token.sourceSpan.start,
+        lastToken.sourceSpan.end,
+        token.sourceSpan.fullStart,
+      );
+      this.errors.push(
+        TreeError.create(
+          null,
+          span,
+          `Incomplete @let declaration. ` +
+            `@let declarations must be written as \`@let <name> = <value>;\``,
+        ),
+      );
+      return;
+    }
+
     // Incomplete `@let` declaration may end up with an empty name.
     const name = token.parts[0] ?? '';
     const nameString = name ? ` "${name}"` : '';
@@ -766,7 +1060,13 @@ class _TreeBuilder {
         token.sourceSpan.start,
         token.sourceSpan.start.moveBy(0),
       );
-      const node = new html.LetDeclaration(name, '', token.sourceSpan, nameSpan, valueSpan);
+      const node = new html.LetDeclaration(
+        new html.LetIdentifierBinding(name, nameSpan, false),
+        '',
+        token.sourceSpan,
+        nameSpan,
+        valueSpan,
+      );
       this._addToParent(node);
     }
 
@@ -856,4 +1156,69 @@ function decodeEntity(match: string, entity: string): string {
     return String.fromCodePoint(parseInt(entity.slice(1), 10));
   }
   return match;
+}
+
+function parseLetObjectKey(
+  raw: string,
+): {propertyName: string; quoted: boolean; isLiteral: boolean} | null {
+  if (
+    raw.length >= 2 &&
+    ((raw.startsWith("'") && raw.endsWith("'")) || (raw.startsWith('"') && raw.endsWith('"')))
+  ) {
+    const propertyName = unescapeLetString(raw.slice(1, -1));
+    if (propertyName === null) {
+      return null;
+    }
+    return {
+      propertyName,
+      quoted: true,
+      isLiteral: true,
+    };
+  }
+  if (VALID_LET_NUMBER.test(raw)) {
+    return {propertyName: String(Number(raw)), quoted: false, isLiteral: true};
+  }
+  if (VALID_LET_IDENTIFIER.test(raw)) {
+    return {propertyName: raw, quoted: false, isLiteral: false};
+  }
+  return null;
+}
+
+const SIMPLE_LET_ESCAPES: Record<string, string> = {
+  n: '\n',
+  r: '\r',
+  t: '\t',
+  b: '\b',
+  f: '\f',
+  v: '\v',
+};
+
+// TODO(crisbeto): Consider reusing string-unescaping logic from the expression parser.
+function unescapeLetString(value: string): string | null {
+  let invalid = false;
+  const result = value.replace(
+    /\\(?:\r\n|[\r\n\u2028\u2029]|u\{([0-9a-fA-F]+)\}|u([0-9a-fA-F]{4})|x([0-9a-fA-F]{2})|(0(?![0-9]))|([ux0])|(.))/g,
+    (_, uBraced, u4, x2, zero, badEscape, other) => {
+      if (uBraced !== undefined) {
+        const cp = parseInt(uBraced, 16);
+        if (cp > 0x10ffff) {
+          invalid = true;
+          return '';
+        }
+        return String.fromCodePoint(cp);
+      }
+      if (u4 !== undefined || x2 !== undefined) {
+        return String.fromCharCode(parseInt(u4 ?? x2, 16));
+      }
+      if (zero !== undefined) {
+        return '\0';
+      }
+      if (badEscape !== undefined) {
+        invalid = true;
+        return '';
+      }
+      return other !== undefined ? (SIMPLE_LET_ESCAPES[other] ?? other) : '';
+    },
+  );
+  return invalid ? null : result;
 }
