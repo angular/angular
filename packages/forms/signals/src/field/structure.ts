@@ -469,6 +469,7 @@ export class RootFieldNodeStructure extends FieldNodeStructure {
   ) {
     super(logic, node, createChildNode);
     this.childrenMap = this.createChildrenMap();
+    this.fieldManager.register(this);
   }
 }
 
@@ -519,7 +520,7 @@ export class ChildFieldNodeStructure extends FieldNodeStructure {
 
     this.value = deepSignal(this.parent.structure.value, this.keyInParent);
     this.childrenMap = this.createChildrenMap();
-    this.fieldManager.structures.add(this);
+    this.fieldManager.register(this);
   }
 }
 
