@@ -2104,6 +2104,64 @@ describe('control flow migration (ng update)', () => {
       );
     });
 
+    it('should migrate with a trackBy function without a colon', async () => {
+      writeFile(
+        '/comp.ts',
+        `
+        import {Component} from '@angular/core';
+        import {NgFor} from '@angular/common';
+        interface Item {
+          id: number;
+          text: string;
+        }
+
+        @Component({
+          imports: [NgFor],
+          template: \`<ul><li *ngFor="let itm of items; trackBy trackMeFn;">{{itm.text}}</li></ul>\`
+        })
+        class Comp {
+          items: Item[] = [{id: 1, text: 'blah'},{id: 2, text: 'stuff'}];
+        }
+      `,
+      );
+
+      await runMigration();
+      const content = tree.readContent('/comp.ts');
+
+      expect(content).toContain(
+        'template: `<ul>@for (itm of items; track trackMeFn($index, itm)) {<li>{{itm.text}}</li>}</ul>`',
+      );
+    });
+
+    it('should migrate with a trackBy function with a space before the colon', async () => {
+      writeFile(
+        '/comp.ts',
+        `
+        import {Component} from '@angular/core';
+        import {NgFor} from '@angular/common';
+        interface Item {
+          id: number;
+          text: string;
+        }
+
+        @Component({
+          imports: [NgFor],
+          template: \`<ul><li *ngFor="let itm of items; trackBy : trackMeFn;">{{itm.text}}</li></ul>\`
+        })
+        class Comp {
+          items: Item[] = [{id: 1, text: 'blah'},{id: 2, text: 'stuff'}];
+        }
+      `,
+      );
+
+      await runMigration();
+      const content = tree.readContent('/comp.ts');
+
+      expect(content).toContain(
+        'template: `<ul>@for (itm of items; track trackMeFn($index, itm)) {<li>{{itm.text}}</li>}</ul>`',
+      );
+    });
+
     it('should migrate with an index alias', async () => {
       writeFile(
         '/comp.ts',
@@ -2628,6 +2686,45 @@ describe('control flow migration (ng update)', () => {
         '/comp.html',
         [
           `<ng-container *ngFor="let item of items; template: itemTemplate"></ng-container>`,
+          `<ng-template #itemTemplate let-item>`,
+          `  <p>Stuff</p>`,
+          `</ng-template>`,
+        ].join('\n'),
+      );
+
+      await runMigration();
+      const actual = tree.readContent('/comp.html');
+
+      const expected = [`@for (item of items; track item) {`, `  <p>Stuff</p>`, `}\n`].join('\n');
+
+      expect(actual).toBe(expected);
+    });
+
+    it('should migrate ngForTemplate without a colon', async () => {
+      writeFile(
+        '/comp.ts',
+        `
+        import {Component} from '@angular/core';
+        import {NgFor} from '@angular/common';
+        interface Item {
+          id: number;
+          text: string;
+        }
+
+        @Component({
+          imports: [NgFor],
+          templateUrl: 'comp.html',
+        })
+        class Comp {
+          items: Item[] = [{id: 1, text: 'blah'},{id: 2, text: 'stuff'}];
+        }
+      `,
+      );
+
+      writeFile(
+        '/comp.html',
+        [
+          `<ng-container *ngFor="let item of items; template itemTemplate"></ng-container>`,
           `<ng-template #itemTemplate let-item>`,
           `  <p>Stuff</p>`,
           `</ng-template>`,
