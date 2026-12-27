@@ -97,19 +97,46 @@ it('should display a different test title', async () => {
 
 ### Binding signals to inputs
 
-To reflect changes to inputs and listen to outputs you can dynamically bind signals to inputs and functions to outputs.
+To reflect changes to inputs and listen to outputs, you can dynamically bind signals to inputs and functions to outputs. For example, test a component whose button displays an input value and emits a new value when clicked.
 
 ```ts
-import {inputBinding, outputBinding} from '@angular/core';
+import {Component, input, inputBinding, output, outputBinding, signal} from '@angular/core';
 import {TestBed} from '@angular/core/testing';
 
-const fixture = TestBed.createComponent(ValueDisplay, {
-  bindings: [
-    inputBinding('value', value),
-    outputBinding('valueChange', () =>  (/* ... */) ),
-  ],
+@Component({
+  template: '<button (click)="valueChange.emit(value() + 1)">{{ value() }}</button>',
+})
+class ValueDisplay {
+  value = input.required<number>();
+  valueChange = output<number>();
+}
+
+it('binds an input signal and listens for an output', async () => {
+  const value = signal(1);
+  let emittedValue: number | undefined;
+  const fixture = TestBed.createComponent(ValueDisplay, {
+    bindings: [
+      inputBinding('value', value),
+      outputBinding<number>('valueChange', (next) => {
+        emittedValue = next;
+      }),
+    ],
+  });
+  await fixture.whenStable();
+
+  const button: HTMLButtonElement = fixture.nativeElement.querySelector('button');
+  expect(button.textContent).toBe('1');
+
+  value.set(2);
+  await fixture.whenStable();
+  expect(button.textContent).toBe('2');
+
+  button.click();
+  expect(emittedValue).toBe(3);
 });
 ```
+
+When the test changes the signal, Angular updates the bound input. Clicking the button emits the output value, which is captured by the callback supplied to `outputBinding`.
 
 ### Change an input value with `dispatchEvent()`
 
