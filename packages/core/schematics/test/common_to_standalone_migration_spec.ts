@@ -320,6 +320,33 @@ describe('Common → standalone imports migration', () => {
       expectImportDeclarationToContain(content, 'NgSwitch', 'NgSwitchCase', 'NgSwitchDefault');
     });
 
+    for (const tag of ['<p ngSwitchDefault class="x">D</p>', '<my-cmp ngSwitchDefault />']) {
+      it(`should migrate ngSwitchDefault in ${tag}`, async () => {
+        writeFile(
+          '/comp.ts',
+          dedent`
+          import {Component} from '@angular/core';
+          import {CommonModule} from '@angular/common';
+
+          @Component({
+            imports: [CommonModule],
+            template: '<div [ngSwitch]="value">${tag}</div>',
+          })
+          export class SwitchComponent {
+            value = 'a';
+          }
+        `,
+        );
+
+        await runMigration();
+        const content = tree.readContent('/comp.ts');
+
+        expectImportsToContain(content, 'NgSwitch', 'NgSwitchDefault');
+        expectImportDeclarationToContain(content, 'NgSwitch', 'NgSwitchDefault');
+        expect(content).not.toContain('CommonModule');
+      });
+    }
+
     it('should migrate ngSwitchCase and ngSwitchDefault with ng-template', async () => {
       writeFile(
         '/comp.ts',
@@ -1475,6 +1502,7 @@ describe('Common → standalone imports migration', () => {
             <div class="ngSwitchCase-like-class">Not a directive</div>
             <span title="This text mentions ngPluralCase but not as directive">Content</span>
             <p>Some content with ngSwitchDefault text</p>
+            <div title="a ngSwitchDefault value" ngSwitchDefaultExtra></div>
             <div id="ngPluralCase-id">Element with ngPluralCase in id</div>
             <input placeholder="Enter ngSwitchCase value">
             
