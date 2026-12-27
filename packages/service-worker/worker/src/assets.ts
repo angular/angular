@@ -40,14 +40,25 @@ function parseCacheControl(cacheControl: string): string[][] {
 }
 
 /**
- * Whether the response has a `Cache-Control: no-store` directive, which means that no cache may
- * store it, private caches included (RFC 9111, section 5.2.2.5).
+ * Whether the message has a `Cache-Control: no-store` directive, which means that no cache may
+ * store it, private caches included (RFC 9111, sections 5.2.1.5 and 5.2.2.5).
  */
-function hasNoStoreDirective(res: Response): boolean {
-  const cacheControl = res.headers.get('Cache-Control');
+function hasNoStoreDirective(message: Request | Response): boolean {
+  const cacheControl = message.headers.get('Cache-Control');
   return (
     cacheControl !== null && parseCacheControl(cacheControl).some(([name]) => name === 'no-store')
   );
+}
+
+/**
+ * Whether the request opts out of caching via Fetch's `cache: 'no-store'` mode or a
+ * `Cache-Control: no-store` request directive (RFC 9111, section 5.2.1.5).
+ *
+ * For unhashed assets, both are treated uniformly as bypassing CacheStorage reads and skipping
+ * CacheStorage writes so sensitive requests neither read stale entries nor persist responses.
+ */
+function isNoStoreRequest(req: Request): boolean {
+  return req.cache === 'no-store' || hasNoStoreDirective(req);
 }
 
 /**
@@ -61,6 +72,19 @@ export abstract class AssetGroup {
    * for the same resource at once. Managed by `fetchAndCacheOnce`.
    */
   private inFlightRequests = new Map<string, Promise<Response>>();
+
+  /**
+   * Per-cache-key generation counter incremented whenever an unhashed resource is evicted due to a
+   * `Cache-Control: no-store` response, preventing an older in-flight fetch from repopulating
+   * the cache after eviction.
+   */
+  private cacheEvictionGeneration = new Map<string, number>();
+
+  /**
+   * Per-cache-key promise chain serializing cache and metadata mutations so concurrent writes and
+   * `no-store` evictions cannot interleave.
+   */
+  private cacheMutationQueue = new Map<string, Promise<void>>();
 
   /**
    * Normalized resource URLs.
@@ -161,44 +185,48 @@ export abstract class AssetGroup {
       // This URL matches a known resource. Either it's been cached already or it's missing, in
       // which case it needs to be loaded from the network.
 
-      // Open the cache to check whether this resource is present.
-      const cache = await this.cache;
+      const isHashed = this.hashes.has(url);
 
-      // Look for a cached response. If one exists, it can be used to resolve the fetch
-      // operation.
-      let cachedResponse: Response | undefined;
-      try {
-        // Safari 16.4/17 is known to sometimes throw an unexpected internal error on cache access
-        // This try/catch is here as a workaround to prevent a failure of the handleFetch
-        // as the Driver falls back to safeFetch on critical errors.
-        // See #50378
-        cachedResponse = await cache.match(req, this.config.cacheQueryOptions);
-      } catch (error) {
-        throw new SwCriticalError(`Cache is throwing while looking for a match: ${error}`);
-      }
+      if (isHashed || !isNoStoreRequest(req)) {
+        // Open the cache to check whether this resource is present.
+        const cache = await this.cache;
 
-      if (cachedResponse !== undefined) {
-        // A response has already been cached (which presumably matches the hash for this
-        // resource). Check whether it's safe to serve this resource from cache.
-        if (this.hashes.has(url)) {
-          // This resource has a hash, and thus is versioned by the manifest. It's safe to return
-          // the response.
-          return cachedResponse;
-        } else if (!hasNoStoreDirective(cachedResponse)) {
-          // This resource has no hash, and yet exists in the cache. Check how old this request is
-          // to make sure it's still usable.
-          if (await this.needToRevalidate(req, cachedResponse)) {
-            this.idle.schedule(`revalidate(${cache.name}): ${req.url}`, async () => {
-              await this.fetchAndCacheOnce(req);
-            });
-          }
-
-          // In either case (revalidation or not), the cached response must be good.
-          return cachedResponse;
+        // Look for a cached response. If one exists, it can be used to resolve the fetch
+        // operation.
+        let cachedResponse: Response | undefined;
+        try {
+          // Safari 16.4/17 is known to sometimes throw an unexpected internal error on cache access
+          // This try/catch is here as a workaround to prevent a failure of the handleFetch
+          // as the Driver falls back to safeFetch on critical errors.
+          // See #50378
+          cachedResponse = await cache.match(req, this.config.cacheQueryOptions);
+        } catch (error) {
+          throw new SwCriticalError(`Cache is throwing while looking for a match: ${error}`);
         }
 
-        // A `no-store` response (cached by an older version of the SW) must not be served. It is
-        // replaced or removed when the resource is fetched from the network below.
+        if (cachedResponse !== undefined) {
+          // A response has already been cached (which presumably matches the hash for this
+          // resource). Check whether it's safe to serve this resource from cache.
+          if (isHashed) {
+            // This resource has a hash, and thus is versioned by the manifest. It's safe to return
+            // the response.
+            return cachedResponse;
+          } else if (!hasNoStoreDirective(cachedResponse)) {
+            // This resource has no hash, and yet exists in the cache. Check how old this request is
+            // to make sure it's still usable.
+            if (await this.needToRevalidate(req, cachedResponse)) {
+              this.idle.schedule(`revalidate(${cache.name}): ${req.url}`, async () => {
+                await this.fetchAndCacheOnce(this.newRequestWithMetadata(req.url, req));
+              });
+            }
+
+            // In either case (revalidation or not), the cached response must be good.
+            return cachedResponse;
+          }
+
+          // A `no-store` response (cached by an older version of the SW) must not be served. It is
+          // replaced or removed when the resource is fetched from the network below.
+        }
       }
 
       // No usable cached response exists, so attempt a fetch/cache operation.
@@ -326,6 +354,8 @@ export abstract class AssetGroup {
    */
   protected async fetchAndCacheOnce(req: Request, used: boolean = true): Promise<Response> {
     const url = this.adapter.normalizeUrl(req.url);
+    const isHashed = this.hashes.has(url);
+    const cacheKey = this.cacheKeyFor(req);
     const inFlightKey = this.inFlightRequestKey(req, url);
 
     // The `inFlightRequests` map holds information about which caching operations are currently
@@ -336,6 +366,10 @@ export abstract class AssetGroup {
       // complete, and hopefully it will have yielded a useful response.
       return this.inFlightRequests.get(inFlightKey)!;
     }
+
+    // Record the eviction generation before issuing the network request so an older in-flight
+    // fetch cannot repopulate the cache if a concurrent response triggers no-store eviction.
+    const startEvictionGen = this.cacheEvictionGeneration.get(cacheKey) ?? 0;
 
     // No other caching operation is being attempted for this resource, so it will be owned here.
     // Go to the network and get the correct version.
@@ -362,28 +396,47 @@ export abstract class AssetGroup {
       }
 
       try {
-        const cache = await this.cache;
+        await this.enqueueCacheMutation(cacheKey, async () => {
+          if (!isHashed) {
+            if (hasNoStoreDirective(res)) {
+              // This response must not be stored. Bump the eviction generation so older in-flight
+              // fetches cannot repopulate the cache, and remove any copy cached earlier.
+              this.cacheEvictionGeneration.set(
+                cacheKey,
+                (this.cacheEvictionGeneration.get(cacheKey) ?? 0) + 1,
+              );
+              const cache = await this.cache;
+              await cache.delete(req, this.config.cacheQueryOptions);
+              await (await this.metadata).delete(req.url);
+              return;
+            }
 
-        if (!this.hashes.has(url) && hasNoStoreDirective(res)) {
-          // This response must not be stored. Also remove any copy cached earlier, so it is not
-          // served again.
-          await cache.delete(req, this.config.cacheQueryOptions);
-          await (await this.metadata).delete(req.url);
-          return res;
-        }
+            if (
+              isNoStoreRequest(req) ||
+              (this.cacheEvictionGeneration.get(cacheKey) ?? 0) !== startEvictionGen
+            ) {
+              // Either the request opted out of caching (`cache: 'no-store'` or
+              // `Cache-Control: no-store`) or a concurrent `no-store` response evicted this key
+              // while this fetch was in flight. Return without updating CacheStorage or metadata.
+              return;
+            }
+          }
 
-        // This response is safe to cache (as long as it's cloned). Wait until the cache operation
-        // is complete.
-        await cache.put(req, res.clone());
+          const cache = await this.cache;
 
-        // If the request is not hashed, update its metadata, especially the timestamp. This is
-        // needed for future determination of whether this cached response is stale or not.
-        if (!this.hashes.has(this.adapter.normalizeUrl(req.url))) {
-          // Metadata is tracked for requests that are unhashed.
-          const meta: UrlMetadata = {ts: this.adapter.time, used};
-          const metaTable = await this.metadata;
-          await metaTable.write(req.url, meta);
-        }
+          // This response is safe to cache (as long as it's cloned). Wait until the cache operation
+          // is complete.
+          await cache.put(req, res.clone());
+
+          // If the request is not hashed, update its metadata, especially the timestamp. This is
+          // needed for future determination of whether this cached response is stale or not.
+          if (!isHashed) {
+            // Metadata is tracked for requests that are unhashed.
+            const meta: UrlMetadata = {ts: this.adapter.time, used};
+            const metaTable = await this.metadata;
+            await metaTable.write(req.url, meta);
+          }
+        });
 
         return res;
       } catch (err) {
@@ -407,19 +460,50 @@ export abstract class AssetGroup {
   }
 
   /**
+   * Compute the cache mutation key for `req`, matching `cacheQueryOptions.ignoreSearch`.
+   */
+  private cacheKeyFor(req: Request): string {
+    const parsed = this.adapter.parseUrl(req.url, this.adapter.origin);
+    const base = `${parsed.origin}${parsed.path}`;
+    return this.config.cacheQueryOptions?.ignoreSearch ? base : `${base}${parsed.search}`;
+  }
+
+  /**
+   * Serialize cache and metadata mutations for a given cache key so concurrent writes and
+   * `no-store` evictions cannot interleave.
+   */
+  private async enqueueCacheMutation<T>(key: string, fn: () => Promise<T>): Promise<T> {
+    const prev = this.cacheMutationQueue.get(key) ?? Promise.resolve();
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const tail = prev.then(() => gate);
+    this.cacheMutationQueue.set(key, tail);
+
+    await prev;
+    try {
+      return await fn();
+    } finally {
+      release();
+      if (this.cacheMutationQueue.get(key) === tail) {
+        this.cacheMutationQueue.delete(key);
+      }
+    }
+  }
+
+  /**
    * Get the key under which a request can share an in-flight request for the same resource, or
    * `null` if it must not share one.
    *
    * The content of a hashed resource is checked against its hash, so any request for it can share.
    * The response for an unhashed resource can depend on the request, so a request with an
-   * `Authorization` header never shares one, and other requests only share one with requests that
-   * have the same credentials and cache mode.
+   * `Authorization` header or `no-store` semantics never shares one, and other requests only
+   * share one with requests that have the same credentials and cache mode.
    */
   private inFlightRequestKey(req: Request, url: NormalizedUrl): string | null {
     if (this.hashes.has(url)) {
       return req.url;
     }
-    if (req.headers.has('Authorization')) {
+    if (req.headers.has('Authorization') || isNoStoreRequest(req)) {
       return null;
     }
     return `${req.credentials}:${req.cache}:${req.url}`;
@@ -605,6 +689,14 @@ export abstract class AssetGroup {
 
     if (options.cache !== undefined) {
       init.cache = options.cache;
+      // Per Fetch spec, `cache: 'only-if-cached'` is only valid with `mode: 'same-origin'`.
+      if (options.cache === 'only-if-cached' && options.mode === 'same-origin') {
+        init.mode = 'same-origin';
+      }
+    }
+
+    if (options.integrity) {
+      init.integrity = options.integrity;
     }
 
     return this.adapter.newRequest(url, init);

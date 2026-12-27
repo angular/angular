@@ -1920,10 +1920,238 @@ import {envIsSupported} from '../testing/utils';
         expect(await makeRequest(scope, url)).toEqual('this is no-store now');
       });
 
+      async function revalidateCrossOriginAsset(reqInit: RequestInit): Promise<Request> {
+        const url = 'https://example.com/unhashed/cross-origin.txt';
+        const crossOriginServer = new MockServerState(
+          new Map([
+            [
+              url,
+              new MockResponse('cross-origin unhashed', {headers: {'Cache-Control': 'max-age=10'}}),
+            ],
+          ]),
+          new Set(),
+        );
+        scope.updateServerState(crossOriginServer);
+        expect(await makeRequest(scope, url)).toEqual('cross-origin unhashed');
+        crossOriginServer.clearRequests();
+
+        const crossOriginServerUpdate = new MockServerState(
+          new Map([
+            [
+              url,
+              new MockResponse('cross-origin unhashed v2', {
+                headers: {'Cache-Control': 'max-age=10'},
+              }),
+            ],
+          ]),
+          new Set(),
+        );
+        scope.updateServerState(crossOriginServerUpdate);
+        scope.advance(15000);
+
+        expect(await makeRequest(scope, url, 'default', reqInit)).toEqual('cross-origin unhashed');
+
+        scope.advance(6000);
+        await driver.idle.empty;
+        await new Promise((resolve) => setTimeout(resolve)); // Wait for async operations to complete.
+
+        const [revalidationReq] = crossOriginServerUpdate.getRequestsFor(url);
+        expect(revalidationReq).toBeDefined();
+        crossOriginServerUpdate.clearRequests();
+
+        // Confirm the revalidated response is now served from cache without hitting the network.
+        expect(await makeRequest(scope, url)).toEqual('cross-origin unhashed v2');
+        crossOriginServerUpdate.assertNoOtherRequests();
+
+        return revalidationReq;
+      }
+
+      it('sanitizes cross-origin headers and credentials during background revalidation', async () => {
+        const revalidationReq = await revalidateCrossOriginAsset({
+          credentials: 'include',
+          integrity: 'sha256-test',
+          headers: {
+            Authorization: 'Bearer secret',
+            Cookie: 'session=secret',
+            'Proxy-Authorization': 'Basic secret',
+            SomeHeader: 'SomeValue',
+          },
+        });
+
+        expect(revalidationReq.headers.get('Authorization')).toBeNull();
+        expect(revalidationReq.headers.get('Cookie')).toBeNull();
+        expect(revalidationReq.headers.get('Proxy-Authorization')).toBeNull();
+        expect(revalidationReq.headers.get('SomeHeader')).toBe('SomeValue');
+        expect(revalidationReq.credentials).toBe('same-origin');
+        expect(revalidationReq.integrity).toBe('sha256-test');
+      });
+
+      it(`preserves 'credentials: omit' during background revalidation`, async () => {
+        const revalidationReq = await revalidateCrossOriginAsset({
+          credentials: 'omit',
+        });
+
+        expect(revalidationReq.credentials).toBe('omit');
+      });
+
+      it(`preserves 'mode: same-origin' for same-origin 'only-if-cached' background revalidation`, async () => {
+        expect(await makeRequest(scope, '/unhashed/a.txt')).toEqual('this is unhashed');
+        server.clearRequests();
+
+        scope.updateServerState(serverUpdate);
+        scope.advance(15000);
+
+        expect(
+          await makeRequest(scope, '/unhashed/a.txt', 'default', {
+            cache: 'only-if-cached',
+            mode: 'same-origin',
+          }),
+        ).toEqual('this is unhashed');
+
+        scope.advance(6000);
+        await driver.idle.empty;
+
+        const [revalidationReq] = serverUpdate.getRequestsFor('/unhashed/a.txt');
+        expect(revalidationReq).toBeDefined();
+        expect(revalidationReq.cache).toBe('only-if-cached');
+        expect(revalidationReq.mode).toBe('same-origin');
+      });
+
+      (
+        [
+          [`cache: 'no-store'`, {cache: 'no-store'}],
+          [`Cache-Control: no-store header`, {headers: {'Cache-Control': 'no-store'}}],
+          [
+            `mixed-case multi-directive Cache-Control header`,
+            {headers: {'cAcHe-CoNtRoL': 'max-age=60, No-StOrE'}},
+          ],
+        ] as [string, RequestInit][]
+      ).forEach(([description, init]) => {
+        it(`bypasses and does not populate cache or metadata when request has ${description}`, async () => {
+          const metaTable = await new CacheDatabase(scope).open(
+            `${manifestHash}:assets:assets:meta`,
+          );
+
+          // Cache miss: should fetch from network and not store in CacheStorage or metadata.
+          expect(await makeRequest(scope, '/unhashed/a.txt', 'default', init)).toEqual(
+            'this is unhashed',
+          );
+          server.assertSawRequestFor('/unhashed/a.txt');
+          expect(
+            await scope.caches.original.match(new MockRequest('/unhashed/a.txt')),
+          ).toBeUndefined();
+          expect(await metaTable.keys()).not.toContain('/unhashed/a.txt');
+
+          // Populate cache with a normal request and record its metadata timestamp.
+          server.clearRequests();
+          expect(await makeRequest(scope, '/unhashed/a.txt')).toEqual('this is unhashed');
+          server.assertSawRequestFor('/unhashed/a.txt');
+          const initialMeta = await metaTable.read<{ts: number}>('/unhashed/a.txt');
+
+          // Advance time and switch server to v2; a no-store request must bypass the cached v1
+          // without overwriting the cached response or refreshing its metadata timestamp.
+          scope.advance(5000);
+          scope.updateServerState(serverUpdate);
+          expect(await makeRequest(scope, '/unhashed/a.txt', 'default', init)).toEqual(
+            'this is unhashed v2',
+          );
+          serverUpdate.assertSawRequestFor('/unhashed/a.txt');
+
+          const afterMeta = await metaTable.read<{ts: number}>('/unhashed/a.txt');
+          expect(afterMeta.ts).toBe(initialMeta.ts);
+
+          // Normal request still sees the cached v1 (not overwritten by the no-store request).
+          expect(await makeRequest(scope, '/unhashed/a.txt')).toEqual('this is unhashed');
+          serverUpdate.assertNoOtherRequests();
+        });
+
+        it(`still evicts cached copy and metadata when response has 'Cache-Control: no-store' on a ${description} request`, async () => {
+          const url = '/unhashed/becomes-no-store.txt';
+          const metaTable = await new CacheDatabase(scope).open(
+            `${manifestHash}:assets:assets:meta`,
+          );
+
+          expect(await makeRequest(scope, url)).toEqual('this is cacheable');
+          expect(await scope.caches.original.match(new MockRequest(url))).toBeDefined();
+          expect(await metaTable.keys()).toContain(url);
+
+          scope.updateServerState(serverUpdate);
+          expect(await makeRequest(scope, url, 'default', init)).toEqual('this is no-store now');
+          serverUpdate.assertSawRequestFor(url);
+          expect(await scope.caches.original.match(new MockRequest(url))).toBeUndefined();
+          expect(await metaTable.keys()).not.toContain(url);
+        });
+      });
+
+      it('does not repopulate cache if a concurrent response evicts the entry with no-store', async () => {
+        const url = '/unhashed/becomes-no-store.txt';
+        server.pause();
+        const firstNetworkRequest = server.nextRequest;
+        const [firstResponse, firstDone] = scope.handleFetch(new MockRequest(url), 'default');
+        await firstNetworkRequest;
+
+        // While the cacheable request is in flight, the server switches to returning no-store and
+        // a concurrent no-store request completes and evicts the entry.
+        scope.updateServerState(serverUpdate);
+        expect(await makeRequest(scope, url, 'default', {cache: 'no-store'})).toEqual(
+          'this is no-store now',
+        );
+        serverUpdate.assertSawRequestFor(url);
+
+        // Now let the older cacheable request finish; it must not repopulate CacheStorage.
+        server.unpause();
+        await firstDone;
+        expect(await (await firstResponse)?.text()).toEqual('this is cacheable');
+        expect(await scope.caches.original.match(new MockRequest(url))).toBeUndefined();
+      });
+
+      it('serializes no-store eviction behind a pending cache write so stale data is removed', async () => {
+        const url = '/unhashed/becomes-no-store.txt';
+        const assetCache = await scope.caches.open(`${manifestHash}:assets:assets:cache`);
+        const metaTable = await new CacheDatabase(scope).open(`${manifestHash}:assets:assets:meta`);
+
+        // Pause the first cache.put() so a concurrent no-store eviction arrives mid-write.
+        const originalPut = assetCache.put.bind(assetCache);
+        const putStarted = Promise.withResolvers<void>();
+        const allowPutToFinish = Promise.withResolvers<void>();
+        let intercepted = false;
+        spyOn(assetCache, 'put').and.callFake(async (req: RequestInfo, res: Response) => {
+          if (!intercepted) {
+            intercepted = true;
+            putStarted.resolve();
+            await allowPutToFinish.promise;
+          }
+          return originalPut(req, res);
+        });
+
+        const [firstResponse, firstDone] = scope.handleFetch(new MockRequest(url), 'default');
+        await putStarted.promise;
+
+        // While the cacheable write is paused inside cache.put(), a no-store response arrives.
+        scope.updateServerState(serverUpdate);
+        const secondNetworkRequest = serverUpdate.nextRequest;
+        const [secondResponse, secondDone] = scope.handleFetch(
+          new MockRequest(url, {cache: 'no-store'}),
+          'default',
+        );
+        await secondNetworkRequest;
+        await new Promise((resolve) => setTimeout(resolve));
+
+        // Allow the first cache.put() to complete; the queued eviction runs immediately after.
+        allowPutToFinish.resolve();
+        await Promise.all([firstDone, secondDone]);
+
+        expect(await (await firstResponse)?.text()).toEqual('this is cacheable');
+        expect(await (await secondResponse)?.text()).toEqual('this is no-store now');
+        expect(await scope.caches.original.match(new MockRequest(url))).toBeUndefined();
+        expect(await metaTable.keys()).not.toContain(url);
+      });
+
       (
         [
           ['credentials', {credentials: 'omit'}],
           ['cache modes', {cache: 'no-store'}],
+          ['`Cache-Control: no-store` headers', {headers: {'Cache-Control': 'no-store'}}],
           ['`Authorization` headers', {headers: {'Authorization': 'Bearer token'}}],
         ] as [string, RequestInit][]
       ).forEach(([description, init]) => {
@@ -1943,6 +2171,37 @@ import {envIsSupported} from '../testing/utils';
             'default',
           );
           await new Promise((resolve) => setTimeout(resolve)); // Wait for async operations to complete.
+          expect(sawSecondNetworkRequest).toBeTrue();
+
+          server.unpause();
+          await Promise.all([firstDone, secondDone]);
+          expect(await (await firstResponse)?.text()).toEqual('this is unhashed');
+          expect(await (await secondResponse)?.text()).toEqual('this is unhashed');
+        });
+      });
+
+      (
+        [
+          [`cache: 'no-store'`, {cache: 'no-store'}],
+          [`Cache-Control: no-store header`, {headers: {'Cache-Control': 'no-store'}}],
+        ] as [string, RequestInit][]
+      ).forEach(([description, init]) => {
+        it(`are not deduplicated across identical concurrent ${description} requests`, async () => {
+          server.pause();
+          const firstNetworkRequest = server.nextRequest;
+          const [firstResponse, firstDone] = scope.handleFetch(
+            new MockRequest('/unhashed/a.txt', init),
+            'default',
+          );
+          await firstNetworkRequest;
+
+          let sawSecondNetworkRequest = false;
+          server.nextRequest.then(() => (sawSecondNetworkRequest = true));
+          const [secondResponse, secondDone] = scope.handleFetch(
+            new MockRequest('/unhashed/a.txt', init),
+            'default',
+          );
+          await new Promise((resolve) => setTimeout(resolve));
           expect(sawSecondNetworkRequest).toBeTrue();
 
           server.unpause();

@@ -172,6 +172,9 @@ export class MockRequest extends MockBody implements Request {
     if (init.destination !== undefined) {
       this.destination = init.destination;
     }
+    if (init.integrity !== undefined) {
+      this.integrity = init.integrity;
+    }
   }
 
   clone(): Request {
@@ -184,6 +187,7 @@ export class MockRequest extends MockBody implements Request {
       mode: this.mode,
       credentials: this.credentials,
       headers: this.headers,
+      integrity: this.integrity,
       redirect: this.redirect,
       referrer: this.referrer,
       referrerPolicy: this.referrerPolicy,
