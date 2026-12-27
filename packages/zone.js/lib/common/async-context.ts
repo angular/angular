@@ -15,16 +15,21 @@ import {AsyncContext, ZoneType} from '../zone-impl';
 /** The part of the Node.js `AsyncResource` class that zone.js uses. */
 type AsyncResourceConstructor = new (type: string) => AsyncContext;
 
-function loadAsyncResource(global: any): AsyncResourceConstructor | undefined {
-  let asyncHooks: {AsyncResource?: AsyncResourceConstructor} | undefined;
+type AsyncHooks = {AsyncResource?: AsyncResourceConstructor};
+
+function loadAsyncResource(
+  global: any,
+  requireAsyncHooks?: () => AsyncHooks,
+): AsyncResourceConstructor | undefined {
+  let asyncHooks: AsyncHooks | undefined;
   try {
-    // `require` is unavailable when the Node bundle is loaded as an ES module. This synchronous
-    // loader works in both module formats without making the patch asynchronous.
+    // `require` is unavailable when the bundle is loaded as an ES module. This synchronous loader
+    // works in both module formats without making the patch asynchronous.
     asyncHooks = global.process?.getBuiltinModule?.('node:async_hooks');
   } catch {}
   if (!asyncHooks) {
     try {
-      asyncHooks = require('async_hooks');
+      asyncHooks = requireAsyncHooks?.();
     } catch {
       // `async_hooks` or a synchronous module loader is not available in every Node.js-like host.
     }
@@ -44,10 +49,14 @@ function loadAsyncResource(global: any): AsyncResourceConstructor | undefined {
  * As the `async_hooks` documentation prescribes for code which manages its own callback queues
  * or provides a custom thenable, zone.js therefore captures the context with an `AsyncResource`
  * and runs the callback inside it.
+ *
+ * @param requireAsyncHooks Fallback for hosts without `process.getBuiltinModule`. Only the Node.js
+ *     entry points pass it. The default one is also bundled for browsers, where bundlers would try
+ *     to resolve a `require` call in this file.
  */
-export function patchAsyncContext(Zone: ZoneType): void {
+export function patchAsyncContext(Zone: ZoneType, requireAsyncHooks?: () => AsyncHooks): void {
   Zone.__load_patch('asyncContext', (global: any, Zone: ZoneType, api: _ZonePrivate) => {
-    const AsyncResource = loadAsyncResource(global);
+    const AsyncResource = loadAsyncResource(global, requireAsyncHooks);
     if (typeof AsyncResource !== 'function') {
       return;
     }

@@ -6,13 +6,13 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
+import {patchAsyncContext} from '../common/async-context';
 import {findEventTasks} from '../common/events';
 import {patchQueueMicrotask} from '../common/queue-microtask';
 import {patchTimer} from '../common/timers';
 import {ArraySlice, isMix, patchMacroTask, patchMicroTask} from '../common/utils';
 import {ZoneType} from '../zone-impl';
 
-import {patchAsyncContext} from './async-context';
 import {patchEvents} from './events';
 import {patchFs} from './fs';
 import {patchNodeUtil} from './node_util';
@@ -21,7 +21,7 @@ const set = 'set';
 const clear = 'clear';
 
 export function patchNode(Zone: ZoneType): void {
-  patchAsyncContext(Zone);
+  patchAsyncContext(Zone, () => require('async_hooks'));
   patchNodeUtil(Zone);
   patchEvents(Zone);
   patchFs(Zone);

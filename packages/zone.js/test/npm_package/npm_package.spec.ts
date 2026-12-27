@@ -35,6 +35,12 @@ describe('Zone.js npm_package', () => {
     it('should contain typings', () => {
       expect(packageJson).toContain('"typings": "./zone.d.ts"');
     });
+
+    it('should not require Node.js modules, because bundlers would try to resolve them', () => {
+      for (const file of ['bundles/zone.umd.js', 'fesm2015/zone.js']) {
+        expect(readFileSync(file, 'utf-8')).not.toMatch(/require\(|define\(\[/);
+      }
+    });
   });
 
   describe('check npm_package root folder', () => {
