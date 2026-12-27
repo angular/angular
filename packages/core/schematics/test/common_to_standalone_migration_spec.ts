@@ -161,6 +161,34 @@ describe('Common → standalone imports migration', () => {
       expect(content).not.toContain('CommonModule');
       expectImportDeclarationToContain(content, 'NgIf');
     });
+
+    it('should migrate NgIf with property binding syntax', async () => {
+      writeFile(
+        '/comp.ts',
+        dedent`
+        import {Component} from '@angular/core';
+        import {CommonModule} from '@angular/common';
+
+        @Component({
+          selector: 'app-test',
+          imports: [CommonModule],
+          template: \`
+            <ng-template [ngIf]="visible">Hello</ng-template>
+          \`
+        })
+        export class TestComponent {
+          visible = false;
+        }
+      `,
+      );
+
+      await runMigration();
+      const content = tree.readContent('/comp.ts');
+
+      expectImportsToContain(content, 'NgIf');
+      expect(content).not.toContain('CommonModule');
+      expectImportDeclarationToContain(content, 'NgIf');
+    });
   });
 
   describe('NgFor directive', () => {
@@ -196,6 +224,34 @@ describe('Common → standalone imports migration', () => {
       expectImportsToContain(content, 'NgFor');
       expect(content).not.toContain('CommonModule');
       expectImportDeclarationToContain(content, 'NgFor');
+    });
+
+    it('should migrate NgForOf with property binding syntax', async () => {
+      writeFile(
+        '/comp.ts',
+        dedent`
+        import {Component} from '@angular/core';
+        import {CommonModule} from '@angular/common';
+
+        @Component({
+          selector: 'app-list',
+          imports: [CommonModule],
+          template: \`
+            <ng-template ngFor let-item [ngForOf]="items">{{ item }}</ng-template>
+          \`
+        })
+        export class ListComponent {
+          items = ['Item 1', 'Item 2'];
+        }
+      `,
+      );
+
+      await runMigration();
+      const content = tree.readContent('/comp.ts');
+
+      expectImportsToContain(content, 'NgForOf');
+      expect(content).not.toContain('CommonModule');
+      expectImportDeclarationToContain(content, 'NgForOf');
     });
   });
 
@@ -283,6 +339,37 @@ describe('Common → standalone imports migration', () => {
           \`
         })
         export class SwitchTemplateComponent {
+          mode = 'edit';
+        }
+      `,
+      );
+
+      await runMigration();
+      const content = tree.readContent('/comp.ts');
+
+      expectImportsToContain(content, 'NgSwitch', 'NgSwitchCase', 'NgSwitchDefault');
+      expect(content).not.toContain('CommonModule');
+      expectImportDeclarationToContain(content, 'NgSwitch', 'NgSwitchCase', 'NgSwitchDefault');
+    });
+
+    it('should migrate ngSwitchCase with property binding syntax', async () => {
+      writeFile(
+        '/comp.ts',
+        dedent`
+        import {Component} from '@angular/core';
+        import {CommonModule} from '@angular/common';
+
+        @Component({
+          selector: 'app-switch-binding',
+          imports: [CommonModule],
+          template: \`
+            <div [ngSwitch]="mode">
+              <ng-template [ngSwitchCase]="'edit'">Edit mode</ng-template>
+              <ng-template ngSwitchDefault>Default mode</ng-template>
+            </div>
+          \`
+        })
+        export class SwitchBindingComponent {
           mode = 'edit';
         }
       `,

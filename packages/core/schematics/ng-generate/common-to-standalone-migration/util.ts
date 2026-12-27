@@ -22,14 +22,19 @@ const angularCommonStr = '@angular/common';
 
 const PATTERN_IMPORTS = [
   // Structural directives
-  {pattern: /\*ngIf\b/g, imports: ['NgIf']},
+  // Match ngIf as structural (*ngIf) or property binding [ngIf]
+  {pattern: /(\*ngIf\b|\[ngIf\])/g, imports: ['NgIf']},
   {pattern: /\*ngFor\b/g, imports: ['NgFor']},
-  {pattern: /\[ngForOf]\b/g, imports: ['NgForOf']},
+  {pattern: /\[ngForOf\]/g, imports: ['NgForOf']},
   {pattern: /\[ngPlural\]/g, imports: ['NgPlural']},
   // Match ngPluralCase as structural (*ngPluralCase) or attribute (ngPluralCase="value")
   {pattern: /(\*ngPluralCase\b|\s+ngPluralCase\s*=)/g, imports: ['NgPluralCase']},
-  // Match ngSwitchCase as structural (*ngSwitchCase) or attribute (ngSwitchCase="value")
-  {pattern: /(\*ngSwitchCase\b|\s+ngSwitchCase\s*=)/g, imports: ['NgSwitchCase']},
+  // Match ngSwitchCase as structural (*ngSwitchCase), property binding [ngSwitchCase]
+  // or attribute (ngSwitchCase="value")
+  {
+    pattern: /(\*ngSwitchCase\b|\[ngSwitchCase\]|\s+ngSwitchCase\s*=)/g,
+    imports: ['NgSwitchCase'],
+  },
   // Match ngSwitchDefault as structural (*ngSwitchDefault) or standalone attribute (ngSwitchDefault>)
   {pattern: /(\*ngSwitchDefault\b|\s+ngSwitchDefault(?=\s*>))/g, imports: ['NgSwitchDefault']},
   {pattern: /\[ngClass\]/g, imports: ['NgClass']},
