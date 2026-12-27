@@ -106,6 +106,44 @@ Once the directive works, consider [adding template type-checking support](#typi
 
 HELPFUL: The CLI command [`ng generate directive`](tools/cli/schematics) scaffolds a directive along with its test file.
 
+## Testing a structural directive
+
+Test a structural directive through a host component that uses its template. This lets you verify when the directive creates an embedded view and what data the template receives.
+
+For `SelectDirective`, supply a data source whose promise you control. Check that the template has not rendered before the promise resolves, then resolve it and check the value provided through `$implicit`.
+
+```ts
+import {Component} from '@angular/core';
+import {TestBed} from '@angular/core/testing';
+import {SelectDirective} from './select.directive';
+
+@Component({
+  imports: [SelectDirective],
+  template: '<p *select="let data; from: source">{{ data }}</p>',
+})
+class TestHost {
+  resolve!: (value: string) => void;
+  readonly pending = new Promise<string>((resolve) => {
+    this.resolve = resolve;
+  });
+  readonly source = {load: () => this.pending};
+}
+
+it('renders the template only after the data loads', async () => {
+  const fixture = TestBed.createComponent(TestHost);
+  fixture.detectChanges();
+  expect(fixture.nativeElement.querySelector('p')).toBeNull();
+
+  fixture.componentInstance.resolve('Selected value');
+  await fixture.componentInstance.pending;
+  fixture.detectChanges();
+
+  expect(fixture.nativeElement.querySelector('p')?.textContent).toBe('Selected value');
+});
+```
+
+The first change detection starts the asynchronous load. Waiting for the controlled promise and running change detection again lets the test check the resulting embedded view without making a network request.
+
 ## Structural directive syntax reference
 
 When you write your own structural directives, use the following syntax:
