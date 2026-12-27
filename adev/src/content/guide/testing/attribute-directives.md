@@ -3,6 +3,8 @@
 An _attribute directive_ modifies the behavior of an element, component or another directive.
 Its name reflects the way the directive is applied: as an attribute on a host element.
 
+For structural directives, see [Testing a structural directive](guide/directives/structural-directives#testing-a-structural-directive).
+
 ## Testing the `Highlight` directive
 
 The sample application's `Highlight` directive sets the background color of an element based on either a data bound color or a default color \(lightgray\).
