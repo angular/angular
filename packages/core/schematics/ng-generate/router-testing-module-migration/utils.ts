@@ -40,7 +40,7 @@ export interface RouterTestingModuleUsage {
   sourceFile: ts.SourceFile;
   configObject: ts.ObjectLiteralExpression;
   importsProperty: ts.PropertyAssignment | null;
-  providersProperty: ts.PropertyAssignment | null;
+  providersProperty: ts.PropertyAssignment | ts.ShorthandPropertyAssignment | null;
   routerTestingModuleElement: ts.Expression;
   routesNode: ts.Expression | null;
   optionsNode: ts.Expression | null;
@@ -151,41 +151,6 @@ function createArrayLiteralReplacement(
       toInsert: newText,
     }),
   );
-}
-
-function createImportRemovalReplacement(
-  file: ProjectFile,
-  importDeclaration: ts.ImportDeclaration,
-  namedBindings: ts.NamedImports,
-  symbolToRemove: string,
-  sourceFile: ts.SourceFile,
-): Replacement {
-  const otherImports = namedBindings.elements.filter((el) => el.name.text !== symbolToRemove);
-
-  if (otherImports.length === 0) {
-    return new Replacement(
-      file,
-      new TextUpdate({
-        position: importDeclaration.getStart(),
-        end: importDeclaration.getEnd() + 1,
-        toInsert: '',
-      }),
-    );
-  } else {
-    const newNamedBindings = ts.factory.updateNamedImports(namedBindings, otherImports);
-
-    const printer = ts.createPrinter();
-    const newText = printer.printNode(ts.EmitHint.Unspecified, newNamedBindings, sourceFile);
-
-    return new Replacement(
-      file,
-      new TextUpdate({
-        position: namedBindings.getStart(),
-        end: namedBindings.getEnd(),
-        toInsert: newText,
-      }),
-    );
-  }
 }
 
 function isEmptyArrayExpression(expression: ts.Expression): boolean {
@@ -355,30 +320,25 @@ function analyzeLiteralPattern(text: string): LiteralPattern | null {
   return null;
 }
 
-function removeRouterTestingModuleImport(
+/**
+ * Checks whether `RouterTestingModule` is still used in a file after its usages are migrated,
+ * e.g. in an array that is shared between tests.
+ */
+export function hasRemainingRouterTestingModuleReferences(
   sourceFile: ts.SourceFile,
-  file: ProjectFile,
-  replacements: Replacement[],
-): void {
-  ts.forEachChild(sourceFile, (node) => {
-    if (
-      ts.isImportDeclaration(node) &&
-      ts.isStringLiteral(node.moduleSpecifier) &&
-      node.moduleSpecifier.text === ANGULAR_ROUTER_TESTING &&
-      node.importClause?.namedBindings &&
-      ts.isNamedImports(node.importClause.namedBindings)
-    ) {
-      const namedBindings = node.importClause.namedBindings;
-      replacements.push(
-        createImportRemovalReplacement(
-          file,
-          node,
-          namedBindings,
-          ROUTER_TESTING_MODULE,
-          sourceFile,
-        ),
-      );
+  usages: RouterTestingModuleUsage[],
+): boolean {
+  const migratedElements = new Set<ts.Node>(
+    usages.map(({routerTestingModuleElement}) => routerTestingModuleElement),
+  );
+
+  return !!sourceFile.forEachChild(function walk(node): boolean | undefined {
+    if (ts.isImportDeclaration(node) || migratedElements.has(node)) {
+      return undefined;
     }
+    return (
+      (ts.isIdentifier(node) && node.text === ROUTER_TESTING_MODULE) || node.forEachChild(walk)
+    );
   });
 }
 
@@ -422,6 +382,7 @@ function migrateToRouterModule(
   if (neededProvidersExpressions.size > 0) {
     if (
       usage.providersProperty &&
+      ts.isPropertyAssignment(usage.providersProperty) &&
       ts.isArrayLiteralExpression(usage.providersProperty.initializer)
     ) {
       const existingProvidersArray = usage.providersProperty.initializer;
@@ -437,6 +398,27 @@ function migrateToRouterModule(
           existingProvidersArray,
           allProviderExpressions,
           usage.sourceFile,
+        ),
+      );
+    } else if (usage.providersProperty) {
+      const existingProviders = ts.isPropertyAssignment(usage.providersProperty)
+        ? usage.providersProperty.initializer
+        : usage.providersProperty.name;
+      const newProperty = ts.factory.createPropertyAssignment(
+        PROVIDERS_PROPERTY,
+        ts.factory.createArrayLiteralExpression([existingProviders, ...neededProvidersExpressions]),
+      );
+
+      replacements.push(
+        new Replacement(
+          file,
+          new TextUpdate({
+            position: usage.providersProperty.getStart(),
+            end: usage.providersProperty.getEnd(),
+            toInsert: ts
+              .createPrinter()
+              .printNode(ts.EmitHint.Unspecified, newProperty, usage.sourceFile),
+          }),
         ),
       );
     } else {
@@ -524,7 +506,7 @@ export function findRouterTestingModuleUsages(
     ) {
       const config = node.arguments[0];
       let importsProperty: ts.PropertyAssignment | null = null;
-      let providersProperty: ts.PropertyAssignment | null = null;
+      let providersProperty: ts.PropertyAssignment | ts.ShorthandPropertyAssignment | null = null;
 
       for (const prop of config.properties) {
         if (ts.isPropertyAssignment(prop) && ts.isIdentifier(prop.name)) {
@@ -533,6 +515,11 @@ export function findRouterTestingModuleUsages(
           } else if (prop.name.text === PROVIDERS_PROPERTY) {
             providersProperty = prop;
           }
+        } else if (
+          ts.isShorthandPropertyAssignment(prop) &&
+          prop.name.text === PROVIDERS_PROPERTY
+        ) {
+          providersProperty = prop;
         }
       }
 
@@ -618,6 +605,4 @@ export function processRouterTestingModuleUsage(
       requestedFile: sourceFile,
     });
   }
-
-  removeRouterTestingModuleImport(sourceFile, file, replacements);
 }
