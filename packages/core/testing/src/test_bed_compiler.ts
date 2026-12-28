@@ -369,8 +369,9 @@ export class TestBedCompiler {
   private async resolvePendingComponentsWithAsyncMetadata() {
     if (this.componentsWithAsyncMetadata.size === 0) return;
 
+    const pendingComponents = Array.from(this.componentsWithAsyncMetadata);
     const promises = [];
-    for (const component of this.componentsWithAsyncMetadata) {
+    for (const component of pendingComponents) {
       const asyncMetadataFn = getAsyncClassMetadataFn(component);
       if (asyncMetadataFn) {
         promises.push(asyncMetadataFn());
@@ -380,6 +381,9 @@ export class TestBedCompiler {
 
     const resolvedDeps = await Promise.all(promises);
     const flatResolvedDeps = resolvedDeps.flat(2);
+    // Host components were skipped earlier because their metadata was still async.
+    // Queue them again now that the metadata is available so provider overrides apply.
+    this.queueTypesFromModulesArray(pendingComponents);
     this.queueTypesFromModulesArray(flatResolvedDeps);
 
     // Loaded standalone components might contain imports of NgModules

@@ -23,6 +23,8 @@ import {
   ɵɵelementEnd as elementEnd,
   ElementRef,
   ɵɵelementStart as elementStart,
+  ɵɵdirectiveInject as directiveInject,
+  ɵɵProvidersFeature as ProvidersFeature,
   ErrorHandler,
   EventEmitter,
   getNgModuleById,
@@ -1933,6 +1935,73 @@ describe('TestBed', () => {
       fixture.detectChanges();
 
       expect(fixture.nativeElement.textContent).toContain('overridden');
+    });
+
+    it('should override component-level providers on the first compile of a component with async metadata', async () => {
+      @Injectable()
+      class LocalService {
+        label = 'real';
+      }
+
+      @Component({
+        selector: 'deferred-child',
+        template: 'child',
+      })
+      class DeferredChild {}
+
+      // AOT leaves class metadata unset until the async loader runs.
+      class HostComponent {
+        constructor(readonly service: LocalService) {}
+        static ɵfac = () => new HostComponent(directiveInject(LocalService));
+        static ɵcmp = defineComponent({
+          type: HostComponent,
+          selectors: [['host-cmp']],
+          standalone: true,
+          decls: 1,
+          vars: 0,
+          template: (rf: any) => {
+            if (rf & 1) {
+              text(0, 'host');
+            }
+          },
+          features: [ProvidersFeature([LocalService])],
+        });
+      }
+
+      setClassMetadataAsync(
+        HostComponent,
+        function () {
+          return [Promise.resolve(DeferredChild)];
+        },
+        function (...deferrableSymbols) {
+          setClassMetadata(
+            HostComponent,
+            [
+              {
+                type: Component,
+                args: [
+                  {
+                    selector: 'host-cmp',
+                    imports: [...deferrableSymbols],
+                    providers: [LocalService],
+                    template:
+                      '@defer (on viewport) { <deferred-child /> } @placeholder { <div>placeholder</div> }',
+                  },
+                ],
+              },
+            ],
+            null,
+            null,
+          );
+        },
+      );
+
+      TestBed.configureTestingModule({imports: [HostComponent]});
+      TestBed.overrideProvider(LocalService, {useValue: {label: 'mock'}});
+      await TestBed.compileComponents();
+
+      const fixture = TestBed.createComponent(HostComponent);
+      expect(fixture.componentInstance.service.label).toBe('mock');
     });
 
     it('should allow import overrides on components with async metadata', async () => {
