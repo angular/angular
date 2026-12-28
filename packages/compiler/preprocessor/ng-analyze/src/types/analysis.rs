@@ -813,7 +813,10 @@ impl FileData {
                 !c.directive.standalone || c.directive.standalone_dynamic
             }
             crate::analyzer::DecoratorData::Directive(d) => !d.standalone || d.standalone_dynamic,
-            crate::analyzer::DecoratorData::Pipe(p) => !p.standalone.unwrap_or(false),
+            crate::analyzer::DecoratorData::Pipe(p) => {
+                p.standalone == Some(false)
+                    || (p.standalone.is_none() && p.standalone_span.is_some())
+            }
             _ => false,
         })
     }

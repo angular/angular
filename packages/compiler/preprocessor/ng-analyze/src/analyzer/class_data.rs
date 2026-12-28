@@ -2547,8 +2547,9 @@ impl ClassData {
     /// and the pipe handler's `resolve`). `kind` is the word ngtsc uses in the message; `context`
     /// is the related information naming each declaring NgModule.
     // TODO(parity): ngtsc skips `resolve` (and NG6007) when component analysis is poisoned (e.g.
-    // NG2010). ngtsc also reports NG6007 for a standalone component listed in two NgModules, but
-    // `optimize_component` only collects declaring NgModules for non-standalone components.
+    // NG2010). ngtsc also reports NG6007 for a standalone class listed in two NgModules, but the
+    // semantic pass only collects declaring NgModules for non-standalone classes so standalone
+    // projects avoid triggering the whole-program `ComponentMapping` query.
     fn validate_unique_declaration(
         &self,
         kind: &str,

@@ -3066,42 +3066,24 @@ impl QueryEngine {
                 )
                 .await;
             } else if let DecoratorData::Directive(directive) = &mut class.decorator {
-                let mapping = ctx.component_mapping_for(reference_id.file).await;
-                (
-                    directive.declaring_ng_module,
-                    directive.duplicate_declaring_ng_modules,
-                ) = if class_name.is_some() {
-                    mapping.declaring_ng_modules(reference_id)
-                } else {
-                    (None, Vec::new())
-                };
-                directive.duplicate_declaration_context =
-                    crate::query::module_scope::duplicate_declaration_context(
-                        ctx,
-                        reference_id,
-                        class_name.as_deref().unwrap_or_default(),
-                        &directive.duplicate_declaring_ng_modules,
-                    )
-                    .await;
+                if !directive.standalone {
+                    (
+                        directive.declaring_ng_module,
+                        directive.duplicate_declaring_ng_modules,
+                        directive.duplicate_declaration_context,
+                    ) = Self::resolve_declaring_ng_module(ctx, reference_id, class_name.as_deref())
+                        .await;
+                }
                 optimize_directive(ctx, &file_path, reference_id, directive).await;
             } else if let DecoratorData::Pipe(pipe) = &mut class.decorator {
-                let mapping = ctx.component_mapping_for(reference_id.file).await;
-                (
-                    pipe.declaring_ng_module,
-                    pipe.duplicate_declaring_ng_modules,
-                ) = if class_name.is_some() {
-                    mapping.declaring_ng_modules(reference_id)
-                } else {
-                    (None, Vec::new())
-                };
-                pipe.duplicate_declaration_context =
-                    crate::query::module_scope::duplicate_declaration_context(
-                        ctx,
-                        reference_id,
-                        class_name.as_deref().unwrap_or_default(),
-                        &pipe.duplicate_declaring_ng_modules,
-                    )
-                    .await;
+                if !pipe.standalone.unwrap_or(true) {
+                    (
+                        pipe.declaring_ng_module,
+                        pipe.duplicate_declaring_ng_modules,
+                        pipe.duplicate_declaration_context,
+                    ) = Self::resolve_declaring_ng_module(ctx, reference_id, class_name.as_deref())
+                        .await;
+                }
             }
             // Semantic invariant: no `Incomplete` survives into the semantic FileData.
             class.demote_resolved();
@@ -3110,6 +3092,30 @@ impl QueryEngine {
         local_result.validate(self.validation_context(crate::analyzer::WireMode::Semantic));
 
         Arc::new(local_result)
+    }
+
+    async fn resolve_declaring_ng_module(
+        ctx: &QueryContext,
+        reference_id: crate::query::ReferenceId,
+        class_name: Option<&str>,
+    ) -> (
+        Option<crate::query::ReferenceId>,
+        Vec<crate::query::ReferenceId>,
+        Vec<crate::NgRelatedInformation>,
+    ) {
+        let Some(class_name) = class_name else {
+            return (None, Vec::new(), Vec::new());
+        };
+        let mapping = ctx.component_mapping_for(reference_id.file).await;
+        let (declaring, duplicates) = mapping.declaring_ng_modules(reference_id);
+        let context = crate::query::module_scope::duplicate_declaration_context(
+            ctx,
+            reference_id,
+            class_name,
+            &duplicates,
+        )
+        .await;
+        (declaring, duplicates, context)
     }
 
     pub async fn get_or_build_import_graph(self: &Arc<Self>) -> Arc<StaticImportGraph> {
