@@ -13,41 +13,27 @@ describe('expressions', () => {
   it('should preserve the precedence of expressions wrapped in nested parentheses', async () => {
     @Component({
       // prettier-ignore
-      template: '{{ ((typeof value)).length }}|{{ ((!value)).toString().toUpperCase() }}|{{ ((-value)) ** 2 }}|{{ (((1))).toFixed(1) }}',
-    })
-    class App {
-      value = 5;
-    }
-
-    const fixture = TestBed.createComponent(App);
-    await fixture.whenStable();
-    expect(fixture.nativeElement.textContent).toBe('6|FALSE|25|1.0');
-  });
-
-  it('should preserve nested parentheses with nullish coalescing, logical operators, and arrow functions', async () => {
-    @Component({
-      // prettier-ignore
       template: [
-        '{{ ((truthy && nullVal)) ?? "a" }}',
-        '{{ nullVal ?? ((falsy || "b")) }}',
-        '{{ ((truthy ? nullVal : "x")) ?? "c" }}',
-        '{{ ((nullVal ?? "ok")) && "d" }}',
-        '{{ ((nullVal ?? falsy)) || "e" }}',
-        '{{ ((() => "f"))() }}',
-        '{{ (((() => "g")) ?? fallback)() }}',
-        '{{ (nullVal ?? ((() => "h")))() }}',
+        '{{ ((typeof value)).length }}',
+        '{{ ((!value)).toString().toUpperCase() }}',
+        '{{ (((1))).toFixed(1) }}',
+        // Nested arrow functions are not lifted by `generateArrowFunctions`, so they remain
+        // `o.ArrowFunctionExpr` when `stripNonrequiredParentheses` runs.
+        '{{ (() => ((() => "f")).call(null))() }}',
+        '{{ (() => ((() => falsy)) !== fallback)() }}',
+        '{{ (() => (nullVal ?? ((() => "h")))())() }}',
       ].join('|'),
     })
     class App {
-      truthy = true;
+      value = 5;
       falsy = false;
       nullVal: string | null = null;
-      fallback = () => 'fallback';
+      fallback = () => false;
     }
 
     const fixture = TestBed.createComponent(App);
     await fixture.whenStable();
-    expect(fixture.nativeElement.textContent).toBe('a|b|c|d|e|f|g|h');
+    expect(fixture.nativeElement.textContent).toBe('6|FALSE|1.0|f|true|h');
   });
 
   it('should support nullish coalescing operator', async () => {

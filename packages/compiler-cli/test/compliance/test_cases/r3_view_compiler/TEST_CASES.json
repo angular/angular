@@ -55,6 +55,24 @@
       "angularCompilerOptions": {
         "legacyOptionalChaining": true
       }
+    },
+    {
+      "description": "should preserve required parentheses when wrapped in nested parentheses",
+      "compilerOptions": {
+        "target": "es2022"
+      },
+      "inputFiles": ["nested_parentheses.ts"],
+      "expectations": [
+        {
+          "files": [
+            {
+              "expected": "nested_parentheses_template.js",
+              "generated": "nested_parentheses.js"
+            }
+          ],
+          "failureMessage": "Incorrect template"
+        }
+      ]
     }
   ]
 }
