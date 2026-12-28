@@ -60,7 +60,7 @@ importScripts('./ngsw-worker.js');
                 "glob": "**/*",
                 "input": "public"
               },
-              "app/src/custom-sw.js"
+              "src/custom-sw.js"
             ]
           }
         }
