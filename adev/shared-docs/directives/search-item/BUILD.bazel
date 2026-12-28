@@ -14,5 +14,6 @@ ng_project(
         "//adev:node_modules/@angular/cdk",
         "//adev:node_modules/@angular/core",
         "//adev/shared-docs/interfaces",
+        "//adev/shared-docs/services",
     ],
 )

@@ -9,7 +9,7 @@
 import {ApplicationRef} from '@angular/core';
 import {ComponentFixture, TestBed} from '@angular/core/testing';
 import {By} from '@angular/platform-browser';
-import {provideRouter} from '@angular/router';
+import {Router, provideRouter} from '@angular/router';
 
 import {SearchHistoryComponent} from './search-history.component';
 import {HistoryItem, SearchHistory} from '../../services';
@@ -30,21 +30,21 @@ const ITEMS: HistoryItem[] = [
   {
     id: 'c',
     labelHtml: 'Item C',
-    url: 'https://angular.dev',
+    url: 'https://angular.dev/guide/c',
     isFavorite: true,
     createdAt: 0,
   },
   {
     id: 'b',
     labelHtml: 'Item B',
-    url: 'https://angular.dev',
+    url: 'https://angular.dev/guide/b#section',
     isFavorite: false,
     createdAt: 0,
   },
   {
     id: 'a',
     labelHtml: 'Item A',
-    url: 'https://angular.dev',
+    url: 'https://angular.dev/guide/a',
     isFavorite: false,
     createdAt: 0,
   },
@@ -78,10 +78,12 @@ describe('SearchHistoryComponent', () => {
       providers: [{provide: LOCAL_STORAGE, useClass: MockLocalStorage}, provideRouter([])],
     });
 
-    fixture = TestBed.createComponent(SearchHistoryComponent);
+    // Populate the history before creating the component, as it happens
+    // in the search dialog where the component is only rendered when the history has items.
     history = TestBed.inject(SearchHistory);
-
     await loadItems(history);
+
+    fixture = TestBed.createComponent(SearchHistoryComponent);
 
     TestBed.tick();
     await TestBed.inject(ApplicationRef).whenStable();
@@ -123,5 +125,24 @@ describe('SearchHistoryComponent', () => {
 
     const favorite = fixture.debugElement.queryAll(By.css(FAV_ITEMS));
     expect(favorite.map((el) => el.nativeElement.innerText)).toEqual(['Item A', 'Item C']);
+  });
+
+  it('should navigate to the active item when the user presses Enter', () => {
+    const navigateByUrlSpy = spyOn(TestBed.inject(Router), 'navigateByUrl');
+
+    document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true}));
+
+    expect(navigateByUrlSpy).toHaveBeenCalledOnceWith('guide/a');
+  });
+
+  it('should navigate to the item selected with the arrow keys when the user presses Enter', () => {
+    const navigateByUrlSpy = spyOn(TestBed.inject(Router), 'navigateByUrl');
+
+    document.dispatchEvent(
+      new KeyboardEvent('keydown', {key: 'ArrowDown', keyCode: 40, bubbles: true}),
+    );
+    document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true}));
+
+    expect(navigateByUrlSpy).toHaveBeenCalledOnceWith('guide/b#section');
   });
 });
