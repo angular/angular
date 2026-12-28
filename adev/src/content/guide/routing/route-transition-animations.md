@@ -146,6 +146,10 @@ withViewTransitions({
 
 This example skips the view transition when navigation only changes the [URL fragment or query parameters](/guide/routing/read-route-state#query-parameters) (such as anchor links within the same page). The `skipTransition()` method prevents the animation while still allowing the navigation to complete.
 
+To opt out for other navigations, compare the `from` and `to` snapshots, or pass [`info`](/api/router/NavigationExtras#info) with the navigation and read it in the callback from `router.currentNavigation()?.extras.info`.
+
+IMPORTANT: The page [doesn't respond to clicks until the transition finishes](https://developer.mozilla.org/en-US/docs/Web/API/Element/startViewTransition#description). If a control updates the URL, such as a filter, skip its transition so that quick clicks on it aren't lost.
+
 ## Respecting the user's motion preferences
 
 The Router runs view transitions regardless of the user's [`prefers-reduced-motion`](https://developer.mozilla.org/en-US/docs/Web/CSS/@media/prefers-reduced-motion) setting. A preference for reduced motion doesn't necessarily mean the user wants no motion at all, so the framework leaves the choice to the application: you can [provide more subtle animations](https://developer.chrome.com/docs/web-platform/view-transitions/same-document#react_to_the_reduced_motion_preference) for these users, or skip the transition entirely with the `onViewTransitionCreated` callback:
