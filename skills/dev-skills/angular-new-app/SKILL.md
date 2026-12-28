@@ -24,11 +24,11 @@ When creating a new Angular application for a user, always follow the following 
 
    _IMPORTANT_: There are best practices available for building outstanding Angular applications via the MCP server that is bundled with the Angular CLI. Available through `ng mcp` and the `get_best_practices`.
 
-2. **Create the new application**: To create the application either suggest a name based on the user prompt or ask the user the name of the application. Create the application with the following command:
+2. **Create the new application**: To create the application either suggest a name based on the user prompt or ask the user the name of the application. First run `npx ng new --help` to check the `--ai-config` values supported by the installed Angular CLI, then create the application with:
 
-   `npx ng new <app-name> [list of flags based on the description of the app] --interactive=false --ai-config=[agents, claude, copilot, cursor, gemini, jetbrains, none, windsurf]`
+   `npx ng new <app-name> [list of flags based on the description of the app] --interactive=false --ai-config=<value>`
 
-   _Important_: Prefer agent for `--ai-config`, or use the option that best suits the environment, for example if the user is using Gemini, use `--ai-config=gemini`.
+   _Important_: Choose the `--ai-config` value that best matches the user's current AI tool/environment (for example, `gemini-cli`, `claude-code`, `cursor`, `vscode`, `open-ai-codex`, or `none` on recent CLI versions).
 
    Load the contents of that AI configuration into memory so that you can refer to it when generating code for the user. This will help you generate code that is consistent with modern Angular best practices.
 
