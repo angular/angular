@@ -24,6 +24,32 @@ describe('expressions', () => {
     expect(fixture.nativeElement.textContent).toBe('6|FALSE|25|1.0');
   });
 
+  it('should preserve nested parentheses with nullish coalescing, logical operators, and arrow functions', async () => {
+    @Component({
+      // prettier-ignore
+      template: [
+        '{{ ((truthy && nullVal)) ?? "a" }}',
+        '{{ nullVal ?? ((falsy || "b")) }}',
+        '{{ ((truthy ? nullVal : "x")) ?? "c" }}',
+        '{{ ((nullVal ?? "ok")) && "d" }}',
+        '{{ ((nullVal ?? falsy)) || "e" }}',
+        '{{ ((() => "f"))() }}',
+        '{{ (((() => "g")) ?? fallback)() }}',
+        '{{ (nullVal ?? ((() => "h")))() }}',
+      ].join('|'),
+    })
+    class App {
+      truthy = true;
+      falsy = false;
+      nullVal: string | null = null;
+      fallback = () => 'fallback';
+    }
+
+    const fixture = TestBed.createComponent(App);
+    await fixture.whenStable();
+    expect(fixture.nativeElement.textContent).toBe('a|b|c|d|e|f|g|h');
+  });
+
   it('should support nullish coalescing operator', async () => {
     // Nullish should not pass a null value (as hinted by the TCB)
     // https://github.com/angular/angular/issues/37622
