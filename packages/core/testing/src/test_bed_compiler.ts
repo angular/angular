@@ -383,8 +383,7 @@ export class TestBedCompiler {
     const flatResolvedDeps = resolvedDeps.flat(2);
     // Host components were skipped earlier because their metadata was still async.
     // Queue them again now that the metadata is available so provider overrides apply.
-    this.queueTypesFromModulesArray(pendingComponents);
-    this.queueTypesFromModulesArray(flatResolvedDeps);
+    this.queueTypesFromModulesArray([...pendingComponents, ...flatResolvedDeps]);
 
     // Loaded standalone components might contain imports of NgModules
     // with providers, make sure we override providers there too.
