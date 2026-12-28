@@ -12,6 +12,7 @@ import {
   NavigationEnd,
   NavigationSkipped,
   NavigationStart,
+  ResolveEnd,
   provideRouter,
   Event,
   Router,
@@ -386,6 +387,96 @@ describe('withPlatformNavigation feature', () => {
       expect(navigation.currentEntry!.index).toBe(1);
     });
   });
+
+  describe('browser URL commit and route activation', () => {
+    useAutoTick();
+
+    async function setup(precommit = true) {
+      TestBed.configureTestingModule({
+        providers: [{provide: PRECOMMIT_HANDLER_SUPPORTED, useValue: precommit}],
+      });
+      const router = TestBed.inject(Router);
+      const navigation = TestBed.inject(PlatformNavigation);
+      router.resetConfig([
+        {path: 'blocked', canActivate: [() => false], children: []},
+        {path: '**', children: []},
+      ]);
+      router.setUpLocationChangeListener();
+      await router.navigateByUrl('/home');
+      await navigation.transition?.finished;
+      return {router, navigation, location: TestBed.inject(Location)};
+    }
+
+    it('restores the active route when a superseding navigation is rejected', async () => {
+      const {router, navigation, location} = await setup();
+
+      const next = navigation.navigate('/next');
+      await next.committed;
+      await expectAsync(router.navigateByUrl('/blocked')).toBeResolvedTo(false);
+
+      await expectAsync(next.finished).toBeRejected();
+      expect(router.url).toBe('/home');
+      expect(location.path()).toBe('/home');
+    });
+
+    it('keeps router state in sync with the last activated route after a URL commit', async () => {
+      const {router, navigation} = await setup();
+
+      const next = navigation.navigate('/next');
+      await next.committed;
+      // A browser commit can precede activation. The router should never expose an
+      // unactivated route to a subsequent navigation.
+      await Promise.resolve();
+      expect(router.url).toBe(router.lastSuccessfulNavigation()!.finalUrl!.toString());
+      await next.finished;
+    });
+
+    for (const precommit of [true, false]) {
+      it(`restores the URL once when onUrlChange aborts navigation (precommit: ${precommit})`, async () => {
+        const {router, location} = await setup(precommit);
+        const urls: string[] = [];
+        location.onUrlChange((url) => {
+          urls.push(url);
+          if (url === '/next') {
+            router.currentNavigation()?.abort();
+          }
+        });
+
+        await expectAsync(router.navigateByUrl('/next')).toBeResolvedTo(false);
+
+        expect(urls).toEqual(['/next', '/home']);
+        expect(router.url).toBe('/home');
+      });
+    }
+  });
+
+  for (const urlUpdateStrategy of ['eager', 'deferred'] as const) {
+    for (const precommit of [true, false]) {
+      it(`allows an abort queued at ResolveEnd before activation (${urlUpdateStrategy}, precommit: ${precommit})`, async () => {
+        TestBed.configureTestingModule({
+          providers: [
+            {provide: PRECOMMIT_HANDLER_SUPPORTED, useValue: precommit},
+            provideRouter([{path: '**', children: []}], withRouterConfig({urlUpdateStrategy})),
+          ],
+        });
+        const router = TestBed.inject(Router);
+        let urlBeforeAbort: string | undefined;
+        router.events.subscribe((event) => {
+          if (event instanceof ResolveEnd) {
+            const navigation = router.currentNavigation()!;
+            queueMicrotask(() => {
+              urlBeforeAbort = router.url;
+              navigation.abort();
+            });
+          }
+        });
+
+        await expectAsync(router.navigateByUrl('/target')).toBeResolvedTo(false);
+        expect(urlBeforeAbort).toBe('/');
+        expect(router.url).toBe('/');
+      });
+    }
+  }
 
   describe('eager url update', () => {
     useAutoTick();

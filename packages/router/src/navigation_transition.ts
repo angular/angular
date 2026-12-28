@@ -51,6 +51,8 @@ import {
   NavigationSkippedCode,
   NavigationStart,
   NavigationTrigger,
+  PrivateRouterEvents,
+  ReadyToActivateRoutes,
   RedirectRequest,
   ResolveEnd,
   ResolveStart,
@@ -369,8 +371,8 @@ export class NavigationTransitions {
    * Router wants to respond to these events in various ways. Because the `NavigationTransition`
    * class is not public, this event subject is not publicly exposed.
    */
-  readonly events: Subject<BeforeActivateRoutes | RedirectRequest | Event> = new Subject<
-    Event | BeforeActivateRoutes | RedirectRequest
+  readonly events: Subject<Event | PrivateRouterEvents> = new Subject<
+    Event | PrivateRouterEvents
   >();
   /**
    * Used to abort the current transition with an error.
@@ -786,6 +788,7 @@ export class NavigationTransitions {
           }),
 
           tap((t: NavigationTransition) => {
+            this.events.next(new ReadyToActivateRoutes());
             abortable = false;
             new ActivateRoutes(
               router.routeReuseStrategy,
