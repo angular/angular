@@ -575,6 +575,18 @@ describe('createUrlTree', () => {
       expect(serializer.serialize(t)).toEqual('/a;k=99');
     });
 
+    it('should keep named children when only changing matrix parameters', async () => {
+      await router.navigateByUrl('/a/(left:cp)');
+      const t = create(router.routerState.root.firstChild!, [{x: 99}]);
+      expect(serializer.serialize(t)).toEqual('/a;x=99/(left:cp)');
+    });
+
+    it('should keep named children when replacing existing matrix parameters', async () => {
+      await router.navigateByUrl('/a;x=1;y=2/(left:cp//right:chat)');
+      const t = create(router.routerState.root.firstChild!, [{x: 5}]);
+      expect(serializer.serialize(t)).toEqual('/a;x=5/(left:cp//right:chat)');
+    });
+
     it('should support parameters-only navigation (nested case)', async () => {
       await router.navigateByUrl('/a/(c//left:cp)(left:ap)');
       const t = create(router.routerState.root.children[0], [{'x': 99}]);

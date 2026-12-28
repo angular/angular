@@ -144,6 +144,20 @@ export function createUrlTreeFromSegmentGroup(
   const newSegmentGroup = position.processChildren
     ? updateSegmentGroupChildren(position.segmentGroup, position.index, nav.commands)
     : updateSegmentGroup(position.segmentGroup, position.index, nav.commands);
+
+  // A matrix-only edit of the current segment should keep its named outlets. If there is a
+  // primary child, preserve the existing behavior of clearing the entire child branch.
+  if (
+    nav.commands.length === 1 &&
+    isMatrixParams(nav.commands[0]) &&
+    nav.numberOfDoubleDots === 0 &&
+    !position.processChildren &&
+    position.segmentGroup === relativeTo &&
+    !relativeTo.children[PRIMARY_OUTLET]
+  ) {
+    newSegmentGroup.children = relativeTo.children;
+  }
+
   return tree(root, position.segmentGroup, newSegmentGroup, queryParams, fragment, urlSerializer);
 }
 
