@@ -5,6 +5,7 @@
  * Use of this source code is governed by an MIT-style license that can be
  * found in the LICENSE file at https://angular.dev/license
  */
+import {computeMsgId} from '../../../src/i18n/digest';
 import * as i18n from '../../../src/i18n/i18n_ast';
 import * as o from '../../../src/output/output_ast';
 import {ParseSourceSpan} from '../../../src/parse_util';
@@ -510,6 +511,16 @@ describe('serializeI18nMessageForLocalize', () => {
       ],
       placeHolders: [],
     });
+  });
+
+  it('should reference the serialized ICU message for each occurrence of a shared ICU', () => {
+    const icu = '{age, plural, one {one year} other {<b>{{ age }}</b> years}}';
+    const id = computeMsgId(serialize(icu).messageParts[0].text);
+    const {messageParts, placeHolders} = serialize(`Age: ${icu} or ${icu}`);
+    const message = o.localizedString({}, messageParts, placeHolders, []);
+
+    expect(message.serializeI18nTemplatePart(1).cooked).toBe(`:ICU@@${id}: or `);
+    expect(message.serializeI18nTemplatePart(2).cooked).toBe(`:ICU@@${id}:`);
   });
 
   it('should serialize ICU with nested HTML containing further ICUs for `$localize()`', () => {

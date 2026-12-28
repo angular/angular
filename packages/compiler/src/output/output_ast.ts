@@ -7,8 +7,9 @@
  */
 
 import {computeMsgId} from '../i18n/digest';
-import {Message} from '../i18n/i18n_ast';
+import {Icu, Message} from '../i18n/i18n_ast';
 import {ParseSourceSpan} from '../parse_util';
+import {serializeIcuNode} from '../render3/view/i18n/icu_serializer';
 import type {I18nMeta} from '../render3/view/i18n/meta';
 
 //// Types
@@ -803,11 +804,15 @@ export class LocalizedString extends Expression {
     const placeholder = this.placeHolderNames[partIndex - 1];
     const messagePart = this.messageParts[partIndex];
     let metaBlock = placeholder.text;
-    if (placeholder.associatedMessage?.legacyIds.length === 0) {
-      metaBlock += `${ID_SEPARATOR}${computeMsgId(
-        placeholder.associatedMessage.messageString,
-        placeholder.associatedMessage.meaning,
-      )}`;
+    const message = placeholder.associatedMessage;
+    if (message?.legacyIds.length === 0) {
+      // Match the extracted ICU literal, whose placeholders use {NAME} instead of {$NAME}.
+      const node = message.nodes[0];
+      const text =
+        message.nodes.length === 1 && node instanceof Icu
+          ? serializeIcuNode(node)
+          : message.messageString;
+      metaBlock += `${ID_SEPARATOR}${computeMsgId(text, message.meaning)}`;
     }
     return createCookedRawString(
       metaBlock,

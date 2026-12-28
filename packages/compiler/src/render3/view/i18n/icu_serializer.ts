@@ -7,8 +7,7 @@
  */
 
 import * as i18n from '../../../i18n/i18n_ast';
-
-import {formatI18nPlaceholderName} from './util';
+import {toPublicName} from '../../../i18n/serializers/xmb';
 
 class IcuSerializerVisitor implements i18n.Visitor {
   visitText(text: i18n.Text): any {
@@ -50,7 +49,7 @@ class IcuSerializerVisitor implements i18n.Visitor {
   }
 
   private formatPh(value: string): string {
-    return `{${formatI18nPlaceholderName(value, /* useCamelCase */ false)}}`;
+    return `{${toPublicName(value)}}`;
   }
 }
 

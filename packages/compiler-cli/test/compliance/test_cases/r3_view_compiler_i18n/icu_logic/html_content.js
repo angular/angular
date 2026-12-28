@@ -70,7 +70,7 @@ export class MyComponent {
         i18n_1 = MSG_EXTERNAL_2500076286225379125$$HTML_CONTENT_TS_1;
       } else {
         /* @ts-ignore */
-        i18n_1 = $localize` ${i18n_0}:ICU@@4731057199984078679: ${"\uFFFD#2\uFFFD"}:START_BOLD_TEXT:Other content${"\uFFFD/#2\uFFFD"}:CLOSE_BOLD_TEXT:${"\uFFFD#3\uFFFD"}:START_TAG_DIV:${"\uFFFD#4\uFFFD"}:START_ITALIC_TEXT:Another content${"\uFFFD/#4\uFFFD"}:CLOSE_ITALIC_TEXT:${"\uFFFD/#3\uFFFD"}:CLOSE_TAG_DIV:`;
+        i18n_1 = $localize` ${i18n_0}:ICU@@5810101121081814276: ${"\uFFFD#2\uFFFD"}:START_BOLD_TEXT:Other content${"\uFFFD/#2\uFFFD"}:CLOSE_BOLD_TEXT:${"\uFFFD#3\uFFFD"}:START_TAG_DIV:${"\uFFFD#4\uFFFD"}:START_ITALIC_TEXT:Another content${"\uFFFD/#4\uFFFD"}:CLOSE_ITALIC_TEXT:${"\uFFFD/#3\uFFFD"}:CLOSE_TAG_DIV:`;
       }
       return [i18n_1, [1, "other"]];
     },

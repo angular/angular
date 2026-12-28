@@ -95,7 +95,7 @@ export class MyComponent {
         i18n_2 = MSG_EXTERNAL_7229970708438032491$$ICU_WITH_INTERPOLATIONS_TS_2;
       } else {
         /* @ts-ignore */
-        i18n_2 = $localize` ${i18n_0}:ICU@@567200399523107034: ${"\uFFFD*2:1\uFFFD\uFFFD#1:1\uFFFD"}:START_TAG_SPAN: ${i18n_1}:ICU_1@@5762277079421427850: ${"\uFFFD/#1:1\uFFFD\uFFFD/*2:1\uFFFD"}:CLOSE_TAG_SPAN:`;
+        i18n_2 = $localize` ${i18n_0}:ICU@@2929645860378042768: ${"\uFFFD*2:1\uFFFD\uFFFD#1:1\uFFFD"}:START_TAG_SPAN: ${i18n_1}:ICU_1@@80052668634806949: ${"\uFFFD/#1:1\uFFFD\uFFFD/*2:1\uFFFD"}:CLOSE_TAG_SPAN:`;
       }
       return [i18n_2, [4, "ngIf"]];
     },
