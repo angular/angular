@@ -52,6 +52,7 @@ ng_package(
         "//integration:__subpackages__",
         "//modules/ssr-benchmarks:__subpackages__",
         "//packages/compiler-cli/integrationtest:__pkg__",
+        "//packages/compiler/preprocessor/test:__pkg__",
         "//packages/core/test/bundling:__subpackages__",
         "//packages/core/test/playground/zone-signal-input:__pkg__",
         "//packages/language-service/test:__pkg__",

@@ -27,6 +27,7 @@ ts_project(
     srcs = glob(
         ["**/*_spec.ts"],
         exclude = [
+            "compiler_npm_package_spec.ts",
             "golden/**",
             "typecheck_goldens_spec.ts",
         ],
@@ -92,4 +93,24 @@ jasmine_test(
         "//packages/core:npm_package",
     ] + glob(["golden/**"]),
     shard_count = 4,
+)
+
+ts_project(
+    name = "compiler_npm_package_spec_lib",
+    testonly = True,
+    srcs = ["compiler_npm_package_spec.ts"],
+    deps = [
+        "//:node_modules/@types/jasmine",
+        "//:node_modules/@types/node",
+    ],
+)
+
+jasmine_test(
+    name = "compiler_npm_package_test",
+    data = [
+        ":compiler_npm_package_spec_lib",
+        "//:node_modules/magic-string",
+        "//:node_modules/tslib",
+        "//packages/compiler:npm_package",
+    ],
 )
