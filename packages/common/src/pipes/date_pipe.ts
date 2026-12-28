@@ -96,8 +96,8 @@ export const DATE_PIPE_DEFAULT_OPTIONS = new InjectionToken<DatePipeConfig>(
  * |---------------|-------------------------------------|-------------------------------------------------|
  * | `'short'`     | `'M/d/yy, h:mm a'`                  | `6/15/15, 9:03 AM`                              |
  * | `'medium'`    | `'MMM d, y, h:mm:ss a'`             | `Jun 15, 2015, 9:03:01 AM`                      |
- * | `'long'`      | `'MMMM d, y, h:mm:ss a z'`          | `June 15, 2015 at 9:03:01 AM GMT+1`             |
- * | `'full'`      | `'EEEE, MMMM d, y, h:mm:ss a zzzz'` | `Monday, June 15, 2015 at 9:03:01 AM GMT+01:00` |
+ * | `'long'`      | `'MMMM d, y, h:mm:ss a z'`          | `June 15, 2015, 9:03:01 AM GMT+1`               |
+ * | `'full'`      | `'EEEE, MMMM d, y, h:mm:ss a zzzz'` | `Monday, June 15, 2015, 9:03:01 AM GMT+01:00`   |
  * | `'shortDate'` | `'M/d/yy'`                          | `6/15/15`                                       |
  * | `'mediumDate'`| `'MMM d, y'`                        | `Jun 15, 2015`                                  |
  * | `'longDate'`  | `'MMMM d, y'`                       | `June 15, 2015`                                 |
@@ -174,7 +174,7 @@ export const DATE_PIPE_DEFAULT_OPTIONS = new InjectionToken<DatePipeConfig>(
  *  | Zone                    | z, zz & zzz | Short specific non location format (fallback to O)            | GMT-8                                                      |
  *  |                         | zzzz        | Long specific non location format (fallback to OOOO)          | GMT-08:00                                                  |
  *  |                         | Z, ZZ & ZZZ | ISO8601 basic format                                          | -0800                                                      |
- *  |                         | ZZZZ        | Long localized GMT format                                     | GMT-8:00                                                   |
+ *  |                         | ZZZZ        | Long localized GMT format                                     | GMT-08:00                                                  |
  *  |                         | ZZZZZ       | ISO8601 extended format + Z indicator for offset 0 (= XXXXX)  | -08:00                                                     |
  *  |                         | O, OO & OOO | Short localized GMT format                                    | GMT-8                                                      |
  *  |                         | OOOO        | Long localized GMT format                                     | GMT-08:00                                                  |
