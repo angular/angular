@@ -44,6 +44,7 @@ import {
   Type,
   ViewEncapsulation,
   ɵɵdefineComponent,
+  ɵNoopNgZone as NoopNgZone,
 } from '../../src/core';
 
 import {AbstractFixture, ComponentFixture, DirectiveFixture} from './fixture';
@@ -298,6 +299,9 @@ export class TestBedImpl implements TestBed {
    * Stores the value for `inferTagName` from the testing module.
    */
   private _instanceInferTagName: boolean | undefined;
+
+  /** Cached NoopNgZone. */
+  private _noopNgZone: NoopNgZone | undefined;
 
   /**
    * Initialize the environment for testing with a compiler factory, a PlatformRef, and an
@@ -717,16 +721,12 @@ export class TestBedImpl implements TestBed {
 
     const shouldInferTagName = options?.inferTagName ?? this._instanceInferTagName ?? false;
     const tagName = shouldInferTagName ? inferTagNameFromDefinition(componentDef) : null;
-    const noNgZone = this.inject(ComponentFixtureNoNgZone, false);
-    const ngZone = noNgZone ? null : this.inject(NgZone, null);
-    const init = () => {
+    return this.getNgZone().run(() => {
       const ref = this.createComponentRef(type, tagName, renderer, options?.bindings);
       const fixture = this.runInInjectionContext(() => new ComponentFixture(ref));
       this._activeFixtures.push(fixture);
       return fixture;
-    };
-
-    return ngZone ? ngZone.run(init) : init();
+    });
   }
 
   createDirective<T>(type: Type<T>, options?: TestDirectiveOptions): DirectiveFixture<T> {
@@ -772,9 +772,7 @@ export class TestBedImpl implements TestBed {
       );
     }
 
-    const noNgZone = this.inject(ComponentFixtureNoNgZone, false);
-    const ngZone = noNgZone ? null : this.inject(NgZone, null);
-    const init = () => {
+    return this.getNgZone().run(() => {
       const hostRef = this.createComponentRef(
         DirectiveTestHost,
         tagName,
@@ -795,9 +793,7 @@ export class TestBedImpl implements TestBed {
       );
       this._activeFixtures.push(fixture);
       return fixture;
-    };
-
-    return ngZone ? ngZone.run(init) : init();
+    });
   }
 
   getLastFixture<T = unknown>(): ComponentFixture<T> {
@@ -919,6 +915,14 @@ export class TestBedImpl implements TestBed {
           `threw errors during cleanup`,
       );
     }
+  }
+
+  private getNgZone(): NgZone {
+    if (this.inject(ComponentFixtureNoNgZone, false)) {
+      this._noopNgZone ??= new NoopNgZone();
+      return this._noopNgZone;
+    }
+    return this.inject(NgZone);
   }
 
   shouldRethrowTeardownErrors(): boolean {
