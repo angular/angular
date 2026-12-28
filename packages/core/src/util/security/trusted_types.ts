@@ -41,8 +41,8 @@ function getPolicy(): TrustedTypePolicy | null {
     if (global.trustedTypes) {
       try {
         policy = (global.trustedTypes as TrustedTypePolicyFactory).createPolicy('angular', {
+          // `createScript` is omitted so this policy cannot mint `TrustedScript`
           createHTML: (s: string) => s,
-          createScript: (s: string) => s,
           createScriptURL: (s: string) => s,
         });
       } catch {
