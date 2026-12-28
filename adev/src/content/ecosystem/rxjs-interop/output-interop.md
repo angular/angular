@@ -8,7 +8,7 @@ The `@angular/core/rxjs-interop` package offers two APIs related to component an
 
 The `outputFromObservable` lets you create a component or directive output that emits based on an RxJS observable:
 
-```ts {highlight:[9]}
+```ts {highlight:[10]}
 import {Directive} from '@angular/core';
 import {outputFromObservable} from '@angular/core/rxjs-interop';
 import {Observable} from 'rxjs';
@@ -32,7 +32,7 @@ HELPFUL: Consider using `output()` directly if you can emit values imperatively.
 
 The `outputToObservable` function lets you create an RxJS observable from a component output.
 
-```ts {highlight:[11]}
+```ts {highlight:[12]}
 import {outputToObservable} from '@angular/core/rxjs-interop';
 import {Component, output} from '@angular/core';
 
