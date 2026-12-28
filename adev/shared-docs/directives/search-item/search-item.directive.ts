@@ -9,6 +9,7 @@
 import {Directive, ElementRef, Input, InputSignal, inject, input, signal} from '@angular/core';
 import {Highlightable} from '@angular/cdk/a11y';
 import {SearchResultItem} from '../../interfaces';
+import {HistoryItem} from '../../services';
 
 @Directive({
   selector: '[docsSearchItem]',
@@ -21,7 +22,9 @@ export class SearchItem implements Highlightable {
   // We can't migrate them to signals yet
   @Input() disabled = false;
 
-  readonly item: InputSignal<SearchResultItem | undefined> = input<SearchResultItem | undefined>();
+  readonly item: InputSignal<SearchResultItem | HistoryItem | undefined> = input<
+    SearchResultItem | HistoryItem | undefined
+  >();
 
   private readonly elementRef = inject<ElementRef<HTMLLIElement>>(ElementRef);
 
