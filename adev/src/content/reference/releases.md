@@ -134,7 +134,7 @@ To guarantee backward compatibility of Angular we run a series of checks before 
 - Comparing the type definitions of the public API surface before and after the change
 - Running the tests of all the applications at Google that depend on Angular
 
-Any changes to the public API surface are made in accordance with the versioning, support, and depreciation policies previously described. In exceptional cases, such as critical security patches, fixes may introduce backwards incompatible changes. Such exceptional cases are accompanied by explicit notice on the framework's official communication channels.
+Any changes to the public API surface are made in accordance with the versioning, support, and deprecation policies previously described. In exceptional cases, such as critical security patches, fixes may introduce backwards incompatible changes. Such exceptional cases are accompanied by explicit notice on the framework's official communication channels.
 
 ### Compiler ABI stability
 

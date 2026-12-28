@@ -447,7 +447,7 @@ bootstrapApplication(App, {
 });
 ```
 
-You can also provide your own custom configuration to apply whatever classes you wish based on you custom logic:
+You can also provide your own custom configuration to apply whatever classes you wish based on your custom logic:
 
 ```typescript
 import {provideSignalFormsConfig} from '@angular/forms/signals';
