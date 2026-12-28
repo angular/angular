@@ -21,7 +21,7 @@ export class UserProfile {
     params: () => ({ id: this.userId() }),
 
     // Executes whenever params change
-    loader: async ({ params, abortSignal }) => {
+    loader: async ({ params, abortSignal }): Promise<{name: string}> => {
       const response = await fetch(`/api/users/${params.id}`, { signal: abortSignal });
       if (!response.ok) throw new Error('Network error');
       return response.json();
