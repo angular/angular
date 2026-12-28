@@ -208,7 +208,7 @@ export class HttpParams {
    */
   getAll(param: string): string[] | null {
     this.init();
-    return this.map!.get(param) || null;
+    return this.map!.get(param)?.slice() ?? null;
   }
 
   /**

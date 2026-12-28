@@ -128,7 +128,7 @@ export class HttpHeaders {
   getAll(name: string): string[] | null {
     this.init();
 
-    return this.headers.get(name.toLowerCase()) || null;
+    return this.headers.get(name.toLowerCase())?.slice() ?? null;
   }
 
   /**

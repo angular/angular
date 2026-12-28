@@ -140,6 +140,15 @@ describe('HttpHeaders', () => {
       const headers = new HttpHeaders();
       expect(headers.getAll('foo')).toEqual(null);
     });
+
+    it('should return a copy that does not change the headers when mutated', () => {
+      const headers = new HttpHeaders({foo: ['baz', 'bar']});
+
+      headers.getAll('foo')!.sort();
+
+      expect(headers.getAll('foo')).toEqual(['baz', 'bar']);
+      expect(headers.get('foo')).toEqual('baz');
+    });
   });
 
   describe('.delete', () => {

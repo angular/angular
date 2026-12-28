@@ -179,6 +179,15 @@ describe('HttpUrlEncodedParams', () => {
   });
 
   describe('read operations', () => {
+    it('should return a copy from getAll that does not change the params when mutated', () => {
+      const body = new HttpParams({fromString: 'sort=name&sort=age'});
+
+      body.getAll('sort')!.sort();
+
+      expect(body.getAll('sort')).toEqual(['name', 'age']);
+      expect(body.toString()).toEqual('sort=name&sort=age');
+    });
+
     it('should give null if parameter is not set', () => {
       const body = new HttpParams({fromString: 'a=b&c=d'});
       expect(body.get('e')).toBeNull();
