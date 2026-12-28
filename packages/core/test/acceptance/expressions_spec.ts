@@ -13,7 +13,7 @@ describe('expressions', () => {
   it('should preserve the precedence of expressions wrapped in nested parentheses', async () => {
     @Component({
       // prettier-ignore
-      template: '{{ ((typeof value)).length }}|{{ ((!value)).toString() }}|{{ ((-value)) ** 2 }}|{{ (((1))).toFixed(1) }}',
+      template: '{{ ((typeof value)).length }}|{{ ((!value)).toString().toUpperCase() }}|{{ ((-value)) ** 2 }}|{{ (((1))).toFixed(1) }}',
     })
     class App {
       value = 5;
@@ -21,7 +21,7 @@ describe('expressions', () => {
 
     const fixture = TestBed.createComponent(App);
     await fixture.whenStable();
-    expect(fixture.nativeElement.textContent).toBe('6|false|25|1.0');
+    expect(fixture.nativeElement.textContent).toBe('6|FALSE|25|1.0');
   });
 
   it('should support nullish coalescing operator', async () => {

@@ -39,21 +39,6 @@ import type {CompilationJob} from '../compilation';
  *    JIT mode) where removing them would change the semantics of the expression.
  */
 export function stripNonrequiredParentheses(job: CompilationJob): void {
-  // Collapse nested parentheses first, e.g. `((!a)).b` to `(!a).b`. The checks below only look at
-  // the expression directly inside of the parentheses, so they'd consider both pairs non-required.
-  for (const unit of job.units) {
-    for (const op of unit.ops()) {
-      ir.transformExpressionsInOp(
-        op,
-        (expr) =>
-          expr instanceof o.ParenthesizedExpr && expr.expr instanceof o.ParenthesizedExpr
-            ? expr.expr
-            : expr,
-        ir.VisitorContextFlag.None,
-      );
-    }
-  }
-
   // Check which parentheses are required.
   const requiredParens = new Set<o.ParenthesizedExpr>();
   for (const unit of job.units) {
@@ -107,11 +92,9 @@ function checkExponentiationParens(
   expr: o.BinaryOperatorExpr,
   requiredParens: Set<o.ParenthesizedExpr>,
 ) {
-  if (
-    expr.lhs instanceof o.ParenthesizedExpr &&
-    (expr.lhs.expr instanceof o.UnaryOperatorExpr || isUnaryLikeExpr(expr.lhs.expr))
-  ) {
-    requiredParens.add(expr.lhs);
+  const lhs = getInnermostParen(expr.lhs);
+  if (lhs !== null && (lhs.expr instanceof o.UnaryOperatorExpr || isUnaryLikeExpr(lhs.expr))) {
+    requiredParens.add(lhs);
   }
 }
 
@@ -119,27 +102,24 @@ function checkNullishCoalescingParens(
   expr: o.BinaryOperatorExpr,
   requiredParens: Set<o.ParenthesizedExpr>,
 ) {
-  if (
-    expr.lhs instanceof o.ParenthesizedExpr &&
-    (isLogicalAndOr(expr.lhs.expr) || expr.lhs.expr instanceof o.ConditionalExpr)
-  ) {
-    requiredParens.add(expr.lhs);
+  const lhs = getInnermostParen(expr.lhs);
+  if (lhs !== null && (isLogicalAndOr(lhs.expr) || lhs.expr instanceof o.ConditionalExpr)) {
+    requiredParens.add(lhs);
   }
-  if (
-    expr.rhs instanceof o.ParenthesizedExpr &&
-    (isLogicalAndOr(expr.rhs.expr) || expr.rhs.expr instanceof o.ConditionalExpr)
-  ) {
-    requiredParens.add(expr.rhs);
+  const rhs = getInnermostParen(expr.rhs);
+  if (rhs !== null && (isLogicalAndOr(rhs.expr) || rhs.expr instanceof o.ConditionalExpr)) {
+    requiredParens.add(rhs);
   }
 }
 
 function checkAndOrParens(expr: o.BinaryOperatorExpr, requiredParens: Set<o.ParenthesizedExpr>) {
+  const lhs = getInnermostParen(expr.lhs);
   if (
-    expr.lhs instanceof o.ParenthesizedExpr &&
-    expr.lhs.expr instanceof o.BinaryOperatorExpr &&
-    expr.lhs.expr.operator === o.BinaryOperator.NullishCoalesce
+    lhs !== null &&
+    lhs.expr instanceof o.BinaryOperatorExpr &&
+    lhs.expr.operator === o.BinaryOperator.NullishCoalesce
   ) {
-    requiredParens.add(expr.lhs);
+    requiredParens.add(lhs);
   }
 }
 
@@ -151,13 +131,14 @@ function isLogicalAndOr(expr: o.Expression) {
 }
 
 function checkTargetParens(target: o.Expression, requiredParens: Set<o.ParenthesizedExpr>) {
+  const paren = getInnermostParen(target);
   if (
-    target instanceof o.ParenthesizedExpr &&
-    (isUnaryLikeExpr(target.expr) ||
-      target.expr instanceof o.ArrowFunctionExpr ||
-      (target.expr instanceof o.LiteralExpr && typeof target.expr.value === 'number'))
+    paren !== null &&
+    (isUnaryLikeExpr(paren.expr) ||
+      paren.expr instanceof o.ArrowFunctionExpr ||
+      (paren.expr instanceof o.LiteralExpr && typeof paren.expr.value === 'number'))
   ) {
-    requiredParens.add(target);
+    requiredParens.add(paren);
   }
 }
 
@@ -165,16 +146,25 @@ function checkArrowFunctionOperandParens(
   expr: o.BinaryOperatorExpr,
   requiredParens: Set<o.ParenthesizedExpr>,
 ) {
-  if (expr.lhs instanceof o.ParenthesizedExpr && expr.lhs.expr instanceof o.ArrowFunctionExpr) {
-    requiredParens.add(expr.lhs);
+  const lhs = getInnermostParen(expr.lhs);
+  if (lhs !== null && lhs.expr instanceof o.ArrowFunctionExpr) {
+    requiredParens.add(lhs);
   }
-  if (
-    !expr.isAssignment() &&
-    expr.rhs instanceof o.ParenthesizedExpr &&
-    expr.rhs.expr instanceof o.ArrowFunctionExpr
-  ) {
-    requiredParens.add(expr.rhs);
+  const rhs = !expr.isAssignment() ? getInnermostParen(expr.rhs) : null;
+  if (rhs !== null && rhs.expr instanceof o.ArrowFunctionExpr) {
+    requiredParens.add(rhs);
   }
+}
+
+function getInnermostParen(expr: o.Expression): o.ParenthesizedExpr | null {
+  if (!(expr instanceof o.ParenthesizedExpr)) {
+    return null;
+  }
+  let current: o.ParenthesizedExpr = expr;
+  while (current.expr instanceof o.ParenthesizedExpr) {
+    current = current.expr;
+  }
+  return current;
 }
 
 function isUnaryLikeExpr(expr: o.Expression): boolean {
