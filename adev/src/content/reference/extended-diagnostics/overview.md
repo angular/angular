@@ -34,11 +34,11 @@ Currently, Angular supports the following extended diagnostics:
 Extended diagnostics are warnings by default and do not block compilation.
 Each diagnostic can be configured as either:
 
-| Error category | Effect                                                                                                                                                                   |
-| :------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `warning`      | Default - The compiler emits the diagnostic as a warning but does not block compilation. The compiler will still exist with status code 0, even if warnings are emitted. |
-| `error`        | The compiler emits the diagnostic as an error and fails the compilation. The compiler will exit with a non-zero status code if one or more errors are emitted.           |
-| `suppress`     | The compiler does _not_ emit the diagnostic at all.                                                                                                                      |
+| Error category | Effect                                                                                                                                                                  |
+| :------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `warning`      | Default - The compiler emits the diagnostic as a warning but does not block compilation. The compiler will still exit with status code 0, even if warnings are emitted. |
+| `error`        | The compiler emits the diagnostic as an error and fails the compilation. The compiler will exit with a non-zero status code if one or more errors are emitted.          |
+| `suppress`     | The compiler does _not_ emit the diagnostic at all.                                                                                                                     |
 
 Check severity can be configured as an [Angular compiler option](reference/configs/angular-compiler-options):
 
