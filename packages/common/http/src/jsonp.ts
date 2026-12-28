@@ -6,6 +6,10 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
+// TODO(v23): Remove JSONP support in 3p.
+// g3-only export {};
+// 3p-only-start
+
 import {DOCUMENT} from '../../index';
 import {
   CSP_NONCE,
@@ -347,3 +351,4 @@ export class JsonpInterceptor {
     );
   }
 }
+// 3p-only-end

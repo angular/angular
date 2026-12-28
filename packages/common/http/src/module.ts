@@ -12,7 +12,7 @@ import {HTTP_INTERCEPTORS} from './interceptor';
 import {
   provideHttpClient,
   withInterceptorsFromDi,
-  withJsonpSupport,
+  withJsonpSupport, // 3p-only
   withNoXsrfProtection,
   withXhr,
   withXsrfConfiguration,
@@ -106,6 +106,8 @@ export class HttpClientXsrfModule {
 })
 export class HttpClientModule {}
 
+// TODO(v23): Remove HttpClientJsonpModule in 3p.
+// 3p-only-start
 /**
  * Configures the dependency injector for `HttpClient`
  * with supporting services for JSONP.
@@ -119,3 +121,4 @@ export class HttpClientModule {}
   providers: [withJsonpSupport().ɵproviders],
 })
 export class HttpClientJsonpModule {}
+// 3p-only-end

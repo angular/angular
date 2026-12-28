@@ -22,8 +22,10 @@ export {
   HttpInterceptor,
   HttpInterceptorFn,
 } from './src/interceptor';
-export {JsonpClientBackend, JsonpInterceptor} from './src/jsonp';
-export {HttpClientJsonpModule, HttpClientModule, HttpClientXsrfModule} from './src/module';
+// TODO(v23): Remove JSONP support in 3p.
+export {JsonpClientBackend, JsonpInterceptor} from './src/jsonp'; // 3p-only
+// g3-only export {HttpClientModule, HttpClientXsrfModule} from './src/module';
+export {HttpClientJsonpModule, HttpClientModule, HttpClientXsrfModule} from './src/module'; // 3p-only
 export {
   HttpParameterCodec,
   HttpParams,
@@ -37,7 +39,8 @@ export {
   withFetch,
   withInterceptors,
   withInterceptorsFromDi,
-  withJsonpSupport,
+  // TODO(v23): Remove withJsonpSupport in 3p.
+  withJsonpSupport, // 3p-only
   withNoXsrfProtection,
   withRequestsMadeViaParent,
   withXhr,

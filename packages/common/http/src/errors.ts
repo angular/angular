@@ -11,7 +11,10 @@
  * Reserved error code range: 2800-2899.
  */
 export const enum RuntimeErrorCode {
+  // TODO(v23): Remove JSONP error codes in 3p.
+  // 3p-only-start
   MISSING_JSONP_MODULE = -2800,
+  // 3p-only-end
   NOT_USING_FETCH_BACKEND_IN_SSR = 2801,
   HEADERS_ALTERED_BY_TRANSFER_CACHE = -2802,
   HTTP_ORIGIN_MAP_USED_IN_CLIENT = 2803,
@@ -21,6 +24,7 @@ export const enum RuntimeErrorCode {
   RESPONSE_IS_NOT_A_BLOB = 2807,
   RESPONSE_IS_NOT_A_STRING = 2808,
   UNHANDLED_OBSERVE_TYPE = 2809,
+  // 3p-only-start
   /**
    * @deprecated 22.1 JSONP is deprecated as it can cause XSS vulnerabilities. Use standard HTTP requests instead. Intent to remove in future versions of Angular.
    */
@@ -33,6 +37,7 @@ export const enum RuntimeErrorCode {
    * @deprecated 22.1 JSONP is deprecated as it can cause XSS vulnerabilities. Use standard HTTP requests instead. Intent to remove in future versions of Angular.
    */
   JSONP_HEADERS_NOT_SUPPORTED = 2812,
+  // 3p-only-end
   KEEPALIVE_NOT_SUPPORTED_WITH_XHR = 2813,
   CACHE_NOT_SUPPORTED_WITH_XHR = 2814,
   PRIORITY_NOT_SUPPORTED_WITH_XHR = 2815,
@@ -47,8 +52,10 @@ export const enum RuntimeErrorCode {
 
   FETCH_UPLOAD_PROGRESS_NOT_SUPPORTED = 2824,
   FETCH_RESPONSE_BODY_TOO_LARGE = -2825,
+  // 3p-only-start
   /**
    * @deprecated 22.1 JSONP is deprecated as it can cause XSS vulnerabilities. Use standard HTTP requests instead. Intent to remove in future versions of Angular.
    */
   JSONP_UNSAFE_URL = 2826,
+  // 3p-only-end
 }
