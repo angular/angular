@@ -104,6 +104,35 @@ describe('BrowserViewportScroller', () => {
       cleanup();
     });
 
+    it('should scroll to and focus an element by id in nested shadow roots', () => {
+      const {anchorNode, shadowRoot, cleanup} = createTallElementWithShadowRoot(2);
+      anchorNode.id = anchor;
+      scroller.scrollToAnchor(anchor);
+      expect(scroller.getScrollPosition()[1]).not.toEqual(0);
+      expect(shadowRoot.activeElement).toBe(anchorNode);
+      cleanup();
+    });
+
+    it('should scroll to and focus an anchor by escaped name in nested shadow roots', () => {
+      const {anchorNode, shadowRoot, cleanup} = createTallElementWithShadowRoot(3);
+      anchorNode.name = 'a"]),(*';
+      scroller.scrollToAnchor(anchorNode.name);
+      expect(scroller.getScrollPosition()[1]).not.toEqual(0);
+      expect(shadowRoot.activeElement).toBe(anchorNode);
+      cleanup();
+    });
+
+    it('should prefer a later top-level shadow root over a nested shadow root', () => {
+      const nested = createTallElementWithShadowRoot(2);
+      const sibling = createTallElementWithShadowRoot();
+      nested.anchorNode.id = anchor;
+      sibling.anchorNode.name = anchor;
+      scroller.scrollToAnchor(anchor);
+      expect(sibling.shadowRoot.activeElement).toBe(sibling.anchorNode);
+      nested.cleanup();
+      sibling.cleanup();
+    });
+
     it('should scroll when a shadow DOM anchor name contains CSS selector metacharacters', () => {
       const trickyName = 'a"]),(*';
       const {anchorNode, cleanup} = createTallElementWithShadowRoot();
@@ -168,19 +197,24 @@ describe('BrowserViewportScroller', () => {
       };
     }
 
-    function createTallElementWithShadowRoot() {
+    function createTallElementWithShadowRoot(depth = 1) {
       const tallItem = document.createElement('div');
       tallItem.style.height = '3000px';
       document.body.appendChild(tallItem);
 
       const elementWithShadowRoot = document.createElement('div');
-      const shadowRoot = elementWithShadowRoot.attachShadow({mode: 'open'});
+      let shadowRoot = elementWithShadowRoot.attachShadow({mode: 'open'});
+      for (let i = 1; i < depth; i++) {
+        const host = shadowRoot.appendChild(document.createElement('div'));
+        shadowRoot = host.attachShadow({mode: 'open'});
+      }
       const anchorNode = createAnchorNode();
       shadowRoot.appendChild(anchorNode);
       document.body.appendChild(elementWithShadowRoot);
 
       return {
         anchorNode,
+        shadowRoot,
         cleanup: () => {
           tallItem.remove();
           elementWithShadowRoot.remove();

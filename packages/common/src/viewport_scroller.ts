@@ -192,24 +192,29 @@ function findAnchorFromDocument(document: Document, target: string): HTMLElement
     document.body &&
     typeof document.body.attachShadow === 'function'
   ) {
-    const treeWalker = document.createTreeWalker(document.body, NodeFilter.SHOW_ELEMENT);
-    let currentNode = treeWalker.currentNode as HTMLElement | null;
+    // Search breadth-first so a nested anchor cannot take precedence over a shallower one.
+    const roots: Node[] = [document.body];
+    for (const root of roots) {
+      const treeWalker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
+      let currentNode = root === document.body ? root : treeWalker.nextNode();
 
-    while (currentNode) {
-      const shadowRoot = currentNode.shadowRoot;
+      while (currentNode) {
+        const shadowRoot = (currentNode as Element).shadowRoot;
 
-      if (shadowRoot) {
-        // Note that `ShadowRoot` doesn't support `getElementsByName`
-        // so we have to fall back to `querySelector`.
-        const result =
-          shadowRoot.getElementById(target) ||
-          shadowRoot.querySelector(`[name="${CSS.escape(target)}"]`);
-        if (result) {
-          return result;
+        if (shadowRoot) {
+          // Note that `ShadowRoot` doesn't support `getElementsByName`
+          // so we have to fall back to `querySelector`.
+          const result =
+            shadowRoot.getElementById(target) ||
+            shadowRoot.querySelector(`[name="${CSS.escape(target)}"]`);
+          if (result) {
+            return result;
+          }
+          roots.push(shadowRoot);
         }
-      }
 
-      currentNode = treeWalker.nextNode() as HTMLElement | null;
+        currentNode = treeWalker.nextNode();
+      }
     }
   }
 
