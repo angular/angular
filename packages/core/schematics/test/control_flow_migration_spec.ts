@@ -5105,6 +5105,173 @@ describe('control flow migration (ng update)', () => {
       );
       expect(content.replace(/\s+/g, ' ')).toContain(`<ng-template #elseTemplate>`);
     });
+
+    it('should preserve `$` sequences in the content of a template that is moved into a block', async () => {
+      writeFile(
+        '/comp.ts',
+        `
+        import {Component} from '@angular/core';
+        import {NgIf} from '@angular/common';
+
+        @Component({
+          templateUrl: './comp.html'
+        })
+        class Comp {
+          price = 0;
+          fallback = 0;
+        }
+      `,
+      );
+
+      writeFile(
+        '/comp.html',
+        [
+          `<div>`,
+          `<span *ngIf="price; else zero">{{ price }}</span>`,
+          `<ng-template #zero>US$&nbsp;0.00, $$ or {{ '$' + fallback }}</ng-template>`,
+          `</div>`,
+        ].join('\n'),
+      );
+
+      await runMigration();
+      const content = tree.readContent('/comp.html');
+
+      expect(content).toBe(
+        [
+          `<div>`,
+          `  @if (price) {`,
+          `    <span>{{ price }}</span>`,
+          `  } @else {`,
+          `    US$&nbsp;0.00, $$ or {{ '$' + fallback }}`,
+          `  }`,
+          `</div>`,
+        ].join('\n'),
+      );
+    });
+
+    it('should preserve `$` sequences in the content of a template with an i18n attribute', async () => {
+      writeFile(
+        '/comp.ts',
+        `
+        import {Component} from '@angular/core';
+        import {NgIf} from '@angular/common';
+
+        @Component({
+          templateUrl: './comp.html'
+        })
+        class Comp {
+          price = 0;
+        }
+      `,
+      );
+
+      writeFile(
+        '/comp.html',
+        [
+          `<div>`,
+          `<span *ngIf="price; else zero">{{ price }}</span>`,
+          `<ng-template #zero i18n="@@zero">US$&nbsp;0.00</ng-template>`,
+          `</div>`,
+        ].join('\n'),
+      );
+
+      await runMigration();
+      const content = tree.readContent('/comp.html');
+
+      expect(content).toBe(
+        [
+          `<div>`,
+          `  @if (price) {`,
+          `    <span>{{ price }}</span>`,
+          `  } @else {`,
+          `    <ng-container i18n="@@zero">US$&nbsp;0.00</ng-container>`,
+          `  }`,
+          `</div>`,
+        ].join('\n'),
+      );
+    });
+
+    it('should preserve `$` sequences in the content of a template used by an ngFor', async () => {
+      writeFile(
+        '/comp.ts',
+        `
+        import {Component} from '@angular/core';
+        import {NgFor} from '@angular/common';
+
+        @Component({
+          imports: [NgFor],
+          templateUrl: './comp.html'
+        })
+        class Comp {
+          prices = [1, 2];
+        }
+      `,
+      );
+
+      writeFile(
+        '/comp.html',
+        [
+          `<ng-container *ngFor="let price of prices; template: priceTemplate"></ng-container>`,
+          `<ng-template #priceTemplate let-price>`,
+          `  <p>US$&nbsp;{{ price }}</p>`,
+          `</ng-template>`,
+        ].join('\n'),
+      );
+
+      await runMigration();
+      const content = tree.readContent('/comp.html');
+
+      const expected = [
+        `@for (price of prices; track price) {`,
+        `  <p>US$&nbsp;{{ price }}</p>`,
+        `}\n`,
+      ].join('\n');
+
+      expect(content).toBe(expected);
+    });
+
+    it('should preserve `$` sequences in a template outlet that is moved into a block', async () => {
+      writeFile(
+        '/comp.ts',
+        `
+        import {Component} from '@angular/core';
+        import {NgIf} from '@angular/common';
+
+        @Component({
+          templateUrl: './comp.html'
+        })
+        class Comp {
+          price = 0;
+        }
+      `,
+      );
+
+      writeFile(
+        '/comp.html',
+        [
+          `<ng-template [ngIf]="price" [ngIfElse]="zero">`,
+          `    {{ price }}`,
+          `</ng-template>`,
+          `<ng-template`,
+          `    #zero`,
+          `    *ngTemplateOutlet="amount; context: {prefix: 'US$'}">`,
+          `</ng-template>`,
+        ].join('\n'),
+      );
+
+      await runMigration();
+      const content = tree.readContent('/comp.html');
+
+      expect(content).toBe(
+        [
+          `@if (price) {`,
+          `  {{ price }}`,
+          `} @else {`,
+          `  <ng-container *ngTemplateOutlet="amount; context: {prefix: 'US$'}"></ng-container>`,
+          `}\n`,
+        ].join('\n'),
+      );
+    });
   });
 
   describe('formatting', () => {

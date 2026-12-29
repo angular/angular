@@ -452,20 +452,24 @@ export function processNgTemplates(
       const matches = [...forMatches, ...template.matchAll(replaceRegex)];
       let safeToRemove = true;
       if (matches.length > 0) {
+        // The replacements below are passed as functions, because a replacement string would
+        // have its `$` sequences (e.g. `$&` or `$$`) interpreted as replacement patterns.
         if (t.i18n !== null) {
           const container = wrapIntoI18nContainer(t.i18n, t.children);
-          template = template.replace(replaceRegex, container);
+          template = template.replace(replaceRegex, () => container);
         } else if (t.children.trim() === '' && t.isNgTemplateOutlet) {
-          template = template.replace(replaceRegex, t.generateTemplateOutlet());
+          const outlet = t.generateTemplateOutlet();
+          template = template.replace(replaceRegex, () => outlet);
         } else if (forMatches.length > 0) {
           if (t.count === 2) {
-            template = template.replace(forRegex, t.children);
+            template = template.replace(forRegex, () => t.children);
           } else {
-            template = template.replace(forRegex, t.generateTemplateOutlet());
+            const outlet = t.generateTemplateOutlet();
+            template = template.replace(forRegex, () => outlet);
             safeToRemove = false;
           }
         } else {
-          template = template.replace(replaceRegex, t.children);
+          template = template.replace(replaceRegex, () => t.children);
         }
 
         const dist = matches.filter(
