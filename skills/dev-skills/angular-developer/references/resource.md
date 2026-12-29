@@ -24,7 +24,16 @@ export class UserProfile {
     loader: async ({ params, abortSignal }) => {
       const response = await fetch(`/api/users/${params.id}`, { signal: abortSignal });
       if (!response.ok) throw new Error('Network error');
-      return response.json();
+      const user: unknown = await response.json();
+      if (
+        typeof user !== 'object' ||
+        user === null ||
+        !('name' in user) ||
+        typeof user.name !== 'string'
+      ) {
+        throw new Error('Invalid user response');
+      }
+      return { name: user.name };
     }
   });
 
@@ -40,6 +49,8 @@ export class UserProfile {
   });
 }
 ```
+
+Validate the JSON response before returning it from the loader. This gives the resource a `{ name: string }` value type and routes malformed responses to its error state. Returning the `any` from `response.json()` directly prevents `hasValue()` from narrowing the resource correctly.
 
 ## Aborting Requests
 
