@@ -173,19 +173,47 @@ export function isInHostBindingTcb(node: ts.Node): boolean {
   return false;
 }
 
+/**
+ * Type check blocks that were already looked up in a file, including the ones without a result.
+ *
+ * Whether it is for a diagnostic request makes no difference here, because that only matters for
+ * nodes inside of a block.
+ */
+const typeCheckBlockCache = new WeakMap<ts.SourceFile, Map<TypeCheckId, ts.Node | null>>();
+
 export function findTypeCheckBlock(
   file: ts.SourceFile,
   id: TypeCheckId,
   isDiagnosticRequest: boolean,
 ): ts.Node | null {
-  // This prioritised-level statements using a breadth-first search
-  // This is usually sufficient to find the TCB we're looking for
-  for (const stmt of file.statements) {
-    if (ts.isFunctionDeclaration(stmt) && getTypeCheckId(stmt, file, isDiagnosticRequest) === id) {
-      return stmt;
+  let blocks = typeCheckBlockCache.get(file);
+  if (blocks === undefined) {
+    blocks = new Map<TypeCheckId, ts.Node | null>();
+    // The vast majority of the blocks are top-level statements, so collect them all at once.
+    for (const stmt of file.statements) {
+      if (ts.isFunctionDeclaration(stmt)) {
+        const stmtId = getTypeCheckId(stmt, file, isDiagnosticRequest);
+        if (stmtId !== null && !blocks.has(stmtId)) {
+          blocks.set(stmtId, stmt);
+        }
+      }
     }
+    typeCheckBlockCache.set(file, blocks);
   }
 
+  let block = blocks.get(id);
+  if (block === undefined) {
+    block = findNestedTypeCheckBlock(file, id, isDiagnosticRequest);
+    blocks.set(id, block);
+  }
+  return block;
+}
+
+function findNestedTypeCheckBlock(
+  file: ts.SourceFile,
+  id: TypeCheckId,
+  isDiagnosticRequest: boolean,
+): ts.Node | null {
   // In case the TCB we're looking for is nested (which is not common)
   // eg: when a directive is declared inside a function, as it can happen in test files
   return findNodeInFile(
