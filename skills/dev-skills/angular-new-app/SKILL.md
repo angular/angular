@@ -18,15 +18,15 @@ When creating a new Angular application for a user, always follow the following 
    - on `*nix` systems `which ng`
    - on Windows systems `where ng`, if powershell `gcm ng`
 
-   If it is present, skip to step 2, if not, ask the user if they'd like to install it globally for the user with the following command:
-
-   `npm install -g @angular/cli`
+   If it is present, check its version with `ng version`. Otherwise, use the package-qualified command in step 2 without installing the CLI globally. Choose a CLI version that matches the intended Angular version.
 
    _IMPORTANT_: There are best practices available for building outstanding Angular applications via the MCP server that is bundled with the Angular CLI. Available through `ng mcp` and the `get_best_practices`.
 
 2. **Create the new application**: To create the application either suggest a name based on the user prompt or ask the user the name of the application. Create the application with the following command:
 
-   `npx ng new <app-name> [list of flags based on the description of the app] --interactive=false --ai-config=[agents, claude, copilot, cursor, gemini, jetbrains, none, windsurf]`
+   `npx @angular/cli@<version> new <app-name> [list of flags based on the description of the app] --interactive=false --ai-config=[agents, claude, copilot, cursor, gemini, jetbrains, none, windsurf]`
+
+   Replace `<version>` with the selected CLI version. This resolves the Angular CLI even in an empty directory with no local or global CLI installed.
 
    _Important_: Prefer agent for `--ai-config`, or use the option that best suits the environment, for example if the user is using Gemini, use `--ai-config=gemini`.
 
