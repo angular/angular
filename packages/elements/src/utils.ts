@@ -5,7 +5,43 @@
  * Use of this source code is governed by an MIT-style license that can be
  * found in the LICENSE file at https://angular.dev/license
  */
-import {Injector, reflectComponentType, Type} from '@angular/core';
+import {
+  ɵComponentDef as ComponentDef,
+  ɵNG_COMP_DEF as NG_COMP_DEF,
+  Injector,
+  reflectComponentType,
+  Type,
+} from '@angular/core';
+
+// Matches `InputFlags.SignalBased` from `@angular/core`.
+const SIGNAL_BASED_INPUT_FLAG = 1 << 0;
+
+/** Metadata for an input exposed by a custom element. */
+export interface ComponentInputMetadata {
+  propName: string;
+  templateName: string;
+  transform?: (value: any) => any;
+  isSignal: boolean;
+}
+
+/** Metadata for an input exposed from a host directive on a component. */
+export interface HostDirectiveInputMetadata extends ComponentInputMetadata {
+  directiveType: Type<unknown>;
+  directivePropName: string;
+}
+
+/** Metadata for an output exposed from a host directive on a component. */
+export interface HostDirectiveOutputMetadata {
+  templateName: string;
+  directiveType: Type<unknown>;
+  directivePropName: string;
+}
+
+/** Resolved inputs and outputs exposed through a component's host directives. */
+export interface HostDirectiveBindings {
+  inputs: HostDirectiveInputMetadata[];
+  outputs: HostDirectiveOutputMetadata[];
+}
 
 /**
  * Provide methods for scheduling the execution of a callback.
@@ -88,24 +124,94 @@ export function getDefaultAttributeToPropertyInputs(
     [key: string]: [propName: string, transform: ((value: any) => any) | undefined];
   } = {};
   inputs.forEach(({propName, templateName, transform}) => {
-    attributeToPropertyInputs[camelToDashCase(templateName)] = [propName, transform];
+    const attrName = camelToDashCase(templateName);
+    if (!Object.hasOwn(attributeToPropertyInputs, attrName)) {
+      attributeToPropertyInputs[attrName] = [propName, transform];
+    }
   });
 
   return attributeToPropertyInputs;
 }
 
 /**
- * Gets a component's set of inputs. Uses the injector to get the component factory where the inputs
- * are defined.
+ * Resolves inputs and outputs explicitly exposed through a component's `hostDirectives`.
+ */
+export function getHostDirectiveBindings(component: Type<any>): HostDirectiveBindings {
+  const componentDef = (component as Type<any> & {[NG_COMP_DEF]?: ComponentDef<any>})[NG_COMP_DEF];
+  if (!componentDef?.resolveHostDirectives) {
+    return {inputs: [], outputs: []};
+  }
+
+  const [, hostDirectiveDefs] = componentDef.resolveHostDirectives([componentDef]);
+  if (!hostDirectiveDefs) {
+    return {inputs: [], outputs: []};
+  }
+
+  const inputs: HostDirectiveInputMetadata[] = [];
+  const outputs: HostDirectiveOutputMetadata[] = [];
+
+  for (const [directiveDef, hostDirectiveConfig] of hostDirectiveDefs) {
+    const directiveType = directiveDef.type as Type<unknown>;
+
+    for (const initialName of Object.keys(hostDirectiveConfig.inputs)) {
+      const exposedName = hostDirectiveConfig.inputs[initialName];
+      const inputDef = directiveDef.inputs[initialName];
+      if (!inputDef) {
+        continue;
+      }
+
+      const [directivePropName, flags, transform] = inputDef;
+      const inputMetadata: HostDirectiveInputMetadata = {
+        propName: exposedName,
+        templateName: exposedName,
+        isSignal: (flags & SIGNAL_BASED_INPUT_FLAG) !== 0,
+        directiveType,
+        directivePropName,
+      };
+      if (transform) {
+        inputMetadata.transform = transform;
+      }
+      inputs.push(inputMetadata);
+    }
+
+    for (const initialName of Object.keys(hostDirectiveConfig.outputs)) {
+      const exposedName = hostDirectiveConfig.outputs[initialName];
+      const directivePropName = directiveDef.outputs[initialName];
+      if (!directivePropName) {
+        continue;
+      }
+
+      outputs.push({
+        templateName: exposedName,
+        directiveType,
+        directivePropName,
+      });
+    }
+  }
+
+  return {inputs, outputs};
+}
+
+/**
+ * Gets a component's set of inputs, including inputs exposed through `hostDirectives`.
  */
 export function getComponentInputs(
   component: Type<any>,
   injector: Injector,
-): readonly {
-  propName: string;
-  templateName: string;
-  transform?: (value: any) => any;
-  isSignal: boolean;
-}[] {
-  return reflectComponentType(component)!.inputs;
+): readonly ComponentInputMetadata[] {
+  const componentInputs = reflectComponentType(component)!.inputs;
+  const {inputs: hostDirectiveInputs} = getHostDirectiveBindings(component);
+  if (hostDirectiveInputs.length === 0) {
+    return componentInputs;
+  }
+
+  const seenPropNames = new Set(componentInputs.map((input) => input.propName));
+  const merged: ComponentInputMetadata[] = [...componentInputs];
+  for (const input of hostDirectiveInputs) {
+    if (!seenPropNames.has(input.propName)) {
+      seenPropNames.add(input.propName);
+      merged.push(input);
+    }
+  }
+  return merged;
 }

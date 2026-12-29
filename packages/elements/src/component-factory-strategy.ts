@@ -17,6 +17,7 @@ import {
   createComponent,
   EnvironmentInjector,
   EventEmitter,
+  ɵgetDirectives as getDirectives,
   Injector,
   ɵisViewDirty as isViewDirty,
   ɵmarkForRefresh as markForRefresh,
@@ -36,7 +37,12 @@ import {
   NgElementStrategyFactory,
 } from './element-strategy';
 import {extractProjectableNodes} from './extract-projectable-nodes';
-import {scheduler} from './utils';
+import {getHostDirectiveBindings, HostDirectiveOutputMetadata, scheduler} from './utils';
+
+interface HostDirectiveInputTarget {
+  directiveType: Type<unknown>;
+  directivePropName: string;
+}
 
 /** Time in milliseconds to wait before destroying the component ref when disconnected. */
 const DESTROY_DELAY = 10;
@@ -49,16 +55,41 @@ export class ComponentNgElementStrategyFactory implements NgElementStrategyFacto
   componentMirror: ComponentMirror<any>;
 
   inputMap: Map<string, string> = new Map<string, string>();
+  hostDirectiveInputMap: Map<string, HostDirectiveInputTarget> = new Map();
+  hostDirectiveOutputs: HostDirectiveOutputMetadata[] = [];
 
   constructor(private component: Type<any>) {
     this.componentMirror = reflectComponentType(component)!;
+    const componentPropNames = new Set<string>();
     for (const input of this.componentMirror.inputs) {
       this.inputMap.set(input.propName, input.templateName);
+      componentPropNames.add(input.propName);
     }
+
+    const {inputs: hostInputs, outputs: hostOutputs} = getHostDirectiveBindings(component);
+    for (const input of hostInputs) {
+      if (
+        !componentPropNames.has(input.propName) &&
+        !this.hostDirectiveInputMap.has(input.propName)
+      ) {
+        this.inputMap.set(input.propName, input.templateName);
+        this.hostDirectiveInputMap.set(input.propName, {
+          directiveType: input.directiveType,
+          directivePropName: input.directivePropName,
+        });
+      }
+    }
+    this.hostDirectiveOutputs = hostOutputs;
   }
 
   create(injector: Injector): ComponentNgElementStrategy {
-    return new ComponentNgElementStrategy(this.component, injector, this.inputMap);
+    return new ComponentNgElementStrategy(
+      this.component,
+      injector,
+      this.inputMap,
+      this.hostDirectiveInputMap,
+      this.hostDirectiveOutputs,
+    );
   }
 }
 
@@ -100,10 +131,15 @@ export class ComponentNgElementStrategy implements NgElementStrategy {
    */
   private cdScheduler: ChangeDetectionScheduler;
 
+  /** Cached host directive instances keyed by directive type. */
+  private hostDirectiveInstances: Map<Type<unknown>, any> | null = null;
+
   constructor(
     private component: Type<any>,
     private injector: Injector,
     private inputMap: Map<string, string>,
+    private hostDirectiveInputMap: Map<string, HostDirectiveInputTarget> = new Map(),
+    private hostDirectiveOutputs: readonly HostDirectiveOutputMetadata[] = [],
   ) {
     this.ngZone = this.injector.get(NgZone);
     this.appRef = this.injector.get(ApplicationRef);
@@ -148,6 +184,7 @@ export class ComponentNgElementStrategy implements NgElementStrategy {
         if (this.componentRef !== null) {
           this.componentRef.destroy();
           this.componentRef = null;
+          this.hostDirectiveInstances = null;
         }
       }, DESTROY_DELAY);
     });
@@ -161,6 +198,13 @@ export class ComponentNgElementStrategy implements NgElementStrategy {
     return this.runInZone(() => {
       if (this.componentRef === null) {
         return this.initialInputValues.get(property);
+      }
+
+      const hostInput = this.hostDirectiveInputMap.get(property);
+      if (hostInput) {
+        return this.getHostDirectiveInstance(hostInput.directiveType)?.[
+          hostInput.directivePropName
+        ];
       }
 
       return this.componentRef.instance[property];
@@ -230,7 +274,7 @@ export class ComponentNgElementStrategy implements NgElementStrategy {
 
   /** Sets up listeners for the component's outputs so that the events stream emits the events. */
   protected initializeOutputs(componentRef: ComponentRef<any>): void {
-    const eventEmitters: Observable<NgElementStrategyEvent>[] = reflectComponentType(
+    const componentOutputs: Observable<NgElementStrategyEvent>[] = reflectComponentType(
       this.component,
     )!.outputs.map(({propName, templateName}) => {
       const emitter: EventEmitter<any> | OutputRef<any> = componentRef.instance[propName];
@@ -240,7 +284,45 @@ export class ComponentNgElementStrategy implements NgElementStrategy {
       });
     });
 
-    this.eventEmitters.next(eventEmitters);
+    const hostDirectiveEmitters: Observable<NgElementStrategyEvent>[] = [];
+    for (const {directiveType, directivePropName, templateName} of this.hostDirectiveOutputs) {
+      const directiveInstance = this.getHostDirectiveInstance(directiveType);
+      const emitter: EventEmitter<any> | OutputRef<any> | undefined =
+        directiveInstance?.[directivePropName];
+      if (!emitter) {
+        continue;
+      }
+      hostDirectiveEmitters.push(
+        new Observable((observer) => {
+          const sub = emitter.subscribe((value) => observer.next({name: templateName, value}));
+          return () => sub.unsubscribe();
+        }),
+      );
+    }
+
+    this.eventEmitters.next([...componentOutputs, ...hostDirectiveEmitters]);
+  }
+
+  /** Lazily resolves and caches a host directive instance applied to the component host. */
+  private getHostDirectiveInstance(directiveType: Type<unknown>): any {
+    if (this.componentRef === null) {
+      return undefined;
+    }
+
+    if (this.hostDirectiveInstances === null) {
+      this.hostDirectiveInstances = new Map();
+      const directives = getDirectives(this.componentRef.location.nativeElement);
+      for (const directive of directives) {
+        this.hostDirectiveInstances.set(directive.constructor as Type<unknown>, directive);
+      }
+    }
+
+    if (!this.hostDirectiveInstances.has(directiveType)) {
+      const instance = this.componentRef.injector.get(directiveType, null);
+      this.hostDirectiveInstances.set(directiveType, instance);
+    }
+
+    return this.hostDirectiveInstances.get(directiveType);
   }
 
   /** Runs in the angular zone, if present. */

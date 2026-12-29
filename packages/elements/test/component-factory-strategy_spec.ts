@@ -19,8 +19,11 @@ import {
   OutputEmitterRef,
   SimpleChange,
   SimpleChanges,
+  booleanAttribute,
   createComponent,
+  forwardRef,
   inject,
+  input,
   provideZoneChangeDetection,
 } from '@angular/core';
 
@@ -419,4 +422,208 @@ function expectSimpleChanges(actual: SimpleChanges, expected: SimpleChanges) {
 
 function getComponentRef(strategy: ComponentNgElementStrategy): ComponentRef<TestComponent> | null {
   return (strategy as any).componentRef;
+}
+
+describe('ComponentFactoryNgElementStrategy with hostDirectives', () => {
+  let injector: Injector;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({providers: [provideZoneChangeDetection()]});
+    injector = TestBed.inject(Injector);
+  });
+
+  async function whenStable(): Promise<void> {
+    const appRef = injector.get(ApplicationRef);
+    await firstValueFrom(appRef.isStable.pipe(filter((stable) => stable)));
+  }
+
+  it('should support exposed and aliased host directive inputs and outputs', async () => {
+    const strategy = new ComponentNgElementStrategyFactory(HostDirectiveTestComponent).create(
+      injector,
+    );
+    const events: NgElementStrategyEvent[] = [];
+    strategy.events.subscribe((e) => events.push(e));
+
+    // Set initial value before connect
+    strategy.setInputValue('exposedInput', 'initial-dir-value');
+    strategy.setInputValue('aliasedSignal', 'true');
+    strategy.connect(document.createElement('div'));
+    await whenStable();
+
+    const componentRef = (strategy as any).componentRef as ComponentRef<HostDirectiveTestComponent>;
+    const dir = componentRef.injector.get(ExposedHostDir);
+
+    expect(strategy.getInputValue('exposedInput')).toBe('initial-dir-value');
+    expect(dir.dirInput).toBe('initial-dir-value');
+    expect(dir.dirSignal()).toBe(true);
+    expect(dir.simpleChanges[0]['dirInput']).toEqual(
+      new SimpleChange(undefined, 'initial-dir-value', true),
+    );
+
+    // Update after connect
+    strategy.setInputValue('exposedInput', 'updated-dir-value');
+    await whenStable();
+    expect(strategy.getInputValue('exposedInput')).toBe('updated-dir-value');
+    expect(dir.dirInput).toBe('updated-dir-value');
+
+    // Emit exposed aliased outputs (EventEmitter and OutputEmitterRef)
+    dir.dirOutput.next('out-1');
+    dir.dirOutputFn.emit('out-2');
+    // Unexposed output should not be emitted
+    dir.hiddenOutput.next('should-not-emit');
+
+    expect(events).toEqual([
+      {name: 'exposedOutput', value: 'out-1'},
+      {name: 'exposedOutputFn', value: 'out-2'},
+    ]);
+
+    // Disconnect destroys and clears cached host directive instances
+    strategy.disconnect();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect((strategy as any).componentRef).toBeNull();
+    expect((strategy as any).hostDirectiveInstances).toBeNull();
+  });
+
+  it('should not double-transform host directive inputs when setting values', async () => {
+    let transformCalls = 0;
+    @Directive({standalone: true})
+    class CountingTransformDir {
+      @Input({
+        transform: (value: unknown) => {
+          transformCalls++;
+          return Number(value) * 2;
+        },
+      })
+      count = 0;
+    }
+
+    @Component({
+      standalone: true,
+      hostDirectives: [{directive: CountingTransformDir, inputs: ['count: exposedCount']}],
+      template: '',
+    })
+    class CountingTransformCmp {}
+
+    const strategy = new ComponentNgElementStrategyFactory(CountingTransformCmp).create(injector);
+    strategy.connect(document.createElement('div'));
+    await whenStable();
+
+    strategy.setInputValue('exposedCount', '5');
+    await whenStable();
+
+    const componentRef = (strategy as any).componentRef as ComponentRef<CountingTransformCmp>;
+    const dir = componentRef.injector.get(CountingTransformDir);
+    expect(dir.count).toBe(10);
+    expect(transformCalls).toBe(1);
+  });
+
+  it('should support nested hostDirectives and forwardRef hostDirectives', async () => {
+    const strategy = new ComponentNgElementStrategyFactory(NestedHostDirectiveTestComponent).create(
+      injector,
+    );
+    const events: NgElementStrategyEvent[] = [];
+    strategy.events.subscribe((e) => events.push(e));
+
+    strategy.connect(document.createElement('div'));
+    await whenStable();
+
+    const componentRef = (strategy as any)
+      .componentRef as ComponentRef<NestedHostDirectiveTestComponent>;
+    const innerDir = componentRef.injector.get(InnerNestedHostDir);
+
+    strategy.setInputValue('nestedExposed', 'nested-val');
+    await whenStable();
+    expect(strategy.getInputValue('nestedExposed')).toBe('nested-val');
+    expect(innerDir.innerInput).toBe('nested-val');
+
+    innerDir.innerOutput.next('nested-event');
+    expect(events).toEqual([{name: 'nestedExposedOutput', value: 'nested-event'}]);
+  });
+
+  it('should update both component and host directive when sharing an input public name', async () => {
+    const strategy = new ComponentNgElementStrategyFactory(SharedInputHostCmp).create(injector);
+    strategy.connect(document.createElement('div'));
+    await whenStable();
+
+    const componentRef = (strategy as any).componentRef as ComponentRef<SharedInputHostCmp>;
+    const dir = componentRef.injector.get(SharedInputHostDir);
+
+    strategy.setInputValue('shared', 'hello');
+    await whenStable();
+
+    expect(componentRef.instance.shared).toBe('hello');
+    expect(dir.shared).toBe('hello');
+    expect(strategy.getInputValue('shared')).toBe('hello');
+  });
+});
+
+@Directive({standalone: true})
+class ExposedHostDir {
+  @Input() dirInput: unknown;
+  @Input({isSignal: true} as Input) dirSignal = input<boolean, unknown>(false, {
+    transform: booleanAttribute,
+  });
+  @Input() hiddenInput: unknown;
+
+  @Output() dirOutput: Subject<unknown> = new Subject();
+  @Output() dirOutputFn: OutputEmitterRef<unknown> = new OutputEmitterRef();
+  @Output() hiddenOutput: Subject<unknown> = new Subject();
+
+  simpleChanges: SimpleChanges[] = [];
+
+  ngOnChanges(changes: SimpleChanges): void {
+    this.simpleChanges.push(changes);
+  }
+}
+
+@Component({
+  standalone: true,
+  hostDirectives: [
+    {
+      directive: ExposedHostDir,
+      inputs: ['dirInput: exposedInput', 'dirSignal: aliasedSignal'],
+      outputs: ['dirOutput: exposedOutput', 'dirOutputFn: exposedOutputFn'],
+    },
+  ],
+  template: '',
+})
+class HostDirectiveTestComponent {}
+
+@Directive({standalone: true})
+class InnerNestedHostDir {
+  @Input() innerInput: unknown;
+  @Output() innerOutput: Subject<unknown> = new Subject();
+}
+
+@Directive({
+  standalone: true,
+  hostDirectives: [
+    {
+      directive: InnerNestedHostDir,
+      inputs: ['innerInput: nestedExposed'],
+      outputs: ['innerOutput: nestedExposedOutput'],
+    },
+  ],
+})
+class OuterNestedHostDir {}
+
+@Component({
+  standalone: true,
+  hostDirectives: [forwardRef(() => OuterNestedHostDir)],
+  template: '',
+})
+class NestedHostDirectiveTestComponent {}
+
+@Directive({standalone: true})
+class SharedInputHostDir {
+  @Input() shared: string | undefined;
+}
+
+@Component({
+  standalone: true,
+  hostDirectives: [{directive: SharedInputHostDir, inputs: ['shared']}],
+  template: '',
+})
+class SharedInputHostCmp {
+  @Input() shared: string | undefined;
 }

@@ -7,8 +7,10 @@
  */
 
 import {
+  booleanAttribute,
   Component,
   destroyPlatform,
+  Directive,
   DoBootstrap,
   EventEmitter,
   Injector,
@@ -17,6 +19,7 @@ import {
   isSignal,
   NgModule,
   Output,
+  OutputEmitterRef,
   signal,
   WritableSignal,
 } from '@angular/core';
@@ -342,6 +345,116 @@ describe('createCustomElement', () => {
     expect(isSignal(element.fooFoo)).toBe(true);
   });
 
+  describe('hostDirectives', () => {
+    it('should expose aliased host directive inputs as observedAttributes and properties', () => {
+      const selector = `test-element-${++selectorUid}`;
+      const ElementCtor = createCustomElement<{
+        exposedDirInput: string;
+        exposedDirSignal: boolean;
+        exposedModel: string;
+      }>(TestHostDirectiveComponent, {injector});
+
+      expect(ElementCtor.observedAttributes).toEqual([
+        'comp-input',
+        'exposed-dir-input',
+        'exposed-dir-signal',
+        'exposed-model',
+      ]);
+      expect(ElementCtor.observedAttributes).not.toContain('hidden-dir-input');
+
+      customElements.define(selector, ElementCtor);
+      const element = document.createElement(selector) as HTMLElement & {
+        exposedDirInput: string;
+        exposedDirSignal: boolean;
+        exposedModel: string;
+      };
+
+      // Pre-connection property assignment and attribute assignment
+      element.exposedDirInput = 'before-connect';
+      element.setAttribute('exposed-dir-signal', '');
+      element.setAttribute('exposed-model', 'model-init');
+      testContainer.appendChild(element);
+
+      expect(element.exposedDirInput).toBe('before-connect');
+      expect(element.exposedDirSignal).toBe(true);
+      expect(element.exposedModel).toBe('model-init');
+
+      // Ensure hidden input is not defined on prototype
+      expect('hiddenDirInput' in ElementCtor.prototype).toBe(false);
+
+      // Update attribute after connection
+      element.setAttribute('exposed-dir-input', 'after-connect');
+      expect(element.exposedDirInput).toBe('after-connect');
+    });
+
+    it('should dispatch custom events for exposed host directive outputs and ignore hidden ones', () => {
+      const selector = `test-element-${++selectorUid}`;
+      const ElementCtor = createCustomElement(TestHostDirectiveComponent, {injector});
+      customElements.define(selector, ElementCtor);
+
+      const element = document.createElement(selector);
+      const received: Array<{name: string; detail: unknown}> = [];
+      element.addEventListener('exposedDirOutput', (e) =>
+        received.push({name: 'exposedDirOutput', detail: (e as CustomEvent).detail}),
+      );
+      element.addEventListener('exposedModelChange', (e) =>
+        received.push({name: 'exposedModelChange', detail: (e as CustomEvent).detail}),
+      );
+      element.addEventListener('hiddenDirOutput', (e) =>
+        received.push({name: 'hiddenDirOutput', detail: (e as CustomEvent).detail}),
+      );
+
+      testContainer.appendChild(element);
+
+      const strategy = (element as any).ngElementStrategy;
+      const dir = strategy.componentRef.injector.get(TestHostDir) as TestHostDir;
+      dir.dirOutput.emit('evt-1');
+      dir.modelValueChange.emit('model-updated');
+      dir.hiddenDirOutput.emit('should-not-dispatch');
+
+      expect(received).toEqual([
+        {name: 'exposedDirOutput', detail: 'evt-1'},
+        {name: 'exposedModelChange', detail: 'model-updated'},
+      ]);
+    });
+
+    it('should preserve component precedence and avoid duplicate observedAttributes on shared names', () => {
+      const selector = `test-element-${++selectorUid}`;
+      const ElementCtor = createCustomElement<{myLabel: string; label: string}>(
+        TestSharedAttrComponent,
+        {injector},
+      );
+
+      expect(ElementCtor.observedAttributes).toEqual(['label']);
+
+      customElements.define(selector, ElementCtor);
+      const element = document.createElement(selector) as HTMLElement & {myLabel: string};
+      element.setAttribute('label', 'shared-value');
+      testContainer.appendChild(element);
+
+      const strategy = (element as any).ngElementStrategy;
+      const dir = strategy.componentRef.injector.get(TestSharedAttrDir) as TestSharedAttrDir;
+      expect(element.myLabel).toBe('shared-value');
+      expect(dir.label).toBe('shared-value');
+    });
+
+    it('should preserve properties set before upgrade for exposed host directive inputs', () => {
+      const selector = `test-element-${++selectorUid}`;
+      const ElementCtor = createCustomElement<{exposedDirInput: string}>(
+        TestHostDirectiveComponent,
+        {injector},
+      );
+      const element = Object.assign(document.createElement(selector), {
+        exposedDirInput: 'pre-upgrade',
+      });
+
+      customElements.define(selector, ElementCtor);
+      testContainer.appendChild(element);
+
+      expect(element.exposedDirInput).toBe('pre-upgrade');
+    });
+  });
+
   // Helpers
   function createAndRegisterTestCustomElement(strategyFactory: NgElementStrategyFactory) {
     const {selector, ElementCtor} = createTestCustomElement(strategyFactory);
@@ -390,8 +503,62 @@ describe('createCustomElement', () => {
     // the compiler transform doesn't run against JIT tests.
     @Input({isSignal: true} as Input) fooSignal = input<string | null>(null);
   }
+  @Directive({standalone: true})
+  class TestHostDir {
+    @Input('rawDirInput') dirInput = 'default';
+    @Input({isSignal: true} as Input) dirSignal = input<boolean, unknown>(false, {
+      transform: booleanAttribute,
+    });
+    @Input() hiddenDirInput = 'hidden';
+
+    @Input() modelValue = '';
+    @Output() modelValueChange = new EventEmitter<string>();
+
+    @Output('rawDirOutput') dirOutput = new OutputEmitterRef<string>();
+    @Output() hiddenDirOutput = new EventEmitter<string>();
+  }
+
+  @Component({
+    standalone: true,
+    hostDirectives: [
+      {
+        directive: TestHostDir,
+        inputs: [
+          'rawDirInput: exposedDirInput',
+          'dirSignal: exposedDirSignal',
+          'modelValue: exposedModel',
+        ],
+        outputs: ['rawDirOutput: exposedDirOutput', 'modelValueChange: exposedModelChange'],
+      },
+    ],
+    template: 'TestHostDirectiveComponent',
+  })
+  class TestHostDirectiveComponent {
+    @Input() compInput = '';
+  }
+
+  @Directive({standalone: true})
+  class TestSharedAttrDir {
+    @Input() label = '';
+  }
+
+  @Component({
+    standalone: true,
+    hostDirectives: [{directive: TestSharedAttrDir, inputs: ['label']}],
+    template: 'TestSharedAttrComponent',
+  })
+  class TestSharedAttrComponent {
+    @Input('label') myLabel = '';
+  }
+
   @NgModule({
-    imports: [BrowserModule, TestComponent, TestSignalComponent],
+    imports: [
+      BrowserModule,
+      TestComponent,
+      TestSignalComponent,
+      TestHostDirectiveComponent,
+      TestSharedAttrComponent,
+    ],
   })
   class TestModule implements DoBootstrap {
     ngDoBootstrap() {}
