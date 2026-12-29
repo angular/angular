@@ -23,8 +23,9 @@ import type {ComponentCompilationJob, ViewCompilationUnit} from '../compilation'
  *     context if needed).
  *   * local references from elements within the current view and any lexical parents.
  *
- * Variables are generated here unconditionally, and may optimized away in future operations if it
- * turns out their values (and any side effects) are unused.
+ * Local references and `@let` declarations are only generated for the blocks that read their name.
+ * All other variables are generated here unconditionally, and may optimized away in future operations
+ * if it turns out their values (and any side effects) are unused.
  */
 export function generateVariables(job: ComponentCompilationJob): void {
   recursivelyProcessView(job.root, /* there is no parent scope for the root view */ null);
@@ -62,7 +63,9 @@ function recursivelyProcessView(view: ViewCompilationUnit, parentScope: Scope | 
           recursivelyProcessView(view.job.views.get(op.emptyView)!, scope);
         }
         if (op.trackByOps !== null) {
-          op.trackByOps.prepend(generateVariablesInScopeForView(view, scope, false));
+          op.trackByOps.prepend(
+            generateVariablesInScopeForView(view, scope, false, getLexicalReads(op.trackByOps)),
+          );
         }
         break;
       case ir.OpKind.Animation:
@@ -70,19 +73,55 @@ function recursivelyProcessView(view: ViewCompilationUnit, parentScope: Scope | 
       case ir.OpKind.Listener:
       case ir.OpKind.TwoWayListener:
         // Prepend variables to listener handler functions.
-        op.handlerOps.prepend(generateVariablesInScopeForView(view, scope, true));
+        op.handlerOps.prepend(
+          generateVariablesInScopeForView(view, scope, true, getLexicalReads(op.handlerOps)),
+        );
         break;
     }
   }
 
-  view.create.prepend(generateVariablesInScopeForView(view, scope, false));
-  view.update.prepend(generateVariablesInScopeForView(view, scope, false));
+  view.create.prepend(
+    generateVariablesInScopeForView(view, scope, false, getLexicalReads(view.create)),
+  );
+  view.update.prepend(
+    generateVariablesInScopeForView(view, scope, false, getLexicalReads(view.update)),
+  );
 
   for (const expr of view.functions) {
     expr.ops.prepend(
-      generateVariablesInScopeForView(view, getScopeForView(view, parentScope), true),
+      generateVariablesInScopeForView(
+        view,
+        getScopeForView(view, parentScope),
+        true,
+        getLexicalReads(expr.ops),
+      ),
     );
   }
+}
+
+/**
+ * Collect the names that are read from the lexical scope by a list of operations.
+ *
+ * Listeners are skipped, because they have their own variable declarations.
+ */
+function getLexicalReads(ops: ir.OpList<ir.CreateOp> | ir.OpList<ir.UpdateOp>): Set<string> {
+  const names = new Set<string>();
+  for (const op of ops) {
+    if (
+      op.kind === ir.OpKind.Listener ||
+      op.kind === ir.OpKind.TwoWayListener ||
+      op.kind === ir.OpKind.Animation ||
+      op.kind === ir.OpKind.AnimationListener
+    ) {
+      continue;
+    }
+    ir.visitExpressionsInOp(op, (expr) => {
+      if (expr instanceof ir.LexicalReadExpr) {
+        names.add(expr.name);
+      }
+    });
+  }
+  return names;
 }
 
 /**
@@ -267,11 +306,16 @@ function getScopeForView(view: ViewCompilationUnit, parent: Scope | null): Scope
  *
  * This is a recursive process, as views inherit variables available from their parent view, which
  * itself may have inherited variables, etc.
+ *
+ * @param lexicalReads names read by the block that the variables are generated for. Each block would
+ *     otherwise declare every local reference and `@let` of all its parent views, only for most of
+ *     them to be optimized away.
  */
 function generateVariablesInScopeForView<OpT extends ir.Op<OpT>>(
   view: ViewCompilationUnit,
   scope: Scope,
   isCallback: boolean,
+  lexicalReads: ReadonlySet<string>,
 ): ir.VariableOp<OpT>[] {
   const newOps: ir.VariableOp<OpT>[] = [];
 
@@ -336,8 +380,11 @@ function generateVariablesInScopeForView<OpT extends ir.Op<OpT>>(
     );
   }
 
-  // Add variables for all local references declared for elements in this scope.
+  // Add variables for the local references declared for elements in this scope.
   for (const ref of scope.references) {
+    if (!lexicalReads.has(ref.name)) {
+      continue;
+    }
     newOps.push(
       ir.createVariableOp(
         view.job.allocateXrefId(),
@@ -350,6 +397,9 @@ function generateVariablesInScopeForView<OpT extends ir.Op<OpT>>(
 
   if (scope.view !== view.xref || isCallback) {
     for (const decl of scope.letDeclarations) {
+      if (!lexicalReads.has(decl.variable.identifier)) {
+        continue;
+      }
       newOps.push(
         ir.createVariableOp<OpT>(
           view.job.allocateXrefId(),
@@ -363,7 +413,7 @@ function generateVariablesInScopeForView<OpT extends ir.Op<OpT>>(
 
   if (scope.parent !== null) {
     // Recursively add variables from the parent scope.
-    newOps.push(...generateVariablesInScopeForView<OpT>(view, scope.parent, false));
+    newOps.push(...generateVariablesInScopeForView<OpT>(view, scope.parent, false, lexicalReads));
   }
   return newOps;
 }

@@ -356,6 +356,21 @@
           "failureMessage": "Incorrect template"
         }
       ]
+    },
+    {
+      "description": "should not generate restore/reset view when listener does not use a local ref in the same scope",
+      "inputFiles": ["listener_unused_local_ref.ts"],
+      "expectations": [
+        {
+          "files": [
+            {
+              "expected": "listener_unused_local_ref_template.js",
+              "generated": "listener_unused_local_ref.js"
+            }
+          ],
+          "failureMessage": "Incorrect template"
+        }
+      ]
     }
   ]
 }

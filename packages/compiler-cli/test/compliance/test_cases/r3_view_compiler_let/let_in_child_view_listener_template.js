@@ -33,12 +33,12 @@ function MyApp_ng_template_1_Conditional_1_Template(rf, ctx) {
     i0.ɵɵconditionalCreate(1, MyApp_ng_template_1_Conditional_1_Case_1_Template, 2, 1, "button");
   }
   if (rf & 2) {
-    let tmp_5_0;
+    let tmp_4_0;
     i0.ɵɵnextContext();
     const two_r4 = i0.ɵɵreadContextLet(0);
     i0.ɵɵstoreLet(two_r4 + 1);
     i0.ɵɵadvance();
-    i0.ɵɵconditional((tmp_5_0 = 1) === 1 ? 1 : -1);
+    i0.ɵɵconditional((tmp_4_0 = 1) === 1 ? 1 : -1);
   }
 }
 function MyApp_ng_template_1_Template(rf, ctx) {
