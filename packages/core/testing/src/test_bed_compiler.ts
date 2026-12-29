@@ -847,6 +847,9 @@ export class TestBedCompiler {
               this.queueType(dependency, null);
             }
           });
+        } else {
+          // Directly imported directives and pipes have no dependencies to traverse.
+          this.queueType(value, null);
         }
       }
     };

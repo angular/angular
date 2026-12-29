@@ -357,6 +357,46 @@ describe('TestBed with Standalone types', () => {
     expect(fixture.nativeElement.innerHTML).toBe('<dep>Service(original)</dep>');
   });
 
+  it('should override providers of directly imported standalone directives', async () => {
+    const TOKEN = new InjectionToken<string>('TOKEN');
+
+    @Directive({
+      selector: '[dir]',
+      providers: [{provide: TOKEN, useValue: 'original'}],
+    })
+    class Dir {
+      value = inject(TOKEN);
+    }
+
+    @Component({
+      template: '<div dir></div>',
+    })
+    class Host {}
+
+    function configureTestingModule() {
+      TestBed.configureTestingModule({imports: [Host, Dir]});
+      // Add the directive to the host's imports after configuring TestBed so that
+      // the directive is discovered only as a direct import of the testing module.
+      TestBed.overrideComponent(Host, {set: {imports: [Dir]}});
+    }
+
+    configureTestingModule();
+    TestBed.overrideProvider(TOKEN, {useValue: 'overridden'});
+
+    let fixture = TestBed.createComponent(Host);
+    await fixture.whenStable();
+    expect(fixture.debugElement.query(By.directive(Dir)).injector.get(Dir).value).toBe(
+      'overridden',
+    );
+
+    TestBed.resetTestingModule();
+
+    configureTestingModule();
+    fixture = TestBed.createComponent(Host);
+    await fixture.whenStable();
+    expect(fixture.debugElement.query(By.directive(Dir)).injector.get(Dir).value).toBe('original');
+  });
+
   it('should override providers in standalone component dependencies via overrideProvider', () => {
     const A = new InjectionToken('A');
     @NgModule({
