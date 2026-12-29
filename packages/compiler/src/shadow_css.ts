@@ -334,7 +334,7 @@ export class ShadowCss {
    * The regular expression can be divided in three parts
    *  - (^|\s+|,)
    *    captures how many (if any) leading whitespaces are present or a comma
-   *  - (?:(?:(['"])((?:\\\\|\\\2|(?!\2).)+)\2)|(-?[A-Za-z][\w\-]*))
+   *  - (?:(?:(['"])((?:\\\\|\\\2|(?!\2).)+)\2)|(-?[A-Za-z_][\w\-]*))
    *    captures two different possible keyframes, ones which are quoted or ones which are valid css
    * indents (custom properties excluded)
    *  - (?=[,\s;]|$)
@@ -342,7 +342,7 @@ export class ShadowCss {
    * semicolon or the end of the string
    */
   private _animationDeclarationKeyframesRe =
-    /(^|\s+|,)(?:(?:(['"])((?:\\\\|\\\2|(?!\2).)+)\2)|(-?[A-Za-z][\w\-]*))(?=[,\s]|$)/g;
+    /(^|\s+|,)(?:(?:(['"])((?:\\\\|\\\2|(?!\2).)+)\2)|(-?[A-Za-z_][\w\-]*))(?=[,\s]|$)/g;
 
   /**
    * Scope an animation rule so that the keyframes mentioned in such rule

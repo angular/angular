@@ -37,6 +37,11 @@ describe('ShadowCss, keyframes and animations', () => {
     expect(result).toContain('animation: host-a_foo 10s ease;');
   });
 
+  it('should scope keyframe names starting with an underscore in the animation shorthand', () => {
+    const css = 'button {animation: _fade 1s;} @keyframes _fade {}';
+    expect(shim(css, 'host-a')).toContain('animation: host-a__fade 1s;');
+  });
+
   it('should not scope animations using non-local keyframes identifiers', () => {
     const css = `
         button {
