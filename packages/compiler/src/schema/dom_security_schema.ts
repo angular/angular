@@ -172,6 +172,19 @@ function registerContext(
   }
 }
 
+/** Returns the part of the security schema that applies to a property or attribute, if any. */
+function getPropertySchema(propName: string): SecuritySchema[string] | undefined {
+  return SECURITY_SCHEMA()[propName.replace(/^:+/, '').toLowerCase()];
+}
+
+/**
+ * Whether the property or attribute has a `SecurityContext` other than `NONE` on any element.
+ * @param propName The property or attribute name
+ */
+export function isSecuritySensitiveProperty(propName: string): boolean {
+  return getPropertySchema(propName) !== undefined;
+}
+
 /**
  * Checks the SecurityContext for a given tag and property.
  * @param tagName The tag name (e.g. 'div', or 'a')
@@ -183,9 +196,7 @@ export function checkSecurityContext(
   propName: string,
   namespace?: string | null,
 ): SecurityContext {
-  const securitySchema = SECURITY_SCHEMA();
-  const normalizedPropName = propName.replace(/^:+/, '').toLowerCase();
-  const attrSchema = securitySchema[normalizedPropName];
+  const attrSchema = getPropertySchema(propName);
   if (!attrSchema) {
     return SecurityContext.NONE;
   }

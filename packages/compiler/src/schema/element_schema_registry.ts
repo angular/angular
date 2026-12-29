@@ -16,6 +16,11 @@ export abstract class ElementSchemaRegistry {
     propName: string,
     isAttribute: boolean,
   ): SecurityContext;
+  /**
+   * Whether `securityContext` can return anything other than `SecurityContext.NONE` for the
+   * property or attribute on at least one element.
+   */
+  abstract isSecuritySensitive(propName: string, isAttribute: boolean): boolean;
   abstract allKnownElementNames(): string[];
   abstract getMappedPropName(propName: string): string;
   abstract getDefaultComponentElementName(): string;

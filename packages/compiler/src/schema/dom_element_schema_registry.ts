@@ -10,7 +10,7 @@ import {CUSTOM_ELEMENTS_SCHEMA, NO_ERRORS_SCHEMA, SchemaMetadata, SecurityContex
 import {isNgContainer, isNgContent, isNgTemplate, splitNsName} from '../ml_parser/tags';
 import {MATH_ML_NAMESPACE, SVG_NAMESPACE} from '../template/pipeline/src/namespaces';
 import {dashCaseToCamelCase} from '../util';
-import {checkSecurityContext} from './dom_security_schema';
+import {checkSecurityContext, isSecuritySensitiveProperty} from './dom_security_schema';
 import {ElementSchemaRegistry} from './element_schema_registry';
 
 const BOOLEAN = 'boolean';
@@ -466,6 +466,10 @@ export class DomElementSchemaRegistry extends ElementSchemaRegistry {
 
     const [ns, name] = splitNsName(tagName, false);
     return checkSecurityContext(name, propName, ns);
+  }
+
+  override isSecuritySensitive(propName: string, isAttribute: boolean): boolean {
+    return isSecuritySensitiveProperty(isAttribute ? this.getMappedPropName(propName) : propName);
   }
 
   override getMappedPropName(propName: string): string {

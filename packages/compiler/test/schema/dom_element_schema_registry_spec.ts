@@ -12,6 +12,7 @@ import {
   DomElementSchemaRegistry,
   SCHEMA,
 } from '../../src/schema/dom_element_schema_registry';
+import {SECURITY_SCHEMA} from '../../src/schema/dom_security_schema';
 
 import {Element} from '../../src/ml_parser/ast';
 import {HtmlParser} from '../../src/ml_parser/html_parser';
@@ -277,6 +278,38 @@ If 'svg:onclick' is a directive input, make sure the directive is imported by th
     expect(registry.securityContext(':svg:foobar', 'xlink:href', false)).toBe(SecurityContext.NONE);
 
     expect(registry.securityContext('p', 'href', false)).toBe(SecurityContext.NONE);
+  });
+
+  it('should report which properties are security sensitive on any element', () => {
+    expect(registry.isSecuritySensitive('innerHTML', false)).toBe(true);
+    expect(registry.isSecuritySensitive('innerHtml', true)).toBe(true);
+    expect(registry.isSecuritySensitive('href', true)).toBe(true);
+    expect(registry.isSecuritySensitive(':xlink:href', true)).toBe(true);
+    expect(registry.isSecuritySensitive('title', false)).toBe(false);
+    expect(registry.isSecuritySensitive('aria-label', true)).toBe(false);
+  });
+
+  it('should only have security contexts for properties that are security sensitive', () => {
+    const properties = new Set<string>(Object.keys(SECURITY_SCHEMA()));
+    for (const element of registry.allKnownElementNames()) {
+      for (const property of registry.allKnownAttributesOfElement(element)) {
+        properties.add(property);
+      }
+    }
+
+    for (const property of properties) {
+      for (const isAttribute of [true, false]) {
+        const hasSecurityContext = [...registry.allKnownElementNames(), 'unknown'].some(
+          (element) =>
+            registry.securityContext(element, property, isAttribute) !== SecurityContext.NONE,
+        );
+        if (hasSecurityContext) {
+          expect(registry.isSecuritySensitive(property, isAttribute))
+            .withContext(property)
+            .toBe(true);
+        }
+      }
+    }
   });
 
   it('should detect properties on namespaced elements', () => {

@@ -50,6 +50,10 @@ class MockSchemaRegistry implements ElementSchemaRegistry {
     return 0;
   }
 
+  isSecuritySensitive(property: string, isAttribute: boolean): boolean {
+    return false;
+  }
+
   getMappedPropName(attrName: string): string {
     return this.attrPropMapping[attrName] || attrName;
   }

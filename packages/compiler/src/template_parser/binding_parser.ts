@@ -897,6 +897,11 @@ export function calcPossibleSecurityContexts(
   propName: string,
   isAttribute: boolean,
 ): SecurityContext[] {
+  // Most properties are not sensitive on any element, so there is no need to check them all.
+  if (!registry.isSecuritySensitive(propName, isAttribute)) {
+    return [SecurityContext.NONE];
+  }
+
   let ctxs: SecurityContext[];
   const [namespaceKey, baseSelector] = selector ? splitNsName(selector, false) : [null, selector];
   const nameToContext = (elName: string) => {
