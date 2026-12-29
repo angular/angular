@@ -25,28 +25,59 @@
     <as-split-area size="30" minSize="25" class="selected-entry">
       <div class="header">
         <p class="title">{{ entry.label }} details</p>
-        <button
-          ng-button
-          btnType="icon"
-          class="close-btn"
-          title="Close details"
-          (click)="selectNode(null)"
-        >
-          <mat-icon>close</mat-icon>
-        </button>
+        <div class="header-actions">
+          @if (canViewSource() && primaryDirectiveName(); as directiveName) {
+            <button
+              ng-button
+              btnType="icon"
+              class="view-source-btn"
+              matTooltip="Open source"
+              [attr.aria-label]="'Open ' + directiveName + ' source'"
+              (click)="viewSource(directiveName, selectedPosition())"
+            >
+              <mat-icon>code</mat-icon>
+            </button>
+          }
+          <button
+            ng-button
+            btnType="icon"
+            class="close-btn"
+            title="Close details"
+            (click)="selectNode(null)"
+          >
+            <mat-icon>close</mat-icon>
+          </button>
+        </div>
       </div>
       <div class="entry-statistics">
         <p class="total-time">
           Total time spent: <span>{{ entry.value | number }} ms</span>
         </p>
         @if (selectedDirectives().length) {
-          <ng-execution-details [data]="selectedDirectives()" />
+          <ng-execution-details
+            [data]="selectedDirectives()"
+            [canViewSource]="canViewSource()"
+            (viewSource)="viewDirectiveSource($event)"
+          />
         }
         @if (parentHierarchy().length > 0) {
           <p class="subtitle">Parent Hierarchy</p>
           <ul>
             @for (parent of parentHierarchy(); track $index) {
-              <li>{{ parent.name }}</li>
+              <li>
+                @if (canViewSource()) {
+                  <button
+                    type="button"
+                    class="source-link"
+                    [attr.title]="'Open ' + parent.name + ' source'"
+                    (click)="viewSource(parent.name, parent.position)"
+                  >
+                    {{ parent.name }}
+                  </button>
+                } @else {
+                  {{ parent.name }}
+                }
+              </li>
             }
           </ul>
         }

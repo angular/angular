@@ -48,6 +48,7 @@ import {AngieComponent} from '../../../shared/angie/angie.component';
 export class RecordingTimelineComponent {
   readonly stream: InputSignal<Observable<ProfilerFrame[]>> =
     input.required<Observable<ProfilerFrame[]>>();
+  readonly isImported: InputSignal<boolean> = input<boolean>(false);
   readonly exportProfile: OutputEmitterRef<void> = output<void>();
 
   readonly visualizationMode: WritableSignal<VisualizationMode> = signal(

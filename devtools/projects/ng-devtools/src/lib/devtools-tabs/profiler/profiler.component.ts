@@ -33,6 +33,7 @@ const PROFILER_VERSION = 1;
 })
 export class ProfilerComponent {
   readonly state: WritableSignal<State> = signal<State>('idle');
+  readonly isImported: WritableSignal<boolean> = signal<boolean>(false);
   stream: Subject<ProfilerFrame[]> = new Subject<ProfilerFrame[]>();
 
   // We collect this buffer so we can have it available for export.
@@ -75,12 +76,14 @@ export class ProfilerComponent {
 
         processDataDialog.afterClosed().subscribe((result) => {
           if (result) {
+            this.isImported.set(true);
             this.state.set('visualizing');
             this.buffer = importedFile.buffer;
             setTimeout(() => this.stream.next(importedFile.buffer));
           }
         });
       } else {
+        this.isImported.set(true);
         this.state.set('visualizing');
         this.buffer = importedFile.buffer;
         setTimeout(() => this.stream.next(importedFile.buffer));
@@ -109,6 +112,7 @@ export class ProfilerComponent {
   }
 
   startRecording(): void {
+    this.isImported.set(false);
     this.state.set('recording');
     this.messageBus.emit('startProfiling');
   }
@@ -133,6 +137,7 @@ export class ProfilerComponent {
 
   discardRecording(): void {
     this.stream = new Subject<ProfilerFrame[]>();
+    this.isImported.set(false);
     this.state.set('idle');
     this.buffer = [];
   }

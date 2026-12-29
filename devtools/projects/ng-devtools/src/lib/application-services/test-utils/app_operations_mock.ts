@@ -10,6 +10,7 @@ import {
   ComponentSignalNodePosition,
   DirectivePosition,
   ElementPosition,
+  LifecycleProfile,
 } from '../../../../../protocol';
 import {Frame} from '../../application-environment';
 import {ApplicationOperations} from '../../application-operations';
@@ -85,6 +86,15 @@ export class AppOperationsMock extends ApplicationOperations {
   }
 
   override viewSourceFromRouter(name: string, type: string, target: Frame): void {
+    throw new Error('Method not implemented.');
+  }
+
+  override viewSourceFromProfiler(
+    directiveName: string,
+    target: Frame,
+    position?: ElementPosition,
+    lifecycleHook?: keyof LifecycleProfile,
+  ): void {
     throw new Error('Method not implemented.');
   }
 }

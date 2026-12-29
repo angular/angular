@@ -45,7 +45,7 @@ export class BarGraphFormatter extends RecordFormatter<BargraphNode[]> {
           value: node.value,
           original: node.original,
           directives: [...node.original.directives],
-          parents: [],
+          parents: [...node.parents],
           count: 1,
         };
       } else {
@@ -53,6 +53,10 @@ export class BarGraphFormatter extends RecordFormatter<BargraphNode[]> {
         uniqueBarGraphNodes[node.label].value += node.value;
         // merge directives of merged nodes
         uniqueBarGraphNodes[node.label].directives!.push(...node.original.directives);
+        // keep parent hierarchy only when merged instances share the same chain of names
+        if (!haveSameParentHierarchy(uniqueBarGraphNodes[node.label].parents, node.parents)) {
+          uniqueBarGraphNodes[node.label].parents = [];
+        }
         // increment count of merged nodes with the same label
         uniqueBarGraphNodes[node.label].count++;
       }
@@ -93,4 +97,33 @@ export class BarGraphFormatter extends RecordFormatter<BargraphNode[]> {
     });
     return timeSpent;
   }
+}
+
+function getPrimaryDirectiveName(element: ElementProfile): string | null {
+  return (element.directives.find((d) => d.isComponent) ?? element.directives[0])?.name ?? null;
+}
+
+function getNamedParentChain(parents: ElementProfile[]): string[] {
+  const names: string[] = [];
+  for (const parent of parents) {
+    const name = getPrimaryDirectiveName(parent);
+    if (name !== null) {
+      names.push(name);
+    }
+  }
+  return names;
+}
+
+function haveSameParentHierarchy(a: ElementProfile[], b: ElementProfile[]): boolean {
+  const chainA = getNamedParentChain(a);
+  const chainB = getNamedParentChain(b);
+  if (chainA.length !== chainB.length) {
+    return false;
+  }
+  for (let i = 0; i < chainA.length; i++) {
+    if (chainA[i] !== chainB[i]) {
+      return false;
+    }
+  }
+  return true;
 }

@@ -9,8 +9,34 @@
   <tbody>
     @for (entry of data(); track $index) {
       <tr>
-        <td>{{ entry.directive }}</td>
-        <td>{{ entry.method }}</td>
+        <td>
+          @if (canViewSource()) {
+            <button
+              type="button"
+              class="source-link"
+              [attr.title]="'Open ' + entry.directive + ' source'"
+              (click)="onDirectiveClick(entry.directive)"
+            >
+              {{ entry.directive }}
+            </button>
+          } @else {
+            {{ entry.directive }}
+          }
+        </td>
+        <td>
+          @if (canViewSource() && entry.isLifecycleHook) {
+            <button
+              type="button"
+              class="source-link"
+              [attr.title]="'Open ' + entry.directive + '.' + entry.method + ' source'"
+              (click)="onLifecycleHookClick(entry)"
+            >
+              {{ entry.method }}
+            </button>
+          } @else {
+            {{ entry.method }}
+          }
+        </td>
         <td>{{ entry.value }} ms</td>
       </tr>
     }

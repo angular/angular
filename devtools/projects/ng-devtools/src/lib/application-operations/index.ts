@@ -11,6 +11,7 @@ import {
   ComponentSignalNodePosition,
   DirectivePosition,
   ElementPosition,
+  LifecycleProfile,
 } from '../../../../protocol';
 
 export abstract class ApplicationOperations {
@@ -37,6 +38,12 @@ export abstract class ApplicationOperations {
   /** Registers a listener invoked when all signal breakpoints for the tab are cleared (e.g. on debugger detach). @returns An unsubscribe function. */
   abstract onSignalBreakpointsCleared(callback: () => void): () => void;
   abstract viewSourceFromRouter(name: string, type: string, target: Frame): void;
+  abstract viewSourceFromProfiler(
+    directiveName: string,
+    target: Frame,
+    position?: ElementPosition,
+    lifecycleHook?: keyof LifecycleProfile,
+  ): void;
   abstract setStorageItems(items: {[key: string]: unknown}): Promise<void>;
   abstract getStorageItems(items: string[]): Promise<{[key: string]: unknown}>;
   abstract removeStorageItems(items: string[]): Promise<void>;

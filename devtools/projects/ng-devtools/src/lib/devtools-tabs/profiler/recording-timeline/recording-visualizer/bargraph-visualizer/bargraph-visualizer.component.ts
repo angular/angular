@@ -19,9 +19,13 @@ import {ElementProfile, ProfilerFrame} from '../../../../../../../../protocol';
 
 import {BarGraphFormatter, BargraphNode} from '../../record-formatter/bargraph-formatter/index';
 
-import {formatDirectiveProfile} from '../profile-formatter/profile-formatter';
+import {
+  findElementContext,
+  formatDirectiveProfile,
+  getElementPrimaryDirectiveName,
+} from '../profile-formatter/profile-formatter';
 import {BarChartComponent} from './bar-chart/bar-chart.component';
-import {SelectedDirective, SelectedEntry} from '../recording-visualizer-types';
+import {ParentHierarchyItem, SelectedDirective, SelectedEntry} from '../recording-visualizer-types';
 
 @Component({
   selector: 'ng-bargraph-visualizer',
@@ -45,11 +49,23 @@ export class BargraphVisualizerComponent {
   }
 
   selectNode(node: BargraphNode): void {
+    const elements = this.frame().directives;
+    const context = findElementContext(elements, node.original);
+    const parentHierarchy: ParentHierarchyItem[] = [];
+    for (const parent of node.parents) {
+      const name = getElementPrimaryDirectiveName(parent);
+      if (name !== null) {
+        parentHierarchy.push({
+          name,
+          position: findElementContext(elements, parent)?.position,
+        });
+      }
+    }
+
     this.nodeSelect.emit({
       entry: node,
-      parentHierarchy: node.parents.map((element) => {
-        return {name: element.directives[0].name};
-      }),
+      position: context?.position,
+      parentHierarchy,
       selectedDirectives: this.formatEntryData(node),
     });
   }

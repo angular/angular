@@ -8,6 +8,7 @@
 
 import {DirectiveProfile, ElementProfile, ProfilerFrame} from '../../../../../../../protocol';
 
+import {BarGraphFormatter} from './bargraph-formatter';
 import {RecordFormatter} from './record-formatter';
 
 class MockFormatter extends RecordFormatter<any> {
@@ -239,5 +240,128 @@ describe('getDirectiveValue cases', () => {
       outputs: {},
     };
     expect(formatter.getDirectiveValue(directive)).toBe(115);
+  });
+});
+
+describe('BarGraphFormatter parent hierarchy', () => {
+  const barGraphFormatter = new BarGraphFormatter();
+
+  it('preserves parents for single-instance and matching merged nodes', () => {
+    const root: ElementProfile = {
+      type: 'element',
+      directives: [
+        {
+          name: 'AppComponent',
+          isComponent: true,
+          isElement: false,
+          lifecycle: {},
+          outputs: {},
+          changeDetection: 1,
+        },
+      ],
+      children: [
+        {
+          type: 'element',
+          directives: [
+            {
+              name: 'ItemComponent',
+              isComponent: true,
+              isElement: false,
+              lifecycle: {ngOnInit: 2},
+              outputs: {},
+            },
+          ],
+          children: [],
+        },
+        {
+          type: 'element',
+          directives: [
+            {
+              name: 'ItemComponent',
+              isComponent: true,
+              isElement: false,
+              lifecycle: {ngOnInit: 3},
+              outputs: {},
+            },
+          ],
+          children: [],
+        },
+      ],
+    };
+
+    const result = barGraphFormatter.formatFrame({
+      source: 'click',
+      duration: 6,
+      directives: [root],
+    });
+    const itemNode = result.find((node) => node.label === 'ItemComponent');
+    expect(itemNode?.count).toBe(2);
+    expect(itemNode?.parents.map((p) => p.directives[0].name)).toEqual(['AppComponent']);
+  });
+
+  it('clears parents when merged instances have diverging hierarchies', () => {
+    const branchA: ElementProfile = {
+      type: 'element',
+      directives: [
+        {
+          name: 'ParentA',
+          isComponent: true,
+          isElement: false,
+          lifecycle: {},
+          outputs: {},
+        },
+      ],
+      children: [
+        {
+          type: 'element',
+          directives: [
+            {
+              name: 'SharedComponent',
+              isComponent: true,
+              isElement: false,
+              lifecycle: {ngDoCheck: 2},
+              outputs: {},
+            },
+          ],
+          children: [],
+        },
+      ],
+    };
+    const branchB: ElementProfile = {
+      type: 'element',
+      directives: [
+        {
+          name: 'ParentB',
+          isComponent: true,
+          isElement: false,
+          lifecycle: {},
+          outputs: {},
+        },
+      ],
+      children: [
+        {
+          type: 'element',
+          directives: [
+            {
+              name: 'SharedComponent',
+              isComponent: true,
+              isElement: false,
+              lifecycle: {ngDoCheck: 4},
+              outputs: {},
+            },
+          ],
+          children: [],
+        },
+      ],
+    };
+
+    const result = barGraphFormatter.formatFrame({
+      source: 'click',
+      duration: 6,
+      directives: [branchA, branchB],
+    });
+    const sharedNode = result.find((node) => node.label === 'SharedComponent');
+    expect(sharedNode?.count).toBe(2);
+    expect(sharedNode?.parents).toEqual([]);
   });
 });

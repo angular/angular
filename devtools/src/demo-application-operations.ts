@@ -13,6 +13,7 @@ import {
   SignalNodePosition,
   DirectivePosition,
   ElementPosition,
+  LifecycleProfile,
 } from '../projects/protocol';
 import {LOCAL_STORAGE} from './local-storage';
 
@@ -64,6 +65,18 @@ export class DemoApplicationOperations extends ApplicationOperations {
   override viewSourceFromRouter(name: string, type: string): void {
     console.warn(
       'viewSourceFromRouter() is not implemented because the demo app runs in an Iframe',
+    );
+    throw new Error('Not implemented in demo app.');
+  }
+
+  override viewSourceFromProfiler(
+    directiveName: string,
+    target: Frame,
+    position?: ElementPosition,
+    lifecycleHook?: keyof LifecycleProfile,
+  ): void {
+    console.warn(
+      'viewSourceFromProfiler() is not implemented because the demo app runs in an Iframe',
     );
     throw new Error('Not implemented in demo app.');
   }
