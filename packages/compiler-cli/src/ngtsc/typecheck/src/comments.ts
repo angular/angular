@@ -86,6 +86,79 @@ function getSpanFromOptions(opts: FindOptions<ts.Node>) {
   return withSpan;
 }
 
+/** A node that is followed by a source span comment. */
+interface SpanNode {
+  node: ts.Node;
+  /** Position of the node in a depth-first traversal that visits parents before their children. */
+  preOrder: number;
+  /** Position of the node in a depth-first traversal that visits parents after their children. */
+  postOrder: number;
+}
+
+interface SpanIndex {
+  sourceFile: ts.SourceFile;
+  /** Nodes by their source span, with parents before their children. */
+  nodes: Map<string, SpanNode[]>;
+}
+
+/**
+ * Indexes of the nodes with a source span comment, by the node that was searched. Checking a
+ * template looks up most of its nodes, and traversing the whole type check block for each of them
+ * takes quadratic time.
+ */
+const spanIndexCache = new WeakMap<ts.Node, SpanIndex>();
+
+function getNodesWithSpan(
+  root: ts.Node,
+  sourceFile: ts.SourceFile,
+  span: {start: number; end: number},
+): SpanNode[] {
+  let index = spanIndexCache.get(root);
+  // TypeScript can move nodes to another file when it parses a new version of the file.
+  if (index === undefined || index.sourceFile !== sourceFile) {
+    index = {sourceFile, nodes: indexNodesBySpan(root, sourceFile)};
+    spanIndexCache.set(root, index);
+  }
+  return index.nodes.get(`${span.start},${span.end}`) ?? [];
+}
+
+function indexNodesBySpan(root: ts.Node, sourceFile: ts.SourceFile): Map<string, SpanNode[]> {
+  const nodes = new Map<string, SpanNode[]>();
+  let preOrder = 0;
+  let postOrder = 0;
+  // Nested nodes often end at the same position, in which case they have the same comment.
+  let lastEnd = -1;
+  let lastSpan: AbsoluteSourceSpan | null = null;
+
+  const visit = (node: ts.Node): void => {
+    const end = node.getEnd();
+    if (end !== lastEnd) {
+      lastEnd = end;
+      lastSpan = readSpanComment(node, sourceFile);
+    }
+    let entry: SpanNode | null = null;
+    if (lastSpan !== null) {
+      entry = {node, preOrder, postOrder: 0};
+      const key = `${lastSpan.start},${lastSpan.end}`;
+      const nodesWithSpan = nodes.get(key);
+      if (nodesWithSpan === undefined) {
+        nodes.set(key, [entry]);
+      } else {
+        nodesWithSpan.push(entry);
+      }
+    }
+    preOrder++;
+    node.forEachChild(visit);
+    if (entry !== null) {
+      entry.postOrder = postOrder;
+    }
+    postOrder++;
+  };
+  visit(root);
+
+  return nodes;
+}
+
 /**
  * Given a `ts.Node` with finds the first node whose matching the criteria specified
  * by the `FindOptions`.
@@ -99,15 +172,24 @@ export function findFirstMatchingNode<T extends ts.Node>(
   const withSpan = getSpanFromOptions(opts);
   const withExpressionIdentifier = opts.withExpressionIdentifier;
   const sf = tcb.getSourceFile();
+
+  if (withSpan !== null) {
+    for (const {node} of getNodesWithSpan(tcb, sf, withSpan)) {
+      if (
+        node !== tcb &&
+        opts.filter(node) &&
+        (withExpressionIdentifier === undefined ||
+          hasExpressionIdentifier(sf, node, withExpressionIdentifier))
+      ) {
+        return node;
+      }
+    }
+    return null;
+  }
+
   const visitor = makeRecursiveVisitor<T>((node) => {
     if (!opts.filter(node)) {
       return null;
-    }
-    if (withSpan !== null) {
-      const comment = readSpanComment(node, sf);
-      if (comment === null || withSpan.start !== comment.start || withSpan.end !== comment.end) {
-        return null;
-      }
     }
     if (
       withExpressionIdentifier !== undefined &&
@@ -132,8 +214,36 @@ export function findAllMatchingNodes<T extends ts.Node>(tcb: ts.Node, opts: Find
   const withSpan = getSpanFromOptions(opts);
   const withExpressionIdentifier = opts.withExpressionIdentifier;
   const results: T[] = [];
-  const stack: ts.Node[] = [tcb];
   const sf = tcb.getSourceFile();
+
+  if (withSpan !== null) {
+    // Same order as the traversal below, which visits the last child first.
+    const candidates = getNodesWithSpan(tcb, sf, withSpan)
+      .filter(({node}) => opts.filter(node))
+      .sort((a, b) => b.postOrder - a.postOrder);
+    let parent: SpanNode | null = null;
+    for (const candidate of candidates) {
+      if (
+        parent !== null &&
+        candidate.preOrder > parent.preOrder &&
+        candidate.postOrder < parent.postOrder
+      ) {
+        // Like below, do not look for more matches inside of a match.
+        continue;
+      }
+      parent = candidate;
+      const node = candidate.node as T;
+      if (
+        withExpressionIdentifier === undefined ||
+        hasExpressionIdentifier(sf, node, withExpressionIdentifier)
+      ) {
+        results.push(node);
+      }
+    }
+    return results;
+  }
+
+  const stack: ts.Node[] = [tcb];
 
   while (stack.length > 0) {
     const node = stack.pop()!;
@@ -141,13 +251,6 @@ export function findAllMatchingNodes<T extends ts.Node>(tcb: ts.Node, opts: Find
     if (!opts.filter(node)) {
       stack.push(...node.getChildren());
       continue;
-    }
-    if (withSpan !== null) {
-      const comment = readSpanComment(node, sf);
-      if (comment === null || withSpan.start !== comment.start || withSpan.end !== comment.end) {
-        stack.push(...node.getChildren());
-        continue;
-      }
     }
     if (
       withExpressionIdentifier !== undefined &&
