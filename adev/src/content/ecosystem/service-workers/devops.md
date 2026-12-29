@@ -52,7 +52,7 @@ It's important that the service worker gets the correct content, so it keeps has
 #### Hashed content
 
 To ensure resource integrity, the Angular service worker validates the hashes of all resources for which it has a hash.
-For an application created with the [Angular CLI](tools/cli), this is everything in the `dist` directory covered by the user's `src/ngsw-config.json` configuration.
+For an application created with the [Angular CLI](tools/cli), this is everything in the `dist` directory covered by the user's `ngsw-config.json` configuration.
 
 If a particular file fails validation, the Angular service worker attempts to re-fetch the content using a "cache-busting" URL parameter to prevent browser or intermediate caching.
 If that content also fails validation, the service worker considers the entire version of the application to not be valid and stops serving the application.
