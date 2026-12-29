@@ -541,6 +541,7 @@ function appendMissingHeadersDetection(
   headers: HttpHeaders,
   headersToInclude: string[],
 ): HttpHeaders {
+  const includedHeaders = new Set(headersToInclude.map((name) => name.toLowerCase()));
   const warningProduced = new Set();
   return new Proxy<HttpHeaders>(headers, {
     get(target: HttpHeaders, prop: keyof HttpHeaders): unknown {
@@ -554,7 +555,7 @@ function appendMissingHeadersDetection(
       return (headerName: string) => {
         // We log when the key has been removed and a warning hasn't been produced for the header
         const key = (prop + ':' + headerName).toLowerCase(); // e.g. `get:cache-control`
-        if (!headersToInclude.includes(headerName) && !warningProduced.has(key)) {
+        if (!includedHeaders.has(headerName.toLowerCase()) && !warningProduced.has(key)) {
           warningProduced.add(key);
           const truncatedUrl = truncateMiddle(url);
 
