@@ -273,7 +273,7 @@ export function getLocaleId(locale: string): string {
  *
  * @deprecated 18.0
  * Angular recommends relying on the `Intl` API for i18n.
- * Use `Intl.DateTimeFormat` for date formating instead.
+ * Use `Intl.DateTimeFormat` for date formatting instead.
  */
 export function getLocaleDayPeriods(
   locale: string,
@@ -303,7 +303,7 @@ export function getLocaleDayPeriods(
  *
  * @deprecated 18.0
  * Angular recommends relying on the `Intl` API for i18n.
- * Use `Intl.DateTimeFormat` for date formating instead.
+ * Use `Intl.DateTimeFormat` for date formatting instead.
  */
 export function getLocaleDayNames(
   locale: string,
@@ -333,7 +333,7 @@ export function getLocaleDayNames(
  *
  * @deprecated 18.0
  * Angular recommends relying on the `Intl` API for i18n.
- * Use `Intl.DateTimeFormat` for date formating instead.
+ * Use `Intl.DateTimeFormat` for date formatting instead.
  */
 export function getLocaleMonthNames(
   locale: string,
@@ -362,7 +362,7 @@ export function getLocaleMonthNames(
  *
  * @deprecated 18.0
  * Angular recommends relying on the `Intl` API for i18n.
- * Use `Intl.DateTimeFormat` for date formating instead.
+ * Use `Intl.DateTimeFormat` for date formatting instead.
  */
 export function getLocaleEraNames(
   locale: string,
@@ -428,7 +428,7 @@ export function getLocaleWeekEndRange(locale: string): [WeekDay, WeekDay] {
  *
  * @deprecated 18.0
  * Angular recommends relying on the `Intl` API for i18n.
- * Use `Intl.DateTimeFormat` for date formating instead.
+ * Use `Intl.DateTimeFormat` for date formatting instead.
  */
 export function getLocaleDateFormat(locale: string, width: FormatWidth): string {
   const data = ɵfindLocaleData(locale);
@@ -447,7 +447,7 @@ export function getLocaleDateFormat(locale: string, width: FormatWidth): string 
  * @publicApi
  * @deprecated 18.0
  * Angular recommends relying on the `Intl` API for i18n.
- * Use `Intl.DateTimeFormat` for date formating instead.
+ * Use `Intl.DateTimeFormat` for date formatting instead.
  */
 export function getLocaleTimeFormat(locale: string, width: FormatWidth): string {
   const data = ɵfindLocaleData(locale);
@@ -467,7 +467,7 @@ export function getLocaleTimeFormat(locale: string, width: FormatWidth): string 
  *
  * @deprecated 18.0
  * Angular recommends relying on the `Intl` API for i18n.
- * Use `Intl.DateTimeFormat` for date formating instead.
+ * Use `Intl.DateTimeFormat` for date formatting instead.
  */
 export function getLocaleDateTimeFormat(locale: string, width: FormatWidth): string {
   const data = ɵfindLocaleData(locale);
