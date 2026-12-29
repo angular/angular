@@ -497,11 +497,11 @@ By default, Angular's router iterates through routes in the order they're define
 
 When applications require more sophisticated matching logic based on runtime conditions, complex URL patterns, or other custom rules, custom matchers provide this flexibility without compromising the simplicity of standard routes.
 
-The router evaluates custom matchers during the route matching phase, before path matching occurs. When a matcher returns a successful match, it can also extract parameters from the URL, making them available to the activated component just like standard route parameters.
+The router evaluates a custom matcher during the route matching phase, in place of path matching for that route. When a matcher returns a successful match, it can also extract parameters from the URL, making them available to the activated component just like standard route parameters.
 
 ### Creating a custom matcher
 
-A custom matcher is a function that receives URL segments and returns either a match result with consumed segments and parameters, or null to indicate no match. The matcher function runs before Angular evaluates the route's path property:
+A custom matcher is a function that receives URL segments and returns either a match result with consumed segments and parameters, or null to indicate no match. A route that defines a matcher cannot also define a `path`:
 
 ```ts
 import {Route, UrlSegment, UrlSegmentGroup, UrlMatchResult} from '@angular/router';
