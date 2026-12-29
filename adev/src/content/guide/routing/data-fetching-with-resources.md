@@ -356,7 +356,7 @@ const routes: Routes = [
 
 ## Reloading resources without renavigation
 
-With data resolvers, refetching data requires a route navigation (for example, navigating with `onSameUrlNavigation: 'reload'`), which rematches routes and reruns guards and resolvers.
+With data resolvers, refetching data requires a route navigation (for example, navigating with `onSameUrlNavigation: 'reload'` to a route that sets `runGuardsAndResolvers: 'always'`), which rematches routes and reruns guards and resolvers.
 
 Route resources support two ways to refresh data in place:
 
