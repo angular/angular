@@ -221,5 +221,6 @@ function getIntersectionObserverKey(options: IntersectionObserverInit | undefine
     return '';
   }
 
-  return `${options.rootMargin}/${options.scrollMargin}/${typeof options.threshold === 'number' ? options.threshold : options.threshold?.join('\n')}`;
+  // TODO: Remove the cast once `delay` is a part of the TypeScript DOM types.
+  return `${options.rootMargin}/${options.scrollMargin}/${(options as any).delay}/${typeof options.threshold === 'number' ? options.threshold : options.threshold?.join('\n')}`;
 }

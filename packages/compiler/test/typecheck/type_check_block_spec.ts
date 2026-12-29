@@ -1921,7 +1921,7 @@ describe('type check blocks', () => {
 
     it('should generate options for `viewport` trigger', () => {
       const TEMPLATE = `
-        @defer (on viewport({rootMargin: '123px', scrollMargin: '456px'})) {
+        @defer (on viewport({rootMargin: '123px', scrollMargin: '456px', delay: 500})) {
           {{main()}}
         } @placeholder {
           <div>{{placeholder()}}</div>
@@ -1929,7 +1929,7 @@ describe('type check blocks', () => {
       `;
 
       expect(tcb(TEMPLATE)).toContain(
-        'new IntersectionObserver(null!, ({ "rootMargin": "123px", "scrollMargin": "456px" })); "" + ((this).main()); "" + ((this).placeholder());',
+        '({ "rootMargin": "123px", "scrollMargin": "456px", "delay": 500 }) satisfies IntersectionObserverInit & {delay?: number}; "" + ((this).main()); "" + ((this).placeholder());',
       );
     });
   });
