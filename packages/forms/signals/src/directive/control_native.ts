@@ -42,12 +42,15 @@ export function nativeControlCreate(
 ): () => void {
   let updateMode = false;
   const input = parent.nativeFormElement;
+  const tracksValidity = isInput(input) && inputRequiresValidityTracking(input);
   // Last DOM state we handled. Read from the DOM, since the browser may reject or truncate writes.
-  let lastDomValue = input.value;
+  let lastDomValue = tracksValidity ? input.value : '';
   let lastBadInput = false;
   const recordDomState = () => {
-    lastDomValue = input.value;
-    lastBadInput = isInput(input) && validityMonitor.isBadInput(input);
+    if (tracksValidity) {
+      lastDomValue = input.value;
+      lastBadInput = validityMonitor.isBadInput(input);
+    }
   };
 
   // TODO: (perf) ok to always create this?
@@ -94,7 +97,7 @@ export function nativeControlCreate(
   });
 
   // TODO: move extraction to first update pass?
-  if (isInput(input) && inputRequiresValidityTracking(input)) {
+  if (tracksValidity) {
     validityMonitor.watchValidity(parent.destroyRef, input, () => {
       // The validity animation also fires on render; only a changed DOM state is a user edit.
       if (input.value === lastDomValue && validityMonitor.isBadInput(input) === lastBadInput) {
