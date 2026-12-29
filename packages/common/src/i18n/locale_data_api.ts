@@ -355,7 +355,7 @@ export function getLocaleMonthNames(
  * @param width The required character width.
 
  * @returns An array of localized era strings.
- * For example, `[AD, BC]` for `en-US`.
+ * For example, `[BC, AD]` for `en-US`.
  * @see [Internationalization (i18n) Guide](guide/i18n)
  *
  * @publicApi
@@ -649,7 +649,7 @@ function checkFullData(data: any) {
  *
  * @param locale A locale code for the locale format rules to use.
  * @returns The rules for the locale, a single time value or array of *from-time, to-time*,
- * or null if no periods are available.
+ * or an empty array if no periods are available.
  *
  * @see {@link getLocaleExtraDayPeriods}
  * @see [Internationalization (i18n) Guide](guide/i18n)
@@ -775,8 +775,8 @@ function extractTime(time: string): Time {
 /**
  * Retrieves the currency symbol for a given currency code.
  *
- * For example, for the default `en-US` locale, the code `USD` can
- * be represented by the narrow symbol `$` or the wide symbol `US$`.
+ * For example, for the default `en-US` locale, the code `AUD` can
+ * be represented by the narrow symbol `$` or the wide symbol `A$`.
  *
  * @param code The currency code.
  * @param format The format, `wide` or `narrow`.
