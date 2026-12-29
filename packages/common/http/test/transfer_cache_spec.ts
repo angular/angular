@@ -871,6 +871,21 @@ describe('TransferCache', () => {
       expect(consoleWarnSpy.calls.count()).toBe(3);
     });
 
+    it('should not warn when a header is read with different casing', () => {
+      makeRequestAndExpectOne('/test-1?foo=1', 'foo', {
+        headers: {'ETag': 'v1'},
+        transferCache: {includeHeaders: ['ETag']},
+      });
+
+      const consoleWarnSpy = spyOn(console, 'warn');
+      const response = makeRequestAndExpectNone('/test-1?foo=1', 'GET', {
+        transferCache: {includeHeaders: ['ETag']},
+      });
+
+      expect(response.headers.get('etag')).toBe('v1');
+      expect(consoleWarnSpy).not.toHaveBeenCalled();
+    });
+
     it('should not cache POST by default', () => {
       makeRequestAndExpectOne('/test-1?foo=1', 'foo', {method: 'POST'});
       makeRequestAndExpectOne('/test-1?foo=1', 'foo', {method: 'POST'});
