@@ -475,6 +475,11 @@ pub struct ComponentMetadata {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub resolved_deferred_declarations_by_block:
         Option<std::collections::HashMap<String, Vec<DeclarationMetadata>>>,
+    /// Hash of this component's HMR-eligible decorator fields (`template`, `templateUrl`, `styles`,
+    /// `styleUrl`, `styleUrls`), or `None` when `enable_hmr` is off or the component is ineligible.
+    /// Only comparable between results of the same analyzer build.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hmr_fields_hash: Option<String>,
 }
 
 #[cfg_attr(feature = "napi", napi(object))]

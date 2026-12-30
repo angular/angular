@@ -1277,6 +1277,9 @@ pub struct ComponentData {
     pub foreign_imports_span: Option<oxc_span::Span>,
     /// Malformed `foreignImports` shapes recorded during extraction, reported by `validate()`.
     pub foreign_import_issues: Vec<ForeignImportIssue>,
+    /// Hash of this component's HMR-eligible decorator fields (`None` unless analyzed with
+    /// `enable_hmr`, no parse/load errors, and an eligible `@Component` decorator).
+    pub hmr_fields_hash: Option<String>,
 }
 
 #[derive(Clone, Debug)]
@@ -5481,6 +5484,7 @@ impl ClassData {
             declaring_ng_module,
             is_jit: c.directive.is_jit,
             is_poisoned: c.is_poisoned,
+            hmr_fields_hash: c.hmr_fields_hash.clone(),
         })
     }
 }

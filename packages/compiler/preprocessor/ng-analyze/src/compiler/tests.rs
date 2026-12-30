@@ -9943,6 +9943,7 @@ fn test_ambient_dts_globals_missing_or_type_only_diagnostics() {
         false,
         false,
         true,
+        false,
     );
     let mut stage1_diags = Vec::new();
     let vcx = crate::analyzer::ValidationContext {
