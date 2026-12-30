@@ -161,6 +161,21 @@ ts_project(
     ],
 )
 
+ts_test_library(
+    name = "same_page_message_bus_test_lib",
+    srcs = ["same-page-message-bus.spec.ts"],
+    deps = [
+        ":same_page_message_bus",
+    ],
+)
+
+zoneless_web_test_suite(
+    name = "same_page_message_bus_test",
+    deps = [
+        ":same_page_message_bus_test_lib",
+    ],
+)
+
 ts_project(
     name = "comm_utils",
     srcs = ["comm-utils.ts"],
