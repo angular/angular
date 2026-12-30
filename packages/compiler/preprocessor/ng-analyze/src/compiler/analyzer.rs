@@ -5014,6 +5014,249 @@ mod entry_point_tests {
         );
     }
 
+    /// Standalone components, directives, and pipes must not trigger the whole-program
+    /// `ComponentMapping`, `NgModuleScopeRegistry`, or `StaticImportGraph` singletons, either on
+    /// initial analysis or across incremental edits.
+    #[test]
+    fn standalone_project_skips_ngmodule_singletons() {
+        let analyzer = analyzer(&[
+            ("/project/tsconfig.json", "{}"),
+            (
+                "/project/dir.directive.ts",
+                r#"
+                    import {Directive} from '@angular/core';
+                    @Directive({selector: '[appHighlight]'})
+                    export class HighlightDir {}
+                "#,
+            ),
+            (
+                "/project/pipe.pipe.ts",
+                r#"
+                    import {Pipe} from '@angular/core';
+                    @Pipe({name: 'shout'})
+                    export class ShoutPipe {}
+                "#,
+            ),
+            (
+                "/project/app.component.ts",
+                r#"
+                    import {Component} from '@angular/core';
+                    import {HighlightDir} from './dir.directive';
+                    import {ShoutPipe} from './pipe.pipe';
+                    @Component({
+                        selector: 'app-root',
+                        imports: [HighlightDir, ShoutPipe],
+                        template: '<div appHighlight>{{ "hi" | shout }}</div>',
+                    })
+                    export class AppComponent {}
+                "#,
+            ),
+            ("/project/unrelated.ts", "export const untouched = 1;"),
+        ]);
+        let engine = &analyzer.engine;
+
+        let app_wire = engine.analyze_file_wire_blocking("/project/app.component.ts", true);
+        let dir_wire = engine.analyze_file_wire_blocking("/project/dir.directive.ts", true);
+        let pipe_wire = engine.analyze_file_wire_blocking("/project/pipe.pipe.ts", true);
+
+        let app_res = app_wire.0.as_ref().expect("app analysis result");
+        let decl_names: Vec<&str> = app_res.classes[0]
+            .component
+            .as_ref()
+            .expect("AppComponent metadata")
+            .resolved_declarations
+            .as_ref()
+            .expect("resolved declarations")
+            .iter()
+            .map(|d| d.name.as_str())
+            .collect();
+        assert!(decl_names.contains(&"HighlightDir"), "{decl_names:?}");
+        assert!(decl_names.contains(&"ShoutPipe"), "{decl_names:?}");
+
+        let dir_res = dir_wire.0.as_ref().expect("directive analysis result");
+        assert!(dir_res.classes[0].directive.is_some());
+        let pipe_res = pipe_wire.0.as_ref().expect("pipe analysis result");
+        assert!(pipe_res.classes[0].pipe.is_some());
+
+        assert!(
+            engine.last_component_mapping.lock().unwrap().is_none(),
+            "standalone project must not trigger ComponentMapping"
+        );
+        assert!(
+            engine.last_scope_registry.lock().unwrap().is_none(),
+            "standalone project must not trigger NgModuleScopeRegistry"
+        );
+        assert!(
+            engine.static_import_graph.read().unwrap().is_none(),
+            "standalone project must not trigger StaticImportGraph"
+        );
+
+        analyzer
+            .update_file_content_core(vec![FileUpdate {
+                file_path: "/project/unrelated.ts".to_string(),
+                content: "export const untouched = 2;".to_string(),
+                id_kind: None,
+                format: None,
+            }])
+            .unwrap();
+        let _ = engine.analyze_file_wire_blocking("/project/dir.directive.ts", true);
+        let _ = engine.analyze_file_wire_blocking("/project/pipe.pipe.ts", true);
+        assert!(
+            engine.last_component_mapping.lock().unwrap().is_none(),
+            "incremental edit in a standalone project must not trigger ComponentMapping"
+        );
+    }
+
+    /// With `implicit_standalone: Some(false)`, directives and pipes that omit `standalone` are
+    /// non-standalone and must still resolve their declaring NgModule.
+    #[test]
+    fn implicit_non_standalone_directive_and_pipe_resolve_declaring_ngmodule() {
+        let files = [
+            ("/project/tsconfig.json", "{}"),
+            (
+                "/project/dir.directive.ts",
+                r#"
+                    import {Directive} from '@angular/core';
+                    @Directive({selector: '[legacyDir]'})
+                    export class LegacyDir {}
+                "#,
+            ),
+            (
+                "/project/pipe.pipe.ts",
+                r#"
+                    import {Pipe} from '@angular/core';
+                    @Pipe({name: 'legacyPipe'})
+                    export class LegacyPipe {}
+                "#,
+            ),
+            (
+                "/project/mod.module.ts",
+                r#"
+                    import {NgModule} from '@angular/core';
+                    import {LegacyDir} from './dir.directive';
+                    import {LegacyPipe} from './pipe.pipe';
+                    @NgModule({declarations: [LegacyDir, LegacyPipe]})
+                    export class LegacyModule {}
+                "#,
+            ),
+        ];
+        let analyzer = Analyzer::new(AnalyzerOptions {
+            tsconfig_path: Some("/project/tsconfig.json".to_string()),
+            optimize: Some(true),
+            implicit_standalone: Some(false),
+            virtual_files: Some(
+                files
+                    .iter()
+                    .map(|(path, content)| (path.to_string(), content.to_string()))
+                    .collect(),
+            ),
+            ..Default::default()
+        })
+        .unwrap();
+        let engine = &analyzer.engine;
+
+        let dir_wire = engine.analyze_file_wire_blocking("/project/dir.directive.ts", true);
+        let dir_owner = dir_wire
+            .0
+            .as_ref()
+            .expect("directive result")
+            .classes[0]
+            .directive
+            .as_ref()
+            .expect("LegacyDir metadata")
+            .declaring_ng_module
+            .as_ref()
+            .map(|m| m.file_path.as_str());
+        assert_eq!(dir_owner, Some("/project/mod.module.ts"));
+
+        let pipe_wire = engine.analyze_file_wire_blocking("/project/pipe.pipe.ts", true);
+        let pipe_owner = pipe_wire
+            .0
+            .as_ref()
+            .expect("pipe result")
+            .classes[0]
+            .pipe
+            .as_ref()
+            .expect("LegacyPipe metadata")
+            .declaring_ng_module
+            .as_ref()
+            .map(|m| m.file_path.as_str());
+        assert_eq!(pipe_owner, Some("/project/mod.module.ts"));
+    }
+
+    /// `may_have_non_standalone_class` must treat implicitly-standalone and `standalone: true`
+    /// pipes as standalone (so delta passes can skip unchanged pipe files), while still returning
+    /// `true` for explicit/implicit non-standalone and dynamically-standalone pipes.
+    #[test]
+    fn pipe_may_have_non_standalone_class_handles_implicit_explicit_and_dynamic() {
+        let files = [
+            ("/project/tsconfig.json", "{}"),
+            (
+                "/project/implicit.pipe.ts",
+                r#"
+                    import {Pipe} from '@angular/core';
+                    @Pipe({name: 'implicit'})
+                    export class ImplicitPipe {}
+                "#,
+            ),
+            (
+                "/project/standalone_true.pipe.ts",
+                r#"
+                    import {Pipe} from '@angular/core';
+                    @Pipe({name: 'explicitTrue', standalone: true})
+                    export class ExplicitTruePipe {}
+                "#,
+            ),
+            (
+                "/project/standalone_false.pipe.ts",
+                r#"
+                    import {Pipe} from '@angular/core';
+                    @Pipe({name: 'explicitFalse', standalone: false})
+                    export class ExplicitFalsePipe {}
+                "#,
+            ),
+            (
+                "/project/dynamic.pipe.ts",
+                r#"
+                    import {Pipe} from '@angular/core';
+                    declare const FLAG: boolean;
+                    @Pipe({name: 'dynamic', standalone: FLAG})
+                    export class DynamicPipe {}
+                "#,
+            ),
+        ];
+
+        let default_analyzer = analyzer(&files);
+        let check = |a: &Analyzer, path: &str| {
+            let file_id = a.engine.intern_path(path);
+            futures::executor::block_on(
+                QueryContext::new(a.engine.clone()).analyze_file_syntax(file_id),
+            )
+            .may_have_non_standalone_class()
+        };
+
+        assert!(!check(&default_analyzer, "/project/implicit.pipe.ts"));
+        assert!(!check(&default_analyzer, "/project/standalone_true.pipe.ts"));
+        assert!(check(&default_analyzer, "/project/standalone_false.pipe.ts"));
+        assert!(check(&default_analyzer, "/project/dynamic.pipe.ts"));
+
+        let legacy_analyzer = Analyzer::new(AnalyzerOptions {
+            tsconfig_path: Some("/project/tsconfig.json".to_string()),
+            optimize: Some(true),
+            implicit_standalone: Some(false),
+            virtual_files: Some(
+                files
+                    .iter()
+                    .map(|(path, content)| (path.to_string(), content.to_string()))
+                    .collect(),
+            ),
+            ..Default::default()
+        })
+        .unwrap();
+        assert!(check(&legacy_analyzer, "/project/implicit.pipe.ts"));
+        assert!(!check(&legacy_analyzer, "/project/standalone_true.pipe.ts"));
+    }
+
     /// Declaring a component that no NgModule declared before changes the mapping's conclusion
     /// about a file that never read the edited module, so the reverse index alone would leave
     /// the component's cached results stale. The rebuilt mapping is diffed against the previous
