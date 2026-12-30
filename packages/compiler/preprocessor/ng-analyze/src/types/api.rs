@@ -151,6 +151,11 @@ pub struct AnalysisResult {
     pub r3_symbols_specifier: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub top_level_value_bindings: Option<Vec<String>>,
+    /// Structural hash of the file with eligible `@Component` HMR fields masked out (`None` unless
+    /// analyzed with `enable_hmr` and without parse or load errors). Only comparable between
+    /// results of the same analyzer build.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hmr_skeleton_hash: Option<String>,
     /// Names bound in the file that a generated namespace import alias (`i0`, `i1`, …) must
     /// avoid, as ngtsc's `ImportManager` does. Only names of that shape are listed; see
     /// `analyzer::imports::namespace_alias_conflicts`.
@@ -211,7 +216,8 @@ pub struct AnalyzerOptions {
     /// Deprecated alias of [`Self::import_prefix_roots`], which takes precedence when both are set.
     pub root_dirs: Option<Vec<String>>,
     /// Collect the HMR-only wire data (`ClassMetadata.top_level_references`,
-    /// `AnalysisResult.top_level_value_bindings`). Falls back to the tsconfig's
+    /// `AnalysisResult.top_level_value_bindings`, `AnalysisResult.hmr_skeleton_hash`, and
+    /// `ComponentMetadata.hmr_fields_hash`). Falls back to the tsconfig's
     /// `angularCompilerOptions._enableHmr` when unset.
     pub enable_hmr: Option<bool>,
     /// Populate `resolved_declarations` and `schemas` on poisoned components (for the language

@@ -771,6 +771,9 @@ pub struct FileData {
     /// Root-scope runtime binding names for HMR (`None` unless the engine runs with
     /// `enable_hmr`).
     pub top_level_value_bindings: Option<Vec<String>>,
+    /// Structural file hash with eligible `@Component` HMR fields masked out (`None` unless the
+    /// engine runs with `enable_hmr` and the file loaded and parsed cleanly).
+    pub hmr_skeleton_hash: Option<String>,
     /// Names in the file a generated namespace import alias must avoid
     /// ([`crate::analyzer::imports::namespace_alias_conflicts`]).
     pub namespace_alias_conflicts: Vec<String>,
@@ -904,6 +907,7 @@ impl FileData {
                 .collect(),
             r3_symbols_specifier: self.r3_symbols_specifier(cx.r3_symbols_path, id_kind),
             top_level_value_bindings: self.top_level_value_bindings.clone(),
+            hmr_skeleton_hash: self.hmr_skeleton_hash.clone(),
             namespace_alias_conflicts: self.namespace_alias_conflicts.clone(),
             static_dependencies: self
                 .resolved_dependencies

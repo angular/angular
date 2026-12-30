@@ -20,6 +20,8 @@ pub struct ParsedFileDependent<'a> {
     pub module_record: oxc_syntax::module_record::ModuleRecord<'a>,
     pub semantic: Semantic<'a>,
     pub errors: Vec<String>,
+    /// True when `oxc_parser` reported any syntax error (fatal or recovered).
+    pub has_parse_errors: bool,
 }
 
 self_cell::self_cell! {

@@ -11,6 +11,7 @@ pub(crate) mod di_facts;
 mod directive;
 mod dts;
 pub(crate) mod evaluated_io;
+mod hmr_fingerprint;
 mod host_binding;
 pub mod import_emit;
 pub(crate) mod imports;

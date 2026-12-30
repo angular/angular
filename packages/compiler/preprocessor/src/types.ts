@@ -120,6 +120,12 @@ export interface AnalysisResult {
   r3SymbolsSpecifier?: string;
   topLevelValueBindings?: Array<string>;
   /**
+   * Structural hash of the file with eligible `@Component` HMR fields masked out (`None` unless
+   * analyzed with `enable_hmr` and without parse or load errors). Only comparable between results
+   * of the same analyzer build.
+   */
+  hmrSkeletonHash?: string;
+  /**
    * Names bound in the file that a generated namespace import alias (`i0`, `i1`, …) must
    * avoid, as ngtsc's `ImportManager` does. Only names of that shape are listed.
    */
@@ -417,6 +423,12 @@ export interface ComponentMetadata {
   deferredImportsSpan?: SpanMetadata;
   resolvedDeferredDeclarations?: Array<DeclarationMetadata>;
   resolvedDeferredDeclarationsByBlock?: Record<string, Array<DeclarationMetadata>>;
+  /**
+   * Hash of this component's HMR-eligible decorator fields (`template`, `templateUrl`, `styles`,
+   * `styleUrl`, `styleUrls`), or `None` when `enable_hmr` is off or the component is ineligible.
+   * Only comparable between results of the same analyzer build.
+   */
+  hmrFieldsHash?: string;
 }
 
 export interface ConstructorParamMetadata {

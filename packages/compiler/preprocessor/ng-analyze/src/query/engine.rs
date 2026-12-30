@@ -1906,6 +1906,7 @@ impl QueryEngine {
             // Only treat unrecoverable parse errors as fatal. When `ret.fatal_error` is false, the
             // parser has recovered and produced a complete AST that we can analyze.
             // We can rely on TS to perform the final verification downstream.
+            let has_parse_errors = ret.fatal_error || !ret.diagnostics.is_empty();
             let errors = if ret.fatal_error {
                 ret.diagnostics.into_iter().map(|e| e.to_string()).collect()
             } else {
@@ -1916,6 +1917,7 @@ impl QueryEngine {
                 module_record: ret.module_record,
                 semantic: semantic_ret.semantic,
                 errors,
+                has_parse_errors,
             }
         });
 
@@ -1994,6 +1996,7 @@ impl QueryEngine {
                 signal_debug_names: Vec::new(),
                 is_core: false,
                 top_level_value_bindings: None,
+                hmr_skeleton_hash: None,
                 namespace_alias_conflicts: Vec::new(),
             });
         }
@@ -2017,6 +2020,7 @@ impl QueryEngine {
                     self.compile_non_exported_classes,
                     self.enable_hmr,
                     self.implicit_standalone,
+                    dep.has_parse_errors || !owner.loaded || owner.load_error.is_some(),
                 );
                 (converter, analysis, dep.errors.clone())
             })
@@ -2166,6 +2170,7 @@ impl QueryEngine {
             signal_debug_names: analysis.signal_debug_names,
             is_core: analysis.is_core,
             top_level_value_bindings: analysis.top_level_value_bindings,
+            hmr_skeleton_hash: analysis.hmr_skeleton_hash,
             namespace_alias_conflicts: analysis.namespace_alias_conflicts,
         })
     }

@@ -43,6 +43,7 @@ pub struct ClassVisitor<'a, 'b> {
     enable_hmr: bool,
     implicit_standalone: bool,
     results: Vec<ClassData>,
+    class_nodes: Vec<oxc_semantic::NodeId>,
     registrations: Vec<RegistrationInfo>,
     di_facts: Vec<super::di_facts::ClassDiFacts>,
     signal_facts: Vec<super::signal_facts::ClassSignalFacts>,
@@ -82,6 +83,7 @@ impl<'a, 'b> ClassVisitor<'a, 'b> {
             enable_hmr,
             implicit_standalone,
             results: Vec::new(),
+            class_nodes: Vec::new(),
             registrations: Vec::new(),
             di_facts: Vec::new(),
             signal_facts: Vec::new(),
@@ -95,6 +97,7 @@ impl<'a, 'b> ClassVisitor<'a, 'b> {
         resolve_local_imports(&mut self.results, self.source_text, self.converter);
         ClassVisitorOutput {
             classes: self.results,
+            class_nodes: self.class_nodes,
             registrations: self.registrations,
             di_facts: self.di_facts,
             signal_facts: self.signal_facts,
@@ -261,6 +264,9 @@ impl<'a, 'b> ClassVisitor<'a, 'b> {
             self.registrations.push(registration);
         }
         self.results.push(class_data);
+        if self.enable_hmr {
+            self.class_nodes.push(node_id);
+        }
     }
 }
 
@@ -1027,6 +1033,10 @@ pub struct ParsedFileAnalysis {
     /// Root-scope runtime binding names for HMR ([`super::top_level_value_bindings`]); `None`
     /// unless analyzed with `enable_hmr`.
     pub top_level_value_bindings: Option<Vec<String>>,
+    /// Structural file hash with eligible `@Component` HMR fields masked out
+    /// ([`super::hmr_fingerprint::compute_hmr_fingerprints`]); `None` unless analyzed with
+    /// `enable_hmr` and without parse or load errors.
+    pub hmr_skeleton_hash: Option<String>,
     /// Names in the file a generated namespace import alias must avoid
     /// ([`super::imports::namespace_alias_conflicts`]); empty when `classes` is, as nothing then
     /// generates an import.
@@ -1036,6 +1046,7 @@ pub struct ParsedFileAnalysis {
 /// Raw output of [`ClassVisitor`] before the file-level fields (`imports_end`, …) are attached.
 struct ClassVisitorOutput {
     classes: Vec<ClassData>,
+    class_nodes: Vec<oxc_semantic::NodeId>,
     registrations: Vec<RegistrationInfo>,
     di_facts: Vec<super::di_facts::ClassDiFacts>,
     signal_facts: Vec<super::signal_facts::ClassSignalFacts>,
@@ -1065,6 +1076,7 @@ pub fn analyze_parsed<'a>(
     compile_non_exported_classes: bool,
     enable_hmr: bool,
     implicit_standalone: bool,
+    has_parse_errors: bool,
 ) -> ParsedFileAnalysis {
     let import_map = super::imports::extract_import_map(module_record);
     let angular_imports = super::imports::extract_angular_imports(module_record, semantic, is_core);
@@ -1091,7 +1103,16 @@ pub fn analyze_parsed<'a>(
 
     let imports_end = super::imports::find_imports_end(program, source_text);
 
-    let output = visitor.into_results();
+    let mut output = visitor.into_results();
+    let hmr_skeleton_hash = (enable_hmr && !has_parse_errors).then(|| {
+        super::hmr_fingerprint::compute_hmr_fingerprints(
+            source_text,
+            semantic,
+            &angular_imports,
+            &mut output.classes,
+            &output.class_nodes,
+        )
+    });
     let mut source_file_validator_diagnostics = Vec::new();
     for issue in super::initializer_api_usage::initializer_api_usage_issues(
         semantic,
@@ -1148,6 +1169,7 @@ pub fn analyze_parsed<'a>(
         signal_debug_names,
         is_core,
         top_level_value_bindings,
+        hmr_skeleton_hash,
         namespace_alias_conflicts,
     }
 }
@@ -3782,6 +3804,7 @@ export class Cmp {}
             false,
             false,
             true,
+            false,
         );
 
         use crate::host::ImportKind as HostImportKind;
@@ -3895,6 +3918,7 @@ export class Cmp {}
                 false,
                 false,
                 true,
+                false,
             )
             .namespace_alias_conflicts
         };
@@ -3951,6 +3975,7 @@ export class LiteralCmp {}
             false,
             false,
             true,
+            false,
         );
         assert_eq!(analysis.classes.len(), 2);
         for class in &analysis.classes {
@@ -4027,6 +4052,7 @@ export class SecondCmp {}
             true,
             false,
             true,
+            false,
         );
 
         let class_names: Vec<&str> = analysis
