@@ -704,6 +704,10 @@ export function getLocaleExtraDayPeriods(
     data[ɵLocaleDataIndex.ExtraData][ɵExtraLocaleDataIndex.ExtraDayPeriodFormats],
     data[ɵLocaleDataIndex.ExtraData][ɵExtraLocaleDataIndex.ExtraDayPeriodStandalone],
   ];
+  // The extra data is empty for locales that have no day period rules.
+  if (dayPeriodsData.every((periods) => periods === undefined)) {
+    return [];
+  }
   const dayPeriods = getLastDefinedValue(dayPeriodsData, formStyle) || [];
   return getLastDefinedValue(dayPeriods, width) || [];
 }
