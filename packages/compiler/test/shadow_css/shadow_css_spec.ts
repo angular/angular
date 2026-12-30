@@ -718,5 +718,141 @@ p {
 
       expect(namespaceCssVariables(input)).toBe(expected);
     });
+
+    it('should namespace CSS variables named in transitions', () => {
+      expect(
+        namespaceCssVariables(`
+  @property --angle {
+    syntax: "<angle>";
+    inherits: false;
+    initial-value: 0deg;
+  }
+  .ring {
+    --angle: 0deg;
+    transition: --angle 1s linear;
+  }
+`),
+      ).toBe(`
+  @property --%NS%angle {
+    syntax: "<angle>";
+    inherits: false;
+    initial-value: 0deg;
+  }
+  .ring {
+    --%NS%angle: 0deg;
+    transition: --%NS%angle 1s linear;
+  }
+`);
+      expect(namespaceCssVariables('p{transition:opacity 1s,2s --size ease-in}')).toBe(
+        'p{transition:opacity 1s,2s --%NS%size ease-in}',
+      );
+      expect(namespaceCssVariables('p { transition-property: --x, --y, color; }')).toBe(
+        'p { transition-property: --%NS%x, --%NS%y, color; }',
+      );
+      expect(namespaceCssVariables('p { transition-property: --global--x, --y; }')).toBe(
+        'p { transition-property: --x, --%NS%y; }',
+      );
+      // Minified nested CSS puts the declaration right after the nested rule.
+      expect(
+        namespaceCssVariables('.card{--lift: 0px;&:hover{--lift: 4px}transition:--lift .2s}'),
+      ).toBe('.card{--%NS%lift: 0px;&:hover{--%NS%lift: 4px}transition:--%NS%lift .2s}');
+      expect(
+        namespaceCssVariables('p { transition: if(style(--fast): --angle 0.2s; else: none); }'),
+      ).toBe('p { transition: if(style(--%NS%fast): --%NS%angle 0.2s; else: none); }');
+    });
+
+    it('should not namespace other names or functions in transitions', () => {
+      expect(namespaceCssVariables('p { transition: color var(--duration) --ease(1); }')).toBe(
+        'p { transition: color var(--%NS%duration) --ease(1); }',
+      );
+      expect(
+        namespaceCssVariables('p { transition-duration: 1s; anchor-name: --x; transition: none; }'),
+      ).toBe('p { transition-duration: 1s; anchor-name: --x; transition: none; }');
+    });
+
+    it('should not namespace a variable twice in a transition', () => {
+      expect(
+        namespaceCssVariables('p { transition: opacity var( --global--duration) ease; }'),
+      ).toBe('p { transition: opacity var( --duration) ease; }');
+      expect(
+        namespaceCssVariables(`
+p {
+  transition: opacity var(
+    --global--duration,
+    200ms
+  );
+}
+`),
+      ).toBe(`
+p {
+  transition: opacity var(
+    --duration,
+    200ms
+  );
+}
+`);
+      expect(
+        namespaceCssVariables(
+          'p { transition: if(style( --global--fast): --angle 1s; else: none); }',
+        ),
+      ).toBe('p { transition: if(style( --fast): --%NS%angle 1s; else: none); }');
+      expect(
+        namespaceCssVariables(
+          'p { transition: if(style(--x > --global--y): --angle 1s; else: none); }',
+        ),
+      ).toBe('p { transition: if(style(--%NS%x > --y): --%NS%angle 1s; else: none); }');
+    });
+
+    it('should namespace CSS variables in boolean style queries', () => {
+      expect(
+        namespaceCssVariables(`
+  .list { --compact: 1; }
+  @container style(--compact) {
+    .item { gap: 0; }
+  }
+`),
+      ).toBe(`
+  .list { --%NS%compact: 1; }
+  @container style(--%NS%compact) {
+    .item { gap: 0; }
+  }
+`);
+      expect(namespaceCssVariables('p { color: if(style(--dark): white; else: black); }')).toBe(
+        'p { color: if(style(--%NS%dark): white; else: black); }',
+      );
+      expect(namespaceCssVariables('@container style( --global--compact ) {}')).toBe(
+        '@container style( --compact ) {}',
+      );
+      expect(namespaceCssVariables('@container style((--a: 1) and (--b)) {}')).toBe(
+        '@container style((--%NS%a: 1) and (--%NS%b)) {}',
+      );
+      expect(namespaceCssVariables('@container style(not (--compact)) {}')).toBe(
+        '@container style(not (--%NS%compact)) {}',
+      );
+      expect(namespaceCssVariables('@container style((--global--a: 1) or (--b)) {}')).toBe(
+        '@container style((--a: 1) or (--%NS%b)) {}',
+      );
+    });
+
+    it('should namespace CSS variables compared in range style queries', () => {
+      expect(namespaceCssVariables('@container style(--x > --y) {}')).toBe(
+        '@container style(--%NS%x > --%NS%y) {}',
+      );
+      expect(namespaceCssVariables('@container style(0 <= --x < 10) {}')).toBe(
+        '@container style(0 <= --%NS%x < 10) {}',
+      );
+    });
+
+    it('should not namespace values or other functions in style queries', () => {
+      expect(namespaceCssVariables('@container --sidebar style(--theme: --dark) {}')).toBe(
+        '@container --sidebar style(--%NS%theme: --dark) {}',
+      );
+      expect(namespaceCssVariables('@container style(--x: var( --global--y)) {}')).toBe(
+        '@container style(--%NS%x: var( --y)) {}',
+      );
+      expect(namespaceCssVariables('p { width: --my-style(--x); }')).toBe(
+        'p { width: --my-style(--x); }',
+      );
+    });
   });
 });
