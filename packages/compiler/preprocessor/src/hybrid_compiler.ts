@@ -374,6 +374,9 @@ export class HybridCompiler {
   private readonly metadataByFile = new Map<string, nga.AnalysisResult>();
   private readonly knownFormats = new Map<string, nga.ModuleFormat>();
   private readonly lastChunkByFile = new Map<string, nga.CompilationChunk>();
+  private chunkContextCache = new WeakMap<nga.CompilationChunk, Promise<ChunkContext>>();
+  private recordedDiagnosticChunks = new WeakSet<nga.CompilationChunk>();
+  private pendingTracedPrepare: Promise<void> = Promise.resolve();
   private readonly componentTemplateConsumers = new Map<string, Set<string>>();
   private readonly ngContentSignatureByFile = new Map<string, string>();
   private readonly jsDirtyFiles = new Set<string>();
@@ -502,32 +505,98 @@ export class HybridCompiler {
     return allDiagnostics;
   }
 
-  async prepareChunk(chunk: nga.CompilationChunk): Promise<ChunkContext> {
-    // Spans awaits, but chunks are prepared one at a time with no other work in between.
-    return this.tracer.sliceAsync(SpanKind.PrepareChunk, async () => {
-      this.recordChunkDiagnostics(chunk);
-      if (!this.incrementalEnabled) {
-        for (const file of chunk.files) {
-          this.fileCache.delete(file.filePath);
-        }
+  prepareChunk(chunk: nga.CompilationChunk): Promise<ChunkContext> {
+    const run = async (): Promise<ChunkContext> =>
+      this.tracer.sliceAsync(SpanKind.PrepareChunk, () => this.prepareChunkBody(chunk));
+    const promise = this.tracer.enabled ? this.enqueueTracedPrepare(run) : run();
+    this.chunkContextCache.set(chunk, promise);
+    // Evict rejected entries so a later `getChunkContext` can retry rather than stay stuck on a
+    // transient failure.
+    promise.catch(() => {
+      if (this.chunkContextCache.get(chunk) === promise) {
+        this.chunkContextCache.delete(chunk);
       }
-
-      const metadataMap = chunkMetadataMap(chunk);
-      if (this.emitDeclarationOnly || (!this.optimize && chunk.files.length <= 1)) {
-        return {
-          remoteScopedClasses: new Set(),
-          metadataMap,
-          eagerlyUsedDeclarations: new Map(),
-        };
-      }
-      const boundFiles = await Promise.all(
-        chunk.files.map(async (file) => ({
-          file,
-          analysis: await this.ensureBoundWithMetadata(file, undefined, metadataMap),
-        })),
-      );
-      return this.finalizePreparedChunk(chunk, boundFiles, metadataMap);
     });
+    return promise;
+  }
+
+  /**
+   * Returns the prepared {@link ChunkContext} for the compilation chunk containing `filePath`,
+   * lazily preparing and caching it on first access. Concurrent callers for files in the same
+   * chunk share a single preparation pass, and chunks already prepared via {@link prepareChunk}
+   * are reused directly.
+   *
+   * Returns `undefined` when no analyzed chunk currently contains `filePath` (e.g. before
+   * analysis has run, for a file outside the program, or after the file was removed).
+   */
+  async getChunkContext(filePath: string): Promise<ChunkContext | undefined> {
+    this.applyPendingDeltaDiagnostics();
+    let chunk = this.lastChunkByFile.get(filePath);
+    if (
+      chunk === undefined &&
+      this.analyzer.canonicalPaths &&
+      isAbsoluteFilePath(filePath) &&
+      !this.knownVirtualFiles.has(filePath)
+    ) {
+      const [canonical] = await this.analyzer.canonicalPaths([filePath]);
+      if (canonical && canonical !== filePath) {
+        this.applyPendingDeltaDiagnostics();
+        chunk = this.lastChunkByFile.get(canonical);
+      }
+    }
+    if (chunk === undefined) {
+      return undefined;
+    }
+    const cached = this.chunkContextCache.get(chunk);
+    if (cached !== undefined) {
+      return cached;
+    }
+    return this.prepareChunk(chunk);
+  }
+
+  /**
+   * Records buffered delta chunks in chronological order (without draining `pendingDeltaChunks`)
+   * so `lastChunkByFile`, consumer invalidations, and diagnostics reflect every queued update
+   * even when multiple updates accumulate before `analyze*Delta()` is drained.
+   */
+  private applyPendingDeltaDiagnostics(): void {
+    for (const chunk of this.pendingDeltaChunks) {
+      this.recordChunkDiagnostics(chunk);
+    }
+  }
+
+  private enqueueTracedPrepare<T>(fn: () => Promise<T>): Promise<T> {
+    const next = this.pendingTracedPrepare.then(fn);
+    this.pendingTracedPrepare = next.then(
+      () => {},
+      () => {},
+    );
+    return next;
+  }
+
+  private async prepareChunkBody(chunk: nga.CompilationChunk): Promise<ChunkContext> {
+    this.recordChunkDiagnostics(chunk);
+    if (!this.incrementalEnabled) {
+      for (const file of chunk.files) {
+        this.fileCache.delete(file.filePath);
+      }
+    }
+
+    const metadataMap = chunkMetadataMap(chunk);
+    if (this.emitDeclarationOnly || (!this.optimize && chunk.files.length <= 1)) {
+      return {
+        remoteScopedClasses: new Set(),
+        metadataMap,
+        eagerlyUsedDeclarations: new Map(),
+      };
+    }
+    const boundFiles = await Promise.all(
+      chunk.files.map(async (file) => ({
+        file,
+        analysis: await this.ensureBoundWithMetadata(file, undefined, metadataMap),
+      })),
+    );
+    return this.finalizePreparedChunk(chunk, boundFiles, metadataMap);
   }
 
   private recordChunkDeclarationFiles(chunk: nga.CompilationChunk): void {
@@ -540,6 +609,10 @@ export class HybridCompiler {
   }
 
   private recordChunkDiagnostics(chunk: nga.CompilationChunk): void {
+    if (this.recordedDiagnosticChunks.has(chunk)) {
+      return;
+    }
+    this.recordedDiagnosticChunks.add(chunk);
     this.tracer.count(Counter.FilesAnalyzed, chunk.files.length);
     this.recordChunkDeclarationFiles(chunk);
     if (chunk.removedFiles && chunk.removedFiles.length > 0) {
@@ -625,6 +698,7 @@ export class HybridCompiler {
    */
   private evictRemovedFile(filePath: string): void {
     this.forgetDiagnosticsOf(filePath);
+    this.invalidateChunkContextForFile(filePath);
     this.fileCache.delete(filePath);
     this.metadataByFile.delete(filePath);
     this.knownVirtualFiles.delete(filePath);
@@ -667,6 +741,19 @@ export class HybridCompiler {
   private invalidateCachedFile(filePath: string): void {
     this.fileCache.delete(filePath);
     this.metadataByFile.delete(filePath);
+    this.invalidateChunkContextForFile(filePath);
+  }
+
+  private invalidateChunkContextForFile(filePath: string): void {
+    const chunk = this.lastChunkByFile.get(filePath);
+    if (chunk !== undefined) {
+      this.chunkContextCache.delete(chunk);
+    }
+    for (const pending of this.pendingDeltaChunks) {
+      if (pending.files.some((f) => f.filePath === filePath)) {
+        this.chunkContextCache.delete(pending);
+      }
+    }
   }
 
   /** Drops the reusable output of each file in `owners` and marks it for re-emit. */
@@ -727,6 +814,7 @@ export class HybridCompiler {
     if (prevSignature !== undefined && prevSignature !== nextSignature) {
       for (const consumer of this.componentTemplateConsumers.get(filePath) ?? []) {
         this.jsDirtyFiles.add(consumer);
+        this.invalidateChunkContextForFile(consumer);
       }
     }
   }
@@ -816,7 +904,8 @@ export class HybridCompiler {
   }
 
   async init(): Promise<void> {
-    const iterator = this.optimize ? this.analyzer.analyzeOptimized() : this.analyzer.analyze();
+    const iterator =
+      this.optimize && !this.emitDeclarationOnly ? this.analyzeOptimized() : this.analyze();
     for await (const _ of iterator) {
     }
   }
@@ -1049,6 +1138,7 @@ export class HybridCompiler {
       this.fileCache.clear();
       this.metadataByFile.clear();
       this.pendingDeltaChunks.length = 0;
+      this.chunkContextCache = new WeakMap();
       throw error;
     }
   }
@@ -1062,11 +1152,7 @@ export class HybridCompiler {
   }
 
   private recordFullChunk(chunk: nga.CompilationChunk): void {
-    this.recordChunkDeclarationFiles(chunk);
-    for (const file of chunk.files) {
-      this.recordMetadata(file);
-      this.lastChunkByFile.set(file.filePath, chunk);
-    }
+    this.recordChunkDiagnostics(chunk);
   }
 
   private async *fullAsync(
@@ -1074,6 +1160,10 @@ export class HybridCompiler {
   ): AsyncGenerator<nga.CompilationChunk, void, unknown> {
     this.jsDirtyFiles.clear();
     this.pendingDeltaChunks.length = 0;
+    if (!this.incrementalEnabled) {
+      this.chunkContextCache = new WeakMap();
+      this.recordedDiagnosticChunks = new WeakSet();
+    }
     for await (const chunk of chunks) {
       this.recordFullChunk(chunk);
       yield chunk;
@@ -1081,22 +1171,9 @@ export class HybridCompiler {
   }
 
   private recordDeltaChunk(chunk: nga.CompilationChunk, yieldedFiles: Set<string>): boolean {
-    this.recordChunkDeclarationFiles(chunk);
-    if (chunk.removedFiles && chunk.removedFiles.length > 0) {
-      for (const removed of chunk.removedFiles) {
-        this.evictRemovedFile(removed);
-      }
-      if (this.incrementalEnabled) {
-        this.incremental.recordChanges([], chunk.removedFiles);
-      }
-      for (const removed of chunk.removedFiles) {
-        this.knownFormats.delete(removed);
-      }
-    }
+    this.recordChunkDiagnostics(chunk);
     for (const file of chunk.files) {
       yieldedFiles.add(file.filePath);
-      this.recordMetadata(file);
-      this.lastChunkByFile.set(file.filePath, chunk);
     }
     return chunk.files.length > 0 || Boolean(chunk.removedFiles && chunk.removedFiles.length > 0);
   }
@@ -1117,9 +1194,9 @@ export class HybridCompiler {
         files: refreshedFiles,
         staticEdges: prevChunk.staticEdges,
       };
+      this.recordChunkDiagnostics(refreshedChunk);
       for (const f of refreshedFiles) {
         yieldedFiles.add(f.filePath);
-        this.lastChunkByFile.set(f.filePath, refreshedChunk);
       }
       yield refreshedChunk;
     }
@@ -1159,6 +1236,8 @@ export class HybridCompiler {
         this.fileCache.clear();
         this.metadataByFile.clear();
         this.lastChunkByFile.clear();
+        this.chunkContextCache = new WeakMap();
+        this.recordedDiagnosticChunks = new WeakSet();
         this.processedFiles.clear();
         this.processedResourceOwners.clear();
         this.unresolvedTemplateStyleFiles.clear();
@@ -1188,7 +1267,6 @@ export class HybridCompiler {
 
     for await (const chunk of chunks) {
       if (chunk.files.length === 0) {
-        this.recordChunkDiagnostics(chunk);
         continue;
       }
       const chunkContext = await this.prepareChunk(chunk);
