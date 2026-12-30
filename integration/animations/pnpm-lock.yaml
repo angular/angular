@@ -186,8 +186,8 @@ importers:
   .:
     dependencies:
       '@angular/cdk':
-        specifier: 22.4.0-next.4
-        version: 22.4.0-next.4(@angular/common@in-existing-linked-by-bazel)(@angular/core@in-existing-linked-by-bazel)(@angular/forms@in-existing-linked-by-bazel)(@angular/platform-browser@in-existing-linked-by-bazel)(rxjs@7.8.2)
+        specifier: 22.4.0-next.5
+        version: 22.4.0-next.5(@angular/common@in-existing-linked-by-bazel)(@angular/core@in-existing-linked-by-bazel)(@angular/forms@in-existing-linked-by-bazel)(@angular/platform-browser@in-existing-linked-by-bazel)(rxjs@7.8.2)
       '@angular/common':
         specifier: link:./in-existing-linked-by-bazel
         version: link:in-existing-linked-by-bazel
@@ -380,8 +380,8 @@ packages:
       vitest:
         optional: true
 
-  '@angular/cdk@22.4.0-next.4':
-    resolution: {integrity: sha512-qpu803EDLgn/5HtF/0vIrqJqVIgG++5UfDK5nOfS5+jgCwL65KfMGsHyLZhFbQop1MKz85CFFhbnKLaxkKVWEQ==}
+  '@angular/cdk@22.4.0-next.5':
+    resolution: {integrity: sha512-xpn0ulz0P8a4O6cjXGwlsWTzLw8H/Zht0yS62oap09GGEt4nIMVrFr5ZJT19JkyKUUt2EAcUDr3L4ufRXkxYgg==}
     peerDependencies:
       '@angular/common': ^22.0.0-0 || ^22.1.0-0 || ^22.2.0-0 || ^22.3.0-0 || ^23.0.0-0
       '@angular/core': ^22.0.0-0 || ^22.1.0-0 || ^22.2.0-0 || ^22.3.0-0 || ^23.0.0-0
@@ -4532,7 +4532,7 @@ snapshots:
       - vue-tsc
       - yaml
 
-  '@angular/cdk@22.4.0-next.4(@angular/common@in-existing-linked-by-bazel)(@angular/core@in-existing-linked-by-bazel)(@angular/forms@in-existing-linked-by-bazel)(@angular/platform-browser@in-existing-linked-by-bazel)(rxjs@7.8.2)':
+  '@angular/cdk@22.4.0-next.5(@angular/common@in-existing-linked-by-bazel)(@angular/core@in-existing-linked-by-bazel)(@angular/forms@in-existing-linked-by-bazel)(@angular/platform-browser@in-existing-linked-by-bazel)(rxjs@7.8.2)':
     dependencies:
       '@angular/common': link:in-existing-linked-by-bazel
       '@angular/core': link:in-existing-linked-by-bazel
