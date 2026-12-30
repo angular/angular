@@ -9,7 +9,9 @@ import localeAr from '../../locales/ar';
 import localeDe from '../../locales/de';
 import localeEn from '../../locales/en';
 import localeEnExtra from '../../locales/extra/en';
+import localeGaExtra from '../../locales/extra/ga';
 import localeFi from '../../locales/fi';
+import localeGa from '../../locales/ga';
 import localeHu from '../../locales/hu';
 import localeSr from '../../locales/sr';
 import localeTh from '../../locales/th';
@@ -86,6 +88,7 @@ describe('Format date', () => {
       ɵregisterLocaleData(localeTh);
       ɵregisterLocaleData(localeAr);
       ɵregisterLocaleData(localeFi);
+      ɵregisterLocaleData(localeGa, localeGaExtra);
     });
 
     afterAll(() => ɵunregisterLocaleData());
@@ -452,6 +455,20 @@ describe('Format date', () => {
       expect(() => formatDate(date, 'b', 'de')).toThrowError(
         /Missing extra locale data for the locale "de"/,
       );
+    });
+
+    it('should use AM/PM for locales without extra day periods', () => {
+      const morning = new Date(2015, 5, 15, 9, 3);
+      const afternoon = new Date(2015, 5, 15, 15, 3);
+
+      for (const pattern of ['b', 'bbbb', 'bbbbb', 'B', 'BBBB', 'BBBBB']) {
+        expect(formatDate(morning, pattern, 'ga'))
+          .withContext(pattern)
+          .toEqual('r.n.');
+        expect(formatDate(afternoon, pattern, 'ga'))
+          .withContext(pattern)
+          .toEqual('i.n.');
+      }
     });
 
     // https://github.com/angular/angular/issues/24384

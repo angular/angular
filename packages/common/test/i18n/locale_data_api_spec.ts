@@ -8,7 +8,9 @@
 
 import localeEn from '../../locales/en';
 import localeEnAU from '../../locales/en-AU';
+import localeGaExtra from '../../locales/extra/ga';
 import localeFr from '../../locales/fr';
+import localeGa from '../../locales/ga';
 import localeHe from '../../locales/he';
 import localeZh from '../../locales/zh';
 import {ɵregisterLocaleData, ɵunregisterLocaleData} from '@angular/core';
@@ -20,6 +22,7 @@ import {
   getLocaleDateFormat,
   getLocaleDayNames,
   getLocaleDirection,
+  getLocaleExtraDayPeriods,
   getLocaleMonthNames,
   getNumberOfCurrencyDigits,
   TranslationWidth,
@@ -32,6 +35,7 @@ describe('locale data api', () => {
     ɵregisterLocaleData(localeZh);
     ɵregisterLocaleData(localeEnAU);
     ɵregisterLocaleData(localeHe);
+    ɵregisterLocaleData(localeGa, localeGaExtra);
   });
 
   afterAll(() => {
@@ -68,6 +72,14 @@ describe('locale data api', () => {
   describe('getLastDefinedValue', () => {
     it('should find the last defined date format when format not defined', () => {
       expect(getLocaleDateFormat('zh', FormatWidth.Long)).toEqual('y年M月d日');
+    });
+  });
+
+  describe('getLocaleExtraDayPeriods', () => {
+    it('should return an empty array when the extra locale data has no day periods', () => {
+      for (const formStyle of [FormStyle.Format, FormStyle.Standalone]) {
+        expect(getLocaleExtraDayPeriods('ga', formStyle, TranslationWidth.Wide)).toEqual([]);
+      }
     });
   });
 
