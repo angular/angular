@@ -73,7 +73,7 @@ export interface AvailableActions {
   /** Highlight local upstream dependencies. */
   highlightUpstreamDeps: boolean;
 
-  /** Show a graph with all transtive dependencies of the selected node. */
+  /** Show a graph with all transitive dependencies of the selected node. */
   showTransitiveDeps: boolean;
 
   /** Set breakpoint at signal source. */

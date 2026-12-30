@@ -193,7 +193,7 @@ export {promiseWithResolvers as ɵpromiseWithResolvers} from './util/promise_wit
 export {stringify as ɵstringify, truncateMiddle as ɵtruncateMiddle} from './util/stringify';
 export {NOT_FOUND_CHECK_ONLY_ELEMENT_INJECTOR as ɵNOT_FOUND_CHECK_ONLY_ELEMENT_INJECTOR} from './view/provider_flags';
 
-// Exported for internal intergrations
+// Exported for internal integrations
 export {getClosestComponentName as ɵgetClosestComponentName} from './internal/get_closest_component_name';
 export {stringifyCSSSelectorList as ɵstringifyCSSSelectorList} from './render3/node_selector_matcher';
 export {getCurrentClosestComponentInstance as ɵgetCurrentClosestComponentInstance} from './internal/get_current_closest_component_instance';

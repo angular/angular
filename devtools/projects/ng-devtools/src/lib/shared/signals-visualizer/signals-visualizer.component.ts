@@ -66,7 +66,7 @@ export class SignalsVisualizerComponent {
   /** Selected node. */
   protected readonly selectedNodeId: InputSignal<string | null> = input.required<string | null>();
 
-  /** Should be set in conjuction with `selectedNodeId`. Snaps to/focuses the selected node. */
+  /** Should be set in conjunction with `selectedNodeId`. Snaps to/focuses the selected node. */
   protected readonly focusedSelectedNodeId: InputSignal<string | null> = input<string | null>(null);
 
   /**

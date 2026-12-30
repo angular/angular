@@ -45,7 +45,7 @@ function enableHydrationOverlays() {
 
   runOutsideAngular(() => {
     // We are throttling CD events due to the
-    // possiblity of scroll-induced event flood.
+    // possibility of scroll-induced event flood.
     profilerSubs = getProfiler()
       .changeDetection$.pipe(debounceTime(250))
       .subscribe(() => refresh());

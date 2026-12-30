@@ -51,7 +51,7 @@ export class NgZoneChangeDetectionScheduler implements OnDestroy {
       next: () => {
         // `onMicroTaskEmpty` can happen _during_ change detection because zone.run(() => {}) will
         // result in `checkStable` at the end of the `zone.run` closure and emit `onMicrotaskEmpty`
-        // synchronously if run coalsecing is false. Angular itself enters the zone this way while
+        // synchronously if run coalescing is false. Angular itself enters the zone this way while
         // it flushes effects, so this can happen for any running tick, not just a scheduled one.
         if (this.changeDetectionScheduler.runningTick || this.applicationRef._runningTick) {
           return;
