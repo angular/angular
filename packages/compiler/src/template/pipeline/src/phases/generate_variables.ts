@@ -229,16 +229,18 @@ function getScopeForView(view: ViewCompilationUnit, parent: Scope | null): Scope
         break;
 
       case ir.OpKind.DeclareLet:
-        scope.letDeclarations.push({
-          targetId: op.xref,
-          targetSlot: op.handle,
-          variable: {
-            kind: ir.SemanticVariableKind.Identifier,
-            name: null,
-            identifier: op.declaredName,
-            local: false,
-          },
-        });
+        if (op.declaredName.length > 0) {
+          scope.letDeclarations.push({
+            targetId: op.xref,
+            targetSlot: op.handle,
+            variable: {
+              kind: ir.SemanticVariableKind.Identifier,
+              name: null,
+              identifier: op.declaredName,
+              local: false,
+            },
+          });
+        }
         break;
 
       case ir.OpKind.BoundaryErrorCreate:

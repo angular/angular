@@ -22,7 +22,7 @@ import {
   TmplAstHoverDeferredTrigger,
   TmplAstIfBlockBranch,
   TmplAstInteractionDeferredTrigger,
-  TmplAstLetDeclaration,
+  TmplAstLetIdentifierBinding,
   TmplAstReference,
   TmplAstSwitchBlockCase,
   TmplAstTemplate,
@@ -392,7 +392,11 @@ export class OutOfBandDiagnosticRecorderImpl implements OutOfBandDiagnosticRecor
     );
   }
 
-  illegalWriteToLetDeclaration(id: TypeCheckId, node: AST, target: TmplAstLetDeclaration): void {
+  illegalWriteToLetDeclaration(
+    id: TypeCheckId,
+    node: AST,
+    target: TmplAstLetIdentifierBinding,
+  ): void {
     this.pushDiagnostic(
       id,
       `Cannot assign to @let declaration '${target.name}'.`,
@@ -405,7 +409,7 @@ export class OutOfBandDiagnosticRecorderImpl implements OutOfBandDiagnosticRecor
   letUsedBeforeDefinition(
     id: TypeCheckId,
     node: PropertyRead,
-    target: TmplAstLetDeclaration,
+    target: TmplAstLetIdentifierBinding,
   ): void {
     this.pushDiagnostic(
       id,
@@ -416,7 +420,7 @@ export class OutOfBandDiagnosticRecorderImpl implements OutOfBandDiagnosticRecor
     );
   }
 
-  conflictingDeclaration(id: TypeCheckId, decl: TmplAstLetDeclaration): void {
+  conflictingDeclaration(id: TypeCheckId, decl: TmplAstLetIdentifierBinding): void {
     this.pushDiagnostic(
       id,
       `Cannot declare @let called '${decl.name}' as there is another symbol in the template with the same name.`,

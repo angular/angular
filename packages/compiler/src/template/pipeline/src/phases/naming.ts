@@ -106,6 +106,11 @@ function addNamesToView(unit: CompilationUnit, baseName: string, state: {index: 
       case ir.OpKind.Variable:
         varNames.set(op.xref, getVariableName(op.variable, state));
         break;
+      case ir.OpKind.DestructureVariable:
+        for (const leaf of ir.getDestructuringLeaves(op.pattern)) {
+          varNames.set(leaf.varXref, getVariableName(leaf.variable, state));
+        }
+        break;
       case ir.OpKind.RepeaterCreate:
         if (!(unit instanceof ViewCompilationUnit)) {
           throw new Error(`AssertionError: must be compiling a component`);

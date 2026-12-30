@@ -8,18 +8,56 @@
 import ts from 'typescript';
 
 import {getModuleScopeSymbols} from '../../util/src/module_scope';
+import {getTokenAtPosition} from '../../util/src/typescript';
 import {TemplateDiagnostic} from '../api';
 import {makeTemplateDiagnostic} from '../diagnostics';
 
 import {getSourceMapping, TypeCheckSourceResolver} from './tcb_util';
 
 /**
- * This function will the check the source text of the TCB instead of doing a more expensive AST traversal (via getTokenAtPosition)
+ * Checks whether the given diagnostic offset is a direct property read on `this` (using a fast
+ * source-text check for `this.` / `(this).`, falling back to an AST check for top-level
+ * destructuring of `this`).
  */
-function isAccessOnThis(text: string, start: number): boolean {
-  return (
-    text.substring(start - 5, start) === 'this.' || text.substring(start - 7, start) === '(this).'
-  );
+function isAccessOnThis(text: string, start: number, sf?: ts.SourceFile): boolean {
+  if (
+    text.substring(start - 5, start) === 'this.' ||
+    text.substring(start - 7, start) === '(this).'
+  ) {
+    return true;
+  }
+  return sf !== undefined && isDestructuringPropertyOnThis(sf, start);
+}
+
+/**
+ * Checks whether `start` is a top-level property name inside a TCB destructuring statement whose
+ * right-hand side is `this` (e.g. `const { count: _t1 } = (this);`). Nested patterns and other
+ * receivers return `false` so private members on non-component objects are still reported.
+ */
+function isDestructuringPropertyOnThis(sf: ts.SourceFile, start: number): boolean {
+  const token = getTokenAtPosition(sf, start);
+  const bindingElement = token.parent;
+  if (
+    bindingElement === undefined ||
+    !ts.isBindingElement(bindingElement) ||
+    bindingElement.propertyName !== token
+  ) {
+    return false;
+  }
+  const bindingPattern = bindingElement.parent;
+  const varDecl = bindingPattern.parent;
+  if (
+    !ts.isObjectBindingPattern(bindingPattern) ||
+    !ts.isVariableDeclaration(varDecl) ||
+    varDecl.initializer === undefined
+  ) {
+    return false;
+  }
+  let init: ts.Expression = varDecl.initializer;
+  while (ts.isParenthesizedExpression(init) || ts.isNonNullExpression(init)) {
+    init = init.expression;
+  }
+  return init.kind === ts.SyntaxKind.ThisKeyword;
 }
 
 /**
@@ -31,6 +69,7 @@ export function shouldReportTemplateDiagnostic(
   code: number | string | undefined,
   tcbText?: string,
   startOffset?: number,
+  tcbSourceFile?: ts.SourceFile,
 ): boolean {
   if (code === undefined) {
     return true;
@@ -49,7 +88,7 @@ export function shouldReportTemplateDiagnostic(
   } else if (numericCode === 2341 /* Property 'X' is private and only accessible within class */) {
     if (tcbText !== undefined && startOffset !== undefined) {
       // Here we're discarding private property reads error to allow them to be used in template expressions
-      if (isAccessOnThis(tcbText, startOffset)) {
+      if (isAccessOnThis(tcbText, startOffset, tcbSourceFile)) {
         return false;
       }
     }
@@ -64,7 +103,12 @@ export function shouldReportTemplateDiagnostic(
  * template.
  */
 export function shouldReportDiagnostic(diagnostic: ts.Diagnostic): boolean {
-  return shouldReportTemplateDiagnostic(diagnostic.code, diagnostic.file?.text, diagnostic.start);
+  return shouldReportTemplateDiagnostic(
+    diagnostic.code,
+    diagnostic.file?.text,
+    diagnostic.start,
+    diagnostic.file,
+  );
 }
 
 /**

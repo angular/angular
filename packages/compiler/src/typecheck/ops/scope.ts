@@ -26,6 +26,8 @@ import {
   IfBlockBranch,
   InteractionDeferredTrigger,
   LetDeclaration,
+  LetIdentifierBinding,
+  getLetDeclarationBindings,
   Node,
   Reference,
   SwitchBlock,
@@ -138,7 +140,12 @@ export class Scope {
    *
    * Assumes that there won't be duplicated `@let` declarations within the same scope.
    */
-  private letDeclOpMap = new Map<string, {opIndex: number; node: LetDeclaration}>();
+  private letDeclOpMap = new Map<string, {opIndex: number; node: LetIdentifierBinding}>();
+
+  /**
+   * Maps each executed `@let` binding in this scope to its allocated TCB identifier.
+   */
+  private letBindingIds = new Map<LetIdentifierBinding, string>();
 
   /**
    * Statements for this template.
@@ -365,11 +372,11 @@ export class Scope {
   }
 
   /** Returns whether a template symbol is defined locally within the current scope. */
-  isLocal(node: Variable | LetDeclaration | Reference): boolean {
+  isLocal(node: Variable | LetIdentifierBinding | Reference): boolean {
     if (node instanceof Variable) {
       return this.varMap.has(node);
     }
-    if (node instanceof LetDeclaration) {
+    if (node instanceof LetIdentifierBinding) {
       return this.letDeclOpMap.has(node.name);
     }
     return this.referenceOpMap.has(node);
@@ -398,8 +405,12 @@ export class Scope {
   private resolveLocal(ref: LocalSymbol, directive?: TcbDirectiveMetadata): TcbExpr | null {
     if (ref instanceof Reference && this.referenceOpMap.has(ref)) {
       return this.resolveOp(this.referenceOpMap.get(ref)!);
-    } else if (ref instanceof LetDeclaration && this.letDeclOpMap.has(ref.name)) {
-      return this.resolveOp(this.letDeclOpMap.get(ref.name)!.opIndex);
+    } else if (ref instanceof LetIdentifierBinding && this.letDeclOpMap.has(ref.name)) {
+      const {opIndex, node} = this.letDeclOpMap.get(ref.name)!;
+      return (
+        this.executeOp(opIndex, /* skipOptional */ false) ??
+        new TcbExpr(this.letBindingIds.get(node)!)
+      );
     } else if (ref instanceof Variable && this.varMap.has(ref)) {
       // Resolving a context variable for this template.
       // Execute the `TcbVariableOp` associated with the `Variable`.
@@ -515,11 +526,14 @@ export class Scope {
     } else if (node instanceof Content) {
       this.appendChildren(node);
     } else if (node instanceof LetDeclaration) {
-      const opIndex = this.opQueue.push(new TcbLetDeclarationOp(this.tcb, this, node)) - 1;
-      if (this.isLocal(node)) {
-        this.tcb.oobRecorder.conflictingDeclaration(this.tcb.id, node);
-      } else {
-        this.letDeclOpMap.set(node.name, {opIndex, node});
+      const opIndex =
+        this.opQueue.push(new TcbLetDeclarationOp(this.tcb, this, node, this.letBindingIds)) - 1;
+      for (const binding of getLetDeclarationBindings(node)) {
+        if (this.isLocal(binding)) {
+          this.tcb.oobRecorder.conflictingDeclaration(this.tcb.id, binding);
+        } else {
+          this.letDeclOpMap.set(binding.name, {opIndex, node: binding});
+        }
       }
     } else if (node instanceof HostElement) {
       this.appendHostElement(node);

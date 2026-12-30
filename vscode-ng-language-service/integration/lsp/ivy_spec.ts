@@ -1573,6 +1573,61 @@ export class InputComponent {
           expect(response?.changes?.[APP_COMPONENT_URI]).toContain(expectedRenameInComponent);
           expect(response?.changes?.[APP_COMPONENT_URI]).toContain(expectedRenameInTemplate);
         });
+
+        it('should preserve property key when renaming a shorthand destructured @let binding', async () => {
+          openTextDocument(
+            client,
+            APP_COMPONENT,
+            [
+              `import {Component} from '@angular/core';`,
+              `@Component({`,
+              `  selector: 'my-app',`,
+              `  template: '@let {name} = data; {{name}}',`,
+              `})`,
+              `export class AppComponent {`,
+              `  data = {name: 'Frodo'};`,
+              `}`,
+            ].join('\n'),
+          );
+
+          // Rename local shorthand binding `name` -> `hobbit`
+          const bindingRename = await client.sendRequest(lsp.RenameRequest.type, {
+            textDocument: {uri: APP_COMPONENT_URI},
+            position: {line: 3, character: 20},
+            newName: 'hobbit',
+          });
+          expect(bindingRename?.changes?.[APP_COMPONENT_URI]).toEqual(
+            jasmine.arrayWithExactContents([
+              {
+                range: {start: {line: 3, character: 19}, end: {line: 3, character: 23}},
+                newText: 'name: hobbit',
+              },
+              {
+                range: {start: {line: 3, character: 35}, end: {line: 3, character: 39}},
+                newText: 'hobbit',
+              },
+            ]),
+          );
+
+          // Rename underlying TS property `name` -> `title`
+          const propRename = await client.sendRequest(lsp.RenameRequest.type, {
+            textDocument: {uri: APP_COMPONENT_URI},
+            position: {line: 6, character: 11},
+            newName: 'title',
+          });
+          expect(propRename?.changes?.[APP_COMPONENT_URI]).toEqual(
+            jasmine.arrayWithExactContents([
+              {
+                range: {start: {line: 6, character: 10}, end: {line: 6, character: 14}},
+                newText: 'title',
+              },
+              {
+                range: {start: {line: 3, character: 19}, end: {line: 3, character: 23}},
+                newText: 'title: name',
+              },
+            ]),
+          );
+        });
       });
     });
   });

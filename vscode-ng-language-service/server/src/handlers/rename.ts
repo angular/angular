@@ -59,7 +59,10 @@ export function onRenameRequest(
         return changes;
       }
       const range = tsTextSpanToLspRange(lsInfo.scriptInfo, location.textSpan);
-      fileEdits.push({range, newText: params.newName});
+      fileEdits.push({
+        range,
+        newText: (location.prefixText ?? '') + params.newName + (location.suffixText ?? ''),
+      });
       return changes;
     },
     {} as {[uri: string]: lsp.TextEdit[]},

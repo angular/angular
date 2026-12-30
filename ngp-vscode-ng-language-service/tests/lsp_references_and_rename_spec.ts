@@ -197,6 +197,50 @@ describe('LSP References and Rename', () => {
     });
   });
 
+  it('should apply prefixText and suffixText when renaming shorthand destructured @let bindings via LSP', async () => {
+    const bindingTs = `
+      import {Component} from '@angular/core';
+      @Component({
+        selector: 'app-let-destruct-rename',
+        template: '@let {na¦me} = data; {{ name }}',
+        standalone: true,
+      })
+      export class AppLetDestructRenameComponent {
+        data = {name: 'Frodo'};
+      }
+    `;
+
+    await env.run('app_let_destruct_rename.ts', bindingTs, async (filePath) => {
+      const edit: WorkspaceEdit | null = await env.renameAtCursor(filePath, 'hobbit');
+      expect(edit).not.toBeNull();
+      const changes = Object.values(edit!.changes || {}).flat();
+      expect(changes.map((c) => c.newText)).toEqual(
+        jasmine.arrayWithExactContents(['name: hobbit', 'hobbit']),
+      );
+    });
+
+    const propTs = `
+      import {Component} from '@angular/core';
+      @Component({
+        selector: 'app-let-destruct-prop-rename',
+        template: '@let {name} = data; {{ name }}',
+        standalone: true,
+      })
+      export class AppLetDestructPropRenameComponent {
+        data = {na¦me: 'Frodo'};
+      }
+    `;
+
+    await env.run('app_let_destruct_prop_rename.ts', propTs, async (filePath) => {
+      const edit: WorkspaceEdit | null = await env.renameAtCursor(filePath, 'title');
+      expect(edit).not.toBeNull();
+      const changes = Object.values(edit!.changes || {}).flat();
+      expect(changes.map((c) => c.newText)).toEqual(
+        jasmine.arrayWithExactContents(['title', 'title: name']),
+      );
+    });
+  });
+
   it('should find references and rename element references (#ref) via LSP', async () => {
     const appTsContent = `
       import {Component} from '@angular/core';

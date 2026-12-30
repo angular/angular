@@ -18,7 +18,7 @@ import {
   HoverDeferredTrigger,
   IfBlockBranch,
   InteractionDeferredTrigger,
-  LetDeclaration,
+  LetIdentifierBinding,
   Reference,
   SwitchBlockCase,
   Template,
@@ -159,18 +159,18 @@ export interface OutOfBandDiagnosticRecorder<T> {
   ): void;
 
   /** Reports cases where users are writing to `@let` declarations. */
-  illegalWriteToLetDeclaration(id: TypeCheckId, node: AST, target: LetDeclaration): void;
+  illegalWriteToLetDeclaration(id: TypeCheckId, node: AST, target: LetIdentifierBinding): void;
 
   /** Reports cases where users are accessing an `@let` before it is defined.. */
-  letUsedBeforeDefinition(id: TypeCheckId, node: PropertyRead, target: LetDeclaration): void;
+  letUsedBeforeDefinition(id: TypeCheckId, node: PropertyRead, target: LetIdentifierBinding): void;
 
   /**
    * Reports a `@let` declaration that conflicts with another symbol in the same scope.
    *
    * @param id the type-checking ID of the template which contains the declaration.
-   * @param current the `LetDeclaration` which is invalid.
+   * @param current the `LetIdentifierBinding` which is invalid.
    */
-  conflictingDeclaration(id: TypeCheckId, current: LetDeclaration): void;
+  conflictingDeclaration(id: TypeCheckId, current: LetIdentifierBinding): void;
 
   /**
    * Reports that an implicit deferred trigger is set on a block that does not have a placeholder.

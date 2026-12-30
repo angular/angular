@@ -345,8 +345,40 @@ describe('t2 binding', () => {
     const propertyRead = (interpolationWrapper.ast as e.Interpolation).expressions[0];
     const target = res.getExpressionTarget(propertyRead);
 
-    expect(target instanceof a.LetDeclaration).toBe(true);
-    expect((target as a.LetDeclaration)?.name).toBe('value');
+    expect(target instanceof a.LetIdentifierBinding).toBe(true);
+    expect((target as a.LetIdentifierBinding)?.name).toBe('value');
+  });
+
+  it('should resolve expressions to destructured @let bindings', () => {
+    const template = parseTemplate(
+      `
+        @let {a, b: [c, , d]} = obj;
+        {{a}}{{c}}{{d}}
+      `,
+      '',
+    );
+    const binder = new R3TargetBinder(new SelectorMatcher<DirectiveMeta[]>());
+    const res = binder.bind({template: template.nodes});
+    const decl = template.nodes[0] as a.LetDeclaration;
+    const interpolation = (
+      (template.nodes[1] as a.BoundText).value as e.ASTWithSource<e.Interpolation>
+    ).ast;
+
+    const targetA = res.getExpressionTarget(interpolation.expressions[0]);
+    const targetC = res.getExpressionTarget(interpolation.expressions[1]);
+    const targetD = res.getExpressionTarget(interpolation.expressions[2]);
+
+    expect(targetA instanceof a.LetIdentifierBinding).toBe(true);
+    expect((targetA as a.LetIdentifierBinding).name).toBe('a');
+    expect((targetA as a.LetIdentifierBinding).declaration).toBe(decl);
+
+    expect(targetC instanceof a.LetIdentifierBinding).toBe(true);
+    expect((targetC as a.LetIdentifierBinding).name).toBe('c');
+
+    expect(targetD instanceof a.LetIdentifierBinding).toBe(true);
+    expect((targetD as a.LetIdentifierBinding).name).toBe('d');
+
+    expect(Array.from(res.getEntitiesInScope(null)).map((e) => e.name)).toEqual(['a', 'c', 'd']);
   });
 
   it('should not resolve a `this` access to a template reference', () => {
@@ -416,8 +448,8 @@ describe('t2 binding', () => {
 
     expect(res.getExpressionTarget(body.left)).toBe(param);
     expect(res.getDefinitionNodeOfSymbol(param)).toBe(arrowFn);
-    expect(res.getExpressionTarget(body.right) instanceof a.LetDeclaration).toBe(true);
-    expect(res.getExpressionTarget(outsideRead) instanceof a.LetDeclaration).toBe(true);
+    expect(res.getExpressionTarget(body.right) instanceof a.LetIdentifierBinding).toBe(true);
+    expect(res.getExpressionTarget(outsideRead) instanceof a.LetIdentifierBinding).toBe(true);
 
     const entities = Array.from(res.getEntitiesInScope(arrowFn));
     expect(entities).toContain(param);
@@ -444,8 +476,12 @@ describe('t2 binding', () => {
     const secondBranch = (template.nodes[1] as a.IfBlock).branches[0];
     const secondLet = secondBranch.children[0] as a.LetDeclaration;
 
-    expect(res.getDefinitionNodeOfSymbol(firstLet)).toBe(firstBranch);
-    expect(res.getDefinitionNodeOfSymbol(secondLet)).toBe(secondBranch);
+    expect(res.getDefinitionNodeOfSymbol(firstLet.name as a.LetIdentifierBinding)).toBe(
+      firstBranch,
+    );
+    expect(res.getDefinitionNodeOfSymbol(secondLet.name as a.LetIdentifierBinding)).toBe(
+      secondBranch,
+    );
   });
 
   it('should resolve an element reference without a directive matcher', () => {

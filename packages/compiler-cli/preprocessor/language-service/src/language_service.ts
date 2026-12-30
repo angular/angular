@@ -22,6 +22,7 @@ import {
 } from 'vscode-languageserver';
 import {handleDiagnostics} from './diagnostics.js';
 import {ReferencesBuilder, RenameBuilder, RenameInfo} from './references_and_rename.js';
+import {RenameLocation} from './references_and_rename_utils.js';
 import {getSignatureHelp} from './signature_help.js';
 
 export class LanguageService {
@@ -146,7 +147,7 @@ export class LanguageService {
     offset: number,
     position: {line: number; character: number},
     fileContent: string,
-  ): Promise<Location[] | null> {
+  ): Promise<RenameLocation[] | null> {
     await this.hybridCompiler.ensureReady();
     const builder = new RenameBuilder(this.hybridCompiler, this.facade, this.templateTypeChecker);
     return builder.findRenameLocations(filePath, offset, position, fileContent);

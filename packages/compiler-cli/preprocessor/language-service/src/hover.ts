@@ -32,6 +32,8 @@ import {
   TmplAstBoundAttribute,
   TmplAstBoundEvent,
   TmplAstDeferredTrigger,
+  TmplAstLetIdentifierBinding,
+  TmplAstLetObjectBindingProperty,
   TmplAstNode,
   TmplAstReference,
   TmplAstTextAttribute,
@@ -115,9 +117,12 @@ export async function getHover(
     node instanceof TmplAstReference ||
     node instanceof TmplAstTextAttribute ||
     node instanceof TmplAstBoundAttribute ||
-    node instanceof TmplAstBoundEvent
+    node instanceof TmplAstBoundEvent ||
+    node instanceof TmplAstLetIdentifierBinding
   ) {
     templateName = node.name;
+  } else if (node instanceof TmplAstLetObjectBindingProperty) {
+    templateName = node.propertyName;
   }
 
   const tcbResult = await templateTypeChecker.getTcb(filePath, position);
@@ -182,7 +187,7 @@ export async function getHover(
 function getSymbolLocation(
   symbol: any,
   templateName: string,
-  node: AST | TmplAstNode | null,
+  node: AST | TmplAstNode | TmplAstLetIdentifierBinding | TmplAstLetObjectBindingProperty | null,
   isDirectiveFallback?: boolean,
 ):
   | {offset: number; templateName: string; isDirective: boolean; overrideKind?: string}

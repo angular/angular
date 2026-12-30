@@ -34,7 +34,12 @@ export abstract class AbstractJsEmitterVisitor extends AbstractEmitterVisitor {
   }
 
   override visitDeclareVarStmt(stmt: o.DeclareVarStmt, ctx: EmitterVisitorContext): void {
-    ctx.print(stmt, `var ${stmt.name}`);
+    ctx.print(stmt, 'var ');
+    if (typeof stmt.name === 'string') {
+      ctx.print(stmt, stmt.name);
+    } else {
+      this.printDestructuringPattern(stmt, stmt.name, ctx);
+    }
     if (stmt.value) {
       ctx.print(stmt, ' = ');
       stmt.value.visitExpression(this, ctx);

@@ -11,6 +11,8 @@ import {
   CssSelector,
   TmplAstBoundAttribute,
   TmplAstBoundEvent,
+  TmplAstLetDeclaration,
+  TmplAstLetIdentifierBinding,
   TmplAstNode,
   TmplAstSwitchBlock,
   TmplAstTextAttribute,
@@ -267,7 +269,7 @@ export function nodeContextFromTarget(target: TargetContext): CompletionNodeCont
  */
 export function shouldIncludeAttributeCompletion(
   completion: {kind: AttributeCompletionKind; twoWayBindingSupported?: boolean},
-  node: TmplAstNode | AST,
+  node: unknown,
   nodeContext: CompletionNodeContext,
 ): boolean {
   switch (completion.kind) {
@@ -294,4 +296,18 @@ export function shouldIncludeAttributeCompletion(
     default:
       return true;
   }
+}
+
+/**
+ * Determines whether a cursor position inside a `TmplAstLetDeclaration` is after the `=` sign
+ * (where expression completions should be offered) rather than inside or before the binding
+ * pattern.
+ */
+export function isPositionAfterLetEquals(decl: TmplAstLetDeclaration, position: number): boolean {
+  if (decl.name instanceof TmplAstLetIdentifierBinding) {
+    return true;
+  }
+  const searchFrom = Math.max(0, decl.nameSpan.end.offset - decl.sourceSpan.start.offset);
+  const eqIndex = decl.sourceSpan.toString().indexOf('=', searchFrom);
+  return eqIndex !== -1 && position > decl.sourceSpan.start.offset + eqIndex;
 }

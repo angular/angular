@@ -61,8 +61,9 @@ export function shouldReportDiagnostic(
   diagnostic: Diagnostic,
   tcbCode?: string,
   startOffset?: number,
+  tcbSf?: ts.SourceFile,
 ): boolean {
-  return shouldReportTemplateDiagnostic(diagnostic.code, tcbCode, startOffset);
+  return shouldReportTemplateDiagnostic(diagnostic.code, tcbCode, startOffset, tcbSf);
 }
 
 function findNodeAt(sourceFile: ts.SourceFile, position: number): ts.Node | undefined {
@@ -154,7 +155,7 @@ export async function mapDiagnostics(
 
   for (const diag of diagnostics) {
     const startOffset = positionToOffset(tcbCode, diag.range.start);
-    if (!shouldReportDiagnostic(diag, tcbCode, startOffset)) {
+    if (!shouldReportDiagnostic(diag, tcbCode, startOffset, tcbSf)) {
       continue;
     }
 

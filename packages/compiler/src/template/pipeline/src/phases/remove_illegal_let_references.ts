@@ -21,21 +21,29 @@ import {CompilationJob} from '../compilation';
 export function removeIllegalLetReferences(job: CompilationJob): void {
   for (const unit of job.units) {
     for (const op of unit.update) {
+      let names: string[] | null = null;
+
       if (
-        op.kind !== ir.OpKind.Variable ||
-        op.variable.kind !== ir.SemanticVariableKind.Identifier ||
-        !(op.initializer instanceof ir.StoreLetExpr)
+        op.kind === ir.OpKind.Variable &&
+        op.variable.kind === ir.SemanticVariableKind.Identifier &&
+        op.initializer instanceof ir.StoreLetExpr
       ) {
+        names = [op.variable.identifier];
+      } else if (op.kind === ir.OpKind.DestructureVariable) {
+        names = ir.getDestructuringLeaves(op.pattern).map((leaf) => leaf.variable.identifier);
+      }
+
+      if (names === null || names.length === 0) {
         continue;
       }
 
-      const name = op.variable.identifier;
+      const nameSet = new Set(names);
       let current: ir.UpdateOp | null = op;
       while (current && current.kind !== ir.OpKind.ListEnd) {
         ir.transformExpressionsInOp(
           current,
           (expr) =>
-            expr instanceof ir.LexicalReadExpr && expr.name === name
+            expr instanceof ir.LexicalReadExpr && nameSet.has(expr.name)
               ? new ir.InvalidExpr(expr.sourceSpan)
               : expr,
           ir.VisitorContextFlag.None,

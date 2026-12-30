@@ -299,7 +299,12 @@ export abstract class AbstractEmitterVisitor
     const varKind = stmt.hasModifier(o.StmtModifier.Final) ? 'const' : 'let';
 
     this.printLeadingComments(stmt, ctx);
-    ctx.print(stmt, `${varKind} ${stmt.name}`);
+    ctx.print(stmt, `${varKind} `);
+    if (typeof stmt.name === 'string') {
+      ctx.print(stmt, stmt.name);
+    } else {
+      this.printDestructuringPattern(stmt, stmt.name, ctx);
+    }
     stmt.type?.visitType(this, ctx);
 
     if (stmt.value) {
@@ -308,6 +313,47 @@ export abstract class AbstractEmitterVisitor
     }
 
     ctx.println(stmt, `;`);
+  }
+
+  protected printDestructuringPattern(
+    stmt: o.Statement,
+    pattern: o.DestructuringPattern,
+    ctx: EmitterVisitorContext,
+  ): void {
+    if (pattern.kind === 'identifier') {
+      ctx.print(stmt, pattern.name);
+      return;
+    }
+
+    if (pattern.kind === 'object') {
+      ctx.print(stmt, '{');
+      for (let i = 0; i < pattern.properties.length; i++) {
+        if (i > 0) {
+          ctx.print(stmt, ', ');
+        }
+        const prop = pattern.properties[i];
+        const key = this.escapeStringOrIdentifier(prop.propertyName, prop.quoted);
+        ctx.print(stmt, `${key}: `);
+        this.printDestructuringPattern(stmt, prop.binding, ctx);
+      }
+      ctx.print(stmt, '}');
+      return;
+    }
+
+    ctx.print(stmt, '[');
+    for (let i = 0; i < pattern.elements.length; i++) {
+      if (i > 0) {
+        ctx.print(stmt, ', ');
+      }
+      const el = pattern.elements[i];
+      if (el !== null) {
+        this.printDestructuringPattern(stmt, el, ctx);
+      }
+    }
+    if (pattern.elements.length > 0 && pattern.elements[pattern.elements.length - 1] === null) {
+      ctx.print(stmt, ',');
+    }
+    ctx.print(stmt, ']');
   }
 
   visitInvokeFunctionExpr(expr: o.InvokeFunctionExpr, ctx: EmitterVisitorContext): void {

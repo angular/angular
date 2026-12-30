@@ -6,7 +6,12 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {AST, TmplAstNode} from '@angular/compiler';
+import {
+  AST,
+  TmplAstLetIdentifierBinding,
+  TmplAstLetObjectBindingProperty,
+  TmplAstNode,
+} from '@angular/compiler';
 import {
   absoluteFrom,
   AbsoluteFsPath,
@@ -416,7 +421,9 @@ export class LanguageService {
     fileName: string,
     position: number,
     compiler: NgCompiler,
-  ): CompletionBuilder<TmplAstNode | AST> | null {
+  ): CompletionBuilder<
+    TmplAstNode | AST | TmplAstLetIdentifierBinding | TmplAstLetObjectBindingProperty
+  > | null {
     const typeCheckInfo = getTypeCheckInfoAtPosition(fileName, position, compiler);
     if (typeCheckInfo === undefined) {
       return null;

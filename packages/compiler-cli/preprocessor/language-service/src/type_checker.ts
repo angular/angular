@@ -246,7 +246,11 @@ export class TemplateTypeChecker {
   }
 
   public async getSymbolForNode(
-    node: compiler.TmplAstNode | compiler.AST,
+    node:
+      | compiler.TmplAstNode
+      | compiler.AST
+      | compiler.TmplAstLetIdentifierBinding
+      | compiler.TmplAstLetObjectBindingProperty,
     tsFilePath: string,
     classKey: string,
     tcbSf: ts.SourceFile,

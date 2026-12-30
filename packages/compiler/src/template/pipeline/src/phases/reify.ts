@@ -761,6 +761,20 @@ function reifyUpdateOperations(unit: CompilationUnit, ops: ir.OpList<ir.UpdateOp
           ),
         );
         break;
+      case ir.OpKind.DestructureVariable:
+        ir.OpList.replace<ir.UpdateOp>(
+          op,
+          ir.createStatementOp(
+            new o.DeclareVarStmt(
+              reifyDestructuringPattern(op.pattern),
+              op.initializer,
+              undefined,
+              o.StmtModifier.Final,
+              op.sourceSpan,
+            ),
+          ),
+        );
+        break;
       case ir.OpKind.Conditional:
         if (op.processed === null) {
           throw new Error(`Conditional test was not set.`);
@@ -1044,4 +1058,29 @@ function getArrowFunctionFactory(
     o.arrowFn(expr.parameters, body, o.DYNAMIC_TYPE),
     o.DYNAMIC_TYPE,
   );
+}
+
+function reifyDestructuringPattern(pattern: ir.LetDestructuringPattern): o.DestructuringPattern {
+  if (pattern.kind === 'identifier') {
+    if (pattern.leaf.variable.name === null) {
+      throw new Error(`AssertionError: unnamed variable ${pattern.leaf.varXref}`);
+    }
+    return {kind: 'identifier', name: pattern.leaf.variable.name};
+  }
+
+  if (pattern.kind === 'object') {
+    return {
+      kind: 'object',
+      properties: pattern.properties.map((prop) => ({
+        propertyName: prop.propertyName,
+        quoted: prop.quoted,
+        binding: reifyDestructuringPattern(prop.binding),
+      })),
+    };
+  }
+
+  return {
+    kind: 'array',
+    elements: pattern.elements.map((el) => (el === null ? null : reifyDestructuringPattern(el))),
+  };
 }

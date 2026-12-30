@@ -815,6 +815,43 @@ class TestComponent {
         `TestComponent.html(1, 14): Property 'a' is private and only accessible within class 'Model'.`,
       ]);
     });
+
+    it('allows access to private members via destructuring `this` in @let', () => {
+      const messages = diagnose(
+        `@let {message, 'secret': alias, prop: {pub}} = this; {{ message }} {{ alias }} {{ pub }}`,
+        `
+        export class Model {
+          pub = 1;
+        }
+
+        export class TestComponent {
+          private message = 'Hello world';
+          private secret = 42;
+          private prop = new Model();
+        }`,
+      );
+
+      expect(messages).toEqual([]);
+    });
+
+    it('disallows access to nested or non-component private members in destructured @let', () => {
+      const messages = diagnose(
+        `@let {prop: {a}} = this; @let {a: b} = prop; {{ a }} {{ b }}`,
+        `
+        export class Model {
+          private a = 1;
+        }
+
+        export class TestComponent {
+          private prop = new Model();
+        }`,
+      );
+
+      expect(messages).toEqual([
+        `TestComponent.html(1, 14): Property 'a' is private and only accessible within class 'Model'.`,
+        `TestComponent.html(1, 32): Property 'a' is private and only accessible within class 'Model'.`,
+      ]);
+    });
   });
 
   describe('method call spans', () => {

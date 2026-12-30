@@ -21,6 +21,8 @@ import {
   TmplAstBoundAttribute,
   TmplAstBoundEvent,
   TmplAstElement,
+  TmplAstLetIdentifierBinding,
+  TmplAstLetObjectBindingProperty,
   TmplAstNode,
   TmplAstTemplate,
   TmplAstTextAttribute,
@@ -39,8 +41,20 @@ export interface NodeWithKeyAndValue extends TmplAstNode {
   valueSpan?: ParseSourceSpan;
 }
 
-export function getTextSpanOfNode(node: TmplAstNode | AST): TextSpan {
-  if (isTemplateNodeWithKeyAndValue(node)) {
+export type LetBindingTargetNode = TmplAstLetIdentifierBinding | TmplAstLetObjectBindingProperty;
+
+export function isLetBindingTargetNode(node: unknown): node is LetBindingTargetNode {
+  return (
+    node instanceof TmplAstLetIdentifierBinding || node instanceof TmplAstLetObjectBindingProperty
+  );
+}
+
+export function getTextSpanOfNode(node: TmplAstNode | AST | LetBindingTargetNode): TextSpan {
+  if (node instanceof TmplAstLetObjectBindingProperty) {
+    return toTextSpan(node.propertyNameSpan);
+  } else if (node instanceof TmplAstLetIdentifierBinding) {
+    return toTextSpan(node.sourceSpan);
+  } else if (isTemplateNodeWithKeyAndValue(node)) {
     return toTextSpan(node.keySpan);
   } else if (node instanceof BindingPipe || node instanceof PropertyRead) {
     // The `name` part of a `PropertyRead` and `BindingPipe` does not have its own AST
@@ -65,7 +79,7 @@ export function toTextSpan(span: AbsoluteSourceSpan | ParseSourceSpan | ParseSpa
 }
 
 export function isTemplateNodeWithKeyAndValue(
-  node: TmplAstNode | AST,
+  node: TmplAstNode | AST | LetBindingTargetNode,
 ): node is NodeWithKeyAndValue {
   return isTemplateNode(node) && Object.hasOwn(node, 'keySpan');
 }
@@ -90,12 +104,14 @@ export function isWithinKeyValue(position: number, node: NodeWithKeyAndValue): b
   return isWithinKeyValue;
 }
 
-export function isTemplateNode(node: TmplAstNode | AST): node is TmplAstNode {
+export function isTemplateNode(
+  node: TmplAstNode | AST | LetBindingTargetNode,
+): node is TmplAstNode {
   // Template node implements the Node interface so we cannot use instanceof.
-  return node.sourceSpan instanceof ParseSourceSpan;
+  return node.sourceSpan instanceof ParseSourceSpan && !isLetBindingTargetNode(node);
 }
 
-export function isExpressionNode(node: TmplAstNode | AST): node is AST {
+export function isExpressionNode(node: TmplAstNode | AST | LetBindingTargetNode): node is AST {
   return node instanceof AST;
 }
 
@@ -244,7 +260,7 @@ function getDirectiveMatchesForSelector<T extends {selector: string | null}>(
   }
 }
 
-export function isDollarEvent(n: TmplAstNode | AST): n is PropertyRead {
+export function isDollarEvent(n: unknown): n is PropertyRead {
   return n instanceof PropertyRead && n.name === '$event' && n.receiver instanceof ImplicitReceiver;
 }
 

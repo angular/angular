@@ -27,6 +27,8 @@ import {
   TmplAstBoundEvent,
   TmplAstElement,
   TmplAstHostElement,
+  TmplAstLetIdentifierBinding,
+  TmplAstLetObjectBindingProperty,
   TmplAstNode,
   TmplAstReference,
   TmplAstTemplate,
@@ -399,6 +401,14 @@ export class TemplateTypeCheckerImpl implements TemplateTypeChecker {
     } else if (ts.isElementAccessExpression(node) && ts.isStringLiteral(node.argumentExpression)) {
       const type = typeChecker.getTypeAtLocation(node.expression);
       tsSymbol = typeChecker.getPropertyOfType(type, node.argumentExpression.text);
+    } else if (
+      (ts.isStringLiteral(node) || ts.isNumericLiteral(node)) &&
+      node.parent !== undefined &&
+      ts.isBindingElement(node.parent) &&
+      node.parent.propertyName === node
+    ) {
+      const type = typeChecker.getTypeAtLocation(node.parent.parent);
+      tsSymbol = typeChecker.getPropertyOfType(type, node.text);
     } else {
       tsSymbol = typeChecker.getSymbolAtLocation(node);
     }
@@ -1124,7 +1134,10 @@ export class TemplateTypeCheckerImpl implements TemplateTypeChecker {
   }
   getSymbolOfNode(node: TmplAstTemplate, component: ts.ClassDeclaration): TemplateSymbol | null;
   getSymbolOfNode(node: TmplAstElement, component: ts.ClassDeclaration): ElementSymbol | null;
-  getSymbolOfNode(node: AST | TmplAstNode, component: ts.ClassDeclaration): Symbol | null {
+  getSymbolOfNode(
+    node: AST | TmplAstNode | TmplAstLetIdentifierBinding | TmplAstLetObjectBindingProperty,
+    component: ts.ClassDeclaration,
+  ): Symbol | null {
     const builder = this.getOrCreateSymbolBuilder(component);
     if (builder === null) {
       return null;

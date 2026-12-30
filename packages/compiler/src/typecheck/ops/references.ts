@@ -9,7 +9,7 @@
 import {
   Element,
   HostElement,
-  LetDeclaration,
+  LetIdentifierBinding,
   Reference,
   Template,
   Variable,
@@ -21,7 +21,8 @@ import type {Scope} from './scope';
 import {TcbDirectiveMetadata} from '../api';
 
 /** Types that can referenced locally in a template. */
-export type LocalSymbol = Element | Template | Variable | LetDeclaration | Reference | HostElement;
+export type LocalSymbol =
+  Element | Template | Variable | LetIdentifierBinding | Reference | HostElement;
 
 /**
  * A `TcbOp` which creates a variable for a local ref in a template.
