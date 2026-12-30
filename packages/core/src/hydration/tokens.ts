@@ -74,16 +74,17 @@ export interface InitialEventReplayState {
   flushPendingListenerCleanup: (() => void) | null;
 }
 
-export const INITIAL_EVENT_REPLAY_STATE = new InjectionToken<InitialEventReplayState>(
-  typeof ngDevMode !== 'undefined' && ngDevMode ? 'INITIAL_EVENT_REPLAY_STATE' : '',
-  {
-    factory: () => ({
-      pending: false,
-      pendingListenerCleanup: new Set<string>(),
-      flushPendingListenerCleanup: null,
-    }),
-  },
-);
+export const INITIAL_EVENT_REPLAY_STATE: InjectionToken<InitialEventReplayState> =
+  new InjectionToken<InitialEventReplayState>(
+    typeof ngDevMode !== 'undefined' && ngDevMode ? 'INITIAL_EVENT_REPLAY_STATE' : '',
+    {
+      factory: () => ({
+        pending: false,
+        pendingListenerCleanup: new Set<string>(),
+        flushPendingListenerCleanup: null,
+      }),
+    },
+  );
 
 /**
  * Internal token that indicates whether incremental hydration support

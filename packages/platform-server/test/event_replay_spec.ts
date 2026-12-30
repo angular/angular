@@ -1289,9 +1289,16 @@ describe('event replay', () => {
       expect(registry.has('d0')).toBeTrue();
 
       const unhandled: unknown[] = [];
+      let resolveRejection!: () => void;
+      const rejectionObserved = new Promise<void>((resolve) => {
+        resolveRejection = resolve;
+      });
       const onRejection = (reason: unknown) => {
         unhandled.push(reason);
+        resolveRejection();
       };
+      const existingListeners = process.listeners('unhandledRejection');
+      process.removeAllListeners('unhandledRejection');
       process.on('unhandledRejection', onRejection);
       try {
         shouldHydrate.set(true);
@@ -1299,10 +1306,12 @@ describe('event replay', () => {
         btn.click();
 
         await appRef.whenStable();
-        await Promise.resolve();
-        await Promise.resolve();
+        await rejectionObserved;
       } finally {
         process.off('unhandledRejection', onRejection);
+        for (const listener of existingListeners) {
+          process.on('unhandledRejection', listener);
+        }
       }
 
       expect(unhandled.length).toBe(1);

@@ -509,7 +509,7 @@ export async function triggerHydrationForBlockQueue(
     // cleanup to a later microtask than callers already waiting on
     // `appRef.whenStable()`. Keeping this path synchronous preserves the existing
     // behavior when the app is already stable.
-    if (pendingTasks.hasPendingTasks) {
+    if (!appRef.destroyed && pendingTasks.hasPendingTasks) {
       await appRef.whenStable();
 
       // The app can be destroyed while we wait. The bootstrap cleanup checks this too.
