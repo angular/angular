@@ -1632,7 +1632,14 @@ export function initZone(): ZoneType {
           const asyncContext = (task as ZoneTask<'microTask'>)._asyncContext;
           if (asyncContext) {
             (task as ZoneTask<'microTask'>)._asyncContext = undefined;
-            asyncContext.runInAsyncScope(runMicroTask, undefined, task);
+            try {
+              asyncContext.runInAsyncScope(runMicroTask, undefined, task);
+            } catch (error) {
+              // The host can refuse to enter the context, as Cloudflare Workers does when it
+              // belongs to another request. Skip the task, because here it would run in the
+              // context of the wrong request, but still run the rest of the queue.
+              _api.onUnhandledError(error as Error);
+            }
           } else {
             runMicroTask(task);
           }
@@ -1697,7 +1704,7 @@ export function initZone(): ZoneType {
     _redefineProperty: () => noop,
     patchCallbacks: () => noop,
     nativeScheduleMicroTask,
-    // Set by hosts which keep an async context of their own, see `lib/node/async-context.ts`.
+    // Set by hosts which keep an async context of their own, see `lib/common/async-context.ts`.
     captureAsyncContext: null,
     scheduleMicroTaskInAsyncContext,
   };

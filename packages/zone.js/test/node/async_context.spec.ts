@@ -342,4 +342,35 @@ describe('Node.js async context', () => {
 
     expect(triggers).toEqual(operations.map((operation) => operation.asyncId()));
   });
+
+  it('should run the rest of the microtask queue when the host refuses to enter a context', async () => {
+    let api!: _ZonePrivate;
+    Zone.__load_patch('async_context_spec', (_global: any, _Zone: ZoneType, _api: _ZonePrivate) => {
+      api = _api;
+    });
+    const refused = new Error('refused');
+    const onUnhandledError = spyOn(api, 'onUnhandledError');
+    const captureAsyncContext = api.captureAsyncContext;
+    const log: string[] = [];
+    let resolveShared!: () => void;
+    const shared = new Promise<void>((resolve) => (resolveShared = resolve));
+
+    try {
+      // Cloudflare Workers does this when the context belongs to another request.
+      api.captureAsyncContext = () => ({
+        runInAsyncScope: () => {
+          throw refused;
+        },
+      });
+      shared.then(() => log.push('refused'));
+    } finally {
+      api.captureAsyncContext = captureAsyncContext;
+    }
+    shared.then(() => log.push('next'));
+    setTimeout(resolveShared);
+    await settled();
+
+    expect(log).toEqual(['next']);
+    expect(onUnhandledError).toHaveBeenCalledOnceWith(refused);
+  });
 });
