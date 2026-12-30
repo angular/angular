@@ -1079,6 +1079,11 @@ const _cssRbraceInPlaceholderReGlobal = new RegExp(RBRACE_IN_PLACEHOLDER, 'g');
 // https://www.w3.org/TR/css-syntax-3/#ident-token-diagram
 const _cssVariableRe = /(var\(\s*|@property\s+)?(--(?:[a-zA-Z0-9_-]|[^\x00-\x7F])+)(\s*:)?/g;
 
+// Matches a character that can come right before a custom property declaration (`--name:`):
+// whitespace, the `{` or `;` before a declaration, the `}` of a nested rule, the `(` of an
+// `@supports` condition or a style query, or the `(` or `,` before an `@function` parameter.
+const _cssVarDeclPrecedingCharRe = /[\s{};(,]/;
+
 /**
  * Transforms CSS variables within a stylesheet to include a namespace placeholder.
  *
@@ -1090,7 +1095,7 @@ const _cssVariableRe = /(var\(\s*|@property\s+)?(--(?:[a-zA-Z0-9_-]|[^\x00-\x7F]
  * E.g. `--global--mycolor: red;` becomes `--mycolor: red;`
  */
 export function namespaceCssVariables(cssText: string): string {
-  return cssText.replace(_cssVariableRe, (match, prefix, varName, trailingColon) => {
+  return cssText.replace(_cssVariableRe, (match, prefix, varName, trailingColon, offset) => {
     // Check for a leading `var(`, `@property`, or trailing `:` to approximate whether we're
     // operating on a real CSS variable, not another piece of syntax that resembles it.
     // For example, this guards against:
@@ -1100,8 +1105,23 @@ export function namespaceCssVariables(cssText: string): string {
     // - `[data---bar] {}`
     // - `[data-status=foo--bar] {}`
     // etc.
-    if (!prefix && !trailingColon) {
-      return match;
+    if (!prefix) {
+      if (!trailingColon) {
+        return match;
+      }
+      // A declaration can only follow whitespace, `{`, `;`, `}`, `(`, `,` or a comment. Anything
+      // else makes the `:` part of a selector or a string, as in `.foo--bar:hover {}`,
+      // `.--active:hover {}`, `:--state:hover {}` or `content: "--foo: bar"`. An escaped first
+      // hyphen (`\--`) belongs to the name that follows it, so look at the character before
+      // the `\`.
+      const prevIdx = cssText[offset - 1] === '\\' ? offset - 2 : offset - 1;
+      if (prevIdx >= 0) {
+        const prevChar = cssText[prevIdx];
+        const isCommentEnd = prevChar === '/' && cssText[prevIdx - 1] === '*';
+        if (!isCommentEnd && !_cssVarDeclPrecedingCharRe.test(prevChar)) {
+          return match;
+        }
+      }
     }
     return (prefix ?? '') + namespaceCssVariable(varName) + (trailingColon ?? '');
   });
