@@ -1446,6 +1446,8 @@ export class HttpClient {
     return this.request<any>('HEAD', url, options as any);
   }
 
+  // TODO(v23): Remove HttpClient.jsonp() in 3p.
+  // 3p-only-start
   /**
    * Constructs a `JSONP` request for the given URL and name of the callback parameter.
    *
@@ -1497,6 +1499,7 @@ export class HttpClient {
       responseType: 'json',
     });
   }
+  // 3p-only-end
 
   /**
    * Constructs an `OPTIONS` request that interprets the body as an

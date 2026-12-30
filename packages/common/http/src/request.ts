@@ -20,7 +20,8 @@ function mightHaveBody(method: string): boolean {
     case 'GET':
     case 'HEAD':
     case 'OPTIONS':
-    case 'JSONP':
+    // TODO(v23): Remove JSONP method in 3p.
+    case 'JSONP': // 3p-only
       return false;
     default:
       return true;
@@ -289,7 +290,9 @@ export class HttpRequest<T> implements HttpRequestOptions {
   readonly timeout?: number;
 
   constructor(method: 'GET' | 'HEAD', url: string, init?: HttpRequestOptions);
-  constructor(method: 'DELETE' | 'JSONP' | 'OPTIONS', url: string, init?: HttpRequestOptions);
+  // TODO(v23): Remove JSONP method in 3p.
+  // g3-only constructor(method: 'DELETE' | 'OPTIONS', url: string, init?: HttpRequestOptions);
+  constructor(method: 'DELETE' | 'JSONP' | 'OPTIONS', url: string, init?: HttpRequestOptions); // 3p-only
   constructor(method: 'POST' | 'QUERY', url: string, body: T | null, init?: HttpRequestOptions);
   constructor(method: 'PUT' | 'PATCH', url: string, body: T | null, init?: HttpRequestOptions);
   constructor(method: string, url: string, body: T | null, init?: HttpRequestOptions);

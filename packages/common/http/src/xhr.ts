@@ -10,7 +10,7 @@ import {
   ɵformatRuntimeError as formatRuntimeError,
   inject,
   Injectable,
-  ɵRuntimeError as RuntimeError,
+  ɵRuntimeError as RuntimeError, // 3p-only
   ɵTracingService as TracingService,
   ɵTracingSnapshot as TracingSnapshot,
 } from '@angular/core';
@@ -122,6 +122,8 @@ export class HttpXhrBackend implements HttpBackend {
    * @returns An observable of the response events.
    */
   handle(req: HttpRequest<any>): Observable<HttpEvent<any>> {
+    // TODO(v23): Remove JSONP check in 3p.
+    // 3p-only-start
     // Quick check to give a better error message when a user attempts to use
     // HttpClient.jsonp() without installing the HttpClientJsonpModule
     if (req.method === 'JSONP') {
@@ -131,6 +133,7 @@ export class HttpXhrBackend implements HttpBackend {
           `Cannot make a JSONP request without JSONP support. To fix the problem, either add the \`withJsonpSupport()\` call (if \`provideHttpClient()\` is used) or import the \`HttpClientJsonpModule\` in the root NgModule.`,
       );
     }
+    // 3p-only-end
 
     // Validate that the request is compatible with the XHR backend.
     ngDevMode && validateXhrCompatibility(req);

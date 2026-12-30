@@ -18,12 +18,14 @@ import {HttpBackend, HttpHandler, HttpInterceptorHandler} from './backend';
 import {HttpClient} from './client';
 import {FetchBackend} from './fetch';
 import {HTTP_INTERCEPTOR_FNS, HttpInterceptorFn, legacyInterceptorFnFactory} from './interceptor';
+// 3p-only-start
 import {
   jsonpCallbackContext,
   JsonpCallbackContext,
   JsonpClientBackend,
   jsonpInterceptorFn,
 } from './jsonp';
+// 3p-only-end
 import {HttpXhrBackend} from './xhr';
 import {XSRF_COOKIE_NAME, XSRF_ENABLED, XSRF_HEADER_NAME, xsrfInterceptorFn} from './xsrf';
 
@@ -37,7 +39,10 @@ export enum HttpFeatureKind {
   LegacyInterceptors,
   CustomXsrfConfiguration,
   NoXsrfProtection,
+  // TODO(v23): Remove JsonpSupport in 3p.
+  // 3p-only-start
   JsonpSupport,
+  // 3p-only-end
   RequestsMadeViaParent,
   Fetch,
   Xhr,
@@ -242,6 +247,8 @@ export function withNoXsrfProtection(): HttpFeature<HttpFeatureKind.NoXsrfProtec
   ]);
 }
 
+// TODO(v23): Remove withJsonpSupport in 3p.
+// 3p-only-start
 /**
  * Add JSONP support to the configuration of the current `HttpClient` instance.
  *
@@ -255,6 +262,7 @@ export function withJsonpSupport(): HttpFeature<HttpFeatureKind.JsonpSupport> {
     {provide: HTTP_INTERCEPTOR_FNS, useValue: jsonpInterceptorFn, multi: true},
   ]);
 }
+// 3p-only-end
 
 /**
  * Configures the current `HttpClient` instance to make requests via the parent injector's
