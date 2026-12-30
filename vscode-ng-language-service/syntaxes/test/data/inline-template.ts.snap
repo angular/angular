@@ -183,3 +183,48 @@
 >export class TMComponent{}
 #^^^^^^^^^^^^^^^^^^^^^^^^^^^ inline-template.ng
 >
+>/* Template on the line after the property key tests */
+#^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ inline-template.ng
+>@Component({
+#^^^^^^^^^^^^^ inline-template.ng
+>  //// Quoted template test
+#^^^^^^^^^^^^^^^^^^^^^^^^^^^^ inline-template.ng
+>  template:
+#^^ inline-template.ng
+#  ^^^^^^^^ inline-template.ng meta.object-literal.key.ts
+#          ^ inline-template.ng meta.object-literal.key.ts punctuation.separator.key-value.ts
+>    '<div>{{property}}</div>',
+#^^^^ inline-template.ng
+#    ^ inline-template.ng string
+#     ^^^^^ inline-template.ng text.html.derivative
+#          ^^ inline-template.ng text.html.derivative punctuation.definition.block.ts
+#            ^^^^^^^^ inline-template.ng text.html.derivative expression.ng variable.other.readwrite.ts
+#                    ^^ inline-template.ng text.html.derivative punctuation.definition.block.ts
+#                      ^^^^^^ inline-template.ng text.html.derivative
+#                            ^ inline-template.ng string
+#                             ^^ inline-template.ng
+>
+>  //// Template literal test
+#^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ inline-template.ng
+>  template:
+#^^ inline-template.ng
+#  ^^^^^^^^ inline-template.ng meta.object-literal.key.ts
+#          ^ inline-template.ng meta.object-literal.key.ts punctuation.separator.key-value.ts
+>    `<div>
+#^^^^ inline-template.ng
+#    ^ inline-template.ng string
+#     ^^^^^^ inline-template.ng text.html.derivative
+>      {{property}}
+#^^^^^^ inline-template.ng text.html.derivative
+#      ^^ inline-template.ng text.html.derivative punctuation.definition.block.ts
+#        ^^^^^^^^ inline-template.ng text.html.derivative expression.ng variable.other.readwrite.ts
+#                ^^ inline-template.ng text.html.derivative punctuation.definition.block.ts
+>    </div>`,
+#^^^^^^^^^^ inline-template.ng text.html.derivative
+#          ^ inline-template.ng string
+#           ^^ inline-template.ng
+>})
+#^^^ inline-template.ng
+>export class TMComponent{}
+#^^^^^^^^^^^^^^^^^^^^^^^^^^^ inline-template.ng
+>
