@@ -33,7 +33,7 @@ function mightHaveBody(method: string): boolean {
  * In some execution environments ArrayBuffer is not defined.
  */
 function isArrayBuffer(value: any): value is ArrayBuffer {
-  return typeof ArrayBuffer !== 'undefined' && value instanceof ArrayBuffer;
+  return typeof ArrayBuffer === 'function' && value instanceof ArrayBuffer;
 }
 
 /**
@@ -42,7 +42,7 @@ function isArrayBuffer(value: any): value is ArrayBuffer {
  * In some execution environments Blob is not defined.
  */
 function isBlob(value: any): value is Blob {
-  return typeof Blob !== 'undefined' && value instanceof Blob;
+  return typeof Blob === 'function' && value instanceof Blob;
 }
 
 /**
@@ -51,7 +51,7 @@ function isBlob(value: any): value is Blob {
  * In some execution environments FormData is not defined.
  */
 function isFormData(value: any): value is FormData {
-  return typeof FormData !== 'undefined' && value instanceof FormData;
+  return typeof FormData === 'function' && value instanceof FormData;
 }
 
 /**
@@ -60,7 +60,7 @@ function isFormData(value: any): value is FormData {
  * In some execution environments URLSearchParams is not defined.
  */
 function isUrlSearchParams(value: any): value is URLSearchParams {
-  return typeof URLSearchParams !== 'undefined' && value instanceof URLSearchParams;
+  return typeof URLSearchParams === 'function' && value instanceof URLSearchParams;
 }
 
 /**

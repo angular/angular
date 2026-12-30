@@ -278,6 +278,28 @@ describe('HttpRequest', () => {
       );
     });
   });
+  describe('when a body type global is not a constructor', () => {
+    for (const name of ['ArrayBuffer', 'Blob', 'FormData', 'URLSearchParams']) {
+      for (const value of [null, 0, {}]) {
+        it(`handles a JSON body when ${name} is ${JSON.stringify(value)}`, () => {
+          const global = globalThis as any;
+          const original = global[name];
+          let contentType: string | null;
+          let body: unknown;
+          global[name] = value;
+          try {
+            const req = new HttpRequest('POST', '/test', {data: 'value'});
+            contentType = req.detectContentTypeHeader();
+            body = req.serializeBody();
+          } finally {
+            global[name] = original;
+          }
+          expect(contentType).toBe('application/json');
+          expect(body).toBe('{"data":"value"}');
+        });
+      }
+    }
+  });
   describe('parameter handling', () => {
     const baseReq = new HttpRequest('GET', '/test', null);
     const params = new HttpParams({fromString: 'test=true'});
