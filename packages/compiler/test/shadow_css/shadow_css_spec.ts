@@ -496,12 +496,82 @@ describe('ShadowCss', () => {
       expect(namespaceCssVariables('div { content: "--global--bar"; }')).toBe(
         'div { content: "--global--bar"; }',
       );
+      expect(namespaceCssVariables('div { content: "--bar: baz"; }')).toBe(
+        'div { content: "--bar: baz"; }',
+      );
+      expect(namespaceCssVariables('[data-foo="--bar:baz"] { color: red; }')).toBe(
+        '[data-foo="--bar:baz"] { color: red; }',
+      );
     });
 
     it('should not namespace or modify -- in the middle of identifiers', () => {
       expect(namespaceCssVariables('.foo--bar { color: red; }')).toBe('.foo--bar { color: red; }');
       expect(namespaceCssVariables('.foo--global--bar { color: red; }')).toBe(
         '.foo--global--bar { color: red; }',
+      );
+    });
+
+    it('should not namespace or modify -- in identifiers followed by a pseudo-class', () => {
+      expect(namespaceCssVariables('.foo--bar:hover { color: red; }')).toBe(
+        '.foo--bar:hover { color: red; }',
+      );
+      expect(namespaceCssVariables('.foo--bar::before { content: ""; }')).toBe(
+        '.foo--bar::before { content: ""; }',
+      );
+      expect(namespaceCssVariables('.foo--bar :focus-visible { color: red; }')).toBe(
+        '.foo--bar :focus-visible { color: red; }',
+      );
+      expect(namespaceCssVariables('#foo--bar:focus, foo--bar:hover { color: red; }')).toBe(
+        '#foo--bar:focus, foo--bar:hover { color: red; }',
+      );
+      expect(namespaceCssVariables('.foo--global--bar:hover { color: red; }')).toBe(
+        '.foo--global--bar:hover { color: red; }',
+      );
+      expect(namespaceCssVariables('.café--bar:hover, .foo\\--bar:hover { color: red; }')).toBe(
+        '.café--bar:hover, .foo\\--bar:hover { color: red; }',
+      );
+    });
+
+    it('should not namespace or modify class and ID names starting with -- followed by a pseudo-class', () => {
+      expect(namespaceCssVariables('.foo.--bar:hover, #--bar:focus { color: red; }')).toBe(
+        '.foo.--bar:hover, #--bar:focus { color: red; }',
+      );
+      expect(namespaceCssVariables('.--global--bar:hover, .\\--bar:hover { color: red; }')).toBe(
+        '.--global--bar:hover, .\\--bar:hover { color: red; }',
+      );
+    });
+
+    it('should not namespace or modify custom states followed by a pseudo-class', () => {
+      expect(namespaceCssVariables(':--bar:hover { color: red; }')).toBe(
+        ':--bar:hover { color: red; }',
+      );
+    });
+
+    it('should namespace variables declared next to identifiers containing --', () => {
+      expect(namespaceCssVariables('.foo--bar:hover{--bar:red;color:var(--bar)}')).toBe(
+        '.foo--bar:hover{--%NS%bar:red;color:var(--%NS%bar)}',
+      );
+      expect(namespaceCssVariables('--bar: red;')).toBe('--%NS%bar: red;');
+      expect(namespaceCssVariables('p{\\--bar:red;color:var(--bar)}')).toBe(
+        'p{\\--%NS%bar:red;color:var(--%NS%bar)}',
+      );
+      expect(namespaceCssVariables('@container style(--bar: red) { .foo--bar:hover {} }')).toBe(
+        '@container style(--%NS%bar: red) { .foo--bar:hover {} }',
+      );
+    });
+
+    it('should namespace variables declared right after a nested rule or a comment', () => {
+      expect(namespaceCssVariables('a{.b{}--bar:1}')).toBe('a{.b{}--%NS%bar:1}');
+      expect(namespaceCssVariables('a{/*c*/--bar:1}')).toBe('a{/*c*/--%NS%bar:1}');
+    });
+
+    it('should namespace defaulted parameters in minified @function rules', () => {
+      expect(
+        namespaceCssVariables(
+          '@function --f(--bar: 1,--baz: 2){result:calc(var(--bar)*var(--baz))}',
+        ),
+      ).toBe(
+        '@function --f(--%NS%bar: 1,--%NS%baz: 2){result:calc(var(--%NS%bar)*var(--%NS%baz))}',
       );
     });
 
