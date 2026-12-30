@@ -24,6 +24,7 @@ import {Subject, SubscriptionLike} from 'rxjs';
 import {
   BeforeActivateRoutes,
   BeforeRoutesRecognized,
+  Event,
   isRedirectingEvent,
   NavigationCancel,
   NavigationCancellationCode,
@@ -33,6 +34,7 @@ import {
   NavigationStart,
   NavigationTrigger,
   PrivateRouterEvents,
+  RedirectRequest,
 } from '../events';
 import {
   NavigationExtras,
@@ -90,15 +92,27 @@ export class NavigationStateManager extends StateManager {
     resolveHandler?: (v: void) => void;
     navigationEvent?: NavigateEvent;
     commitUrl?: () => Promise<void>;
-    /** Resolves once this intercepted event's transition has finished (or been aborted). */
-    finished?: Promise<void>;
+    /** Resolves to true when this intercepted event commits, or false if aborted before commit. */
+    committed?: Promise<boolean>;
+    /** Returns whether this intercepted event has already committed. */
+    isCommitted?: () => boolean;
   } = {};
 
   /**
-   * Promise that resolves once a committing traversal navigation has committed its entry,
-   * so that a subsequent redirect navigation does not abort the traversal before it commits.
+   * Tracks a committing traversal whose guard redirected, so the follow-up redirect navigation
+   * waits for the traversal to commit (and aborts if the traversal itself is aborted before
+   * committing), while unrelated superseding navigations do not block on it.
    */
-  private pendingTraversalCommit: Promise<void> | null = null;
+  private pendingTraversalCommit: {
+    promise: Promise<boolean>;
+    redirectTransition: RouterNavigation | null;
+  } | null = null;
+
+  /**
+   * Set when a `RedirectRequest` is emitted while `pendingTraversalCommit` is active so that
+   * the immediately scheduled redirect transition binds to `pendingTraversalCommit`.
+   */
+  private bindNextTransitionToPendingTraversal = false;
 
   /**
    * Subject used to notify listeners (typically the `Router`) of URL/state changes
@@ -169,23 +183,28 @@ export class NavigationStateManager extends StateManager {
     e: Event | PrivateRouterEvents,
     transition: RouterNavigation,
   ): Promise<void> {
+    if (e instanceof RedirectRequest) {
+      if (this.pendingTraversalCommit) {
+        this.bindNextTransitionToPendingTraversal = true;
+      }
+      return;
+    }
     this.currentNavigation = {...this.currentNavigation, routerTransition: transition};
     if (e instanceof NavigationStart) {
+      this.bindPendingTraversalIfAwaitingRedirect(transition);
       this.updateStateMemento();
       // If we have precommit handler support, we can create a navigation
       // immediately and redirect it later.
       if (this.precommitHandlerSupported) {
-        if (this.pendingTraversalCommit) {
-          await this.pendingTraversalCommit;
-          if (this.currentNavigation.routerTransition !== transition) {
-            return;
-          }
+        if (!(await this.awaitPendingTraversalRedirect(transition))) {
+          return;
         }
         this.maybeCreateNavigationForTransition(transition);
       }
     } else if (e instanceof NavigationSkipped) {
+      this.bindPendingTraversalIfAwaitingRedirect(transition);
       if (this.pendingTraversalCommit) {
-        await this.pendingTraversalCommit;
+        const committed = await this.pendingTraversalCommit.promise;
         if (this.currentNavigation.routerTransition !== transition) {
           return;
         }
@@ -194,6 +213,7 @@ export class NavigationStateManager extends StateManager {
         // the pre-traversal URL). Update the browser entry so history stays in sync.
         const internalPath = this.createBrowserPath(transition);
         if (
+          committed &&
           !transition.extras.skipLocationChange &&
           this.location.path(true) !== this.location.normalize(internalPath)
         ) {
@@ -205,6 +225,10 @@ export class NavigationStateManager extends StateManager {
             }
             this.activeHistoryEntry = this.navigation.currentEntry!;
           } catch {
+            if (this.currentNavigation.routerTransition === transition) {
+              this.currentNavigation.rejectNavigateEvent?.();
+              this.currentNavigation = {};
+            }
             return;
           }
         }
@@ -212,50 +236,56 @@ export class NavigationStateManager extends StateManager {
       void this.finishNavigation();
       this.commitTransition(transition);
     } else if (e instanceof BeforeRoutesRecognized) {
-      transition.routesRecognizeHandler.deferredHandle = new Promise<void>(async (resolve) => {
-        if (this.urlUpdateStrategy === 'eager') {
-          try {
-            if (this.pendingTraversalCommit) {
-              await this.pendingTraversalCommit;
-              if (this.currentNavigation.routerTransition !== transition) {
-                return;
-              }
+      transition.routesRecognizeHandler.deferredHandle = new Promise<void>(
+        async (resolve, reject) => {
+          if (this.urlUpdateStrategy === 'eager') {
+            if (!(await this.awaitPendingTraversalRedirect(transition))) {
+              return;
             }
-            this.maybeCreateNavigationForTransition(transition);
-            await this.currentNavigation.commitUrl?.();
-          } catch {
-            // If commit fails (e.g., precommitHandler rejects), abort.
-            // The AbortSignal will notify
+            try {
+              this.maybeCreateNavigationForTransition(transition);
+              await this.currentNavigation.commitUrl?.();
+            } catch (err) {
+              // If commit failed because the NavigateEvent was aborted (e.g., external
+              // precommitHandler rejection), abortHandler already canceled the transition.
+              // Otherwise (e.g., controller.redirect() threw), reject so NavigationError fires
+              // instead of deadlocking deferredHandle.
+              if (this.currentNavigation.routerTransition === transition) {
+                reject(err);
+              }
+              return;
+            }
+          }
+          resolve();
+        },
+      );
+    } else if (e instanceof BeforeActivateRoutes) {
+      transition.beforeActivateHandler.deferredHandle = new Promise<void>(
+        async (resolve, reject) => {
+          if (!(await this.awaitPendingTraversalRedirect(transition))) {
             return;
           }
-        }
-        resolve();
-      });
-    } else if (e instanceof BeforeActivateRoutes) {
-      transition.beforeActivateHandler.deferredHandle = new Promise<void>(async (resolve) => {
-        if (this.pendingTraversalCommit) {
-          await this.pendingTraversalCommit;
+          // If URL update strategy is 'deferred', commit the URL now (before activation).
+          if (this.urlUpdateStrategy === 'deferred') {
+            try {
+              this.maybeCreateNavigationForTransition(transition);
+              await this.currentNavigation.commitUrl?.();
+            } catch (err) {
+              if (this.currentNavigation.routerTransition === transition) {
+                reject(err);
+              }
+              return;
+            }
+          }
+          // Do not commit router state if the transition was canceled or superseded while awaiting commitUrl.
           if (this.currentNavigation.routerTransition !== transition) {
             return;
           }
-        }
-        // If URL update strategy is 'deferred', commit the URL now (before activation).
-        if (this.urlUpdateStrategy === 'deferred') {
-          try {
-            this.maybeCreateNavigationForTransition(transition);
-            await this.currentNavigation.commitUrl?.();
-          } catch {
-            return;
-          }
-        }
-        // Do not commit router state if the transition was canceled or superseded while awaiting commitUrl.
-        if (this.currentNavigation.routerTransition !== transition) {
-          return;
-        }
-        // Commit the internal router state.
-        this.commitTransition(transition);
-        resolve();
-      });
+          // Commit the internal router state.
+          this.commitTransition(transition);
+          resolve();
+        },
+      );
     } else if (e instanceof NavigationCancel || e instanceof NavigationError) {
       // If redirecting and the URL hasn't been committed yet (via precommmitHandler),
       // the redirect will be handled by `commitUrl` using `controller.redirect` and
@@ -272,7 +302,16 @@ export class NavigationStateManager extends StateManager {
           // to perform a new replace navigation to the redirect destination.
           // Defer the redirect navigation until the traversal has committed so
           // calling navigation.navigate() does not abort the pending traversal.
-          this.pendingTraversalCommit = this.finishNavigation();
+          const commitPromise = this.finishNavigation();
+          if (commitPromise) {
+            const pending = {promise: commitPromise, redirectTransition: null};
+            this.pendingTraversalCommit = pending;
+            void commitPromise.finally(() => {
+              if (this.pendingTraversalCommit === pending) {
+                this.pendingTraversalCommit = null;
+              }
+            });
+          }
         }
         return;
       }
@@ -365,31 +404,63 @@ export class NavigationStateManager extends StateManager {
     );
   }
 
+  private bindPendingTraversalIfAwaitingRedirect(transition: RouterNavigation): void {
+    if (this.bindNextTransitionToPendingTraversal) {
+      this.bindNextTransitionToPendingTraversal = false;
+      if (this.pendingTraversalCommit) {
+        this.pendingTraversalCommit.redirectTransition = transition;
+      }
+    }
+  }
+
+  /**
+   * If `transition` is the redirect transition waiting for a traversal to commit, awaits that
+   * traversal's commit and aborts `transition` if the traversal itself was aborted before
+   * committing. Returns `true` when `transition` may proceed, or `false` when it should stop.
+   */
+  private async awaitPendingTraversalRedirect(transition: RouterNavigation): Promise<boolean> {
+    const pending = this.pendingTraversalCommit;
+    if (!pending || pending.redirectTransition !== transition) {
+      return true;
+    }
+    const committed = await pending.promise;
+    if (this.currentNavigation.routerTransition !== transition) {
+      return false;
+    }
+    if (!committed) {
+      transition.abort();
+      return false;
+    }
+    return true;
+  }
+
   /**
    * Finalizes the current navigation by committing the URL (if not already done)
    * and resolving the post-commit handler promise. Clears the `currentNavigation` state.
+   *
+   * Returns a promise resolving to `true` once the navigation commits or `false` if it is
+   * aborted before committing, or `null` if it has already committed (or had no commit to wait on).
    */
-  private finishNavigation(): Promise<void> | null {
-    const {finished} = this.currentNavigation;
+  private finishNavigation(): Promise<boolean> | null {
+    const {committed, isCommitted} = this.currentNavigation;
     const commitPromise = this.currentNavigation.commitUrl?.();
     this.currentNavigation?.resolveHandler?.();
     this.currentNavigation = {};
-    if (!commitPromise && !finished) {
+    if (isCommitted?.()) {
       return null;
     }
-    const settled = (async () => {
+    if (!commitPromise && !committed) {
+      return null;
+    }
+    return (async () => {
       try {
         await commitPromise;
       } catch {}
-      try {
-        await finished;
-      } catch {}
-    })().finally(() => {
-      if (this.pendingTraversalCommit === settled) {
-        this.pendingTraversalCommit = null;
+      if (committed) {
+        return await committed;
       }
-    });
-    return settled;
+      return true;
+    })();
   }
 
   /**
@@ -414,7 +485,7 @@ export class NavigationStateManager extends StateManager {
     // Wait for any committing traversal (e.g., from a traversal whose guard redirected to this
     // now-canceled/errored navigation) before inspecting `currentEntry` to decide how to roll back.
     if (this.pendingTraversalCommit) {
-      await this.pendingTraversalCommit;
+      await this.pendingTraversalCommit.promise;
       if (this.currentNavigation !== clearedState) {
         return;
       }
@@ -580,20 +651,20 @@ export class NavigationStateManager extends StateManager {
       this.currentNavigation.removeAbortListener?.();
       resolveHandler();
     };
-    const {promise: transitionFinishedPromise, resolve: resolveTransitionFinished} =
-      promiseWithResolvers<void>();
-    event.signal.addEventListener('abort', () => resolveTransitionFinished(), {once: true});
-    transitionFinishedPromise.catch(() => {});
-    this.currentNavigation.finished = transitionFinishedPromise;
+    let didCommit = false;
+    const {promise: committedPromise, resolve: resolveCommitted} = promiseWithResolvers<boolean>();
+    event.signal.addEventListener('abort', () => resolveCommitted(false), {once: true});
+    this.currentNavigation.committed = committedPromise;
+    this.currentNavigation.isCommitted = () => didCommit;
     // Prevent unhandled promise rejections from internal promises.
     handlerPromise.catch(() => {});
     precommitHandlerPromise.catch(() => {});
     interceptOptions.handler = () => {
-      // At the time the post-commit handler runs, the browser has committed the entry and
-      // `this.navigation.transition` is guaranteed to be this navigation's transition.
-      // Adopting its `finished` promise ensures `finishNavigation()` waits for this exact
-      // transition to finish rather than any subsequent navigation's transition.
-      resolveTransitionFinished(this.navigation.transition?.finished);
+      // At the time the post-commit handler runs, the browser has committed the entry.
+      // Resolving here (rather than awaiting `navigation.transition.finished`) avoids deadlocking
+      // if an external post-commit handler initiates a follow-up router navigation.
+      didCommit = true;
+      resolveCommitted(true);
       return handlerPromise;
     };
 
@@ -641,17 +712,19 @@ export class NavigationStateManager extends StateManager {
           if (canceled) {
             return;
           }
-          redirectFn(pathOrUrl, {state, history});
+          try {
+            redirectFn(pathOrUrl, {state, history});
+          } catch (err) {
+            this.currentNavigation.removeAbortListener?.();
+            rejectPrecommitHandler(err);
+            throw err;
+          }
         }
         entryBeforeCommit = this.navigation.currentEntry;
         resolvePrecommitHandler();
         // Wait for the Navigation API's own `committed` promise if available (part of transition object)
         // This ensures we respect the browser's timing for when the commit actually happens.
-        try {
-          await this.navigation.transition?.committed;
-        } catch {
-          return;
-        }
+        await this.navigation.transition?.committed;
         // If this navigation was canceled while awaiting an external precommitHandler,
         // rejectNavigateEvent() could not abort the browser commit. Roll back browser history
         // if the browser still committed and no other navigation has taken over.
