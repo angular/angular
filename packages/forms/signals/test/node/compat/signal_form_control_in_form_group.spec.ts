@@ -6,11 +6,11 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {Injector} from '@angular/core';
+import {Injector, signal} from '@angular/core';
 import {TestBed} from '@angular/core/testing';
 import {AbstractControl, FormArray, FormControlStatus, FormGroup} from '@angular/forms';
 import {SignalFormControl} from '../../../compat/src/signal_form_control/signal_form_control';
-import {required} from '../../../public_api';
+import {disabled, required} from '../../../public_api';
 import {SchemaFn} from '../../../src/api/types';
 
 function createSignalFormControl<T>(value: T, schema?: SchemaFn<T>) {
@@ -73,6 +73,93 @@ describe('SignalFormControl in FormGroup', () => {
     expect(group.status).toBe('VALID');
 
     expect(statuses).toEqual(['INVALID', 'VALID']);
+  });
+
+  it('should update the group when an external rule changes validity', () => {
+    const isRequired = signal(true);
+    const child = createSignalFormControl<string>('', (p) =>
+      required(p, {when: () => isRequired()}),
+    );
+    const group = new FormGroup({child});
+    TestBed.tick();
+    expect(group.invalid).toBe(true);
+
+    const statuses: FormControlStatus[] = [];
+    group.statusChanges.subscribe((status) => statuses.push(status));
+    isRequired.set(false);
+    TestBed.tick();
+    expect(group.valid).toBe(true);
+
+    isRequired.set(true);
+    TestBed.tick();
+    expect(group.invalid).toBe(true);
+    expect(statuses).toEqual(['VALID', 'INVALID']);
+  });
+
+  it('should exclude and restore an array element when a disabled rule changes', () => {
+    const isDisabled = signal(false);
+    const child = createSignalFormControl<number>(1, (p) =>
+      disabled(p, {when: () => isDisabled()}),
+    );
+    const array = new FormArray([child, createSignalFormControl(2)]);
+    TestBed.tick();
+
+    const values: number[][] = [];
+    array.valueChanges.subscribe((value) => values.push(value));
+    isDisabled.set(true);
+    TestBed.tick();
+    expect(array.value).toEqual([2]);
+
+    isDisabled.set(false);
+    TestBed.tick();
+    expect(array.value).toEqual([1, 2]);
+    expect(values).toEqual([[2], [1, 2]]);
+  });
+
+  it('should notify the parent once when a field tree write also changes validity', () => {
+    const child = createSignalFormControl<string>('', (p) => required(p));
+    const group = new FormGroup({child});
+    TestBed.tick();
+
+    const statuses: FormControlStatus[] = [];
+    group.statusChanges.subscribe((status) => statuses.push(status));
+    child.fieldTree().value.set('valid');
+    expect(group.valid).toBe(true);
+    TestBed.tick();
+    expect(statuses).toEqual(['VALID']);
+  });
+
+  it('should respect emitEvent and onlySelf when the effects run', () => {
+    const child = createSignalFormControl<string>('', (p) => required(p));
+    const group = new FormGroup({child});
+    TestBed.tick();
+
+    const statuses: FormControlStatus[] = [];
+    group.statusChanges.subscribe((status) => statuses.push(status));
+    child.setValue('valid', {emitEvent: false});
+    TestBed.tick();
+    expect(group.valid).toBe(true);
+    expect(statuses).toEqual([]);
+
+    child.reset(undefined, {onlySelf: true});
+    TestBed.tick();
+    expect(group.value).toEqual({child: 'valid'});
+    expect(statuses).toEqual([]);
+  });
+
+  it('should not suppress a signal update after synchronous writes in the same tick', () => {
+    const child = createSignalFormControl('initial');
+    const group = new FormGroup({child});
+    TestBed.tick();
+
+    const values: string[] = [];
+    group.valueChanges.subscribe((value) => values.push(value.child));
+    child.setValue('first');
+    child.setValue('second');
+    TestBed.tick();
+    child.sourceValue.set('next');
+    TestBed.tick();
+    expect(values).toEqual(['first', 'second', 'next']);
   });
 
   it('should update signal when parent setValue is called', () => {

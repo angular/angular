@@ -91,7 +91,8 @@ export class SignalFormControl<T> extends AbstractControl {
 
   private readonly fieldState: FieldState<T>;
   private readonly initialValue: T;
-  private pendingParentNotifications = 0;
+  private lastNotifiedValue?: T;
+  private lastNotifiedStatus?: FormControlStatus;
   private readonly onChangeCallbacks: Array<(value?: any, emitModelEvent?: boolean) => void> = [];
   private readonly onDisabledChangeCallbacks: Array<(isDisabled: boolean) => void> = [];
   override readonly valueChanges: EventEmitter<T> = new EventEmitter<T>();
@@ -133,9 +134,10 @@ export class SignalFormControl<T> extends AbstractControl {
       : compatForm(this.sourceValue, formOptions);
 
     this.fieldTree = wrapFieldTreeForSyncUpdates(rawTree, () =>
-      this.parent?.updateValueAndValidity({sourceControl: this} as any),
+      this.updateParentValueAndValidity(),
     );
-    this.fieldState = this.fieldTree();
+    // Internal resets must respect onlySelf and emitEvent before notifying the parent.
+    this.fieldState = rawTree();
 
     this.defineCompatProperties();
 
@@ -144,7 +146,7 @@ export class SignalFormControl<T> extends AbstractControl {
       () => {
         const value = this.sourceValue();
         untracked(() => {
-          this.notifyParentUnlessPending();
+          this.notifyParentIfChanged();
           this.valueChanges.emit(value);
           this.emitControlEvent(new ValueChangeEvent(value, this));
         });
@@ -157,6 +159,7 @@ export class SignalFormControl<T> extends AbstractControl {
       () => {
         const status = this.status;
         untracked(() => {
+          this.notifyParentIfChanged();
           this.statusChanges.emit(status);
         });
         this.emitControlEvent(new StatusChangeEvent(status, this));
@@ -257,11 +260,8 @@ export class SignalFormControl<T> extends AbstractControl {
   }
 
   private updateValue(value: any, options?: ValueUpdateOptions): void {
-    const parent = this.scheduleParentUpdate(options);
     this.sourceValue.set(value);
-    if (parent) {
-      this.updateParentValueAndValidity(parent, options?.emitEvent);
-    }
+    this.updateParentValueAndValidity(options);
     if (options?.emitModelToViewChange !== false) {
       for (const fn of this.onChangeCallbacks) {
         fn(value, true);
@@ -303,11 +303,8 @@ export class SignalFormControl<T> extends AbstractControl {
 
     if (value !== undefined) {
       this.updateValue(value, options);
-    } else if (!options?.onlySelf) {
-      const parent = this.parent;
-      if (parent) {
-        this.updateParentValueAndValidity(parent, options?.emitEvent);
-      }
+    } else {
+      this.updateParentValueAndValidity(options);
     }
 
     if (options?.emitEvent !== false) {
@@ -315,27 +312,28 @@ export class SignalFormControl<T> extends AbstractControl {
     }
   }
 
-  private scheduleParentUpdate(options?: ValueUpdateOptions): FormGroup | FormArray | null {
-    const parent = options?.onlySelf ? null : this.parent;
-    if (options?.onlySelf || parent) {
-      this.pendingParentNotifications++;
+  private notifyParentIfChanged(): void {
+    // Both effects can run for one write, but a rule can also change the status alone.
+    if (
+      !Object.is(this.sourceValue(), this.lastNotifiedValue) ||
+      this.status !== this.lastNotifiedStatus
+    ) {
+      this.updateParentValueAndValidity();
     }
-    return parent;
   }
 
-  private notifyParentUnlessPending(): void {
-    if (this.pendingParentNotifications > 0) {
-      this.pendingParentNotifications--;
+  private updateParentValueAndValidity(options?: ValueUpdateOptions): void {
+    const parent = this.parent;
+    if (!parent) {
       return;
     }
-    const parent = this.parent;
-    if (parent) {
-      this.updateParentValueAndValidity(parent);
-    }
-  }
 
-  private updateParentValueAndValidity(parent: AbstractControl, emitEvent?: boolean): void {
-    parent.updateValueAndValidity({emitEvent, sourceControl: this} as any);
+    // Remember synchronous writes even when onlySelf suppresses the parent update.
+    this.lastNotifiedValue = untracked(this.sourceValue);
+    this.lastNotifiedStatus = untracked(() => this.status);
+    if (!options?.onlySelf) {
+      parent.updateValueAndValidity({emitEvent: options?.emitEvent, sourceControl: this} as any);
+    }
   }
 
   private propagateToParent(
