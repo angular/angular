@@ -1079,18 +1079,41 @@ const _cssRbraceInPlaceholderReGlobal = new RegExp(RBRACE_IN_PLACEHOLDER, 'g');
 // https://www.w3.org/TR/css-syntax-3/#ident-token-diagram
 const _cssVariableRe = /(var\(\s*|@property\s+)?(--(?:[a-zA-Z0-9_-]|[^\x00-\x7F])+)(\s*:)?/g;
 
+// Matches the start of a `style()` query, which `@container` and `if()` use.
+const _cssStyleQueryRe = /style\(/g;
+
+// Matches a CSS variable name in a style query, along with what comes right before and after it.
+// The query tests the variable when the name follows a `(` or a comparison, as in `style(--a)`,
+// `style(not (--a))` or `style(10px < --a)`. A name after `var(` or before a `:` was already
+// handled by `_cssVariableRe`, and a `(` after the name makes it a custom function call.
+const _cssVariableInStyleQueryRe =
+  /(var\(\s*|[(<>=]\s*)(--(?:[a-zA-Z0-9_-]|[^\x00-\x7F])+)(\s*:|\()?/g;
+
+// Matches a `transition` or `transition-property` declaration, whose value can name a custom
+// property without `var()`, as in `transition: --angle 1s`. In minified nested CSS, the
+// declaration can directly follow the `}` of a nested rule.
+const _cssTransitionRe = /([{};\s]|^)(transition(?:-property)?\s*:)([^;{}]*)/g;
+
+// Matches a CSS variable name in a transition value, along with what comes right before and after
+// it. The transition animates the variable when the name starts a word. A name after a `(` or a
+// comparison is a function argument, such as `var(--a)`, or part of a style query, which are
+// handled separately, and a `(` after the name makes it a custom function call such as `--ease()`.
+const _cssVariableInTransitionRe = /([(<>=]\s*|^|[\s,])(--(?:[a-zA-Z0-9_-]|[^\x00-\x7F])+)(\()?/g;
+
 /**
  * Transforms CSS variables within a stylesheet to include a namespace placeholder.
  *
  * E.g. `--foo: bar;` becomes `--%NS%foo: bar;`
  * E.g. `color: var(--foo);` becomes `color: var(--%NS%foo);`
  * E.g. `@property --foo` becomes `@property --%NS%foo`
+ * E.g. `@container style(--foo)` becomes `@container style(--%NS%foo)`
+ * E.g. `transition: --foo 1s;` becomes `transition: --%NS%foo 1s;`
  *
  * If a variable is prefixed with `--global--`, it is NOT namespaced and the prefix is removed.
  * E.g. `--global--mycolor: red;` becomes `--mycolor: red;`
  */
 export function namespaceCssVariables(cssText: string): string {
-  return cssText.replace(_cssVariableRe, (match, prefix, varName, trailingColon) => {
+  const namespaced = cssText.replace(_cssVariableRe, (match, prefix, varName, trailingColon) => {
     // Check for a leading `var(`, `@property`, or trailing `:` to approximate whether we're
     // operating on a real CSS variable, not another piece of syntax that resembles it.
     // For example, this guards against:
@@ -1104,6 +1127,57 @@ export function namespaceCssVariables(cssText: string): string {
       return match;
     }
     return (prefix ?? '') + namespaceCssVariable(varName) + (trailingColon ?? '');
+  });
+
+  // Style queries and transitions name the variables they use without `var()` or a trailing `:`.
+  return namespaceTransitions(namespaceStyleQueries(namespaced));
+}
+
+function namespaceStyleQueries(cssText: string): string {
+  let result = '';
+  let lastIndex = 0;
+  let match: RegExpExecArray | null;
+  _cssStyleQueryRe.lastIndex = 0;
+
+  while ((match = _cssStyleQueryRe.exec(cssText)) !== null) {
+    // Skip a custom function whose name ends with `style`, such as `--my-style()`.
+    if (match.index > 0 && /[a-zA-Z0-9_-]/.test(cssText[match.index - 1])) {
+      continue;
+    }
+
+    // Find the `)` that closes the query, counting parentheses since its conditions can be nested,
+    // as in `style((--a) or (--b))`.
+    let openedBrackets = 1;
+    let index = _cssStyleQueryRe.lastIndex;
+    while (index < cssText.length && openedBrackets > 0) {
+      if (cssText[index] === '(') {
+        openedBrackets++;
+      } else if (cssText[index] === ')') {
+        openedBrackets--;
+      }
+      index++;
+    }
+
+    const query = cssText
+      .slice(match.index, index)
+      .replace(_cssVariableInStyleQueryRe, (variableMatch, before, varName, after) =>
+        before.startsWith('var(') || after ? variableMatch : before + namespaceCssVariable(varName),
+      );
+    result += cssText.slice(lastIndex, match.index) + query;
+    lastIndex = _cssStyleQueryRe.lastIndex = index;
+  }
+
+  return result + cssText.slice(lastIndex);
+}
+
+function namespaceTransitions(cssText: string): string {
+  return cssText.replace(_cssTransitionRe, (_match, before, property, value: string) => {
+    const namespacedValue = value.replace(
+      _cssVariableInTransitionRe,
+      (variableMatch, boundary: string, varName, paren) =>
+        paren || /[(<>=]/.test(boundary) ? variableMatch : boundary + namespaceCssVariable(varName),
+    );
+    return before + property + namespacedValue;
   });
 }
 
