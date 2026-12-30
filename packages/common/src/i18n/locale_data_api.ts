@@ -704,6 +704,12 @@ export function getLocaleExtraDayPeriods(
     data[ɵLocaleDataIndex.ExtraData][ɵExtraLocaleDataIndex.ExtraDayPeriodFormats],
     data[ɵLocaleDataIndex.ExtraData][ɵExtraLocaleDataIndex.ExtraDayPeriodStandalone],
   ];
+  if (dayPeriodsData.every((dayPeriods) => dayPeriods === undefined)) {
+    // Some locales register empty extra data because they have no extra day periods.
+    // Return an empty array, consistent with `getLocaleExtraDayPeriodRules`, so callers
+    // can fall back to AM/PM instead of throwing.
+    return [];
+  }
   const dayPeriods = getLastDefinedValue(dayPeriodsData, formStyle) || [];
   return getLastDefinedValue(dayPeriods, width) || [];
 }

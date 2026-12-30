@@ -10,6 +10,8 @@ import localeDe from '../../locales/de';
 import localeEn from '../../locales/en';
 import localeEnExtra from '../../locales/extra/en';
 import localeFi from '../../locales/fi';
+import localeGa from '../../locales/ga';
+import localeGaExtra from '../../locales/extra/ga';
 import localeHu from '../../locales/hu';
 import localeSr from '../../locales/sr';
 import localeTh from '../../locales/th';
@@ -86,6 +88,7 @@ describe('Format date', () => {
       ɵregisterLocaleData(localeTh);
       ɵregisterLocaleData(localeAr);
       ɵregisterLocaleData(localeFi);
+      ɵregisterLocaleData(localeGa, localeGaExtra);
     });
 
     afterAll(() => ɵunregisterLocaleData());
@@ -452,6 +455,13 @@ describe('Format date', () => {
       expect(() => formatDate(date, 'b', 'de')).toThrowError(
         /Missing extra locale data for the locale "de"/,
       );
+    });
+
+    // https://github.com/angular/angular/issues/72787
+    it('should fall back to AM/PM for b/B when extra locale data is empty', () => {
+      const time = new Date(2026, 0, 1, 15, 0);
+      expect(formatDate(time, 'h:mm b', 'ga')).toEqual(formatDate(time, 'h:mm a', 'ga'));
+      expect(formatDate(time, 'h:mm B', 'ga')).toEqual(formatDate(time, 'h:mm a', 'ga'));
     });
 
     // https://github.com/angular/angular/issues/24384

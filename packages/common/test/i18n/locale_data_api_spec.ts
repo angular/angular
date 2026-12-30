@@ -9,6 +9,8 @@
 import localeEn from '../../locales/en';
 import localeEnAU from '../../locales/en-AU';
 import localeFr from '../../locales/fr';
+import localeGa from '../../locales/ga';
+import localeGaExtra from '../../locales/extra/ga';
 import localeHe from '../../locales/he';
 import localeZh from '../../locales/zh';
 import {ɵregisterLocaleData, ɵunregisterLocaleData} from '@angular/core';
@@ -20,6 +22,7 @@ import {
   getLocaleDateFormat,
   getLocaleDayNames,
   getLocaleDirection,
+  getLocaleExtraDayPeriods,
   getLocaleMonthNames,
   getNumberOfCurrencyDigits,
   TranslationWidth,
@@ -32,6 +35,7 @@ describe('locale data api', () => {
     ɵregisterLocaleData(localeZh);
     ɵregisterLocaleData(localeEnAU);
     ɵregisterLocaleData(localeHe);
+    ɵregisterLocaleData(localeGa, localeGaExtra);
   });
 
   afterAll(() => {
@@ -238,6 +242,24 @@ describe('locale data api', () => {
         'Nov',
         'Dec',
       ]);
+    });
+  });
+
+  describe('getLocaleExtraDayPeriods', () => {
+    // https://github.com/angular/angular/issues/72787
+    it('should return an empty array when extra locale data is empty', () => {
+      expect(
+        getLocaleExtraDayPeriods('ga', FormStyle.Format, TranslationWidth.Abbreviated),
+      ).toEqual([]);
+      expect(
+        getLocaleExtraDayPeriods('ga', FormStyle.Standalone, TranslationWidth.Abbreviated),
+      ).toEqual([]);
+    });
+
+    it('should throw when extra locale data is not registered', () => {
+      expect(() =>
+        getLocaleExtraDayPeriods('fr', FormStyle.Format, TranslationWidth.Abbreviated),
+      ).toThrowError(/Missing extra locale data for the locale "fr"/);
     });
   });
 });
