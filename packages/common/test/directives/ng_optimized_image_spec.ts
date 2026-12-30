@@ -1426,6 +1426,114 @@ describe('Image directive', () => {
       expect(parseInlineStyles(img).has('background-image')).toBe(false);
     });
 
+    describe('updated after initialization', () => {
+      // Lazy images don't load inside of a hidden element, which prevents the browser
+      // from dispatching its own `load` and `error` events during the tests.
+      @Component({
+        template: `
+          <div hidden>
+            <img [ngSrc]="ngSrc()" [placeholder]="placeholder()" width="400" height="300" />
+          </div>
+        `,
+        imports: [NgOptimizedImage],
+      })
+      class TestComponent {
+        ngSrc = signal('a.png');
+        placeholder = signal<string | boolean>(false);
+      }
+
+      async function createImage() {
+        setupTestingModule({component: TestComponent});
+        const fixture = TestBed.createComponent(TestComponent);
+        await fixture.whenStable();
+        const img = (fixture.nativeElement as HTMLElement).querySelector('img')!;
+        return {fixture, img, ...fixture.componentInstance};
+      }
+
+      /** Makes the browser report the image as loaded, or as failed if it doesn't have a width. */
+      function completeImage(img: HTMLImageElement, naturalWidth: number): void {
+        Object.defineProperty(img, 'complete', {value: true});
+        Object.defineProperty(img, 'naturalWidth', {value: naturalWidth});
+      }
+
+      for (const event of ['load', 'error']) {
+        it(`should remove the placeholder on the \`${event}\` event of the new image`, async () => {
+          const {fixture, img, ngSrc, placeholder} = await createImage();
+          // Browsers might still report the previous image as loaded after the `src` is updated.
+          completeImage(img, 400);
+
+          ngSrc.set('b.png');
+          placeholder.set('placeholder-b.png');
+          await fixture.whenStable();
+          expect(parseInlineStyles(img).get('background-image')).toContain('placeholder-b.png');
+
+          img.dispatchEvent(new Event(event));
+          await fixture.whenStable();
+          expect(parseInlineStyles(img).has('background-image')).toBe(false);
+        });
+      }
+
+      for (const {state, naturalWidth} of [
+        {state: 'loaded', naturalWidth: 400},
+        {state: 'failed to load', naturalWidth: 0},
+      ]) {
+        it(`should keep the placeholder for the next image if the current one ${state}`, async () => {
+          const {fixture, img, ngSrc, placeholder} = await createImage();
+          completeImage(img, naturalWidth);
+
+          placeholder.set(true);
+          await fixture.whenStable();
+          expect(parseInlineStyles(img).has('background-image')).toBe(false);
+
+          ngSrc.set('b.png');
+          await fixture.whenStable();
+          expect(parseInlineStyles(img).get('background-image')).toContain('b.png');
+
+          img.dispatchEvent(new Event('load'));
+          await fixture.whenStable();
+          expect(parseInlineStyles(img).has('background-image')).toBe(false);
+
+          // The placeholder is only used for one image.
+          ngSrc.set('c.png');
+          await fixture.whenStable();
+          expect(parseInlineStyles(img).has('background-image')).toBe(false);
+        });
+      }
+
+      it('should only listen to the image while there is a placeholder', async () => {
+        const {fixture, img, placeholder} = await createImage();
+        const addEventListenerSpy = spyOn(img, 'addEventListener').and.callThrough();
+        const removeEventListenerSpy = spyOn(img, 'removeEventListener').and.callThrough();
+        const countListeners = () =>
+          addEventListenerSpy.calls.count() - removeEventListenerSpy.calls.count();
+
+        for (const url of ['placeholder-1.png', 'placeholder-2.png']) {
+          placeholder.set(url);
+          await fixture.whenStable();
+          expect(parseInlineStyles(img).get('background-image')).toContain(url);
+          // One `load` and one `error` listener.
+          expect(countListeners()).toBe(2);
+        }
+
+        placeholder.set(false);
+        await fixture.whenStable();
+        expect(countListeners()).toBe(0);
+      });
+
+      it('should remove the listeners once the view is destroyed', async () => {
+        const {fixture, img, placeholder} = await createImage();
+        for (const url of ['placeholder-1.png', 'placeholder-2.png']) {
+          placeholder.set(url);
+          await fixture.whenStable();
+        }
+
+        const removeEventListenerSpy = spyOn(img, 'removeEventListener');
+        fixture.destroy();
+        // The `load` and `error` listeners of the last placeholder and of `assertNoImageDistortion`.
+        expect(removeEventListenerSpy).toHaveBeenCalledTimes(4);
+      });
+    });
+
     it('should use the placeholderResolution set in imageConfig', async () => {
       const imageConfig = {
         placeholderResolution: 30,
