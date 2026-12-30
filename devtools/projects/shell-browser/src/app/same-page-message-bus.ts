@@ -36,8 +36,6 @@ export class SamePageMessageBus extends MessageBus<Events> {
 
   onAny(cb: AnyEventCallback<Events>): () => void {
     const listener: ListenerFn = (e) => {
-      // Other windows, such as iframes, can post messages here. Ignore them before they can
-      // change the bus status.
       if (e.source !== window) {
         return;
       }
@@ -58,8 +56,6 @@ export class SamePageMessageBus extends MessageBus<Events> {
 
   override on<E extends keyof Events>(topic: E, cb: Events[E]): () => void {
     const listener: ListenerFn = (e) => {
-      // Other windows, such as iframes, can post messages here. Ignore them before they can
-      // change the bus status.
       if (e.source !== window) {
         return;
       }
