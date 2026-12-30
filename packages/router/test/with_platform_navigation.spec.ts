@@ -10,9 +10,11 @@ import {TestBed} from '@angular/core/testing';
 import {
   NavigationCancel,
   NavigationEnd,
+  NavigationError,
   NavigationSkipped,
   NavigationStart,
   provideRouter,
+  RedirectCommand,
   Event,
   Router,
   RouterOutlet,
@@ -491,6 +493,231 @@ describe('withPlatformNavigation feature', () => {
       expect(navigation.currentEntry!.url).toContain('/second');
       expect(navigation.currentEntry!.index).toBe(1);
     });
+
+    it('aborts the redirect without overwriting the pre-traversal entry when an external precommitHandler rejects a traversal', async () => {
+      let shouldRedirect = false;
+      router.resetConfig([
+        {
+          path: 'first',
+          canActivate: [() => (shouldRedirect ? inject(Router).parseUrl('/redirected') : true)],
+          children: [],
+        },
+        {path: 'second', children: []},
+        {path: 'redirected', children: []},
+        {path: '**', children: []},
+      ]);
+
+      await router.navigateByUrl('/first');
+      await navigation.transition?.finished;
+      await router.navigateByUrl('/second');
+      await navigation.transition?.finished;
+      expect(navigation.currentEntry!.index).toBe(2);
+
+      const externalPrecommit = Promise.withResolvers<void>();
+      externalPrecommit.promise.catch(() => {});
+      navigation.addEventListener(
+        'navigate',
+        (e: NavigateEvent) => {
+          if (e.navigationType === 'traverse') {
+            e.intercept({precommitHandler: () => externalPrecommit.promise});
+          }
+        },
+        {once: true},
+      );
+
+      shouldRedirect = true;
+      const events: Event[] = [];
+      const sub = router.events.subscribe((e) => events.push(e));
+      const backRes = navigation.back();
+      backRes.committed?.catch(() => {});
+      backRes.finished?.catch(() => {});
+      await timeout();
+
+      externalPrecommit.reject(new Error('blocked by external precommit'));
+      await timeout(20);
+      await navigation.transition?.finished;
+      sub.unsubscribe();
+
+      expect(router.currentNavigation()).toBeNull();
+      expect(events.some((e) => e instanceof NavigationEnd)).toBe(false);
+      expect(router.url).toBe('/second');
+      expect(navigation.currentEntry!.url).toContain('/second');
+      expect(navigation.currentEntry!.index).toBe(2);
+    });
+
+    it('cleans up state when NavigationSkipped commit fails after a same-URL traversal redirect', async () => {
+      let shouldRedirect = false;
+      router.resetConfig([
+        {
+          path: 'first',
+          canActivate: [() => (shouldRedirect ? inject(Router).parseUrl('/second') : true)],
+          children: [],
+        },
+        {path: 'second', children: []},
+        {path: 'third', children: []},
+        {path: '**', children: []},
+      ]);
+
+      await router.navigateByUrl('/first');
+      await navigation.transition?.finished;
+      await router.navigateByUrl('/second');
+      await navigation.transition?.finished;
+
+      // Reject the replace navigation that NavigationSkipped initiates to resync the URL.
+      const onNavigate = (e: NavigateEvent) => {
+        if (e.navigationType === 'replace') {
+          navigation.removeEventListener('navigate', onNavigate);
+          e.intercept({
+            precommitHandler: () => Promise.reject(new Error('resync rejected')),
+          });
+        }
+      };
+      navigation.addEventListener('navigate', onNavigate);
+
+      shouldRedirect = true;
+      const backRes = navigation.back();
+      backRes.committed?.catch(() => {});
+      backRes.finished?.catch(() => {});
+      await timeout(20);
+      await navigation.transition?.finished;
+
+      // Subsequent navigations should still work cleanly without leaked state.
+      expect(router.currentNavigation()).toBeNull();
+      await expectAsync(router.navigateByUrl('/third')).toBeResolvedTo(true);
+      await navigation.transition?.finished;
+      expect(router.url).toBe('/third');
+      expect(navigation.currentEntry!.url).toContain('/third');
+    });
+
+    it('does not deadlock when an external post-commit handler starts a router navigation during a traversal redirect', async () => {
+      let shouldRedirect = false;
+      router.resetConfig([
+        {
+          path: 'first',
+          canActivate: [() => (shouldRedirect ? inject(Router).parseUrl('/redirected') : true)],
+          children: [],
+        },
+        {path: 'second', children: []},
+        {path: 'redirected', children: []},
+        {path: 'from-handler', children: []},
+        {path: '**', children: []},
+      ]);
+
+      await router.navigateByUrl('/first');
+      await navigation.transition?.finished;
+      await router.navigateByUrl('/second');
+      await navigation.transition?.finished;
+
+      let handlerFinished = false;
+      navigation.addEventListener(
+        'navigate',
+        (e: NavigateEvent) => {
+          if (e.navigationType === 'traverse') {
+            e.intercept({
+              handler: async () => {
+                await router.navigateByUrl('/from-handler');
+                handlerFinished = true;
+              },
+            });
+          }
+        },
+        {once: true},
+      );
+
+      shouldRedirect = true;
+      const backRes = navigation.back();
+      backRes.committed?.catch(() => {});
+      backRes.finished?.catch(() => {});
+      await timeout(30);
+      await navigation.transition?.finished;
+
+      expect(handlerFinished).toBeTrue();
+      expect(router.url).toBe('/from-handler');
+      expect(navigation.currentEntry!.url).toContain('/from-handler');
+    });
+
+    it('does not block a superseding imperative navigation on a pending traversal commit', async () => {
+      let shouldRedirect = false;
+      router.resetConfig([
+        {
+          path: 'first',
+          canActivate: [() => (shouldRedirect ? inject(Router).parseUrl('/redirected') : true)],
+          children: [],
+        },
+        {path: 'second', children: []},
+        {path: 'redirected', children: []},
+        {path: 'imperative', children: []},
+        {path: '**', children: []},
+      ]);
+
+      await router.navigateByUrl('/first');
+      await navigation.transition?.finished;
+      await router.navigateByUrl('/second');
+      await navigation.transition?.finished;
+      expect(navigation.currentEntry!.index).toBe(2);
+
+      // Keep the traversal's precommit pending indefinitely to verify the superseding navigation
+      // does not wait for it.
+      navigation.addEventListener(
+        'navigate',
+        (e: NavigateEvent) => {
+          if (e.navigationType === 'traverse') {
+            e.intercept({precommitHandler: () => new Promise<void>(() => {})});
+          }
+        },
+        {once: true},
+      );
+
+      shouldRedirect = true;
+      const backRes = navigation.back();
+      backRes.committed?.catch(() => {});
+      backRes.finished?.catch(() => {});
+      await timeout();
+
+      // Supersede the blocked traversal redirect with an imperative navigation.
+      await expectAsync(router.navigateByUrl('/imperative')).toBeResolvedTo(true);
+      await navigation.transition?.finished;
+
+      expect(router.url).toBe('/imperative');
+      expect(navigation.currentEntry!.url).toContain('/imperative');
+      expect(navigation.currentEntry!.index).toBe(3);
+    });
+
+    it('emits NavigationError without deadlocking when controller.redirect throws during deferred commit', async () => {
+      router.resetConfig([
+        {
+          path: 'guarded',
+          canActivate: [
+            () =>
+              new RedirectCommand(inject(Router).parseUrl('/redirected'), {
+                state: {fn: () => {}},
+              }),
+          ],
+          children: [],
+        },
+        {path: 'redirected', children: []},
+        {path: 'ok', children: []},
+        {path: '**', children: []},
+      ]);
+
+      const errors: NavigationError[] = [];
+      const sub = router.events
+        .pipe(filter((e): e is NavigationError => e instanceof NavigationError))
+        .subscribe((e) => errors.push(e));
+
+      await expectAsync(router.navigateByUrl('/guarded')).toBeRejectedWithError(
+        /could not be cloned/i,
+      );
+      await timeout();
+      sub.unsubscribe();
+
+      expect(errors.length).toBe(1);
+      expect(router.currentNavigation()).toBeNull();
+      expect(navigation.transition).toBeNull();
+      // Subsequent navigations still succeed.
+      await expectAsync(router.navigateByUrl('/ok')).toBeResolvedTo(true);
+      expect(router.url).toBe('/ok');
+    });
   });
 
   describe('eager url update', () => {
@@ -602,6 +829,44 @@ describe('withPlatformNavigation feature', () => {
       expect(router.url).toBe('/redirected');
       expect(navigation.currentEntry!.url).toContain('/redirected');
       expect(navigation.currentEntry!.index).toBe(1);
+    });
+
+    it('emits NavigationError without deadlocking when controller.redirect throws during eager commit', async () => {
+      const navigation = TestBed.inject(PlatformNavigation);
+      router.initialNavigation();
+      await timeout();
+      router.resetConfig([
+        {
+          path: 'guarded',
+          canMatch: [
+            () =>
+              new RedirectCommand(inject(Router).parseUrl('/redirected'), {
+                state: {fn: () => {}},
+              }),
+          ],
+          children: [],
+        },
+        {path: 'redirected', children: []},
+        {path: 'ok', children: []},
+        {path: '**', children: []},
+      ]);
+
+      const errors: NavigationError[] = [];
+      const sub = router.events
+        .pipe(filter((e): e is NavigationError => e instanceof NavigationError))
+        .subscribe((e) => errors.push(e));
+
+      await expectAsync(router.navigateByUrl('/guarded')).toBeRejectedWithError(
+        /could not be cloned/i,
+      );
+      await timeout();
+      sub.unsubscribe();
+
+      expect(errors.length).toBe(1);
+      expect(router.currentNavigation()).toBeNull();
+      expect(navigation.transition).toBeNull();
+      await expectAsync(router.navigateByUrl('/ok')).toBeResolvedTo(true);
+      expect(router.url).toBe('/ok');
     });
   });
 
@@ -926,6 +1191,79 @@ if (typeof window !== 'undefined' && 'navigation' in window && !isFirefox()) {
       expect(router.url).toBe('/redirected');
       expect(navigation.currentEntry!.url).toContain('/redirected');
       expect(navigation.currentEntry!.index).toBe(firstIndex);
+    });
+
+    it('should not overwrite the pre-traversal entry when an external precommitHandler rejects a traversal redirect', async () => {
+      router.resetConfig([
+        {path: 'first', children: []},
+        {path: 'second', children: []},
+        {path: 'redirected', children: []},
+        {path: '**', children: []},
+      ]);
+
+      await router.navigateByUrl('/first');
+      await navigation.transition?.finished;
+      await router.navigateByUrl('/second');
+      await navigation.transition?.finished;
+      const secondIndex = navigation.currentEntry!.index;
+
+      router.resetConfig([
+        {path: 'first', canActivate: [() => inject(Router).parseUrl('/redirected')], children: []},
+        {path: 'second', children: []},
+        {path: 'redirected', children: []},
+        {path: '**', children: []},
+      ]);
+
+      const externalPrecommit = Promise.withResolvers<void>();
+      externalPrecommit.promise.catch(() => {});
+      navigation.addEventListener(
+        'navigate',
+        (e: NavigateEvent) => {
+          if (e.navigationType === 'traverse') {
+            e.intercept({precommitHandler: () => externalPrecommit.promise});
+          }
+        },
+        {once: true},
+      );
+
+      const backRes = navigation.back();
+      backRes.committed?.catch(() => {});
+      backRes.finished?.catch(() => {});
+      await timeout(20);
+
+      externalPrecommit.reject(new Error('rejected external precommit'));
+      await timeout(30);
+      await navigation.transition?.finished;
+
+      expect(router.url).toBe('/second');
+      expect(navigation.currentEntry!.url).toContain('/second');
+      expect(navigation.currentEntry!.index).toBe(secondIndex);
+    });
+
+    it('should emit NavigationError without deadlocking when controller.redirect throws', async () => {
+      router.resetConfig([
+        {
+          path: 'guarded',
+          canActivate: [
+            () =>
+              new RedirectCommand(inject(Router).parseUrl('/redirected'), {
+                state: {fn: () => {}},
+              }),
+          ],
+          children: [],
+        },
+        {path: 'redirected', children: []},
+        {path: 'ok', children: []},
+        {path: '**', children: []},
+      ]);
+
+      await expectAsync(router.navigateByUrl('/guarded')).toBeRejected();
+      await timeout();
+
+      expect(router.currentNavigation()).toBeNull();
+      expect(navigation.transition).toBeNull();
+      await expectAsync(router.navigateByUrl('/ok')).toBeResolvedTo(true);
+      expect(router.url).toBe('/ok');
     });
   });
 

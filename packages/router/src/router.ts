@@ -707,6 +707,10 @@ export class Router {
       currentRouterState: this.routerState,
     });
 
+    if (priorPromise) {
+      return promise;
+    }
+
     // Make sure that the error is propagated even though `processNavigations` catch
     // handler does not rethrow
     // perf: Use `.bind` to avoid holding the other closures in this scope while this promise is unsettled.
