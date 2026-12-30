@@ -105,6 +105,34 @@ describe('TitleCasePipe', () => {
     expect(pipe.transform('føderation')).toEqual('Føderation');
     expect(pipe.transform('poniedziałek')).toEqual('Poniedziałek');
     expect(pipe.transform('éric')).toEqual('Éric');
+    expect(pipe.transform('привет мир')).toEqual('Привет Мир');
+    expect(pipe.transform('ελλάδα')).toEqual('Ελλάδα');
+    expect(pipe.transform('İZMIR')).toEqual('İzmir');
+  });
+
+  it('should preserve caseless scripts alongside cased words', () => {
+    expect(pipe.transform('你好 world')).toEqual('你好 World');
+    expect(pipe.transform('مرحبا world')).toEqual('مرحبا World');
+  });
+
+  it('should not capitalize Georgian words', () => {
+    expect(pipe.transform('გიორგი ბერიძე')).toEqual('გიორგი ბერიძე');
+    expect(pipe.transform('თბილისი tbilisi')).toEqual('თბილისი Tbilisi');
+    expect(pipe.transform('(გიორგი)')).toEqual('(გიორგი)');
+  });
+
+  it('should convert all-caps and mixed-case Georgian words to lower case', () => {
+    expect(pipe.transform('ᲒᲘᲝᲠᲒᲘ')).toEqual('გიორგი');
+    expect(pipe.transform('Გიორგი')).toEqual('გიორგი');
+  });
+
+  it('should handle astral-plane Unicode letters', () => {
+    expect(pipe.transform('𐐨𐐩')).toEqual('𐐀𐐩');
+    expect(pipe.transform('𐐀𐐁')).toEqual('𐐀𐐩');
+  });
+
+  it('should capitalize words preceded by punctuation', () => {
+    expect(pipe.transform('(foo) "bar"')).toEqual('(Foo) "Bar"');
   });
 
   it('should handle numbers at the beginning of words', () => {
