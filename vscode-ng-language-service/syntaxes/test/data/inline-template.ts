@@ -44,3 +44,17 @@ export class TMComponent{}
   template: `<div>backslash \\</div>`,
 })
 export class TMComponent{}
+
+/* Template on the line after the property key tests */
+@Component({
+  //// Quoted template test
+  template:
+    '<div>{{property}}</div>',
+
+  //// Template literal test
+  template:
+    `<div>
+      {{property}}
+    </div>`,
+})
+export class TMComponent{}
