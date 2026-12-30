@@ -47,6 +47,30 @@ describe('ShadowCss, keyframes and animations', () => {
     expect(result).toContain('animation: foo 10s ease;');
   });
 
+  it('should scope animation shorthands referencing underscore-prefixed keyframes', () => {
+    const css = `
+        .ripple {
+            animation: __ripple 0.3s linear;
+        }
+        .fade {
+            animation: _fade 1s ease, -_slide 2s ease-in;
+        }
+        @keyframes __ripple {}
+        @keyframes _fade {}
+        @keyframes -_slide {}
+        `;
+    const result = shim(css, 'host-a');
+    expect(result).toContain('animation: host-a___ripple 0.3s linear;');
+    expect(result).toContain('animation: host-a__fade 1s ease, host-a_-_slide 2s ease-in;');
+    expect(result).toContain('@keyframes host-a___ripple {}');
+  });
+
+  it('should not scope non-local underscore-prefixed animation shorthands', () => {
+    const css = '.ripple { animation: __external 0.3s linear; }';
+    const result = shim(css, 'host-a');
+    expect(result).toContain('animation: __external 0.3s linear;');
+  });
+
   it('should scope animation-names using local keyframes identifiers', () => {
     const css = `
         button {
