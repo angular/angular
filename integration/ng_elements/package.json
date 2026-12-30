@@ -25,7 +25,7 @@
     "jasmine": "7.1.0",
     "jasmine-core": "7.1.0",
     "jasmine-spec-reporter": "~7.0.0",
-    "lite-server": "2.6.1",
+    "lite-server": "3.0.0",
     "rollup": "5.2.1",
     "selenium-webdriver": "3.5.0",
     "ts-node": "^10.9.1"
