@@ -365,6 +365,7 @@ describe('output() function', () => {
 
       let handledErrors: unknown[] = [];
       TestBed.configureTestingModule({
+        rethrowApplicationErrors: false,
         providers: [
           {
             provide: ErrorHandler,
@@ -394,6 +395,66 @@ describe('output() function', () => {
       expect(handledErrors.length).toBe(1);
       expect((handledErrors[0] as Error).message).toBe('first programmatic listener failure');
       expect(triggered).toBe(1);
+    });
+  });
+
+  describe('listener errors in TestBed', () => {
+    @Directive({
+      selector: '[dir]',
+    })
+    class Dir {
+      onBla = output<number>();
+    }
+
+    let handledErrors: unknown[];
+
+    beforeEach(() => {
+      handledErrors = [];
+      TestBed.configureTestingModule({
+        providers: [
+          {
+            provide: ErrorHandler,
+            useValue: {handleError: (error: unknown) => handledErrors.push(error)},
+          },
+        ],
+      });
+    });
+
+    it('should rethrow an error thrown by a programmatic listener', () => {
+      @Component({
+        template: '<div dir></div>',
+        imports: [Dir],
+      })
+      class App {}
+
+      const fixture = TestBed.createComponent(App);
+      const dir = fixture.debugElement.children[0].injector.get(Dir);
+      fixture.detectChanges();
+
+      dir.onBla.subscribe(() => {
+        throw new Error('programmatic listener failure');
+      });
+
+      expect(() => dir.onBla.emit(1)).toThrowError('programmatic listener failure');
+      expect(handledErrors.length).toBeGreaterThan(0);
+    });
+
+    it('should rethrow an error thrown by a template listener', () => {
+      @Component({
+        template: '<div dir (onBla)="fail()"></div>',
+        imports: [Dir],
+      })
+      class App {
+        fail() {
+          throw new Error('template listener failure');
+        }
+      }
+
+      const fixture = TestBed.createComponent(App);
+      const dir = fixture.debugElement.children[0].injector.get(Dir);
+      fixture.detectChanges();
+
+      expect(() => dir.onBla.emit(1)).toThrowError('template listener failure');
     });
   });
 });
