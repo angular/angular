@@ -934,8 +934,8 @@ beforeEach(() => {
   TestBed.configureTestingModule({
     providers: [provideRouter([]), UserAuthentication],
   }).overrideComponent(App, {
-    remove: {imports: [RouterOutlet, Welcome]},
-    set: {schemas: [NO_ERRORS_SCHEMA]},
+    remove: {imports: [Banner, RouterOutlet, Welcome]},
+    add: {imports: [BannerStub], schemas: [NO_ERRORS_SCHEMA]},
   });
 });
 ```
