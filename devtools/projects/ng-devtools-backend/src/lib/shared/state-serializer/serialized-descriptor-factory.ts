@@ -84,13 +84,32 @@ type Key = string | number;
 type NestedSerializerFn = (
   instance: any,
   propName: string | number,
-  nodes: NestedProp[],
+  nodes: NestedProp[] | null,
   isReadonly: boolean,
   currentLevel: number,
   level?: number,
 ) => Descriptor;
 
 const ignoreList: Set<Key> = new Set([METADATA_PROPERTY_NAME, '__ngSimpleChanges__']);
+
+/** Indexes the requested nodes by name. In case of duplicates, the first node takes precedence. */
+export function indexNodesByName(nodes: NestedProp[]): Map<Key, NestedProp> {
+  const nodesByName = new Map<Key, NestedProp>();
+  for (const node of nodes) {
+    if (!nodesByName.has(node.name)) {
+      nodesByName.set(node.name, node);
+    }
+  }
+  return nodesByName;
+}
+
+/**
+ * Returns the children that the client requested for a given prop
+ * or `null`, if the children of the prop are not requested at all.
+ */
+export function getRequestedChildren(node: NestedProp | undefined): NestedProp[] | null {
+  return node && (node.expanded || node.children.length > 0) ? node.children : null;
+}
 
 const shallowPropTypeToTreeMetaData: Record<
   Exclude<PropType, NestedType>,
@@ -269,7 +288,7 @@ export function createNestedSerializedDescriptor(
   propName: string | number,
   propData: CompositeType,
   levelOptions: LevelOptions,
-  nodes: NestedProp[],
+  nodes: NestedProp[] | null,
   nestedSerializer: NestedSerializerFn,
 ): Descriptor {
   const {type, prop, containerType} = propData;
@@ -285,7 +304,7 @@ export function createNestedSerializedDescriptor(
     containerType,
   };
 
-  if (nodes?.length) {
+  if (nodes) {
     const value = getNestedDescriptorValue(propData, levelOptions, nodes, nestedSerializer);
     if (value !== undefined) {
       nestedSerializedDescriptor.value = value;
@@ -304,22 +323,28 @@ function getNestedDescriptorValue(
   const {currentLevel} = levelOptions;
   const value = unwrapSignal(prop);
 
+  // The requested nodes mirror the state that the client knows about, which might be outdated
+  // by now (e.g. an array has grown or shrunk since the last update). Hence, we always serialize
+  // the current children of the value and use the nodes solely for determining which of them
+  // have to be serialized deeper.
+  const nodesByName = indexNodesByName(nodes);
+  const serializeChild = (name: string | number) =>
+    nestedSerializer(
+      value,
+      name,
+      getRequestedChildren(nodesByName.get(name)),
+      false,
+      currentLevel + 1,
+    );
+
   switch (type) {
     case PropType.Array:
-      return nodes.map((nestedProp) =>
-        nestedSerializer(value, nestedProp.name, nestedProp.children, false, currentLevel + 1),
-      );
+      return value.map((_: unknown, idx: number) => serializeChild(idx));
     case PropType.Object:
-      return nodes.reduce(
-        (accumulator, nestedProp) => {
-          if (Object.hasOwn(prop, nestedProp.name) && !ignoreList.has(nestedProp.name)) {
-            accumulator[nestedProp.name] = nestedSerializer(
-              value,
-              nestedProp.name,
-              nestedProp.children,
-              false,
-              currentLevel + 1,
-            );
+      return getKeys(value).reduce(
+        (accumulator, propName) => {
+          if (!ignoreList.has(propName)) {
+            accumulator[propName] = serializeChild(propName);
           }
           return accumulator;
         },
