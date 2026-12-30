@@ -23,6 +23,12 @@ const HTTP_OR_HTTPS_PROTOCOL_REGEXP = /^https?:/i;
 export const HTTP_OR_HTTPS_NO_AUTHORITY_REGEXP = /^https?:(?![/\\]{2})/i;
 
 /**
+ * Matches leading and trailing ASCII C0 controls and space (U+0000..U+0020),
+ * which the WHATWG URL parser strips without stripping Unicode whitespace like U+00A0 or U+FEFF.
+ */
+const WHATWG_C0_AND_SPACE_TRIM_REGEXP = /^[\u0000-\u0020]+|[\u0000-\u0020]+$/g;
+
+/**
  * Options for {@link resolveUrl}.
  */
 export interface ResolveUrlOptions {
@@ -64,10 +70,15 @@ export function resolveUrl(
     return originUrl || null;
   }
 
+  const trimmedUrlStr = urlStr.replace(WHATWG_C0_AND_SPACE_TRIM_REGEXP, '');
+  if (!trimmedUrlStr) {
+    return originUrl || null;
+  }
+
   // Fast-path: if the URL is a valid, standard absolute URL, parse and return it immediately.
   // URLs with no authority (e.g. `http:/path` or `http:path`) must be resolved against the origin when one is provided.
   let resolved: URL | undefined;
-  if (!originUrl || !HTTP_OR_HTTPS_NO_AUTHORITY_REGEXP.test(urlStr)) {
+  if (!originUrl || !HTTP_OR_HTTPS_NO_AUTHORITY_REGEXP.test(trimmedUrlStr)) {
     try {
       resolved = new URL(urlStr);
     } catch {}
@@ -79,7 +90,7 @@ export function resolveUrl(
       throwProtocolRelativeUrlError(urlStr);
     }
 
-    if (originUrl && !isSafeOriginChange(resolved, originUrl, urlStr, allowOriginChange)) {
+    if (originUrl && !isSafeOriginChange(resolved, originUrl, trimmedUrlStr, allowOriginChange)) {
       throwSuspiciousUrlError(urlStr);
     }
 
@@ -104,12 +115,17 @@ export function resolveUrl(
 
   // Check if we have a legitimate protocol-relative URL (starts with '//' and not a duplicate/backslash bypass)
   // and we are configured to allow and preserve standard cross-origin protocol-relative requests.
-  if (urlStr.startsWith('//')) {
+  if (trimmedUrlStr.startsWith('//')) {
     if (!allowProtocolRelative) {
       throwProtocolRelativeUrlError(urlStr);
     }
 
-    return new URL(urlStr, origin);
+    resolved = new URL(urlStr, origin);
+    if (!allowOriginChange && originUrl.origin !== resolved.origin) {
+      throwSuspiciousUrlError(urlStr);
+    }
+
+    return resolved;
   }
 
   resolved = new URL(urlStr, origin);
@@ -118,7 +134,7 @@ export function resolveUrl(
     throwProtocolRelativeUrlError(urlStr);
   }
 
-  if (!isSafeOriginChange(resolved, originUrl, urlStr, allowOriginChange)) {
+  if (!isSafeOriginChange(resolved, originUrl, trimmedUrlStr, allowOriginChange)) {
     throwSuspiciousUrlError(urlStr);
   }
 

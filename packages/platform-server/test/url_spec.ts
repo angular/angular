@@ -97,6 +97,38 @@ describe('resolveUrl', () => {
       expect(dotUrl.href).toBe('http://test.com//attacker.example/collect');
     });
 
+    it('should reject cross-origin protocol-relative URLs when allowOriginChange is false', () => {
+      expect(() =>
+        resolveUrl('//attacker.example/collect', 'http://test.com', {
+          allowProtocolRelative: true,
+          allowOriginChange: false,
+        }),
+      ).toThrowError(/NG05703/);
+
+      const sameOrigin = resolveUrl('//test.com/path', 'http://test.com', {
+        allowProtocolRelative: true,
+        allowOriginChange: false,
+      });
+      expect(sameOrigin.href).toBe('http://test.com/path');
+    });
+
+    it('should reject protocol-relative URLs with leading ASCII whitespace or C0 controls', () => {
+      const urls = [' //test.com/path', '\t//attacker.example/collect', '\x01//test.com/path'];
+      for (const url of urls) {
+        expect(() => resolveUrl(url, 'http://test.com')).toThrowError(/NG05702/);
+      }
+    });
+
+    it('should handle leading ASCII whitespace in scheme URLs without authority', () => {
+      const url = resolveUrl(' http:/attacker.example/steal', 'http://test.com');
+      expect(url.origin).toBe('http://test.com');
+      expect(url.pathname).toBe('/attacker.example/steal');
+
+      expect(() => resolveUrl(' http:/attacker.example/steal', 'https://test.com')).toThrowError(
+        /NG05703/,
+      );
+    });
+
     it('should not trim unicode whitespace into protocol-relative URLs', () => {
       const urls = ['\u00A0//attacker.example/collect', '\uFEFF//attacker.example/collect'];
 
