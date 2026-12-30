@@ -6,4 +6,19 @@
     padding-top: 0.375rem;
     padding-bottom: 0.375rem;
   }
+
+  .source-link {
+    background: none;
+    border: none;
+    padding: 0;
+    font: inherit;
+    color: var(--dynamic-blue-02);
+    cursor: pointer;
+    text-align: left;
+
+    &:hover,
+    &:focus-visible {
+      text-decoration: underline;
+    }
+  }
 }

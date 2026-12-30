@@ -26,7 +26,7 @@ import {
   ROOT_LEVEL_ELEMENT_LABEL,
 } from '../../record-formatter/flamegraph-formatter/flamegraph-formatter';
 
-import {formatDirectiveProfile} from '../profile-formatter/profile-formatter';
+import {findElementContext, formatDirectiveProfile} from '../profile-formatter/profile-formatter';
 import {SelectedDirective, SelectedEntry} from '../recording-visualizer-types';
 
 @Component({
@@ -77,10 +77,13 @@ export class FlamegraphVisualizerComponent {
 
     const flameGraphNode = frame as FlamegraphNode;
     const directiveData = this.formatEntryData(flameGraphNode);
+    const context = findElementContext(this.frame().directives, flameGraphNode.original);
 
     this.nodeSelect.emit({
       entry: flameGraphNode,
       selectedDirectives: directiveData,
+      position: context?.position,
+      parentHierarchy: context?.parentHierarchy,
     });
   }
 

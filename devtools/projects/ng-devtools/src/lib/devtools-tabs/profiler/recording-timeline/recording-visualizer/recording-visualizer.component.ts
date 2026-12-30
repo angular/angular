@@ -6,14 +6,22 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {Component, computed, input, InputSignal, linkedSignal, Signal} from '@angular/core';
+import {Component, computed, inject, input, InputSignal, linkedSignal, Signal} from '@angular/core';
 import {DecimalPipe} from '@angular/common';
 import {MatIcon} from '@angular/material/icon';
+import {MatTooltip} from '@angular/material/tooltip';
 
-import {ProfilerFrame} from '../../../../../../../protocol';
+import {ElementPosition, LifecycleProfile, ProfilerFrame} from '../../../../../../../protocol';
 
+import {ApplicationOperations} from '../../../../application-operations';
+import {FrameManager} from '../../../../application-services/frame_manager';
 import {VisualizationMode} from '../shared/visualization-mode';
-import {SelectedDirective, SelectedEntry} from './recording-visualizer-types';
+import {
+  ParentHierarchyItem,
+  ProfilerSourceTarget,
+  SelectedDirective,
+  SelectedEntry,
+} from './recording-visualizer-types';
 
 import {ExecutionDetailsComponent} from './execution-details/execution-details.component';
 import {BargraphVisualizerComponent} from './bargraph-visualizer/bargraph-visualizer.component';
@@ -24,6 +32,7 @@ import {SplitAreaDirective} from '../../../../shared/split/splitArea.directive';
 import {ButtonComponent} from '../../../../shared/button/button.component';
 import {BargraphNode} from '../record-formatter/bargraph-formatter';
 import {FlamegraphNode} from '../record-formatter/flamegraph-formatter';
+import {getElementPrimaryDirectiveName} from './profile-formatter/profile-formatter';
 
 @Component({
   selector: 'ng-recording-visualizer',
@@ -39,14 +48,28 @@ import {FlamegraphNode} from '../record-formatter/flamegraph-formatter';
     DecimalPipe,
     ButtonComponent,
     MatIcon,
+    MatTooltip,
   ],
 })
 export class RecordingVisualizerComponent {
   readonly visualizationMode: InputSignal<VisualizationMode> = input.required<VisualizationMode>();
   readonly frame: InputSignal<ProfilerFrame> = input.required<ProfilerFrame>();
   readonly changeDetection: InputSignal<boolean> = input.required<boolean>();
+  readonly isImported: InputSignal<boolean> = input<boolean>(false);
+
+  private readonly appOperations: ApplicationOperations | null = inject(ApplicationOperations, {
+    optional: true,
+  });
+  private readonly frameManager: FrameManager | null = inject(FrameManager, {optional: true});
 
   readonly cmpVisualizationModes: typeof VisualizationMode = VisualizationMode;
+
+  protected readonly canViewSource: Signal<boolean> = computed(
+    () =>
+      !this.isImported() &&
+      this.appOperations !== null &&
+      (this.frameManager?.selectedFrame() ?? null) !== null,
+  );
 
   // We use this technique in order to:
   // - Close the details (i.e. unset the selected node) when the frame is changed
@@ -71,13 +94,38 @@ export class RecordingVisualizerComponent {
   readonly selectedDirectives: Signal<SelectedDirective[]> = computed(
     () => this.selectedNode()?.selectedDirectives ?? [],
   );
-  readonly parentHierarchy: Signal<
-    {
-      name: string;
-    }[]
-  > = computed(() => this.selectedNode()?.parentHierarchy ?? []);
+  readonly parentHierarchy: Signal<ParentHierarchyItem[]> = computed(
+    () => this.selectedNode()?.parentHierarchy ?? [],
+  );
+  protected readonly selectedPosition: Signal<ElementPosition | undefined> = computed(
+    () => this.selectedNode()?.position,
+  );
+  protected readonly primaryDirectiveName: Signal<string | null> = computed(() => {
+    const entry = this.selectedEntry();
+    if (!entry) {
+      return null;
+    }
+    const matchingDirective = entry.original.directives.find((d) => d.name === entry.label);
+    return matchingDirective?.name ?? getElementPrimaryDirectiveName(entry.original);
+  });
 
   selectNode(selected: SelectedEntry | null): void {
     this.selectedNode.set(selected);
+  }
+
+  protected viewSource(
+    directiveName: string,
+    position?: ElementPosition,
+    lifecycleHook?: keyof LifecycleProfile,
+  ): void {
+    const frame = this.frameManager?.selectedFrame();
+    if (!frame || !this.appOperations) {
+      return;
+    }
+    this.appOperations.viewSourceFromProfiler(directiveName, frame, position, lifecycleHook);
+  }
+
+  protected viewDirectiveSource(target: ProfilerSourceTarget): void {
+    this.viewSource(target.directive, this.selectedPosition(), target.lifecycleHook);
   }
 }

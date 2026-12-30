@@ -64,6 +64,10 @@
 
 @if (state() !== 'idle') {
   <div class="recording">
-    <ng-recording-timeline [stream]="stream" (exportProfile)="exportProfilerResults()" />
+    <ng-recording-timeline
+      [stream]="stream"
+      [isImported]="isImported()"
+      (exportProfile)="exportProfilerResults()"
+    />
   </div>
 }

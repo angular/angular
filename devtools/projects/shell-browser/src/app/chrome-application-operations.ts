@@ -12,7 +12,12 @@
 import {Platform} from '@angular/cdk/platform';
 import {inject} from '@angular/core';
 import {ApplicationOperations, Frame, TOP_LEVEL_FRAME_ID} from '../../../ng-devtools';
-import {ComponentSignalNodePosition, DirectivePosition, ElementPosition} from '../../../protocol';
+import {
+  ComponentSignalNodePosition,
+  DirectivePosition,
+  ElementPosition,
+  LifecycleProfile,
+} from '../../../protocol';
 import {stringifyAndEscape} from './comm-utils';
 
 export class ChromeApplicationOperations extends ApplicationOperations {
@@ -129,6 +134,27 @@ export class ChromeApplicationOperations extends ApplicationOperations {
 
   override viewSourceFromRouter(name: string, type: string, target: Frame): void {
     const viewSource = `inspect(inspectedApplication.findConstructorByNameForRouter(${JSON.stringify(name)}, ${JSON.stringify(type)}))`;
+    this.runInInspectedWindow(viewSource, target);
+  }
+
+  override viewSourceFromProfiler(
+    directiveName: string,
+    target: Frame,
+    position?: ElementPosition,
+    lifecycleHook?: keyof LifecycleProfile,
+  ): void {
+    const args: {
+      directiveName: string;
+      position?: ElementPosition;
+      lifecycleHook?: keyof LifecycleProfile;
+    } = {directiveName};
+    if (position !== undefined) {
+      args.position = position;
+    }
+    if (lifecycleHook !== undefined) {
+      args.lifecycleHook = lifecycleHook;
+    }
+    const viewSource = `(() => { const target = inspectedApplication.findProfilerTarget(${stringifyAndEscape(args)}); if (target) { inspect(target); } })()`;
     this.runInInspectedWindow(viewSource, target);
   }
 

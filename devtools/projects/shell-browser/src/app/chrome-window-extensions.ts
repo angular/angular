@@ -6,7 +6,11 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {RoutePropertyType, viewSourceFromRouter} from '../../../ng-devtools-backend';
+import {
+  findProfilerTarget,
+  RoutePropertyType,
+  viewSourceFromRouter,
+} from '../../../ng-devtools-backend';
 import {
   buildDirectiveForest,
   findNodeFromSerializedPosition,
@@ -14,7 +18,7 @@ import {
 } from '../../../ng-devtools-backend/src/lib/directive-forest';
 import {getInjectorFromElementNode} from '../../../ng-devtools-backend/src/lib/injector-tree/injector-tree';
 
-import {ComponentSignalNodePosition, ElementPosition} from '../../../protocol';
+import {ComponentSignalNodePosition, ElementPosition, LifecycleProfile} from '../../../protocol';
 import {ngDebugClient} from '../../../ng-devtools-backend/src/lib/shared/ng-debug-api/ng-debug-api';
 
 export const initializeExtendedWindowOperations = (): void => {
@@ -113,6 +117,14 @@ const chromeWindowExtensions = {
   },
   findConstructorByNameForRouter: (name: string, type: RoutePropertyType): any => {
     return viewSourceFromRouter(name, type);
+  },
+  findProfilerTarget: (args: string): Function | undefined => {
+    const {directiveName, position, lifecycleHook} = JSON.parse(args) as {
+      directiveName: string;
+      position?: ElementPosition;
+      lifecycleHook?: keyof LifecycleProfile;
+    };
+    return findProfilerTarget(directiveName, position, lifecycleHook);
   },
 };
 
