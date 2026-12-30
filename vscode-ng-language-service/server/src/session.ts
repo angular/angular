@@ -539,6 +539,12 @@ export class Session {
     // If they are already part of a ConfiguredProject then the following is
     // not needed.
     if (!project || project.projectKind !== ts.server.ProjectKind.Configured) {
+      if (isTypeScriptFile(scriptInfo.fileName) && !this.host.fileExists(scriptInfo.fileName)) {
+        // The file was likely deleted while still open. Calling openClientFile for a missing
+        // file can trigger solution project reloads and orphan cleanup on every diagnostics
+        // pass. Do not cache this result so that the file recovers if it is recreated.
+        return null;
+      }
       let {configFileName} = this.projectService.openClientFile(scriptInfo.fileName);
       if (configFileName === undefined && isExternalTemplate(scriptInfo.fileName)) {
         // When an external template loses its configured project after it was opened (e.g.
