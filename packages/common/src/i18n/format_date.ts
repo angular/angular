@@ -403,7 +403,6 @@ function getDateTranslation(
       const currentMinutes = date.getMinutes();
       if (extended) {
         const rules = getLocaleExtraDayPeriodRules(locale);
-        const dayPeriods = getLocaleExtraDayPeriods(locale, form, width);
         const index = rules.findIndex((rule) => {
           if (Array.isArray(rule)) {
             // morning, afternoon, evening, night
@@ -437,7 +436,7 @@ function getDateTranslation(
           return false;
         });
         if (index !== -1) {
-          return dayPeriods[index];
+          return getLocaleExtraDayPeriods(locale, form, width)[index];
         }
       }
       // if no rules for the day periods, we use am/pm by default
