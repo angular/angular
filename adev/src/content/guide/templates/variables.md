@@ -24,7 +24,30 @@ Use `@let` to declare a variable whose value is based on the result of a templat
   'Ut enim ad minim veniam...';
 ```
 
-Each `@let` block can declare exactly one variable. You cannot declare multiple variables in the same block with a comma.
+You can declare a single variable per `@let` block, or declare multiple variables from a single expression using destructuring. You cannot declare multiple unrelated variables in the same block with a comma (such as `@let a = 1, b = 2;`).
+
+### Destructuring
+
+`@let` supports object and array destructuring to unpack values from objects, arrays, and tuples into local template variables.
+
+```angular-html
+<!-- Object destructuring with shorthand and renamed bindings -->
+@let {name, photo: avatar} = user();
+
+<!-- Nested object and array destructuring -->
+@let {address: {city}, roles: [primaryRole, , fallbackRole]} = account();
+
+<!-- Array destructuring -->
+@let [first, second] = items();
+```
+
+You can also destructure string-keyed and numeric properties using quotes or numeric keys:
+
+```angular-html
+@let {'aria-label': label, 0: firstItem} = config();
+```
+
+NOTE: Default values (`@let {a = 1} = obj;`), rest elements (`@let {a, ...rest} = obj;`), and computed property names (`@let {[key]: a} = obj;`) are not supported in `@let` destructuring.
 
 ### Referencing the value of `@let`
 
@@ -98,8 +121,8 @@ The `@let` syntax is formally defined as:
 
 - The `@let` keyword.
 - Followed by one or more whitespaces, not including new lines.
-- Followed by a valid JavaScript name and zero or more whitespaces.
-- Followed by the = symbol and zero or more whitespaces.
+- Followed by a valid JavaScript name or an object or array destructuring pattern and zero or more whitespaces.
+- Followed by the `=` symbol and zero or more whitespaces.
 - Followed by an Angular expression which can be multi-line.
 - Terminated by the `;` symbol.
 
