@@ -473,6 +473,7 @@ export class NavigationTransitions {
       switchMap((overallTransitionState) => {
         let abortable = true;
         let completedOrAborted = false;
+        let inActivation = false;
         const abortController = new AbortController();
         const shouldContinueNavigation = () => {
           return !completedOrAborted && this.currentTransition?.id === overallTransitionState.id;
@@ -787,22 +788,26 @@ export class NavigationTransitions {
 
           tap((t: NavigationTransition) => {
             abortable = false;
-            new ActivateRoutes(
-              router.routeReuseStrategy,
-              overallTransitionState.targetRouterState!,
-              overallTransitionState.currentRouterState,
-              (evt: Event) => this.events.next(evt),
-              this.inputBindingEnabled,
-            ).activate(this.rootContexts);
+            inActivation = true;
+            try {
+              new ActivateRoutes(
+                router.routeReuseStrategy,
+                overallTransitionState.targetRouterState!,
+                overallTransitionState.currentRouterState,
+                (evt: Event) => this.events.next(evt),
+                this.inputBindingEnabled,
+              ).activate(this.rootContexts);
+            } finally {
+              inActivation = false;
+            }
 
             // Prevent any cleanup of newly created routes once activated.
             t.newlyCreatedRoutes?.clear();
+            resetPendingRoutes(t.targetRouterState);
 
             if (!shouldContinueNavigation()) {
               return;
             }
-
-            resetPendingRoutes(t.targetRouterState);
 
             completedOrAborted = true;
             this.currentNavigation.update((nav) => {
@@ -869,12 +874,20 @@ export class NavigationTransitions {
                 typeof ngDevMode === 'undefined' || ngDevMode
                   ? `Navigation ID ${overallTransitionState.id} is not equal to the current navigation id ${this.navigationId}`
                   : '';
-              this.cancelNavigationTransition(
-                overallTransitionState,
-                cancelationReason,
-                NavigationCancellationCode.SupersededByNewNavigation,
-                /* resetFutureSnapshots */ abortable,
-              );
+              if (inActivation) {
+                // Activation is synchronously finishing on the stack and will clear newlyCreatedRoutes and settled pending routes afterward.
+                this.notifyNavigationCanceled(
+                  overallTransitionState,
+                  cancelationReason,
+                  NavigationCancellationCode.SupersededByNewNavigation,
+                );
+              } else {
+                this.cancelNavigationTransition(
+                  overallTransitionState,
+                  cancelationReason,
+                  NavigationCancellationCode.SupersededByNewNavigation,
+                );
+              }
             }
             // Only clear current navigation if it is still set to the one that
             // finalized.
@@ -885,7 +898,7 @@ export class NavigationTransitions {
           }),
           catchError((e) => {
             completedOrAborted = true;
-            rollbackState(overallTransitionState, /* resetFutureSnapshots */ abortable);
+            rollbackState(overallTransitionState);
             // If the application is already destroyed, the catch block should not
             // execute anything in practice because other resources have already
             // been released and destroyed.
@@ -1025,9 +1038,16 @@ export class NavigationTransitions {
     t: NavigationTransition,
     reason: string,
     code: NavigationCancellationCode,
-    resetFutureSnapshots = true,
   ) {
-    rollbackState(t, resetFutureSnapshots);
+    rollbackState(t);
+    this.notifyNavigationCanceled(t, reason, code);
+  }
+
+  private notifyNavigationCanceled(
+    t: NavigationTransition,
+    reason: string,
+    code: NavigationCancellationCode,
+  ) {
     if (!this.destroyed && !this.environmentInjector.destroyed) {
       const navCancel = new NavigationCancel(
         t.id,
@@ -1085,14 +1105,12 @@ export function isBrowserTriggeredNavigation(
   return source !== IMPERATIVE_NAVIGATION;
 }
 
-function rollbackState(t: NavigationTransition, resetFutureSnapshots: boolean): void {
+function rollbackState(t: NavigationTransition): void {
   for (const r of t.newlyCreatedRoutes ?? []) {
     r._localInjector?.destroy();
     r._localInjector = undefined;
   }
-  // Once ActivateRoutes begins advancing route snapshots, rolling back `_futureSnapshot` would
-  // clobber remaining child routes if a synchronous re-entrant navigation supersedes mid-activation.
-  resetPendingRoutes(t.targetRouterState, /* isRollback */ resetFutureSnapshots);
+  resetPendingRoutes(t.targetRouterState, /* isRollback */ true);
 }
 
 function resetPendingRoutes(targetRouterState?: RouterState | null, isRollback = false): void {
@@ -1100,9 +1118,15 @@ function resetPendingRoutes(targetRouterState?: RouterState | null, isRollback =
     return;
   }
   const traverse = (node: TreeNode<ActivatedRoute>) => {
-    node.value.pending?.set(false);
-    if (isRollback && node.value.snapshot) {
-      node.value._futureSnapshot = node.value.snapshot;
+    if (isRollback) {
+      node.value.pending?.set(false);
+      if (node.value.snapshot) {
+        node.value._futureSnapshot = node.value.snapshot;
+      }
+    } else if (node.value._futureSnapshot === node.value.snapshot) {
+      // Only clear pending on settled routes so a synchronous re-entrant transition that already
+      // called `_setPending` preserves its pending state.
+      node.value.pending?.set(false);
     }
     node.children.forEach(traverse);
   };
