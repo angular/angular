@@ -28,6 +28,23 @@ import {
 // 3p-only-end
 
 /**
+ * Event map for `FakeNavigation.addEventListener()` / `removeEventListener()`.
+ */
+export interface FakeNavigationEventMap {
+  navigate: FakeNavigateEvent;
+  navigatesuccess: Event;
+  navigateerror: ErrorEvent;
+  currententrychange: FakeNavigationCurrentEntryChangeEvent;
+}
+
+/**
+ * Event map for `FakeNavigationHistoryEntry.addEventListener()` / `removeEventListener()`.
+ */
+export interface FakeNavigationHistoryEntryEventMap {
+  dispose: Event;
+}
+
+/**
  * Options for `FakeNavigation.navigateForTesting()`.
  *
  * These model parts of a `NavigateEvent` that `navigation.navigate()` can never produce, because a
@@ -430,7 +447,8 @@ export class FakeNavigation implements Navigation {
         hasUAVisualTransition: options?.hasUAVisualTransition,
       });
       if (!intercepted && this.navigateEvent?.result === result) {
-        this.userAgentTraverse(this.navigateEvent);
+        const event = this.navigateEvent;
+        this.userAgentTraverse(event, () => event.runCommitHandlers());
       }
     });
     return {
@@ -493,7 +511,8 @@ export class FakeNavigation implements Navigation {
         userInitiated: false,
       });
       if (!intercepted && this.navigateEvent?.result === result) {
-        this.userAgentTraverse(this.navigateEvent);
+        const event = this.navigateEvent;
+        this.userAgentTraverse(event, () => event.runCommitHandlers());
       }
     });
   }
@@ -528,7 +547,8 @@ export class FakeNavigation implements Navigation {
     // case. In the latter, `navigateEvent` is the nested navigation's event, which has already
     // been handled by its own call, so only commit when it still belongs to this navigation.
     if (!intercepted && this.navigateEvent?.result === result) {
-      this.updateNavigationEntriesForSameDocumentNavigation(this.navigateEvent);
+      const event = this.navigateEvent;
+      this.updateNavigationEntriesForSameDocumentNavigation(event, () => event.runCommitHandlers());
     }
     return {
       committed: result.committed,
@@ -569,26 +589,46 @@ export class FakeNavigation implements Navigation {
   }
 
   /** Equivalent to `navigation.addEventListener()`. */
+  addEventListener<K extends keyof FakeNavigationEventMap>(
+    type: K,
+    listener: (this: FakeNavigation, ev: FakeNavigationEventMap[K]) => any,
+    options?: boolean | AddEventListenerOptions,
+  ): void;
   addEventListener(
     type: string,
-    callback: EventListenerOrEventListenerObject,
-    options?: AddEventListenerOptions | boolean,
+    listener: EventListenerOrEventListenerObject | null,
+    options?: boolean | AddEventListenerOptions,
+  ): void;
+  addEventListener(
+    type: string,
+    callback: ((this: FakeNavigation, ev: any) => any) | EventListenerOrEventListenerObject | null,
+    options?: boolean | AddEventListenerOptions,
   ): void {
-    this.eventTarget.addEventListener(type, callback, options);
+    addBoundEventListener(this, this.eventTarget, type, callback, options);
   }
 
   /** Equivalent to `navigation.removeEventListener()`. */
+  removeEventListener<K extends keyof FakeNavigationEventMap>(
+    type: K,
+    listener: (this: FakeNavigation, ev: FakeNavigationEventMap[K]) => any,
+    options?: boolean | EventListenerOptions,
+  ): void;
   removeEventListener(
     type: string,
-    callback: EventListenerOrEventListenerObject,
-    options?: EventListenerOptions | boolean,
+    listener: EventListenerOrEventListenerObject | null,
+    options?: boolean | EventListenerOptions,
+  ): void;
+  removeEventListener(
+    type: string,
+    callback: ((this: FakeNavigation, ev: any) => any) | EventListenerOrEventListenerObject | null,
+    options?: boolean | EventListenerOptions,
   ): void {
-    this.eventTarget.removeEventListener(type, callback, options);
+    removeBoundEventListener(this, this.eventTarget, type, callback, options);
   }
 
   /** Equivalent to `navigation.dispatchEvent()` */
   dispatchEvent(event: Event): boolean {
-    return this.eventTarget.dispatchEvent(event);
+    return dispatchBoundEvent(this, this.eventTarget, event);
   }
 
   /**
@@ -616,6 +656,7 @@ export class FakeNavigation implements Navigation {
     this._transition = null;
     // Recreate eventTarget to release current listeners.
     this.eventTarget = this.createEventTarget();
+    boundListeners.delete(this);
     this._onnavigate = null;
     this._oncurrententrychange = null;
     this._onnavigatesuccess = null;
@@ -683,6 +724,7 @@ export class FakeNavigation implements Navigation {
       cancelable: options.cancelable,
       canIntercept,
       userInitiated: options.userInitiated,
+      isClassicHistoryApi: options.isClassicHistoryApi,
       hashChange,
       destination,
       info: options.info,
@@ -721,6 +763,9 @@ export class FakeNavigation implements Navigation {
   userAgentTraverse(navigateEvent: InternalFakeNavigateEvent, onEntriesUpdated?: () => void): void {
     const oldUrl = this.currentEntry.url!;
     this.updateNavigationEntriesForSameDocumentNavigation(navigateEvent, onEntriesUpdated);
+    // Capture the traversed entry's URL before dispatching `popstate` so `hashchange.newURL`
+    // reflects the traversal destination even if a `popstate` listener mutates the URL.
+    const newUrl = this.currentEntry.url!;
     // Happens as part of "updating the document" steps https://html.spec.whatwg.org/multipage/browsing-the-web.html#updating-the-document
     // The state is read back off the entry that just became current so that `popstate.state` and
     // `history.state` are the same object, as they are in a real user agent.
@@ -732,7 +777,7 @@ export class FakeNavigation implements Navigation {
     if (navigateEvent.hashChange) {
       const hashchangeEvent = createHashChangeEvent({
         oldURL: oldUrl,
-        newURL: this.currentEntry.url!,
+        newURL: newUrl,
       });
       this._window.dispatchEvent(hashchangeEvent);
     }
@@ -743,7 +788,14 @@ export class FakeNavigation implements Navigation {
    * @internal
    */
   updateNavigationEntriesForSameDocumentNavigation(
-    {destination, navigationType, result, interceptionState, transition}: InternalFakeNavigateEvent,
+    {
+      destination,
+      navigationType,
+      result,
+      interceptionState,
+      transition,
+      isClassicHistoryApi,
+    }: InternalFakeNavigateEvent,
     onEntriesUpdated?: () => void,
   ): void {
     const oldCurrentNHE = this.currentEntry;
@@ -778,7 +830,10 @@ export class FakeNavigation implements Navigation {
           id: String(this.nextId++),
           key,
           sameDocument: true,
-          state: destination.getState(),
+          // Per WHATWG "URL and history update steps", classic History API calls
+          // (`pushState`/`replaceState`) do not carry Navigation API state onto the new entry
+          // even when `controller.redirect(url, {state})` updated `destination.getState()`.
+          state: isClassicHistoryApi ? undefined : destination.getState(),
           historyState: destination.getHistoryState(),
         },
       );
@@ -795,7 +850,7 @@ export class FakeNavigation implements Navigation {
       from: oldCurrentNHE,
       navigationType: navigationType,
     });
-    this.eventTarget.dispatchEvent(currentEntryChangeEvent);
+    this.dispatchEvent(currentEntryChangeEvent);
     for (const disposedNHE of disposedNHEs) {
       disposedNHE.dispose();
     }
@@ -901,7 +956,7 @@ export class FakeNavigation implements Navigation {
       from: current,
       navigationType: null,
     });
-    this.eventTarget.dispatchEvent(currentEntryChangeEvent);
+    this.dispatchEvent(currentEntryChangeEvent);
   }
 
   /**
@@ -1090,24 +1145,50 @@ export class FakeNavigationHistoryEntry implements NavigationHistoryEntry {
     this.currentHistoryState = cloneState(this.storedHistoryState);
   }
 
+  addEventListener<K extends keyof FakeNavigationHistoryEntryEventMap>(
+    type: K,
+    listener: (this: FakeNavigationHistoryEntry, ev: FakeNavigationHistoryEntryEventMap[K]) => any,
+    options?: boolean | AddEventListenerOptions,
+  ): void;
   addEventListener(
     type: string,
-    callback: EventListenerOrEventListenerObject,
-    options?: AddEventListenerOptions | boolean,
+    listener: EventListenerOrEventListenerObject | null,
+    options?: boolean | AddEventListenerOptions,
+  ): void;
+  addEventListener(
+    type: string,
+    callback:
+      | ((this: FakeNavigationHistoryEntry, ev: any) => any)
+      | EventListenerOrEventListenerObject
+      | null,
+    options?: boolean | AddEventListenerOptions,
   ): void {
-    this.eventTarget.addEventListener(type, callback, options);
+    addBoundEventListener(this, this.eventTarget, type, callback, options);
   }
 
+  removeEventListener<K extends keyof FakeNavigationHistoryEntryEventMap>(
+    type: K,
+    listener: (this: FakeNavigationHistoryEntry, ev: FakeNavigationHistoryEntryEventMap[K]) => any,
+    options?: boolean | EventListenerOptions,
+  ): void;
   removeEventListener(
     type: string,
-    callback: EventListenerOrEventListenerObject,
-    options?: EventListenerOptions | boolean,
+    listener: EventListenerOrEventListenerObject | null,
+    options?: boolean | EventListenerOptions,
+  ): void;
+  removeEventListener(
+    type: string,
+    callback:
+      | ((this: FakeNavigationHistoryEntry, ev: any) => any)
+      | EventListenerOrEventListenerObject
+      | null,
+    options?: boolean | EventListenerOptions,
   ): void {
-    this.eventTarget.removeEventListener(type, callback, options);
+    removeBoundEventListener(this, this.eventTarget, type, callback, options);
   }
 
   dispatchEvent(event: Event): boolean {
-    return this.eventTarget.dispatchEvent(event);
+    return dispatchBoundEvent(this, this.eventTarget, event);
   }
 
   /**
@@ -1122,6 +1203,7 @@ export class FakeNavigationHistoryEntry implements NavigationHistoryEntry {
     // Note that `ondispose` is deliberately *not* reset: reading the IDL attribute after disposal
     // still returns the handler that was set, as it does in a browser.
     this.eventTarget = this.createEventTarget();
+    boundListeners.delete(this);
     handlerSlots.get(this)?.clear();
   }
 }
@@ -1136,6 +1218,7 @@ export interface FakeNavigateEvent extends NavigateEvent {
 
 interface InternalFakeNavigateEvent extends FakeNavigateEvent {
   readonly sameDocument: boolean;
+  readonly isClassicHistoryApi: boolean;
   readonly result: InternalNavigationResult;
   transition: InternalNavigationTransition | null;
   interceptionState: 'none' | 'intercepted' | 'committed' | 'scrolled' | 'finished';
@@ -1159,6 +1242,7 @@ interface InternalFakeNavigateEvent extends FakeNavigateEvent {
 
   abortController: AbortController;
   abort(reason: Error): void;
+  runCommitHandlers(): void;
 }
 
 /** `InternalFakeNavigateEvent` with the `readonly` modifiers stripped, for internal mutation. */
@@ -1176,6 +1260,7 @@ function dispatchNavigateEvent({
   cancelable,
   canIntercept,
   userInitiated,
+  isClassicHistoryApi = false,
   hashChange,
   hasUAVisualTransition,
   navigationType,
@@ -1188,6 +1273,7 @@ function dispatchNavigateEvent({
   cancelable: boolean;
   canIntercept: boolean;
   userInitiated: boolean;
+  isClassicHistoryApi?: boolean;
   hashChange: boolean;
   hasUAVisualTransition?: boolean;
   navigationType: NavigationType;
@@ -1212,6 +1298,7 @@ function dispatchNavigateEvent({
   event.destination = destination;
   event.canIntercept = canIntercept;
   event.userInitiated = userInitiated;
+  event.isClassicHistoryApi = isClassicHistoryApi;
   event.hashChange = hashChange;
   event.hasUAVisualTransition = hasUAVisualTransition ?? false;
   event.signal = eventAbortController.signal;
@@ -1400,6 +1487,53 @@ function dispatchNavigateEvent({
     event.abort(reason);
   }
 
+  // https://html.spec.whatwg.org/multipage/nav-history-apis.html#navigate-event-intercept-commit-handler-steps
+  // Invoked immediately after `currententrychange` and `dispose` (and before `popstate` /
+  // `hashchange` on traversals) per "update the navigation API entries for a same-document
+  // navigation". Handlers run even if an earlier listener aborted the event; the abort guard
+  // applies in the `Wait for all` success and failure steps.
+  function runInterceptCommitHandlerSteps() {
+    const promisesList: Array<PromiseLike<unknown>> = [];
+    for (const handler of handlers) {
+      try {
+        const handlerResult = handler();
+        if (handlerResult) {
+          promisesList.push(handlerResult);
+        }
+      } catch (e) {
+        promisesList.push(Promise.reject(e));
+      }
+    }
+    Promise.all(promisesList).then(() => {
+      // Follows steps outlined under "Wait for all of promisesList, with the following success steps:"
+      // in the spec https://html.spec.whatwg.org/multipage/nav-history-apis.html#navigate-event-firing.
+      if (event.abortController.signal.aborted || result.signal.aborted) {
+        return;
+      }
+      if (event !== navigation.navigateEvent) {
+        if (!result.signal.aborted && result.committedTo) {
+          result.finishedReject(
+            new DOMException('Navigation superseded before handler completion', 'AbortError'),
+          );
+        }
+        return;
+      }
+      navigation.navigateEvent = null;
+      finishNavigationEvent(event, true);
+      result.finishedResolve();
+      const navigatesuccessEvent = new Event('navigatesuccess', {
+        bubbles: false,
+        cancelable: false,
+      });
+      navigation.dispatchEvent(navigatesuccessEvent);
+      eventTransition?.finishedResolve();
+      if (navigation.transition === eventTransition) {
+        navigation.transition = null;
+      }
+    }, processNavigateEventHandlerFailure);
+  }
+  event.runCommitHandlers = runInterceptCommitHandlerSteps;
+
   // https://html.spec.whatwg.org/multipage/nav-history-apis.html#commit-a-navigate-event
   // "To commit a navigate event given a NavigateEvent..."
   function commit() {
@@ -1410,75 +1544,24 @@ function dispatchNavigateEvent({
       return;
     }
 
-    // https://html.spec.whatwg.org/multipage/nav-history-apis.html#navigate-event-intercept-commit-handler-steps
-    // Invoked immediately after `currententrychange` and `dispose` (and before `popstate` /
-    // `hashchange` on traversals) per "update the navigation API entries for a same-document
-    // navigation". Handlers run even if an earlier listener aborted the event; the abort guard
-    // applies in the `Wait for all` success and failure steps.
-    function runInterceptCommitHandlerSteps() {
-      const promisesList: Array<PromiseLike<unknown>> = [];
-      for (const handler of handlers) {
-        try {
-          const handlerResult = handler();
-          if (handlerResult) {
-            promisesList.push(handlerResult);
-          }
-        } catch (e) {
-          promisesList.push(Promise.reject(e));
-        }
+    event.interceptionState = 'committed';
+    switch (event.navigationType) {
+      case 'push':
+      case 'replace': {
+        navigation.urlAndHistoryUpdateSteps(event, runInterceptCommitHandlerSteps);
+        break;
       }
-      promisesList.push(result.committed);
-      Promise.all(promisesList).then(() => {
-        // Follows steps outlined under "Wait for all of promisesList, with the following success steps:"
-        // in the spec https://html.spec.whatwg.org/multipage/nav-history-apis.html#navigate-event-firing.
-        if (event.abortController.signal.aborted || result.signal.aborted) {
-          return;
-        }
-        if (event !== navigation.navigateEvent) {
-          if (!result.signal.aborted && result.committedTo) {
-            result.finishedReject(
-              new DOMException('Navigation superseded before handler completion', 'AbortError'),
-            );
-          }
-          return;
-        }
-        navigation.navigateEvent = null;
-        finishNavigationEvent(event, true);
-        result.finishedResolve();
-        const navigatesuccessEvent = new Event('navigatesuccess', {
-          bubbles: false,
-          cancelable: false,
-        });
-        navigation.eventTarget.dispatchEvent(navigatesuccessEvent);
-        eventTransition?.finishedResolve();
-        if (navigation.transition === eventTransition) {
-          navigation.transition = null;
-        }
-      }, processNavigateEventHandlerFailure);
-    }
-
-    if (event.interceptionState !== 'none') {
-      event.interceptionState = 'committed';
-      switch (event.navigationType) {
-        case 'push':
-        case 'replace': {
-          navigation.urlAndHistoryUpdateSteps(event, runInterceptCommitHandlerSteps);
-          break;
-        }
-        case 'reload': {
-          navigation.updateNavigationEntriesForSameDocumentNavigation(
-            event,
-            runInterceptCommitHandlerSteps,
-          );
-          break;
-        }
-        case 'traverse': {
-          navigation.userAgentTraverse(event, runInterceptCommitHandlerSteps);
-          break;
-        }
+      case 'reload': {
+        navigation.updateNavigationEntriesForSameDocumentNavigation(
+          event,
+          runInterceptCommitHandlerSteps,
+        );
+        break;
       }
-    } else {
-      runInterceptCommitHandlerSteps();
+      case 'traverse': {
+        navigation.userAgentTraverse(event, runInterceptCommitHandlerSteps);
+        break;
+      }
     }
   }
 
@@ -1524,7 +1607,7 @@ function dispatchNavigateEvent({
     mutableErrorEvent.filename = '';
     mutableErrorEvent.lineno = 0;
     mutableErrorEvent.colno = 0;
-    navigation.eventTarget.dispatchEvent(navigateerrorEvent);
+    navigation.dispatchEvent(navigateerrorEvent);
     if (eventTransition) {
       eventTransition.committedReject(reason);
       eventTransition.finishedReject(reason);
@@ -1541,7 +1624,7 @@ function dispatchNavigateEvent({
     event.dispatchFlag = true;
     let dispatchResult: boolean;
     try {
-      dispatchResult = navigation.eventTarget.dispatchEvent(event);
+      dispatchResult = navigation.dispatchEvent(event);
     } finally {
       event.dispatchFlag = false;
     }
@@ -1579,29 +1662,29 @@ function dispatchNavigateEvent({
       // Mark transition.finished and transition.committed as handled (Spec Step 31.4-31.5)
       eventTransition.finished.catch(() => {});
       eventTransition.committed.catch(() => {});
-    }
 
-    if (precommitHandlers.length === 0) {
-      commit();
-    } else {
-      const precommitController: NavigationPrecommitController = {redirect, addHandler};
-      const precommitPromisesList: Array<PromiseLike<unknown>> = [];
-      for (const handler of precommitHandlers) {
-        try {
-          const handlerResult = handler(precommitController);
-          if (handlerResult) {
-            if (typeof (handlerResult as any).catch === 'function') {
-              (handlerResult as any).catch(() => {});
+      if (precommitHandlers.length === 0) {
+        commit();
+      } else {
+        const precommitController: NavigationPrecommitController = {redirect, addHandler};
+        const precommitPromisesList: Array<PromiseLike<unknown>> = [];
+        for (const handler of precommitHandlers) {
+          try {
+            const handlerResult = handler(precommitController);
+            if (handlerResult) {
+              if (typeof (handlerResult as any).catch === 'function') {
+                (handlerResult as any).catch(() => {});
+              }
+              precommitPromisesList.push(handlerResult);
             }
-            precommitPromisesList.push(handlerResult);
+          } catch (e) {
+            const rejected = Promise.reject(e);
+            rejected.catch(() => {});
+            precommitPromisesList.push(rejected);
           }
-        } catch (e) {
-          const rejected = Promise.reject(e);
-          rejected.catch(() => {});
-          precommitPromisesList.push(rejected);
         }
+        Promise.all(precommitPromisesList).then(() => commit(), processNavigateEventHandlerFailure);
       }
-      Promise.all(precommitPromisesList).then(() => commit(), processNavigateEventHandlerFailure);
     }
   }
 
@@ -1859,6 +1942,106 @@ function canHaveUrlRewrittenTo(documentUrl: URL, targetUrl: URL): boolean {
   // Step 2 already matched scheme, credentials, host, and port; comparing serialized URLs without
   // fragments checks both path and query (including distinguishing absent `?` from empty `?`).
   return stripFragment(targetUrl.href) === stripFragment(documentUrl.href);
+}
+
+const boundListeners = new WeakMap<
+  object,
+  Map<string, WeakMap<EventListenerOrEventListenerObject, EventListener>>
+>();
+
+function getListenerKey(
+  type: string,
+  options?: boolean | AddEventListenerOptions | EventListenerOptions,
+): string {
+  const capture = typeof options === 'boolean' ? options : Boolean(options?.capture);
+  return `${capture ? '1' : '0'}:${type}`;
+}
+
+function addBoundEventListener(
+  publicTarget: EventTarget,
+  eventTarget: EventTarget,
+  type: string,
+  callback: EventListenerOrEventListenerObject | null,
+  options?: boolean | AddEventListenerOptions,
+): void {
+  if (!callback) {
+    return;
+  }
+  let targetMap = boundListeners.get(publicTarget);
+  if (!targetMap) {
+    targetMap = new Map();
+    boundListeners.set(publicTarget, targetMap);
+  }
+  const key = getListenerKey(type, options);
+  let listenerMap = targetMap.get(key);
+  if (!listenerMap) {
+    listenerMap = new WeakMap();
+    targetMap.set(key, listenerMap);
+  }
+  let wrapper = listenerMap.get(callback);
+  if (!wrapper) {
+    wrapper =
+      typeof callback === 'function'
+        ? (ev: Event) => {
+            callback.call(publicTarget, ev);
+          }
+        : (ev: Event) => {
+            callback.handleEvent(ev);
+          };
+    listenerMap.set(callback, wrapper);
+  }
+  eventTarget.addEventListener(type, wrapper, options);
+}
+
+function removeBoundEventListener(
+  publicTarget: EventTarget,
+  eventTarget: EventTarget,
+  type: string,
+  callback: EventListenerOrEventListenerObject | null,
+  options?: boolean | EventListenerOptions,
+): void {
+  if (!callback) {
+    return;
+  }
+  const wrapper = boundListeners
+    .get(publicTarget)
+    ?.get(getListenerKey(type, options))
+    ?.get(callback);
+  if (wrapper) {
+    eventTarget.removeEventListener(type, wrapper, options);
+  }
+}
+
+/**
+ * Dispatches `event` through the internal Domino-compatible `eventTarget` while exposing
+ * `publicTarget` as `event.target` (both during and after dispatch) and as `event.currentTarget`
+ * during dispatch (resetting to `null` afterward, per DOM Event dispatch).
+ */
+function dispatchBoundEvent(
+  publicTarget: EventTarget,
+  eventTarget: EventTarget,
+  event: Event,
+): boolean {
+  let activeCurrentTarget: EventTarget | null = publicTarget;
+  Object.defineProperty(event, 'target', {
+    configurable: true,
+    enumerable: true,
+    get: () => publicTarget,
+    // No-op setter so Domino's internal `event.target = this` assignment neither throws in strict
+    // mode nor overwrites `publicTarget`.
+    set: () => {},
+  });
+  Object.defineProperty(event, 'currentTarget', {
+    configurable: true,
+    enumerable: true,
+    get: () => activeCurrentTarget,
+    set: () => {},
+  });
+  try {
+    return eventTarget.dispatchEvent(event);
+  } finally {
+    activeCurrentTarget = null;
+  }
 }
 
 interface EventHandlerSlot {

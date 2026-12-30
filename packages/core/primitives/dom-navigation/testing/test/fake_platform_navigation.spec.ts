@@ -800,17 +800,24 @@ describe('navigation', () => {
           expect(e.info).toEqual(redirectInfo);
         });
 
-        it('correctly updates state during redirect', async () => {
+        it('updates destination state during redirect without setting entry Navigation API state', async () => {
           const redirectState = {isRedirected: true};
+          const classicState = {fromHistory: 'push'};
+          let destStateAfterRedirect: unknown;
+          const nextEvent = locals.nextNavigateEvent();
           locals.pendingInterceptOptions.push({
-            precommitHandler: async (event) => {
-              event.redirect('/redirected-state', {state: redirectState});
+            precommitHandler: async (controller) => {
+              controller.redirect('/redirected-state', {state: redirectState});
+              const ev = await nextEvent;
+              destStateAfterRedirect = ev.destination.getState();
             },
           });
-          locals.navigation.pushState(null, '', '/pushed-for-state');
+          locals.navigation.pushState(classicState, '', '/pushed-for-state');
           await timeout();
 
-          expect(locals.navigation.currentEntry.getState()).toEqual(redirectState);
+          expect(destStateAfterRedirect).toEqual(redirectState);
+          expect(locals.navigation.currentEntry.getState()).toBeUndefined();
+          expect(locals.navigation.currentEntry.getHistoryState()).toEqual(classicState);
         });
       });
 
@@ -879,21 +886,28 @@ describe('navigation', () => {
           expect(e.info).toEqual(redirectInfo);
         });
 
-        it('correctly updates state during redirect', async () => {
+        it('updates destination state during redirect without setting entry Navigation API state', async () => {
           const redirectState = {isRedirectedReplace: true};
+          const classicState = {fromHistory: 'replace'};
           // First, push a state
           locals.navigation.pushState(null, '', '/initial-for-replace-state');
           await timeout();
 
+          let destStateAfterRedirect: unknown;
+          const nextEvent = locals.nextNavigateEvent();
           locals.pendingInterceptOptions.push({
-            precommitHandler: async (event) => {
-              event.redirect('/redirected-replace-state', {state: redirectState});
+            precommitHandler: async (controller) => {
+              controller.redirect('/redirected-replace-state', {state: redirectState});
+              const ev = await nextEvent;
+              destStateAfterRedirect = ev.destination.getState();
             },
           });
-          locals.navigation.replaceState(null, '', '/replaced-for-state');
+          locals.navigation.replaceState(classicState, '', '/replaced-for-state');
           await timeout();
 
-          expect(locals.navigation.currentEntry.getState()).toEqual(redirectState);
+          expect(destStateAfterRedirect).toEqual(redirectState);
+          expect(locals.navigation.currentEntry.getState()).toBeUndefined();
+          expect(locals.navigation.currentEntry.getHistoryState()).toEqual(classicState);
         });
       });
     });
@@ -4099,6 +4113,178 @@ describe('navigation', () => {
       await new Promise((r) => setTimeout(r));
 
       expect(locals.navigation.currentEntry.url).toBe('https://test.com/');
+    });
+
+    it('captures hashchange.newURL before popstate listeners run', async () => {
+      locals.navigation.pushState(null, '', '/hc');
+      locals.navigation.pushState(null, '', '/hc#a');
+      await timeout();
+
+      let oldURL: string | undefined;
+      let newURL: string | undefined;
+      const onPopState = () => {
+        locals.navigation.replaceState(null, '', '/hc#mutated');
+      };
+      const onHashChange = (e: Event) => {
+        const hc = e as HashChangeEvent;
+        oldURL = hc.oldURL;
+        newURL = hc.newURL;
+      };
+      locals.navigation.window.addEventListener('popstate', onPopState, {once: true});
+      locals.navigation.window.addEventListener('hashchange', onHashChange, {once: true});
+
+      const backResult = locals.navigation.back();
+      await backResult.committed;
+      await expectAsync(backResult.finished).toBeRejectedWith(
+        jasmine.objectContaining({name: 'AbortError'}),
+      );
+
+      expect(oldURL).toBe('https://test.com/hc#a');
+      expect(newURL).toBe('https://test.com/hc');
+      expect(locals.navigation.currentEntry.url).toBe('https://test.com/hc#mutated');
+    });
+
+    it('exposes FakeNavigation and FakeNavigationHistoryEntry as event target/currentTarget and this', async () => {
+      let navEvent: FakeNavigateEvent | undefined;
+      let navTargetDuring: unknown;
+      let navCurrentTargetDuring: unknown;
+      let navThisDuring: unknown;
+      let cecEvent: FakeNavigationCurrentEntryChangeEvent | undefined;
+      let cecTargetDuring: unknown;
+      let nsEvent: Event | undefined;
+      let nsTargetDuring: unknown;
+      let dispEvent: Event | undefined;
+      let dispTargetDuring: unknown;
+      let dispCurrentTargetDuring: unknown;
+      let dispThisDuring: unknown;
+
+      const initialEntry = locals.navigation.currentEntry;
+      initialEntry.addEventListener('dispose', function (ev) {
+        dispEvent = ev;
+        dispTargetDuring = ev.target;
+        dispCurrentTargetDuring = ev.currentTarget;
+        dispThisDuring = this;
+      });
+      // Typed overloads allow accessing FakeNavigateEvent / FakeNavigationCurrentEntryChangeEvent
+      // members directly without casting.
+      const onNavigate = function (this: FakeNavigation, ev: FakeNavigateEvent) {
+        navEvent = ev;
+        navTargetDuring = ev.target;
+        navCurrentTargetDuring = ev.currentTarget;
+        navThisDuring = this;
+        expect(ev.navigationType).toBe('replace');
+        ev.intercept();
+      };
+      const onCec = (ev: FakeNavigationCurrentEntryChangeEvent) => {
+        cecEvent = ev;
+        cecTargetDuring = ev.target;
+        expect(ev.from).toBe(initialEntry);
+      };
+      const onNs = (ev: Event) => {
+        nsEvent = ev;
+        nsTargetDuring = ev.target;
+      };
+
+      const objectListener = {
+        calls: 0,
+        thisVal: null as unknown,
+        targetVal: null as EventTarget | null,
+        handleEvent(ev: Event) {
+          this.calls++;
+          this.thisVal = this;
+          this.targetVal = ev.target;
+        },
+      };
+
+      locals.navigation.addEventListener('navigate', onNavigate);
+      // Duplicate registration should be deduplicated per DOM EventTarget spec.
+      locals.navigation.addEventListener('navigate', onNavigate);
+      locals.navigation.addEventListener('navigate', objectListener);
+      locals.navigation.addEventListener('navigate', null);
+      locals.navigation.addEventListener('currententrychange', onCec);
+      locals.navigation.addEventListener('navigatesuccess', onNs);
+
+      await locals.navigation.navigate('/target-check', {history: 'replace'}).finished;
+
+      expect(navTargetDuring).toBe(locals.navigation);
+      expect(navCurrentTargetDuring).toBe(locals.navigation);
+      expect(navThisDuring).toBe(locals.navigation);
+      expect(navEvent!.target).toBe(locals.navigation);
+      expect(navEvent!.currentTarget).toBeNull();
+
+      expect(objectListener.calls).toBe(1);
+      expect(objectListener.thisVal).toBe(objectListener);
+      expect(objectListener.targetVal).toBe(locals.navigation);
+
+      expect(cecTargetDuring).toBe(locals.navigation);
+      expect(cecEvent!.target).toBe(locals.navigation);
+      expect(cecEvent!.currentTarget).toBeNull();
+
+      expect(nsTargetDuring).toBe(locals.navigation);
+      expect(nsEvent!.target).toBe(locals.navigation);
+      expect(nsEvent!.currentTarget).toBeNull();
+
+      expect(dispTargetDuring).toBe(initialEntry);
+      expect(dispCurrentTargetDuring).toBe(initialEntry);
+      expect(dispThisDuring).toBe(initialEntry);
+      expect(dispEvent!.target).toBe(initialEntry);
+      expect(dispEvent!.currentTarget).toBeNull();
+
+      // Verify removeEventListener removes wrapped listeners and handles null cleanly.
+      locals.navigation.removeEventListener('navigate', onNavigate);
+      locals.navigation.removeEventListener('navigate', objectListener);
+      locals.navigation.removeEventListener('navigate', null);
+      locals.navigation.removeEventListener('currententrychange', onCec);
+      locals.navigation.removeEventListener('navigatesuccess', onNs);
+
+      await locals.navigation.navigate('/after-remove', {history: 'replace'}).finished;
+      expect(objectListener.calls).toBe(1);
+    });
+
+    it('fires navigatesuccess in the first microtask for unintercepted and no-handler navigations', async () => {
+      // Unintercepted fragment navigate: navigatesuccess runs in microtask 1 before
+      // committed.then attached after navigate() returns, matching browser Promise.all([]) order.
+      const uninterceptedLog: string[] = [];
+      const onNs1 = () => uninterceptedLog.push('navigatesuccess');
+      locals.navigation.addEventListener('navigatesuccess', onNs1);
+      const res1 = locals.navigation.navigate('#microtask');
+      res1.committed.then(() => uninterceptedLog.push('committed.then'));
+      res1.finished.then(() => uninterceptedLog.push('finished.then'));
+      await res1.finished;
+      locals.navigation.removeEventListener('navigatesuccess', onNs1);
+      expect(uninterceptedLog).toEqual(['navigatesuccess', 'committed.then', 'finished.then']);
+
+      // Intercepted navigate with no handler: same microtask order without waiting on result.committed.
+      const interceptedLog: string[] = [];
+      const onNs2 = () => interceptedLog.push('navigatesuccess');
+      locals.navigation.addEventListener('navigatesuccess', onNs2);
+      locals.pendingInterceptOptions.push({});
+      const res2 = locals.navigation.navigate('/no-handler-microtask');
+      res2.committed.then(() => interceptedLog.push('committed.then'));
+      res2.finished.then(() => interceptedLog.push('finished.then'));
+      await res2.finished;
+      locals.navigation.removeEventListener('navigatesuccess', onNs2);
+      expect(interceptedLog).toEqual(['navigatesuccess', 'committed.then', 'finished.then']);
+    });
+
+    it('does not fire navigatesuccess for an unintercepted navigation aborted during currententrychange', async () => {
+      let navigateSuccessCount = 0;
+      let nested: ReturnType<FakeNavigation['navigate']> | undefined;
+      locals.navigation.addEventListener('navigatesuccess', () => navigateSuccessCount++);
+      const onCec = () => {
+        locals.navigation.removeEventListener('currententrychange', onCec);
+        nested = locals.navigation.navigate('#inner');
+      };
+      locals.navigation.addEventListener('currententrychange', onCec);
+
+      const outer = locals.navigation.navigate('#outer');
+      await expectAsync(outer.committed).toBeResolved();
+      await expectAsync(outer.finished).toBeRejectedWith(
+        jasmine.objectContaining({name: 'AbortError'}),
+      );
+      await nested!.finished;
+      expect(navigateSuccessCount).toBe(1);
+      expect(locals.navigation.currentEntry.url).toBe('https://test.com/#inner');
     });
   });
 });
