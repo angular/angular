@@ -390,8 +390,7 @@ function walkProviderTreeToDiscoverImportPaths(
         let containerDef = getInjectorDef(container);
         if (!containerDef) {
           const ngModule: Type<unknown> | undefined = (container as any).ngModule as
-            | Type<unknown>
-            | undefined;
+            Type<unknown> | undefined;
           containerDef = getInjectorDef(ngModule);
         }
 
@@ -548,22 +547,25 @@ export function getInjectorResolutionPath(injector: Injector): Injector[] {
 function getInjectorResolutionPathHelper(
   injector: Injector,
   resolutionPath: Injector[],
+  elementPathStart: Injector = injector,
 ): Injector[] {
   const parent = getInjectorParent(injector);
 
   // if getInjectorParent can't find a parent, then we've either reached the end
   // of the path, or we need to move from the Element Injector tree to the
-  // module injector tree using the first injector in our path as the connection point.
+  // module injector tree using the injector that started the element path as the connection point.
   if (parent === null) {
     if (injector instanceof NodeInjector) {
-      const firstInjector = resolutionPath[0];
-      if (firstInjector instanceof NodeInjector) {
-        const moduleInjector = getModuleInjectorOfNodeInjector(firstInjector);
+      if (elementPathStart instanceof NodeInjector) {
+        const moduleInjector = getModuleInjectorOfNodeInjector(elementPathStart);
         if (moduleInjector === null) {
           throwError('NodeInjector must have some connection to the module injector tree');
         }
 
         resolutionPath.push(moduleInjector);
+        // The module injector can itself be a `NodeInjector` (e.g. a custom element created with a
+        // component's injector), which starts a new element injector path with its own module
+        // injector. Jumping from the previous start again would never terminate.
         getInjectorResolutionPathHelper(moduleInjector, resolutionPath);
       }
 
@@ -571,7 +573,7 @@ function getInjectorResolutionPathHelper(
     }
   } else {
     resolutionPath.push(parent);
-    getInjectorResolutionPathHelper(parent, resolutionPath);
+    getInjectorResolutionPathHelper(parent, resolutionPath, elementPathStart);
   }
 
   return resolutionPath;

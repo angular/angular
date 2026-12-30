@@ -14,6 +14,7 @@ import {
   ChangeDetectorRef,
   ClassProvider,
   Component,
+  createComponent,
   DestroyRef,
   Directive,
   ElementRef,
@@ -1454,5 +1455,34 @@ describe('getInjectorResolutionPath', () => {
 
       expect(path[6]).toBeInstanceOf(NullInjector);
     }
+  });
+
+  it('should not recurse forever when a NodeInjector is used as a module injector', () => {
+    @Component({selector: 'dynamic-comp', template: ''})
+    class DynamicComponent {
+      nodeInjector = inject(Injector);
+    }
+
+    @Component({template: ''})
+    class HostComponent {
+      nodeInjector = inject(Injector);
+    }
+
+    const host = TestBed.createComponent(HostComponent).componentInstance;
+
+    // `@angular/elements` does this when `createCustomElement` receives a component's injector.
+    const componentRef = createComponent(DynamicComponent, {
+      environmentInjector: host.nodeInjector as EnvironmentInjector,
+      elementInjector: Injector.create({providers: [], parent: host.nodeInjector}),
+    });
+
+    const path = getInjectorResolutionPath(componentRef.instance.nodeInjector);
+
+    expect(path[0]).toBe(componentRef.instance.nodeInjector);
+    expect(getNodeInjectorLView(path[1] as NodeInjector)).toBe(
+      getNodeInjectorLView(host.nodeInjector as NodeInjector),
+    );
+    expect(path[2]).toBe(TestBed.inject(EnvironmentInjector));
+    expect(path[path.length - 1]).toBeInstanceOf(NullInjector);
   });
 });
