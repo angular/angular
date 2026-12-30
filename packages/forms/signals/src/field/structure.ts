@@ -16,6 +16,7 @@ import {
   untracked,
   WritableSignal,
 } from '@angular/core';
+import {SIGNAL} from '@angular/core/primitives/signals';
 
 import {RuntimeErrorCode} from '../errors';
 
@@ -129,6 +130,14 @@ export abstract class FieldNodeStructure {
       return [];
     }
     return Array.from(map.byPropertyKey.values()).map((child) => child.node);
+  }
+
+  /**
+   * Checks (and caches) whether any descendant of this field has schema logic rules.
+   * @internal
+   */
+  hasChildLogic(): boolean {
+    return (this._anyChildHasLogic ??= this.logic.anyChildHasLogic());
   }
 
   /**
@@ -448,6 +457,8 @@ export class RootFieldNodeStructure extends FieldNodeStructure {
   /** @internal */
   override readonly childrenMap: Signal<ChildrenData | undefined>;
 
+  override readonly value: WritableSignal<unknown>;
+
   /**
    * Creates the structure for the root node of a field tree.
    *
@@ -464,10 +475,29 @@ export class RootFieldNodeStructure extends FieldNodeStructure {
     node: FieldNode,
     logic: LogicNode,
     override readonly fieldManager: FormFieldManager,
-    override readonly value: WritableSignal<unknown>,
+    value: WritableSignal<unknown>,
     createChildNode: ChildNodeCtor,
   ) {
     super(logic, node, createChildNode);
+    const runWrite = (applyWrite: () => void) => {
+      fieldManager.ensureInitialLogicMaterialized(this);
+      const onValueWrite = fieldManager.onValueWrite;
+      if (onValueWrite !== undefined) {
+        onValueWrite(this, applyWrite);
+      } else {
+        applyWrite();
+      }
+    };
+    const wrapped = (() => value()) as WritableSignal<unknown>;
+    wrapped[SIGNAL] = value[SIGNAL];
+    wrapped.set = (next: unknown) => {
+      runWrite(() => value.set(next));
+    };
+    wrapped.update = (fn: (current: unknown) => unknown) => {
+      runWrite(() => value.update(fn));
+    };
+    wrapped.asReadonly = () => value.asReadonly();
+    this.value = wrapped;
     this.childrenMap = this.createChildrenMap();
   }
 }
