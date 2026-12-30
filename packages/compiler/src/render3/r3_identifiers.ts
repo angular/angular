@@ -516,4 +516,24 @@ export class Identifiers {
     moduleName: CORE,
   };
   static assertType: {name: string; moduleName: string} = {name: 'ɵassertType', moduleName: CORE};
+  static assertCustomElement: {name: string; moduleName: string} = {
+    name: 'ɵassertCustomElement',
+    moduleName: CORE,
+  };
+  static ngAttributeType: {name: string; moduleName: string} = {
+    name: 'ɵNgAttributeType',
+    moduleName: CORE,
+  };
+  static ngElementType: {name: string; moduleName: string} = {
+    name: 'ɵNgElementType',
+    moduleName: CORE,
+  };
+  static ngEventTarget: {name: string; moduleName: string} = {
+    name: 'ɵNgEventTarget',
+    moduleName: CORE,
+  };
+  static ngPropertyTarget: {name: string; moduleName: string} = {
+    name: 'ɵNgPropertyTarget',
+    moduleName: CORE,
+  };
 }
