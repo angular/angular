@@ -210,7 +210,9 @@ class R3AstHumanizer implements t.Visitor<void> {
 
   visitDeferredBlockError(block: t.DeferredBlockError): void {
     this.result.push(['DeferredBlockError']);
-    this.visitAll([block.children]);
+    // Skip the implicit `$reset` variable.
+    const aliases = block.contextVariables.filter((v) => v.name !== v.value);
+    this.visitAll([aliases, block.children]);
   }
 
   visitUnknownBlock(block: t.UnknownBlock): void {
@@ -1277,6 +1279,20 @@ describe('R3 template transform', () => {
       ]);
     });
 
+    it('should parse aliases of the `$reset` variable of the error block', () => {
+      const expected = [
+        ['DeferredBlock'],
+        ['Element', 'calendar-cmp', '#selfClosing'],
+        ['DeferredBlockError'],
+        ['Variable', 'again', '$reset'],
+        ['Text', 'Failed'],
+      ];
+      expectFromHtml('@defer{<calendar-cmp/>}@error (let again = $reset){Failed}').toEqual(
+        expected,
+      );
+      expectFromHtml('@defer{<calendar-cmp/>}@error (again = $reset){Failed}').toEqual(expected);
+    });
+
     it('should parse a placeholder block with parameters', () => {
       expectFromHtml(
         '@defer {<calendar-cmp [date]="current"/>}' + '@placeholder (minimum 1.5s){Placeholder...}',
@@ -1551,10 +1567,40 @@ describe('R3 template transform', () => {
         );
       });
 
-      it('should report any parameter usage in error block', () => {
+      it('should report any unknown parameter usage in error block', () => {
         expect(() => parse('@defer {hello} @error (foo) {hi}')).toThrowError(
-          /@error block cannot have parameters/,
+          /Unrecognized @error block parameter "foo"/,
         );
+      });
+
+      it('should report an unknown context variable in error block', () => {
+        expect(() => parse('@defer {hello} @error (let e = $error) {hi}')).toThrowError(
+          /Unknown context variable "\$error". Only "\$reset" is allowed/,
+        );
+      });
+
+      it('should report a `let` parameter without a variable in error block', () => {
+        expect(() => parse('@defer {hello} @error (let r) {hi}')).toThrowError(
+          /Invalid @error block "let" parameter/,
+        );
+      });
+
+      it('should report a duplicate context variable alias in error block', () => {
+        expect(() => parse('@defer {hello} @error (let a = $reset, a = $reset) {hi}')).toThrowError(
+          /Duplicate "let" parameter variable "a"/,
+        );
+      });
+
+      it('should report invalid parameters of the error block on the parameter', () => {
+        const {nodes, errors} = parse('@defer {hello} @error (foo; let r = $reset) {hi}', {
+          ignoreError: true,
+        });
+
+        expect(errors.map((e) => e.span.toString())).toEqual(['foo']);
+        expect((nodes[0] as t.DeferredBlock).error?.contextVariables.map((v) => v.name)).toEqual([
+          '$reset',
+          'r',
+        ]);
       });
 
       it('should report if minimum placeholder time cannot be parsed', () => {

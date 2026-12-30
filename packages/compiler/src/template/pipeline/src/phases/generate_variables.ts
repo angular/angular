@@ -252,6 +252,7 @@ function getScopeForView(view: ViewCompilationUnit, parent: Scope | null): Scope
               name: null,
               identifier: variable.name,
               expression: errorProp,
+              used: false,
             });
           }
         }

@@ -125,6 +125,7 @@ export {
   ɵɵgetBoundary,
   ɵɵdefer,
   ɵɵdeferWhen,
+  ɵɵdeferCreateErrorContext,
   ɵɵdeferOnIdle,
   ɵɵdeferOnImmediate,
   ɵɵdeferOnTimer,

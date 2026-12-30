@@ -59,6 +59,7 @@ import {
   isIncrementalHydrationEnabled,
 } from '../hydration/utils';
 import {ɵɵdeferEnableTimerScheduling, renderPlaceholder} from './rendering';
+import type {ɵɵdeferCreateErrorContext} from './reset';
 
 import {
   getHydrateTriggers,
@@ -120,6 +121,7 @@ function logHmrWarning(injector: Injector) {
  * @param flags A set of flags to define a particular behavior (e.g. to indicate that
  *              hydrate triggers are present and regular triggers should be deactivated
  *              in certain scenarios).
+ * @param errorContextFn Function that creates the context of the `@error` block.
  *
  * @codeGenApi
  */
@@ -134,6 +136,7 @@ export function ɵɵdefer(
   placeholderConfigIndex?: number | null,
   enableTimerScheduling?: typeof ɵɵdeferEnableTimerScheduling | null,
   flags?: TDeferDetailsFlags | null,
+  errorContextFn?: typeof ɵɵdeferCreateErrorContext | null,
 ): void {
   const lView = getLView();
   const tView = getTView();
@@ -172,6 +175,7 @@ export function ɵɵdefer(
       hydrateTriggers: null,
       debug: null,
       flags: flags ?? TDeferDetailsFlags.Default,
+      errorContextFn: errorContextFn ?? null,
     };
     enableTimerScheduling?.(tView, tDetails, placeholderConfigIndex, loadingConfigIndex);
     setTDeferBlockDetails(tView, adjustedIndex, tDetails);

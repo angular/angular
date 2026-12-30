@@ -1610,3 +1610,71 @@ export declare class MyApp extends BaseCmp {
     static ɵcmp: i0.ɵɵComponentDeclaration<MyApp, "ng-component", never, {}, {}, never, never, true, never>;
 }
 
+/****************************************************************************************************
+ * PARTIAL FILE: deferred_with_error_reset_dep.js
+ ****************************************************************************************************/
+import { Component } from '@angular/core';
+import * as i0 from "@angular/core";
+export class ErrorResetCmp {
+    static ɵfac = i0.ɵɵngDeclareFactory({ minVersion: "12.0.0", version: "0.0.0-PLACEHOLDER", ngImport: i0, type: ErrorResetCmp, deps: [], target: i0.ɵɵFactoryTarget.Component });
+    static ɵcmp = i0.ɵɵngDeclareComponent({ minVersion: "14.0.0", version: "0.0.0-PLACEHOLDER", type: ErrorResetCmp, isStandalone: true, selector: "error-reset-cmp", ngImport: i0, template: 'Loaded!', isInline: true });
+}
+i0.ɵɵngDeclareClassMetadata({ minVersion: "12.0.0", version: "0.0.0-PLACEHOLDER", ngImport: i0, type: ErrorResetCmp, decorators: [{
+            type: Component,
+            args: [{
+                    selector: 'error-reset-cmp',
+                    template: 'Loaded!',
+                }]
+        }] });
+
+/****************************************************************************************************
+ * PARTIAL FILE: deferred_with_error_reset_dep.d.ts
+ ****************************************************************************************************/
+import * as i0 from "@angular/core";
+export declare class ErrorResetCmp {
+    static ɵfac: i0.ɵɵFactoryDeclaration<ErrorResetCmp, never>;
+    static ɵcmp: i0.ɵɵComponentDeclaration<ErrorResetCmp, "error-reset-cmp", never, {}, {}, never, never, true, never>;
+}
+
+/****************************************************************************************************
+ * PARTIAL FILE: deferred_with_error_reset.js
+ ****************************************************************************************************/
+import { Component } from '@angular/core';
+import * as i0 from "@angular/core";
+export class MyApp {
+    static ɵfac = i0.ɵɵngDeclareFactory({ minVersion: "12.0.0", version: "0.0.0-PLACEHOLDER", ngImport: i0, type: MyApp, deps: [], target: i0.ɵɵFactoryTarget.Component });
+    static ɵcmp = i0.ɵɵngDeclareComponent({ minVersion: "17.0.0", version: "0.0.0-PLACEHOLDER", type: MyApp, isStandalone: true, selector: "ng-component", ngImport: i0, template: `
+    @defer {
+      <error-reset-cmp />
+    } @error (let again = $reset) {
+      <button (click)="$reset()">Try again</button>
+      <button (click)="again()">Again</button>
+    }
+  `, isInline: true, deferBlockDependencies: [() => [/* @ts-ignore */
+                import("./deferred_with_error_reset_dep").then(m => m.ErrorResetCmp)]] });
+}
+i0.ɵɵngDeclareClassMetadataAsync({ minVersion: "18.0.0", version: "0.0.0-PLACEHOLDER", ngImport: i0, type: MyApp, resolveDeferredDeps: () => [/* @ts-ignore */
+        import("./deferred_with_error_reset_dep").then(m => m.ErrorResetCmp)], resolveMetadata: ErrorResetCmp => ({ decorators: [{
+                type: Component,
+                args: [{
+                        imports: [ErrorResetCmp],
+                        template: `
+    @defer {
+      <error-reset-cmp />
+    } @error (let again = $reset) {
+      <button (click)="$reset()">Try again</button>
+      <button (click)="again()">Again</button>
+    }
+  `,
+                    }]
+            }], ctorParameters: null, propDecorators: null }) });
+
+/****************************************************************************************************
+ * PARTIAL FILE: deferred_with_error_reset.d.ts
+ ****************************************************************************************************/
+import * as i0 from "@angular/core";
+export declare class MyApp {
+    static ɵfac: i0.ɵɵFactoryDeclaration<MyApp, never>;
+    static ɵcmp: i0.ɵɵComponentDeclaration<MyApp, "ng-component", never, {}, {}, never, never, true, never>;
+}
+

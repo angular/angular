@@ -762,6 +762,7 @@ function ingestBoundaryBlock(unit: ViewCompilationUnit, boundaryBlock: t.Boundar
         name: null,
         identifier: variable.name,
         expression: new o.ReadPropExpr(new ir.ContextExpr(errorView.xref), variable.value),
+        used: false,
       });
     }
     ingestNodes(errorView, errorBlock.children);
@@ -860,6 +861,7 @@ function ingestDeferView(
   i18nMeta: i18n.I18nMeta | undefined,
   children?: t.Node[],
   sourceSpan?: ParseSourceSpan,
+  contextVariables?: t.Variable[],
 ): ir.TemplateOp | null {
   if (i18nMeta !== undefined && !(i18nMeta instanceof i18n.BlockPlaceholder)) {
     throw Error('Unhandled i18n metadata type for defer block');
@@ -868,6 +870,15 @@ function ingestDeferView(
     return null;
   }
   const secondaryView = unit.job.allocateView(unit.xref);
+  for (const variable of contextVariables ?? []) {
+    secondaryView.aliases.add({
+      kind: ir.SemanticVariableKind.Alias,
+      name: null,
+      identifier: variable.name,
+      expression: new o.ReadPropExpr(new ir.ContextExpr(secondaryView.xref), variable.value),
+      used: false,
+    });
+  }
   ingestNodes(secondaryView, children);
   const templateOp = ir.createTemplateOp(
     secondaryView.xref,
@@ -923,6 +934,7 @@ function ingestDeferBlock(unit: ViewCompilationUnit, deferBlock: t.DeferredBlock
     deferBlock.error?.i18n,
     deferBlock.error?.children,
     deferBlock.error?.sourceSpan,
+    deferBlock.error?.contextVariables,
   );
 
   // Create the main defer op, and ops for all secondary views.
@@ -938,6 +950,7 @@ function ingestDeferBlock(unit: ViewCompilationUnit, deferBlock: t.DeferredBlock
   deferOp.placeholderView = placeholder?.xref ?? null;
   deferOp.placeholderSlot = placeholder?.handle ?? null;
   deferOp.loadingSlot = loading?.handle ?? null;
+  deferOp.errorView = error?.xref ?? null;
   deferOp.errorSlot = error?.handle ?? null;
   deferOp.placeholderMinimumTime = deferBlock.placeholder?.minimumTime ?? null;
   deferOp.loadingMinimumTime = deferBlock.loading?.minimumTime ?? null;
@@ -1166,6 +1179,7 @@ function ingestForBlock(unit: ViewCompilationUnit, forBlock: t.ForLoopBlock): vo
         name: null,
         identifier: variable.name,
         expression: getComputedForLoopVariableExpression(variable, indexName, countName),
+        used: false,
       });
     }
   }

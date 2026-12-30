@@ -383,8 +383,13 @@ function reifyCreateOperations(unit: CompilationUnit, ops: ir.OpList<ir.CreateOp
         }
         break;
       case ir.OpKind.Defer:
+        if (!(unit instanceof ViewCompilationUnit)) {
+          throw new Error(`AssertionError: must be compiling a component`);
+        }
         const timerScheduling =
           !!op.loadingMinimumTime || !!op.loadingAfterTime || !!op.placeholderMinimumTime;
+        // The aliases of the `@error` view read its context, i.e. `$reset`.
+        const errorAliases = op.errorView !== null ? unit.job.views.get(op.errorView)!.aliases : [];
         ir.OpList.replace(
           op,
           ng.defer(
@@ -399,6 +404,7 @@ function reifyCreateOperations(unit: CompilationUnit, ops: ir.OpList<ir.CreateOp
             timerScheduling,
             op.sourceSpan,
             op.flags,
+            Array.from(errorAliases).some((alias) => alias.used),
           ),
         );
         break;

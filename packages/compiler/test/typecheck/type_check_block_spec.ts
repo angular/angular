@@ -1885,7 +1885,7 @@ describe('type check blocks', () => {
       `;
 
       expect(tcb(TEMPLATE)).toContain(
-        '"" + ((this).main()); "" + ((this).placeholder()); "" + ((this).loading()); "" + ((this).error());',
+        '"" + ((this).main()); "" + ((this).placeholder()); "" + ((this).loading()); { var _t1 = ((() => {})); "" + ((this).error()); }',
       );
     });
 

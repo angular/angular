@@ -148,6 +148,12 @@ export interface TDeferBlockDetails {
   flags: TDeferDetailsFlags;
 
   /**
+   * Creates the context of the `@error` view, or `null` when the `@error` block doesn't
+   * use `$reset`.
+   */
+  errorContextFn: ((lView: LView, tNode: TNode) => unknown) | null;
+
+  /**
    * Tracks debugging information about the deferred block.
    */
   debug: {
@@ -219,14 +225,17 @@ export interface HydrateViewportTriggerDetails {
 export type HydrateTriggerDetails = HydrateTimerTriggerDetails | HydrateViewportTriggerDetails;
 
 /**
- * Describes the initial state of this defer block instance.
+ * Describes the internal states of this defer block instance.
  *
- * Note: this state is internal only and *must* be represented
+ * Note: these states are internal only and *must* be represented
  * with a number lower than any value in the `DeferBlockState` enum.
  */
 export enum DeferBlockInternalState {
   /** Initial state. Nothing is rendered yet. */
   Initial = -1,
+
+  /** `$reset` loads the dependencies again. The `@error` block is still rendered. */
+  Reset = -2,
 }
 
 export const NEXT_DEFER_BLOCK_STATE = 0;
@@ -298,7 +307,7 @@ export interface LDeferBlockDetails extends Array<unknown> {
   /**
    * A set of callbacks to be invoked once the main content is rendered.
    */
-  [ON_COMPLETE_FNS]: VoidFunction[] | null;
+  [ON_COMPLETE_FNS]: ((state: DeferBlockState) => void)[] | null;
 
   /**
    * List of cleanup functions for hydrate triggers.
