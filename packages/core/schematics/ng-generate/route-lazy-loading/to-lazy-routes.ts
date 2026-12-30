@@ -23,13 +23,30 @@ import {
 
 interface RouteData {
   routeFilePath: string;
-  routeFileImports: ts.ImportDeclaration[];
   array: ts.ArrayLiteralExpression;
 }
 
 export interface RouteMigrationData {
   path: string;
   file: string;
+}
+
+/** Import of a component that is used in a route. */
+interface ComponentImport {
+  /** Node that declares the local name of the component. */
+  node: ts.ImportSpecifier | ts.ImportClause;
+  /** Import declaration that contains the node. */
+  declaration: ts.ImportDeclaration;
+  /** Path that the component is imported from. */
+  path: string;
+  /** Name under which the component is exported. `default` for default exports. */
+  exportName: string;
+}
+
+/** Component reference that was replaced with a lazy import. */
+interface MigratedComponent {
+  property: ts.ObjectLiteralElementLike;
+  import: ComponentImport;
 }
 
 /**
@@ -73,14 +90,12 @@ export function migrateFileToLazyRoutes(
 /** Finds route object that can be migrated */
 function findRoutesArrayToMigrate(sourceFile: ts.SourceFile, typeChecker: ts.TypeChecker) {
   const routesArrays: RouteData[] = [];
-  const routeFileImports = sourceFile.statements.filter(ts.isImportDeclaration);
 
   const addRouteArray = (array: ts.ArrayLiteralExpression) => {
     if (!routesArrays.some((x) => x.array === array)) {
       routesArrays.push({
         routeFilePath: sourceFile.fileName,
         array,
-        routeFileImports,
       });
     }
   };
@@ -170,7 +185,7 @@ function migrateRoutesArray(
 ): {migratedRoutes: RouteMigrationData[]; skippedRoutes: RouteMigrationData[]} {
   const migratedRoutes: RouteMigrationData[] = [];
   const skippedRoutes: RouteMigrationData[] = [];
-  const importsToRemove = new Set<ts.ImportDeclaration>();
+  const migratedComponents: MigratedComponent[] = [];
 
   for (const route of routesArray) {
     route.array.elements.forEach((element) => {
@@ -178,20 +193,16 @@ function migrateRoutesArray(
         const {
           migratedRoutes: migrated,
           skippedRoutes: toBeSkipped,
-          importsToRemove: toBeRemoved,
+          migratedComponents: components,
         } = migrateRoute(element, route, typeChecker, reflector, tracker);
         migratedRoutes.push(...migrated);
         skippedRoutes.push(...toBeSkipped);
-        for (const importDecl of toBeRemoved) {
-          importsToRemove.add(importDecl);
-        }
+        migratedComponents.push(...components);
       }
     });
   }
 
-  for (const importToRemove of importsToRemove) {
-    tracker.removeNode(importToRemove);
-  }
+  removeUnusedImports(migratedComponents, tracker);
 
   return {migratedRoutes, skippedRoutes};
 }
@@ -209,11 +220,11 @@ function migrateRoute(
 ): {
   migratedRoutes: RouteMigrationData[];
   skippedRoutes: RouteMigrationData[];
-  importsToRemove: ts.ImportDeclaration[];
+  migratedComponents: MigratedComponent[];
 } {
   const skippedRoutes: RouteMigrationData[] = [];
   const migratedRoutes: RouteMigrationData[] = [];
-  const importsToRemove: ts.ImportDeclaration[] = [];
+  const migratedComponents: MigratedComponent[] = [];
 
   const component = findLiteralProperty(element, 'component');
 
@@ -229,16 +240,16 @@ function migrateRoute(
         const {
           migratedRoutes: migrated,
           skippedRoutes: toBeSkipped,
-          importsToRemove: toBeRemoved,
+          migratedComponents: components,
         } = migrateRoute(childRoute, route, typeChecker, reflector, tracker);
         migratedRoutes.push(...migrated);
         skippedRoutes.push(...toBeSkipped);
-        importsToRemove.push(...toBeRemoved);
+        migratedComponents.push(...components);
       }
     }
   }
 
-  const routeMigrationResults = {migratedRoutes, skippedRoutes, importsToRemove};
+  const routeMigrationResults = {migratedRoutes, skippedRoutes, migratedComponents};
 
   if (!component) {
     return routeMigrationResults;
@@ -256,69 +267,110 @@ function migrateRoute(
     return routeMigrationResults;
   }
 
-  const componentClassName =
-    componentDeclaration.name && ts.isIdentifier(componentDeclaration.name)
-      ? componentDeclaration.name.text
-      : null;
-  if (!componentClassName) {
-    return routeMigrationResults;
-  }
-
   // if component is in the same file as the routes array, skip it
   if (componentDeclaration.getSourceFile().fileName === route.routeFilePath) {
     return routeMigrationResults;
   }
 
-  // Resolve the import that provides this component by exact specifier match
-  // Handles default imports, named imports, and aliases (e.g., `import { Foo as Bar }`).
-  const componentImport = route.routeFileImports.find((importDecl) => {
-    const clause = importDecl.importClause;
-    if (!clause) return false;
-    // Default import: import FooComponent from '...'
-    if (clause.name && ts.isIdentifier(clause.name) && clause.name.text === componentClassName) {
-      return true;
-    }
-    // Named imports: import { FooComponent } from '...'
-    const named = clause.namedBindings;
-    if (named && ts.isNamedImports(named)) {
-      return named.elements.some((el: ts.ImportSpecifier) => {
-        // Support alias: import { Foo as Bar }
-        const importedName = el.propertyName ? el.propertyName.text : el.name.text;
-        return importedName === componentClassName;
-      });
-    }
-    return false;
-  })!;
+  const componentImport = findComponentImport(component, typeChecker);
 
-  // remove single and double quotes from the import path
-  let componentImportPath = ts.isStringLiteral(componentImport?.moduleSpecifier)
-    ? componentImport.moduleSpecifier.text
-    : null;
-
-  // if the import path is not a string literal, skip it
-  if (!componentImportPath) {
+  // if the component isn't imported directly (e.g. `import * as pages`), skip it
+  if (!componentImport) {
     skippedRoutes.push({path: routePath, file: route.routeFilePath});
     return routeMigrationResults;
   }
 
-  const isDefaultExport =
-    componentDeclaration.modifiers?.some((x) => x.kind === ts.SyntaxKind.DefaultKeyword) ?? false;
-
-  const loadComponent = createLoadComponentPropertyAssignment(
-    componentImportPath,
-    componentClassName,
-    isDefaultExport,
+  tracker.replaceNode(
+    component,
+    createLoadComponentPropertyAssignment(componentImport.path, componentImport.exportName),
   );
-
-  tracker.replaceNode(component, loadComponent);
-  // Add the import statement for the standalone component
-  if (!importsToRemove.includes(componentImport)) {
-    importsToRemove.push(componentImport);
-  }
+  migratedComponents.push({property: component, import: componentImport});
   migratedRoutes.push({path: routePath, file: route.routeFilePath});
 
   // the component was migrated, so we return the results
   return routeMigrationResults;
+}
+
+/** Finds the default or named import that provides the component of a route. */
+function findComponentImport(
+  component: ts.ObjectLiteralElementLike,
+  typeChecker: ts.TypeChecker,
+): ComponentImport | null {
+  if (!ts.isPropertyAssignment(component) || !ts.isIdentifier(component.initializer)) {
+    return null;
+  }
+
+  const node = typeChecker.getSymbolAtLocation(component.initializer)?.declarations?.[0];
+
+  if (!node || (!ts.isImportSpecifier(node) && !ts.isImportClause(node))) {
+    return null;
+  }
+
+  const declaration = ts.findAncestor(node, ts.isImportDeclaration);
+
+  if (!declaration || !ts.isStringLiteral(declaration.moduleSpecifier)) {
+    return null;
+  }
+
+  return {
+    node,
+    declaration,
+    path: declaration.moduleSpecifier.text,
+    exportName: ts.isImportClause(node) ? 'default' : (node.propertyName ?? node.name).text,
+  };
+}
+
+/**
+ * Removes the imports of the migrated components. Other symbols of the same import declarations and
+ * components that are still used elsewhere in the file are preserved.
+ */
+function removeUnusedImports(components: MigratedComponent[], tracker: ChangeTracker): void {
+  const migratedProperties = new Set<ts.Node>(components.map(({property}) => property));
+  const unusedImports = new Map<ts.ImportDeclaration, Set<ts.Node>>();
+
+  for (const {
+    import: {node, declaration},
+  } of components) {
+    if (!isUsedOutsideOf(node.name!.text, declaration.getSourceFile(), migratedProperties)) {
+      const nodes = unusedImports.get(declaration) ?? new Set();
+      unusedImports.set(declaration, nodes.add(node));
+    }
+  }
+
+  for (const [declaration, unused] of unusedImports) {
+    const clause = declaration.importClause!;
+    const name = unused.has(clause) ? undefined : clause.name;
+    let namedBindings = clause.namedBindings;
+
+    if (namedBindings && ts.isNamedImports(namedBindings)) {
+      const elements = namedBindings.elements.filter((element) => !unused.has(element));
+      namedBindings =
+        elements.length > 0 ? ts.factory.updateNamedImports(namedBindings, elements) : undefined;
+    }
+
+    if (name || namedBindings) {
+      tracker.replaceNode(
+        clause,
+        ts.factory.updateImportClause(clause, clause.phaseModifier, name, namedBindings),
+      );
+    } else {
+      tracker.removeNode(declaration);
+    }
+  }
+}
+
+/** Checks whether an identifier is used in a file, ignoring its imports and the excluded nodes. */
+function isUsedOutsideOf(
+  name: string,
+  sourceFile: ts.SourceFile,
+  excludedNodes: Set<ts.Node>,
+): boolean {
+  return !!sourceFile.forEachChild(function walk(node): boolean | undefined {
+    if (ts.isImportDeclaration(node) || excludedNodes.has(node)) {
+      return undefined;
+    }
+    return (ts.isIdentifier(node) && node.text === name) || node.forEachChild(walk);
+  });
 }
 
 /**
@@ -327,13 +379,9 @@ function migrateRoute(
  * Example:
  * loadComponent: () => import('./path').then(m => m.componentName)
  * or
- * loadComponent: () => import('./path') // when isDefaultExport is true
+ * loadComponent: () => import('./path') // for default exports
  */
-function createLoadComponentPropertyAssignment(
-  componentImportPath: string,
-  componentDeclarationName: string,
-  isDefaultExport: boolean,
-) {
+function createLoadComponentPropertyAssignment(componentImportPath: string, exportName: string) {
   return ts.factory.createPropertyAssignment(
     'loadComponent',
     ts.factory.createArrowFunction(
@@ -342,7 +390,7 @@ function createLoadComponentPropertyAssignment(
       [],
       undefined,
       ts.factory.createToken(ts.SyntaxKind.EqualsGreaterThanToken),
-      isDefaultExport
+      exportName === 'default'
         ? createImportCallExpression(componentImportPath) // will generate import('./path) and will skip the then() call
         : ts.factory.createCallExpression(
             // will generate import('./path).then(m => m.componentName)
@@ -351,7 +399,7 @@ function createLoadComponentPropertyAssignment(
               'then',
             ),
             undefined,
-            [createImportThenCallExpression(componentDeclarationName)],
+            [createImportThenCallExpression(exportName)],
           ),
     ),
   );
@@ -377,7 +425,6 @@ const manageRoutesExportedByDefault = (
         routesArrays.push({
           routeFilePath: sourceFile.fileName,
           array: declaration.initializer,
-          routeFileImports: sourceFile.statements.filter(ts.isImportDeclaration),
         });
       }
     }

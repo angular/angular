@@ -903,6 +903,228 @@ describe('route lazy loading migration', () => {
     );
   });
 
+  it('should keep other symbols that are imported together with a migrated component', async () => {
+    writeFile(
+      'app.routes.ts',
+      `
+      import {Routes} from '@angular/router';
+      import {HomeComponent, homeGuard} from './home';
+      import SettingsComponent, {settingsGuard} from './settings';
+
+      export const routes: Routes = [
+        {path: 'home', component: HomeComponent, canActivate: [homeGuard]},
+        {path: 'settings', component: SettingsComponent, canActivate: [settingsGuard]},
+      ];
+    `,
+    );
+
+    writeFile(
+      'home.ts',
+      `
+      import {Component} from '@angular/core';
+      export const homeGuard = () => true;
+      @Component({template: 'hello'})
+      export class HomeComponent {}
+    `,
+    );
+
+    writeFile(
+      'settings.ts',
+      `
+      import {Component} from '@angular/core';
+      export const settingsGuard = () => true;
+      @Component({template: 'hello'})
+      export default class SettingsComponent {}
+    `,
+    );
+
+    await runMigration('route-lazy-loading');
+
+    expect(stripWhitespace(tree.readContent('app.routes.ts'))).toBe(
+      stripWhitespace(`
+        import {Routes} from '@angular/router';
+        import {homeGuard} from './home';
+        import {settingsGuard} from './settings';
+
+        export const routes: Routes = [
+          {path: 'home', loadComponent: () => import('./home').then(m => m.HomeComponent), canActivate: [homeGuard]},
+          {path: 'settings', loadComponent: () => import('./settings'), canActivate: [settingsGuard]},
+        ];
+      `),
+    );
+  });
+
+  it('should remove an import once all of its components are migrated', async () => {
+    writeFile(
+      'app.routes.ts',
+      `
+      import {Routes} from '@angular/router';
+      import {FirstComponent, SecondComponent as Second} from './pages';
+
+      export const routes: Routes = [
+        {path: 'first', component: FirstComponent, children: [{path: 'second', component: Second}]},
+        {path: 'other', component: FirstComponent},
+      ];
+    `,
+    );
+
+    writeFile(
+      'pages.ts',
+      `
+      import {Component} from '@angular/core';
+      @Component({template: 'first'})
+      export class FirstComponent {}
+      @Component({template: 'second'})
+      export class SecondComponent {}
+    `,
+    );
+
+    await runMigration('route-lazy-loading');
+
+    expect(stripWhitespace(tree.readContent('app.routes.ts'))).toBe(
+      stripWhitespace(`
+        import {Routes} from '@angular/router';
+
+        export const routes: Routes = [
+          {path: 'first', loadComponent: () => import('./pages').then(m => m.FirstComponent), children: [
+            {path: 'second', loadComponent: () => import('./pages').then(m => m.SecondComponent)}
+          ]},
+          {path: 'other', loadComponent: () => import('./pages').then(m => m.FirstComponent)},
+        ];
+      `),
+    );
+  });
+
+  it('should keep the import of a migrated component that is used elsewhere in the file', async () => {
+    writeFile(
+      'app.routes.ts',
+      `
+      import {Routes} from '@angular/router';
+      import {EditComponent} from './edit';
+
+      export const routes: Routes = [
+        {
+          path: 'edit',
+          component: EditComponent,
+          canDeactivate: [(component: EditComponent) => component.canLeave()],
+        },
+      ];
+    `,
+    );
+
+    writeFile(
+      'edit.ts',
+      `
+      import {Component} from '@angular/core';
+      @Component({template: 'hello'})
+      export class EditComponent {
+        canLeave() {
+          return true;
+        }
+      }
+    `,
+    );
+
+    await runMigration('route-lazy-loading');
+
+    const result = stripWhitespace(tree.readContent('app.routes.ts'));
+    expect(result).toContain(stripWhitespace(`import {EditComponent} from './edit';`));
+    expect(result).toContain(
+      stripWhitespace(`loadComponent: () => import('./edit').then(m => m.EditComponent)`),
+    );
+  });
+
+  it('should migrate components that are imported under a different name than their class', async () => {
+    writeFile(
+      'app.routes.ts',
+      `
+      import {Routes} from '@angular/router';
+      import Home from './home';
+      import {PublicComponent} from './public';
+
+      export const routes: Routes = [
+        {path: 'home', component: Home},
+        {path: 'public', component: PublicComponent},
+      ];
+    `,
+    );
+
+    writeFile(
+      'home.ts',
+      `
+      import {Component} from '@angular/core';
+      @Component({template: 'hello'})
+      export default class HomeComponent {}
+    `,
+    );
+
+    writeFile(
+      'public.ts',
+      `
+      import {Component} from '@angular/core';
+      @Component({template: 'hello'})
+      class InternalComponent {}
+      export {InternalComponent as PublicComponent};
+    `,
+    );
+
+    await runMigration('route-lazy-loading');
+
+    expect(stripWhitespace(tree.readContent('app.routes.ts'))).toBe(
+      stripWhitespace(`
+        import {Routes} from '@angular/router';
+
+        export const routes: Routes = [
+          {path: 'home', loadComponent: () => import('./home')},
+          {path: 'public', loadComponent: () => import('./public').then(m => m.PublicComponent)},
+        ];
+      `),
+    );
+  });
+
+  it('should skip components that are accessed through a namespace import', async () => {
+    writeFile(
+      'app.routes.ts',
+      `
+      import {Routes} from '@angular/router';
+      import * as pages from './pages';
+      import {HomeComponent} from './home';
+
+      export const routes: Routes = [
+        {path: 'list', component: pages.ListComponent},
+        {path: 'home', component: HomeComponent},
+      ];
+    `,
+    );
+
+    writeFile(
+      'pages.ts',
+      `
+      import {Component} from '@angular/core';
+      @Component({template: 'hello'})
+      export class ListComponent {}
+    `,
+    );
+
+    writeFile(
+      'home.ts',
+      `
+      import {Component} from '@angular/core';
+      @Component({template: 'hello'})
+      export class HomeComponent {}
+    `,
+    );
+
+    await runMigration('route-lazy-loading');
+
+    const result = stripWhitespace(tree.readContent('app.routes.ts'));
+    expect(result).toContain(stripWhitespace(`import * as pages from './pages';`));
+    expect(result).toContain(stripWhitespace(`{path: 'list', component: pages.ListComponent}`));
+    expect(result).toContain(
+      stripWhitespace(`loadComponent: () => import('./home').then(m => m.HomeComponent)`),
+    );
+  });
+
   // TODO: support multiple imports of components
   // ex import * as Components from './components';
   // export const MenuRoutes: Routes = [
