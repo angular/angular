@@ -23,6 +23,17 @@ export interface SharedStylesHost {
    */
   addStyles(styles: string[], urls?: string[]): void;
 
+  // TODO(v23): Enable disabling styles instead of removing them in 3p as well.
+  // g3-only-start
+  // /**
+  //  * Disables styles of destroyed components instead of removing them from the DOM.
+  //  * This avoids expensive style recalculations triggered by DOM removal.
+  //  * @param styles An array of style content strings.
+  //  * @param urls An array of URLs to be disabled as link tags.
+  //  */
+  // disableStyles(styles: string[], urls?: string[]): void;
+  // g3-only-end
+
   /**
    * Removes embedded styles from the DOM that were added as HTML `style` elements.
    * @param styles An array of style content strings.
