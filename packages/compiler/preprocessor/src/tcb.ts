@@ -228,10 +228,12 @@ export function buildTypeCheckingConfig(
       // Since we don't have any of that here we just default to true.
       allowSignalsInTwoWayBindings: true,
       allowDomEventAssertion: true,
+      allowCustomElementTypeChecking: true,
       checkUnclaimedEventNames: false, // 3p-only
       // g3-only checkUnclaimedEventNames: true,
       checkUnknownElements: false, // 3p-only
       // g3-only checkUnknownElements: true,
+      checkCustomElementsUnderSchema: options.strictCustomElementsUnderSchema ?? false,
       checkTypeOfNgTemplateBindings: false, // 3p-only
       // g3-only checkTypeOfNgTemplateBindings: true,
     };
@@ -270,8 +272,10 @@ export function buildTypeCheckingConfig(
       // Since we don't have any of that here we just default to true.
       allowSignalsInTwoWayBindings: true,
       allowDomEventAssertion: true,
+      allowCustomElementTypeChecking: true,
       checkUnclaimedEventNames: false,
       checkUnknownElements: false,
+      checkCustomElementsUnderSchema: options.strictCustomElementsUnderSchema ?? false,
       checkTypeOfNgTemplateBindings: false, // 3p-only
       // g3-only checkTypeOfNgTemplateBindings: true,
     };
@@ -718,7 +722,9 @@ export function generateTcbCode(
     requiresInline && namespaceAliasConflicts ? new Set(namespaceAliasConflicts) : undefined,
   );
   const oobRecorder = new OutOfBandDiagnosticRecorderImpl();
-  const domSchemaChecker = new RegistryDomSchemaChecker();
+  const domSchemaChecker = new RegistryDomSchemaChecker(
+    config.checkTemplateBodies && config.allowCustomElementTypeChecking,
+  );
   const semanticsDiagnostics: Diagnostic[] = [];
   const extendedDiagnostics: Diagnostic[] = [];
 

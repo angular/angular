@@ -66,6 +66,11 @@ export {
   type CompilationMode,
   type NgpCompilerOptions,
 } from './src/compiler_options.js';
+export {
+  translateCustomElementTcbDiagnostic,
+  type CustomElementTcbDiagnosticTranslation,
+  type TcbDiagnosticInput,
+} from './src/tcb_diagnostic.js';
 export {IncrementalEmitTracker} from './src/incremental.js';
 export {FileUpdateType} from './src/types.js';
 export type {

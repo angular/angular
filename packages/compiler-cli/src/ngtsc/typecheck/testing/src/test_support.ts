@@ -222,8 +222,10 @@ export const ALL_ENABLED_CONFIG: Readonly<TypeCheckingConfig> = {
   unusedStandaloneImports: 'warning',
   allowSignalsInTwoWayBindings: true,
   allowDomEventAssertion: true,
+  allowCustomElementTypeChecking: true,
   checkUnknownElements: true,
   checkTypeOfNgTemplateBindings: true,
+  checkCustomElementsUnderSchema: true,
 };
 
 // Remove 'ref' from TypeCheckableDirectiveMeta and add a 'selector' instead.
