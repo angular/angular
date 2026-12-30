@@ -276,3 +276,63 @@ export declare class MyApp {
     static ɵcmp: i0.ɵɵComponentDeclaration<MyApp, "ng-component", never, {}, {}, never, never, true, never>;
 }
 
+/****************************************************************************************************
+ * PARTIAL FILE: nested_parentheses.js
+ ****************************************************************************************************/
+import { Component } from '@angular/core';
+import * as i0 from "@angular/core";
+export class MyApp {
+    num = 5;
+    truthy = true;
+    falsy = false;
+    nullVal = null;
+    fallback = () => false;
+    static ɵfac = i0.ɵɵngDeclareFactory({ minVersion: "12.0.0", version: "0.0.0-PLACEHOLDER", ngImport: i0, type: MyApp, deps: [], target: i0.ɵɵFactoryTarget.Component });
+    static ɵcmp = i0.ɵɵngDeclareComponent({ minVersion: "14.0.0", version: "0.0.0-PLACEHOLDER", type: MyApp, isStandalone: true, selector: "my-app", ngImport: i0, template: `
+    <div>{{ ((-num)) ** 2 }}</div>
+    <div>{{ ((+num)) ** 2 }}</div>
+    <div>{{ ((truthy && nullVal)) ?? 'a' }}</div>
+    <div>{{ nullVal ?? ((falsy || 'b')) }}</div>
+    <div>{{ ((truthy ? nullVal : 'x')) ?? 'c' }}</div>
+    <div>{{ nullVal ?? ((falsy ? 'x' : 'y')) }}</div>
+    <div>{{ ((nullVal ?? 'ok')) && 'd' }}</div>
+    <div>{{ ((nullVal ?? falsy)) || 'e' }}</div>
+    <div>{{ (() => ((() => 'f')).call(null))() }}</div>
+    <div>{{ (() => ((() => falsy)) !== fallback)() }}</div>
+    <div>{{ (() => (nullVal ?? ((() => 'h')))())() }}</div>
+  `, isInline: true });
+}
+i0.ɵɵngDeclareClassMetadata({ minVersion: "12.0.0", version: "0.0.0-PLACEHOLDER", ngImport: i0, type: MyApp, decorators: [{
+            type: Component,
+            args: [{
+                    selector: 'my-app',
+                    template: `
+    <div>{{ ((-num)) ** 2 }}</div>
+    <div>{{ ((+num)) ** 2 }}</div>
+    <div>{{ ((truthy && nullVal)) ?? 'a' }}</div>
+    <div>{{ nullVal ?? ((falsy || 'b')) }}</div>
+    <div>{{ ((truthy ? nullVal : 'x')) ?? 'c' }}</div>
+    <div>{{ nullVal ?? ((falsy ? 'x' : 'y')) }}</div>
+    <div>{{ ((nullVal ?? 'ok')) && 'd' }}</div>
+    <div>{{ ((nullVal ?? falsy)) || 'e' }}</div>
+    <div>{{ (() => ((() => 'f')).call(null))() }}</div>
+    <div>{{ (() => ((() => falsy)) !== fallback)() }}</div>
+    <div>{{ (() => (nullVal ?? ((() => 'h')))())() }}</div>
+  `,
+                }]
+        }] });
+
+/****************************************************************************************************
+ * PARTIAL FILE: nested_parentheses.d.ts
+ ****************************************************************************************************/
+import * as i0 from "@angular/core";
+export declare class MyApp {
+    num: any;
+    truthy: any;
+    falsy: any;
+    nullVal: any;
+    fallback: any;
+    static ɵfac: i0.ɵɵFactoryDeclaration<MyApp, never>;
+    static ɵcmp: i0.ɵɵComponentDeclaration<MyApp, "my-app", never, {}, {}, never, never, true, never>;
+}
+
