@@ -130,12 +130,15 @@ pub(crate) fn compute_hmr_fingerprints<'a>(
                 skeleton.feed_bytes(&source_bytes[start..end]);
             }
             Some(props) => {
+                let has_non_literal_template = props.iter().any(|(prop, key)| {
+                    key.as_ref() == "template" && !is_direct_string_literal(&prop.value)
+                });
                 skeleton.feed_tag(TAG_COMPONENT_OBJ);
                 let mut fields_hasher = HmrHasher::new();
                 for (prop, key) in props {
                     let val_span = prop.value.span();
                     let val_bytes = &source_bytes[val_span.start as usize..val_span.end as usize];
-                    if is_hmr_property(&key, &prop.value) {
+                    if is_hmr_property(&key, &prop.value, has_non_literal_template) {
                         fields_hasher.feed_tag(TAG_HMR_PROP);
                         fields_hasher.feed_bytes(key.as_bytes());
                         fields_hasher.feed_bytes(val_bytes);
@@ -215,15 +218,17 @@ fn collect_maskable_properties<'a>(
 
 /// Whether `key: value` inside `@Component({ ... })` is eligible for HMR masking.
 ///
-/// Inline `template` is preserved verbatim in `ɵsetClassMetadata`'s `RawSource` (unlike
-/// `templateUrl`/`styles`/`styleUrl`/`styleUrls`, which `resourceOverride` replaces with
-/// literals). Restricting `template` masking to direct string/no-substitution template literals
-/// ensures switching between literal and identifier expressions (which changes `localDependencies`
-/// captured by `compileHmrInitializer`) changes the skeleton hash and triggers a full reload.
-fn is_hmr_property(key: &str, value: &Expression<'_>) -> bool {
+/// Inline `template` is preserved verbatim in `ɵsetClassMetadata`'s `RawSource` whenever
+/// `templateUrl` is absent (unlike `templateUrl`/`styles`/`styleUrl`/`styleUrls`, which
+/// `resourceOverride` replaces with literals). Restricting `template` masking to direct
+/// string/no-substitution template literals—and leaving `templateUrl` unmasked when a non-literal
+/// `template` is present—ensures edits that change the `localDependencies` captured by
+/// `compileHmrInitializer` change the skeleton hash and trigger a full reload.
+fn is_hmr_property(key: &str, value: &Expression<'_>, has_non_literal_template: bool) -> bool {
     match key {
         "template" => is_direct_string_literal(value),
-        "templateUrl" | "styles" | "styleUrl" | "styleUrls" => true,
+        "templateUrl" => !has_non_literal_template,
+        "styles" | "styleUrl" | "styleUrls" => true,
         _ => false,
     }
 }
@@ -515,6 +520,54 @@ export class AppCmp {}
         assert_ne!(s_lit, s_a);
         assert_ne!(s_a, s_b);
         assert_ne!(s_lit, s_interp);
+    }
+
+    #[test]
+    fn toggling_template_url_alongside_non_literal_template_changes_skeleton_hash() {
+        let with_url = r#"
+import { Component, Input } from '@angular/core';
+const TPL = '<p>inline</p>';
+
+@Component({
+  selector: 'app-root',
+  template: TPL,
+  templateUrl: './app.html',
+})
+export class AppCmp {
+  @Input() label = '';
+}
+"#;
+        let without_url = with_url.replace("  templateUrl: './app.html',\n", "");
+        let edited_styles = with_url.replace(
+            "  templateUrl: './app.html',\n",
+            "  templateUrl: './app.html',\n  styles: ['p { color: red; }'],\n",
+        );
+
+        let a_with = analyze_source(with_url, true);
+        let a_without = analyze_source(&without_url, true);
+        let a_styles = analyze_source(&edited_styles, true);
+
+        // Removing (or adding) `templateUrl` while a non-literal `template` is present shifts
+        // `TPL` into/out of `ɵsetClassMetadata` and `localDependencies`, so the skeleton must
+        // change to force a full reload.
+        assert_ne!(a_with.hmr_skeleton_hash, a_without.hmr_skeleton_hash);
+        // Styles still remain maskable alongside a non-literal `template` + `templateUrl`.
+        assert_eq!(a_with.hmr_skeleton_hash, a_styles.hmr_skeleton_hash);
+        assert_ne!(
+            component_fields_hash(&a_with, "AppCmp"),
+            component_fields_hash(&a_styles, "AppCmp")
+        );
+
+        // Toggling `templateUrl` alongside a literal `template` keeps the skeleton unchanged.
+        let lit_with_url = with_url.replace("template: TPL,", "template: '<p>inline</p>',");
+        let lit_without_url = lit_with_url.replace("  templateUrl: './app.html',\n", "");
+        let l_with = analyze_source(&lit_with_url, true);
+        let l_without = analyze_source(&lit_without_url, true);
+        assert_eq!(l_with.hmr_skeleton_hash, l_without.hmr_skeleton_hash);
+        assert_ne!(
+            component_fields_hash(&l_with, "AppCmp"),
+            component_fields_hash(&l_without, "AppCmp")
+        );
     }
 
     #[test]
