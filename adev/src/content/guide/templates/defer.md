@@ -226,6 +226,16 @@ If you want to customize the options of the `IntersectionObserver`, the `viewpor
 }
 ```
 
+Use the [`delay`](https://developer.mozilla.org/docs/Web/API/IntersectionObserver/delay) option to set the minimum time, in milliseconds, between checks of the observed content. This can avoid loading content that users quickly scroll past. Browsers that don't support `delay` ignore it.
+
+```angular-html
+@defer (on viewport({delay: 500})) {
+  <large-cmp />
+} @placeholder {
+  <div>Large component placeholder</div>
+}
+```
+
 #### `interaction`
 
 The `interaction` trigger loads the deferred content when the user interacts with the specified element through `click` or `keydown` events.

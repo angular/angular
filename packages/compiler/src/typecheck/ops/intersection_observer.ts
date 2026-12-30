@@ -29,7 +29,10 @@ export class TcbIntersectionObserverOp extends TcbOp {
 
   override execute(): null {
     const options = tcbExpression(this.options, this.tcb, this.scope);
-    this.scope.addStatement(new TcbExpr(`new IntersectionObserver(null!, ${options.print()})`));
+    // TODO: Remove `delay` from the type once it's a part of the TypeScript DOM types.
+    this.scope.addStatement(
+      new TcbExpr(`${options.print()} satisfies IntersectionObserverInit & {delay?: number}`),
+    );
     return null;
   }
 }

@@ -4034,7 +4034,7 @@ describe('@defer', () => {
 
       constructor(
         private callback: IntersectionObserverCallback,
-        readonly options: IntersectionObserverInit | null = null,
+        readonly options: (IntersectionObserverInit & {delay?: number}) | null = null,
       ) {
         activeObservers.push(this);
       }
@@ -4484,7 +4484,7 @@ describe('@defer', () => {
       @Component({
         template: `
           @defer (
-            on viewport({trigger, rootMargin: '123px', scrollMargin: '456px', threshold: 0.5})
+            on viewport({trigger, rootMargin: '123px', scrollMargin: '456px', threshold: 0.5, delay: 500})
           ) {
             Hello
           }
@@ -4504,6 +4504,7 @@ describe('@defer', () => {
         rootMargin: '123px',
         scrollMargin: '456px',
         threshold: 0.5,
+        delay: 500,
       });
     });
 
@@ -4512,7 +4513,7 @@ describe('@defer', () => {
         template: `
           @defer (
             on interaction(trigger);
-            prefetch on viewport({trigger, rootMargin: '123px', scrollMargin: '456px', threshold: 0.5})
+            prefetch on viewport({trigger, rootMargin: '123px', scrollMargin: '456px', threshold: 0.5, delay: 500})
           ) {
             Hello
           }
@@ -4532,6 +4533,7 @@ describe('@defer', () => {
         rootMargin: '123px',
         scrollMargin: '456px',
         threshold: 0.5,
+        delay: 500,
       });
     });
 
@@ -4591,6 +4593,35 @@ describe('@defer', () => {
       expect(activeObservers[1].observedElements.size).toBe(1);
       expect(activeObservers[1].observedElements.has(button)).toBe(true);
       expect(activeObservers[1].options).toEqual({scrollMargin: '2px'});
+    });
+
+    it('should create different intersection observers for different `delay` values', async () => {
+      @Component({
+        template: `
+          @defer (on viewport({trigger, delay: 100})) {
+            One
+          }
+          @defer (on viewport({trigger, delay: 200})) {
+            Two
+          }
+
+          <button #trigger></button>
+        `,
+      })
+      class MyCmp {}
+
+      const fixture = TestBed.createComponent(MyCmp);
+      await fixture.whenStable();
+
+      const button: HTMLButtonElement = fixture.nativeElement.querySelector('button');
+      expect(activeObservers.length).toBe(2);
+      expect(activeObservers[0].observedElements.size).toBe(1);
+      expect(activeObservers[0].observedElements.has(button)).toBe(true);
+      expect(activeObservers[0].options).toEqual({delay: 100});
+
+      expect(activeObservers[1].observedElements.size).toBe(1);
+      expect(activeObservers[1].observedElements.has(button)).toBe(true);
+      expect(activeObservers[1].options).toEqual({delay: 200});
     });
 
     it('should reuse an intersection observer only when both margins match', async () => {

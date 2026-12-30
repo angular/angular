@@ -1158,7 +1158,7 @@ describe('platform-server partial hydration integration', () => {
 
           constructor(
             private callback: IntersectionObserverCallback,
-            readonly options: IntersectionObserverInit | null = null,
+            readonly options: (IntersectionObserverInit & {delay?: number}) | null = null,
           ) {
             activeObservers.push(this);
           }
@@ -1315,7 +1315,7 @@ describe('platform-server partial hydration integration', () => {
             template: `
               <main>
                 @defer (
-                  hydrate on viewport({rootMargin: '123px', scrollMargin: '456px', threshold: 0.5})
+                  hydrate on viewport({rootMargin: '123px', scrollMargin: '456px', threshold: 0.5, delay: 500})
                 ) {
                   <article>defer block rendered!</article>
                 } @placeholder {
@@ -1334,7 +1334,7 @@ describe('platform-server partial hydration integration', () => {
           const ssrContents = getAppContents(html);
 
           expect(ssrContents).toContain(
-            '"__nghDeferData__":{"d0":{"r":1,"s":2,"t":[{"trigger":2,"intersectionObserverOptions":{"rootMargin":"123px","scrollMargin":"456px","threshold":0.5}}]}}',
+            '"__nghDeferData__":{"d0":{"r":1,"s":2,"t":[{"trigger":2,"intersectionObserverOptions":{"rootMargin":"123px","scrollMargin":"456px","threshold":0.5,"delay":500}}]}}',
           );
 
           // Internal cleanup before we do server->client transition in this test.
@@ -1354,6 +1354,7 @@ describe('platform-server partial hydration integration', () => {
             rootMargin: '123px',
             scrollMargin: '456px',
             threshold: 0.5,
+            delay: 500,
           });
         });
 
