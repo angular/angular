@@ -289,8 +289,8 @@ export class FakeNavigationPlatformLocation implements PlatformLocation {
     const platformNavigation = inject(PlatformNavigation);
     if (!(platformNavigation instanceof FakeNavigation)) {
       throw new Error(
-        'FakePlatformNavigation cannot be used without FakeNavigation. Use ' +
-          '`provideFakeNavigation` to have all these services provided together.',
+        'FakeNavigationPlatformLocation cannot be used without FakeNavigation. Use ' +
+          '`provideFakePlatformNavigation` to have all these services provided together.',
       );
     }
     this._platformNavigation = platformNavigation;
