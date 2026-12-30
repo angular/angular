@@ -264,8 +264,12 @@ export class AfterRenderEffectSequence extends AfterRenderSequence {
     // Run the cleanup functions for each node.
     for (const node of this.nodes) {
       if (node) {
+        // A sequence can be destroyed more than once, for example when it's destroyed while render
+        // hooks are executing. Detach the functions before running them, so that each one runs once.
+        const cleanup = node.cleanup;
+        node.cleanup = null;
         try {
-          for (const fn of node.cleanup ?? EMPTY_CLEANUP_SET) {
+          for (const fn of cleanup ?? EMPTY_CLEANUP_SET) {
             fn();
           }
         } finally {
