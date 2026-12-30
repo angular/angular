@@ -263,6 +263,98 @@ describe('afterRenderEffect', () => {
     ]);
   });
 
+  it('should run cleanup functions once when destroyed multiple times', () => {
+    const log: string[] = [];
+    const appRef = TestBed.inject(ApplicationRef);
+
+    const ref = afterRenderEffect(
+      {
+        earlyRead: (onCleanup) => {
+          onCleanup(() => log.push('cleanup earlyRead'));
+        },
+        read: (_, onCleanup) => {
+          onCleanup(() => log.push('cleanup read'));
+        },
+      },
+      {injector: appRef.injector},
+    );
+
+    appRef.tick();
+    ref.destroy();
+    ref.destroy();
+
+    expect(log).toEqual(['cleanup earlyRead', 'cleanup read']);
+  });
+
+  it('should run cleanup functions once when destroyed by another render hook', () => {
+    const log: string[] = [];
+    const appRef = TestBed.inject(ApplicationRef);
+
+    const ref = afterRenderEffect(
+      {
+        earlyRead: (onCleanup) => {
+          onCleanup(() => log.push('cleanup'));
+        },
+      },
+      {injector: appRef.injector},
+    );
+
+    appRef.tick();
+    expect(log).toEqual([]);
+
+    afterNextRender({read: () => ref.destroy()}, {injector: appRef.injector});
+    appRef.tick();
+
+    expect(log).toEqual(['cleanup']);
+  });
+
+  it('should run cleanup functions once when its component is destroyed by a render hook', () => {
+    const log: string[] = [];
+
+    @Component({template: ''})
+    class Cmp {
+      constructor() {
+        afterRenderEffect({
+          earlyRead: (onCleanup) => {
+            onCleanup(() => log.push('cleanup'));
+          },
+        });
+      }
+    }
+
+    const appRef = TestBed.inject(ApplicationRef);
+    const cmpRef = createComponent(Cmp, {
+      environmentInjector: TestBed.inject(EnvironmentInjector),
+    });
+    appRef.attachView(cmpRef.hostView);
+    appRef.tick();
+    expect(log).toEqual([]);
+
+    afterNextRender({read: () => cmpRef.destroy()}, {injector: appRef.injector});
+    appRef.tick();
+
+    expect(log).toEqual(['cleanup']);
+  });
+
+  it('should run cleanup functions once when an effect destroys itself', () => {
+    const log: string[] = [];
+    const appRef = TestBed.inject(ApplicationRef);
+
+    const ref = afterRenderEffect(
+      {
+        earlyRead: (onCleanup) => {
+          onCleanup(() => log.push('cleanup'));
+          ref.destroy();
+        },
+      },
+      {injector: appRef.injector},
+    );
+
+    appRef.tick();
+
+    expect(log).toEqual(['cleanup']);
+  });
+
   it('should schedule CD when dirty', async () => {
     TestBed.configureTestingModule({
       providers: [provideZonelessChangeDetection(), {provide: PLATFORM_ID, useValue: 'browser'}],
