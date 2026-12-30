@@ -501,7 +501,7 @@ export class HttpRequest<T> implements HttpRequestOptions {
       return TEXT_CONTENT_TYPE;
     }
     // `HttpUrlEncodedParams` has its own content-type.
-    if (this.body instanceof HttpParams) {
+    if (this.body instanceof HttpParams || isUrlSearchParams(this.body)) {
       return 'application/x-www-form-urlencoded;charset=UTF-8';
     }
     // Arrays, objects, boolean and numbers will be encoded as JSON.

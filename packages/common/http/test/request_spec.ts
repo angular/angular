@@ -241,6 +241,10 @@ describe('HttpRequest', () => {
       const req = baseReq.clone({body: true});
       expect(req.detectContentTypeHeader()).toBe('application/json');
     });
+    it('handles URLSearchParams as urlencoded', () => {
+      const req = baseReq.clone({body: new URLSearchParams('q=shoes&page=2')});
+      expect(req.detectContentTypeHeader()).toBe('application/x-www-form-urlencoded;charset=UTF-8');
+    });
   });
   describe('body serialization', () => {
     const baseReq = new HttpRequest('POST', '/test', null);
