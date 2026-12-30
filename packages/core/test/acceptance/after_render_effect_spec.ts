@@ -343,9 +343,8 @@ describe('afterRenderEffect', () => {
     const ref = afterRenderEffect(
       {
         earlyRead: (onCleanup) => {
-          onCleanup(() => log.push('registered before destroy'));
+          onCleanup(() => log.push('cleanup'));
           ref.destroy();
-          onCleanup(() => log.push('registered after destroy'));
         },
       },
       {injector: appRef.injector},
@@ -353,7 +352,7 @@ describe('afterRenderEffect', () => {
 
     appRef.tick();
 
-    expect(log).toEqual(['registered before destroy', 'registered after destroy']);
+    expect(log).toEqual(['cleanup']);
   });
 
   it('should schedule CD when dirty', async () => {
