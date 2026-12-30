@@ -14,7 +14,7 @@ export const InlineTemplate: GrammarDefinition = {
   patterns: [{include: '#inlineTemplate'}],
   repository: {
     inlineTemplate: {
-      begin: /(template)\s*(:)/,
+      begin: /(template)\s*(:)\s*/,
       beginCaptures: {
         1: {name: 'meta.object-literal.key.ts'},
         2: {name: 'meta.object-literal.key.ts punctuation.separator.key-value.ts'},
