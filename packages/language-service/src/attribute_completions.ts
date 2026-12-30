@@ -171,6 +171,10 @@ export type AttributeCompletion =
  * The priority of these options determines which completions are added to the `Map`. If a directive
  * input shares the same name as a DOM attribute, the `Map` will reflect the directive input
  * completion, not the DOM completion for that name.
+ *
+ * DOM events are keyed as `(name)`, so that they don't hide a DOM attribute or a directive input
+ * with the same name. A directive output still takes precedence over a DOM event with the same name.
+ * Use `getAttributeCompletion` to look up the completion of a binding.
  */
 export function buildAttributeCompletionTable(
   component: ts.ClassDeclaration,
@@ -374,13 +378,32 @@ export function buildAttributeCompletionTable(
       }
     }
     for (const event of checker.getPotentialDomEvents(element.name)) {
-      table.set(event, {
-        kind: AttributeCompletionKind.DomEvent,
-        eventName: event,
-      });
+      if (table.get(event)?.kind !== AttributeCompletionKind.DirectiveOutput) {
+        table.set(domEventKey(event), {
+          kind: AttributeCompletionKind.DomEvent,
+          eventName: event,
+        });
+      }
     }
   }
   return table;
+}
+
+/**
+ * Looks up the completion for a binding name without its binding sugar in a table built by
+ * `buildAttributeCompletionTable`. For an event binding, a DOM event is looked up first, since DOM
+ * events don't share their keys with other completions.
+ */
+export function getAttributeCompletion(
+  table: Map<string, AttributeCompletion>,
+  name: string,
+  isEvent: boolean,
+): AttributeCompletion | undefined {
+  return (isEvent ? table.get(domEventKey(name)) : undefined) ?? table.get(name);
+}
+
+function domEventKey(eventName: string): string {
+  return `(${eventName})`;
 }
 
 function buildSnippet(insertSnippet: true | undefined, text: string): string | undefined {
