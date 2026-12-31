@@ -1055,7 +1055,7 @@ export const TestBed: TestBedStatic = TestBedImpl;
  * it('...', inject([AClass], (object) => {
  *   object.doSomething();
  *   expect(...);
- * })
+ * }));
  * ```
  *
  * @publicApi

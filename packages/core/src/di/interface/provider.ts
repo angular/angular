@@ -109,7 +109,7 @@ export interface StaticClassProvider extends StaticClassSansProvider {
  * @usageNotes
  *
  * ```ts
- * @Injectable(SomeModule, {deps: []})
+ * @Injectable({providedIn: 'root', deps: []})
  * class MyService {}
  * ```
  *

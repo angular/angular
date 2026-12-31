@@ -176,12 +176,14 @@ export interface ComponentMirror<C> {
  *   @Output('outputName') outputPropName = new EventEmitter<void>();
  * }
  *
- * const mirror = reflectComponentType(FooComponent);
+ * const mirror = reflectComponentType(FooComponent)!;
  * expect(mirror.type).toBe(FooComponent);
  * expect(mirror.selector).toBe('foo-component');
  * expect(mirror.isStandalone).toBe(true);
- * expect(mirror.inputs).toEqual([{propName: 'inputName', templateName: 'inputPropName'}]);
- * expect(mirror.outputs).toEqual([{propName: 'outputName', templateName: 'outputPropName'}]);
+ * expect(mirror.inputs).toEqual([
+ *   {propName: 'inputPropName', templateName: 'inputName', isSignal: false},
+ * ]);
+ * expect(mirror.outputs).toEqual([{propName: 'outputPropName', templateName: 'outputName'}]);
  * expect(mirror.ngContentSelectors).toEqual([
  *   '*',                 // first `<ng-content>` in a template, the selector defaults to `*`
  *   'content-selector-a' // second `<ng-content>` in a template

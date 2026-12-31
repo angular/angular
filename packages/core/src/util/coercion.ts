@@ -12,7 +12,7 @@
  *
  *  @usageNotes
  *  ```ts
- *  status = input({ transform: booleanAttribute });
+ *  status = input(false, { transform: booleanAttribute });
  *  ```
  * @param value Value to be transformed.
  *
@@ -32,7 +32,7 @@ export function booleanAttribute(value: unknown): boolean {
  *
  *  @usageNotes
  *  ```ts
- *  status = input({ transform: numberAttribute });
+ *  status = input(0, { transform: numberAttribute });
  *  ```
  *
  * @publicApi

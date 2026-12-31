@@ -131,10 +131,10 @@ export type PrefetchTrigger = () => Promise<void>;
  * @usageNotes
  *
  * ```ts
- * injectAsync(import(...), {prefetch: onIdle})
+ * injectAsync(() => import(...), {prefetch: onIdle})
  *
  * // or with custom idle options:
- * injectAsync(import(...), {prefetch: () => onIdle({timeout: 100})})
+ * injectAsync(() => import(...), {prefetch: () => onIdle({timeout: 100})})
  * ```
  *
  * @see [Prefetching the dependency](guide/di/lazy-loading-services#prefetching-the-dependency)
