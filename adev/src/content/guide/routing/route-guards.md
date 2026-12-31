@@ -28,7 +28,7 @@ All route guards share the same possible return types. This gives you flexibilit
 
 NOTE: A route guard must emit a value. An `Observable` that completes without emitting, such as `EMPTY` or any `Observable<never>`, leaves the router without a result, so the navigation fails with an RxJS `EmptyError`. This often comes from a request that an interceptor cancels. If your source can complete empty, give it a value with `defaultIfEmpty(false)`.
 
-NOTE: `CanMatch` is different. When it returns `false`, Angular tries other matching routes instead of blocking navigation.
+NOTE: `CanMatch` is different. When it returns `false` or an `Observable` that completes without emitting, Angular tries other matching routes instead of blocking navigation.
 
 ## Types of route guards
 

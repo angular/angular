@@ -391,12 +391,12 @@ The `PreloadAllModules` strategy works well for small to medium applications whe
 Custom preloading strategies implement the `PreloadingStrategy` interface, which requires a single `preload` method. This method receives the route configuration and a function that triggers the actual module load. The strategy returns an Observable that emits when preloading completes or an empty Observable to skip preloading:
 
 ```ts
-import {Injectable} from '@angular/core';
+import {Service} from '@angular/core';
 import {PreloadingStrategy, Route} from '@angular/router';
 import {Observable, of, timer} from 'rxjs';
 import {mergeMap} from 'rxjs/operators';
 
-@Injectable()
+@Service()
 export class SelectivePreloadingStrategy implements PreloadingStrategy {
   preload(route: Route, load: () => Observable<any>): Observable<any> {
     // Only preload routes marked with data: { preload: true }
@@ -497,11 +497,11 @@ By default, Angular's router iterates through routes in the order they're define
 
 When applications require more sophisticated matching logic based on runtime conditions, complex URL patterns, or other custom rules, custom matchers provide this flexibility without compromising the simplicity of standard routes.
 
-The router evaluates custom matchers during the route matching phase, before path matching occurs. When a matcher returns a successful match, it can also extract parameters from the URL, making them available to the activated component just like standard route parameters.
+The router evaluates a custom matcher during the route matching phase, in place of path matching for that route. When a matcher returns a successful match, it can also extract parameters from the URL, making them available to the activated component just like standard route parameters.
 
 ### Creating a custom matcher
 
-A custom matcher is a function that receives URL segments and returns either a match result with consumed segments and parameters, or null to indicate no match. The matcher function runs before Angular evaluates the route's path property:
+A custom matcher is a function that receives URL segments and returns either a match result with consumed segments and parameters, or null to indicate no match. A route that defines a matcher cannot also define a `path`:
 
 ```ts
 import {Route, UrlSegment, UrlSegmentGroup, UrlMatchResult} from '@angular/router';
