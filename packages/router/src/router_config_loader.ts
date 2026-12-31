@@ -49,7 +49,7 @@ export const ROUTES: InjectionToken<Route[][]> = new InjectionToken<Route[][]>(
 @Service()
 export class RouterConfigLoader {
   private componentLoaders = new WeakMap<Route, Promise<Type<unknown>>>();
-  private childrenLoaders = new WeakMap<Route, Promise<LoadedRouterConfig>>();
+  private childrenLoaders = new WeakMap<Route, Promise<NgModuleFactory<any> | Routes>>();
   private configLoaders = new WeakMap<Route, Promise<void>>();
   onLoadStartListener?: (r: Route) => void;
   onLoadEndListener?: (r: Route) => void;
@@ -140,32 +140,47 @@ export class RouterConfigLoader {
 
   // TODO(v23): Remove `parentInjector` parameter once `loadChildren` uses
   // `this.environmentInjector` in 3p and only resolve the parent injector for `NgModuleFactory`.
-  loadChildren(
+  async loadChildren(
     parentInjector: Injector,
     route: Route,
     resolveParentInjector?: () => Promise<Injector>,
   ): Promise<LoadedRouterConfig> {
     if (route._loadedRoutes) {
-      return Promise.resolve({
+      return {
         routes: route._loadedRoutes,
         injector: route._loadedInjector,
         factory: route._loadedNgModuleFactory,
-      });
+      };
     }
-    return this.load(this.childrenLoaders, route, async () => {
-      const result = await loadChildren(
+    const factoryOrRoutes = await this.load(this.childrenLoaders, route, () =>
+      loadFactoryOrRoutes(
         route,
         this.compiler,
         parentInjector,
         this.onLoadEndListener,
         this.environmentInjector,
-        resolveParentInjector,
-      );
-      route._loadedRoutes = result.routes;
-      route._loadedInjector = result.injector;
-      route._loadedNgModuleFactory = result.factory;
-      return result;
-    });
+      ),
+    );
+    if (resolveParentInjector && !Array.isArray(factoryOrRoutes)) {
+      parentInjector = await resolveParentInjector();
+    }
+    if (route._loadedRoutes) {
+      return {
+        routes: route._loadedRoutes,
+        injector: route._loadedInjector,
+        factory: route._loadedNgModuleFactory,
+      };
+    }
+    const result = createLoadedRouterConfig(
+      route,
+      factoryOrRoutes,
+      parentInjector,
+      this.environmentInjector,
+    );
+    route._loadedRoutes = result.routes;
+    route._loadedInjector = result.injector;
+    route._loadedNgModuleFactory = result.factory;
+    return result;
   }
 }
 
@@ -186,6 +201,26 @@ export async function loadChildren(
   environmentInjector?: EnvironmentInjector,
   resolveParentInjector?: () => Promise<Injector>,
 ): Promise<LoadedRouterConfig> {
+  const factoryOrRoutes = await loadFactoryOrRoutes(
+    route,
+    compiler,
+    parentInjector,
+    onLoadEndListener,
+    environmentInjector,
+  );
+  if (resolveParentInjector && !Array.isArray(factoryOrRoutes)) {
+    parentInjector = await resolveParentInjector();
+  }
+  return createLoadedRouterConfig(route, factoryOrRoutes, parentInjector, environmentInjector);
+}
+
+async function loadFactoryOrRoutes(
+  route: Route,
+  compiler: Compiler,
+  parentInjector: Injector,
+  onLoadEndListener?: (r: Route) => void,
+  environmentInjector?: EnvironmentInjector,
+): Promise<NgModuleFactory<any> | Routes> {
   const loaded = await wrapIntoPromise(
     // g3-only runInInjectionContext(environmentInjector ?? parentInjector, () => route.loadChildren!()),
     runInInjectionContext(parentInjector, () => route.loadChildren!()), // 3p-only
@@ -202,6 +237,15 @@ export async function loadChildren(
   if (onLoadEndListener) {
     onLoadEndListener(route);
   }
+  return factoryOrRoutes;
+}
+
+function createLoadedRouterConfig(
+  route: Route,
+  factoryOrRoutes: NgModuleFactory<any> | Routes,
+  parentInjector: Injector,
+  environmentInjector?: EnvironmentInjector,
+): LoadedRouterConfig {
   // This injector comes from the `NgModuleRef` when lazy loading an `NgModule`. There is
   // no injector associated with lazy loading a `Route` array.
   let injector: EnvironmentInjector | undefined;
@@ -212,8 +256,12 @@ export async function loadChildren(
     rawRoutes = factoryOrRoutes;
     requireStandaloneComponents = true;
   } else {
-    if (resolveParentInjector) {
-      parentInjector = await resolveParentInjector();
+    if (environmentInjector?.destroyed || (parentInjector as EnvironmentInjector).destroyed) {
+      throw new Error(
+        typeof ngDevMode === 'undefined' || ngDevMode
+          ? 'Cannot load children because the parent injector has been destroyed.'
+          : '',
+      );
     }
     injector = factoryOrRoutes.create(parentInjector).injector;
     factory = factoryOrRoutes;

@@ -41,6 +41,13 @@ export function getOrCreateRouteInjectorIfNeeded(
   route: Route,
   currentInjector: EnvironmentInjector,
 ): EnvironmentInjector {
+  if (currentInjector.destroyed) {
+    throw new Error(
+      typeof ngDevMode === 'undefined' || ngDevMode
+        ? 'Cannot create route injector because the parent injector has been destroyed.'
+        : '',
+    );
+  }
   if (route.providers && !route._injector) {
     route._injector = createEnvironmentInjector(
       route.providers,
