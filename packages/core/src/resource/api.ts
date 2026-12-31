@@ -158,8 +158,8 @@ export interface WritableResource<T> extends Resource<T> {
   /**
    * Instructs the resource to re-load any asynchronous dependency it may have.
    *
-   * Note that the resource will not enter its reloading state until the actual backend request is
-   * made.
+   * Note that the resource enters its reloading state synchronously, before the actual backend
+   * request is made.
    *
    * @returns true if a reload was initiated, false if a reload was unnecessary or unsupported
    * (for example, while already loading, when `params` produces `undefined`, or when `params`

@@ -91,7 +91,7 @@ export interface TestModuleMetadata {
 
   /**
    * Whether defer blocks should behave with manual triggering or play through normally.
-   * Defaults to `manual`.
+   * Defaults to `playthrough`.
    */
   deferBlockBehavior?: DeferBlockBehavior;
 
@@ -140,6 +140,9 @@ export interface ModuleTeardownOptions {
   /** Whether the test module should be destroyed after every test. Defaults to `true`. */
   destroyAfterEach: boolean;
 
-  /** Whether errors during test module destruction should be re-thrown. Defaults to `true`. */
+  /**
+   * Whether errors during test module destruction should be re-thrown.
+   * Defaults to the value of `destroyAfterEach`.
+   */
   rethrowErrors?: boolean;
 }

@@ -163,8 +163,8 @@ Please check that 1) the type for the parameter at index ${index} is correct and
 
 /**
  * @param token A token that represents a dependency that should be injected.
- * @returns the injected value if operation is successful, `null` otherwise.
- * @throws if called outside of a supported context.
+ * @returns the injected value if operation is successful.
+ * @throws if called outside of a supported context, or if the token is not found.
  *
  * @publicApi
  */
