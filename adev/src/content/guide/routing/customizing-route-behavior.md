@@ -432,6 +432,44 @@ export const routes: Routes = [
 ];
 ```
 
+### Preloading a specific URL on demand
+
+IMPORTANT: `injectPreloadRoute` is in [developer preview](reference/releases#developer-preview).
+
+When an application has many lazy routes, preloading based on a global `PreloadingStrategy` can fetch routes the user never visits. Instead, you can use [`injectPreloadRoute`](api/router/injectPreloadRoute) to preload the lazy code for a specific URL on user intent, such as when a user hovers over or focuses a link.
+
+Call `injectPreloadRoute` in an injection context to get a preload function that you can call later from event handlers:
+
+```ts
+import {Directive, inject} from '@angular/core';
+import {injectPreloadRoute, RouterLink} from '@angular/router';
+
+@Directive({
+  selector: 'a[routerLink][preloadOnIntent]',
+  host: {
+    '(pointerenter)': 'preload()',
+    '(focusin)': 'preload()',
+  },
+})
+export class PreloadOnIntent {
+  private readonly link = inject(RouterLink);
+  private readonly preloadRoute = injectPreloadRoute();
+
+  protected preload(): void {
+    const url = this.link.urlTree;
+    if (url) {
+      void this.preloadRoute(url);
+    }
+  }
+}
+```
+
+The preload function accepts a URL string or `UrlTree`. Concurrent calls for the same URL share a single in-flight preload.
+
+`injectPreloadRoute` applies your `UrlHandlingStrategy`, runs `canMatch` guards and redirects, and downloads the lazy code for the matched routes. It does not run `canActivate`, `canActivateChild`, or `canDeactivate` guards, resolvers, or route `resources`, and it does not activate routes or emit navigation events. Like `RouterPreloader`, lazy route loads still emit `RouteConfigLoadStart` and `RouteConfigLoadEnd` on `Router.events`.
+
+The returned promise always resolves and never rejects. If a URL cannot be preloaded, Angular logs a warning in development mode.
+
 ### Performance considerations for preloading
 
 Preloading impacts both network usage and memory consumption. Each preloaded module consumes bandwidth and increases the application's memory footprint. Mobile users on metered connections might prefer minimal preloading, while desktop users on fast networks can handle aggressive preloading strategies.

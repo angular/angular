@@ -210,7 +210,7 @@ export class Router {
             this.navigated = true;
           } else if (e instanceof NavigationEnd) {
             this.navigated = true;
-            this.injectorCleanup?.(this.routeReuseStrategy, this.routerState, this.config);
+            this.injectorCleanup?.cleanup(this.routeReuseStrategy, this.routerState, this.config);
           } else if (e instanceof RedirectRequest) {
             const opts = e.navigationBehaviorOptions;
             const mergedTree = this.urlHandlingStrategy.merge(
