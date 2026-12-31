@@ -391,12 +391,12 @@ The `PreloadAllModules` strategy works well for small to medium applications whe
 Custom preloading strategies implement the `PreloadingStrategy` interface, which requires a single `preload` method. This method receives the route configuration and a function that triggers the actual module load. The strategy returns an Observable that emits when preloading completes or an empty Observable to skip preloading:
 
 ```ts
-import {Injectable} from '@angular/core';
+import {Service} from '@angular/core';
 import {PreloadingStrategy, Route} from '@angular/router';
 import {Observable, of, timer} from 'rxjs';
 import {mergeMap} from 'rxjs/operators';
 
-@Injectable()
+@Service()
 export class SelectivePreloadingStrategy implements PreloadingStrategy {
   preload(route: Route, load: () => Observable<any>): Observable<any> {
     // Only preload routes marked with data: { preload: true }
