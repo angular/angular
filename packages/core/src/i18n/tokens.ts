@@ -110,7 +110,7 @@ export const LOCALE_ID: InjectionToken<string> = new InjectionToken(
  * ### Example
  * In standalone apps:
  * ```ts
- * import { LOCALE_ID, ApplicationConfig } from '@angular/core';
+ * import { DEFAULT_CURRENCY_CODE, ApplicationConfig } from '@angular/core';
  *
  * const appConfig: ApplicationConfig = {
  *   providers: [{provide: DEFAULT_CURRENCY_CODE, useValue: 'EUR' }]
@@ -146,7 +146,7 @@ export const DEFAULT_CURRENCY_CODE: InjectionToken<string> = new InjectionToken<
  * ### Example
  * In standalone apps:
  * ```ts
- * import { LOCALE_ID, ApplicationConfig } from '@angular/core';
+ * import { TRANSLATIONS, ApplicationConfig } from '@angular/core';
  *
  * const appConfig: ApplicationConfig = {
  *   providers: [{provide: TRANSLATIONS, useValue: translations }]
@@ -183,7 +183,7 @@ export const TRANSLATIONS: InjectionToken<string> = new InjectionToken<string>(
  * ### Example
  * In standalone apps:
  * ```ts
- * import { LOCALE_ID, ApplicationConfig } from '@angular/core';
+ * import { TRANSLATIONS_FORMAT, ApplicationConfig } from '@angular/core';
  *
  * const appConfig: ApplicationConfig = {
  *   providers: [{provide: TRANSLATIONS_FORMAT, useValue: 'xlf' }]

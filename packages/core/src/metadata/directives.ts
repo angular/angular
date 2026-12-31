@@ -952,6 +952,7 @@ export interface HostBindingDecorator {
    *
    *   // property binding
    *   @HostBinding('id') get id() { return this.control.value?.length ? 'odd':  'even'; }
+   * }
    *
    * @Component({
    *   selector: 'app',
