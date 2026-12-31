@@ -6,12 +6,12 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {Component, Injectable} from '@angular/core';
+import {Component, inject, Injectable, InjectionToken} from '@angular/core';
 import {ComponentFixture, TestBed} from '@angular/core/testing';
 import {By} from '@angular/platform-browser';
 
 import {createUrlTreeFromSnapshot} from '../src/create_url_tree';
-import {QueryParamsHandling, Routes} from '../src/models';
+import {QueryParamsHandling, QueryParamsHandlingFn, Routes} from '../src/models';
 import {Router} from '../src/router';
 import {RouterModule} from '../src/router_module';
 import {ActivatedRoute, ActivatedRouteSnapshot} from '../src/router_state';
@@ -107,6 +107,43 @@ describe('createUrlTree', () => {
         b: '5',
       });
       expect(serializer.serialize(t)).toEqual('/a/c/c2?z=1&a=2&m=3&m=4&b=5');
+    });
+
+    it('should compute query params with a queryParamsHandling function', async () => {
+      await router.navigateByUrl('/a/c?q=shoes&page=2');
+      const t = router.createUrlTree(['/b'], {
+        queryParams: {sort: 'price'},
+        queryParamsHandling: (current) => ({q: current['q']}),
+      });
+      expect(serializer.serialize(t)).toEqual('/b?q=shoes&sort=price');
+    });
+
+    it('should merge queryParams on top of queryParamsHandling function result', async () => {
+      await router.navigateByUrl('/a/c?q=shoes&page=2');
+      const t = router.createUrlTree(['/b'], {
+        queryParams: {page: 3},
+        queryParamsHandling: (current) => ({q: current['q'], page: current['page']}),
+      });
+      expect(serializer.serialize(t)).toEqual('/b?q=shoes&page=3');
+    });
+
+    it('should remove empty values returned by a queryParamsHandling function', async () => {
+      await router.navigateByUrl('/a/c?q=shoes&page=2');
+      const t = router.createUrlTree(['/b'], {
+        queryParamsHandling: (current) => ({...current, page: null, sort: undefined}),
+      });
+      expect(serializer.serialize(t)).toEqual('/b?q=shoes');
+    });
+
+    it('should run a queryParamsHandling function in the router injection context', async () => {
+      await router.navigateByUrl('/a/c?q=shoes&page=2');
+      const t = router.createUrlTree(['/b'], {
+        queryParamsHandling: (current) => {
+          const injectedRouter = inject(Router);
+          return {q: current['q'], from: injectedRouter.url.split('?')[0]};
+        },
+      });
+      expect(serializer.serialize(t)).toEqual('/b?q=shoes&from=%2Fa%2Fc');
     });
   });
 
@@ -681,7 +718,9 @@ describe('createUrlTree', () => {
 });
 
 describe('defaultQueryParamsHandling', () => {
-  async function setupRouter(defaultQueryParamsHandling: QueryParamsHandling): Promise<Router> {
+  async function setupRouter(
+    defaultQueryParamsHandling: QueryParamsHandling | QueryParamsHandlingFn,
+  ): Promise<Router> {
     TestBed.configureTestingModule({
       providers: [
         provideRouter(
@@ -716,6 +755,37 @@ describe('defaultQueryParamsHandling', () => {
     expect(router.url).toEqual('/new?a=1&b=2');
     await router.navigate(['replace'], {queryParamsHandling: 'replace'});
     expect(router.url).toEqual('/replace');
+  });
+
+  it('can use a function as the default', async () => {
+    const router = await setupRouter((current) => ({a: current['a']}));
+    await router.navigateByUrl('/initial?a=1&c=3');
+    await router.navigate(['new'], {queryParams: {'b': 2}});
+    expect(router.url).toEqual('/new?a=1&b=2');
+    await router.navigate(['replace'], {queryParamsHandling: 'replace'});
+    expect(router.url).toEqual('/replace');
+  });
+
+  it('runs a default queryParamsHandling function in the router injection context', async () => {
+    const PRESERVED_KEY = new InjectionToken<string>('PRESERVED_KEY');
+    TestBed.configureTestingModule({
+      providers: [
+        {provide: PRESERVED_KEY, useValue: 'a'},
+        provideRouter(
+          [{path: '**', component: class {}}],
+          withRouterConfig({
+            defaultQueryParamsHandling: (current) => {
+              const key = inject(PRESERVED_KEY);
+              return {[key]: current[key]};
+            },
+          }),
+        ),
+      ],
+    });
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/initial?a=1&c=3');
+    await router.navigate(['new'], {queryParams: {b: 2}});
+    expect(router.url).toEqual('/new?a=1&b=2');
   });
 });
 
