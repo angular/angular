@@ -109,7 +109,8 @@ export class AngularElementCollector extends RecursiveVisitor {
     }
     if (element.children.length === 1) {
       const child = element.children[0];
-      return child instanceof Text && /^\s*$/.test(child.value);
+      // Non-breaking spaces are rendered, so they count as content. The compiler preserves them too.
+      return child instanceof Text && /^[^\S\u00a0]*$/.test(child.value);
     }
     return false;
   }

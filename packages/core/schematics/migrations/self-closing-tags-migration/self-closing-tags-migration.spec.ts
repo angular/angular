@@ -25,6 +25,13 @@ describe('self-closing tags', () => {
       await verifyDeclarationNoChange(`<my-cmp>1</my-cmp>`);
     });
 
+    it('should skip custom elements with a non-breaking space', async () => {
+      await verifyDeclarationNoChange(`<my-cmp>&nbsp;</my-cmp>`);
+      await verifyDeclarationNoChange(`<my-cmp> &#160; </my-cmp>`);
+      await verifyDeclarationNoChange(`<my-cmp>\u00a0</my-cmp>`);
+      await verifyDeclarationNoChange(`<ng-content select="[label]">&nbsp;</ng-content>`);
+    });
+
     it('should skip already self-closing custom elements', async () => {
       await verifyDeclarationNoChange(`<my-cmp /> <my-cmp with="attributes" />`);
     });
