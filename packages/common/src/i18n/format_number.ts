@@ -204,11 +204,11 @@ export function formatCurrency(
     NumberSymbol.CurrencyDecimal,
     digitsInfo,
   );
+  const firstCurrency = res.indexOf(CURRENCY_CHAR);
   return (
     res
-      .replace(CURRENCY_CHAR, currency)
-      // if we have 2 time the currency character, the second one is ignored
-      .replace(CURRENCY_CHAR, '')
+      // Insert the label literally and suppress any subsequent currency placeholders.
+      .replaceAll(CURRENCY_CHAR, (_, index) => (index === firstCurrency ? currency : ''))
       // If there is a spacing between currency character and the value and
       // the currency character is suppressed by passing an empty string, the
       // spacing character would remain as part of the string. Then we

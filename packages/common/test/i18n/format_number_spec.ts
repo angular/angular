@@ -129,6 +129,13 @@ describe('Format number', () => {
   describe('Currency', () => {
     const defaultCurrencyCode = 'USD';
     describe('transform', () => {
+      it('should insert custom currency labels literally', () => {
+        expect(formatCurrency(12, ɵDEFAULT_LOCALE_ID, '$$')).toEqual('$$12.00');
+        expect(formatCurrency(12, ɵDEFAULT_LOCALE_ID, '$&')).toEqual('$&12.00');
+        expect(formatCurrency(12, 'fr', '$$')).toEqual('12,00 $$');
+        expect(formatCurrency(12, ɵDEFAULT_LOCALE_ID, '¤')).toEqual('¤12.00');
+      });
+
       it('should return correct value for numbers', () => {
         expect(formatCurrency(123, ɵDEFAULT_LOCALE_ID, '$')).toEqual('$123.00');
         expect(formatCurrency(12, ɵDEFAULT_LOCALE_ID, 'EUR', 'EUR', '.1')).toEqual('EUR12.0');
