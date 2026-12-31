@@ -377,14 +377,11 @@ export class ComponentFactory<T> {
       retrieveHydrationInfo(hostElement, rootViewInjector, true /* isRootView */),
     );
 
-    // Since we don't reference count host usage, calling `removeHost` is potentially
-    // breaking since other root components on the page might rely on it (ex. a dialog,
-    // multiple `ApplicationRef.prototype.bootstrap` calls, etc.).
-    //
-    // Instead we only remove shadow roots, under the assumption that a shadow root will
-    // only contain one Angular root component. This is true for MicA, but not in general.
-    // Styles in the document light DOM are effectively leaked, since we can't easily
-    // assume no other components exist on the page outside this one root.
+    // Remove shadow root hosts when the root component is destroyed. `SharedStylesHost`
+    // reference-counts host registrations, so sibling root components sharing the same
+    // shadow root keep their styles until the last one is destroyed.
+    // Styles in the document light DOM are intentionally retained, since SSR styles or
+    // non-component callers may rely on `document.head` remaining registered.
     if (sharedStylesHost && shadowRootSupported && styleHost instanceof ShadowRoot) {
       storeLViewOnDestroy(rootLView, () => {
         sharedStylesHost.removeHost(styleHost);
