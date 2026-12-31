@@ -6,10 +6,11 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import ts from 'typescript';
-import {ProgramInfo, projectFile, Replacement, TextUpdate, ProjectFile} from '../../utils/tsurge';
-import {applyImportManagerChanges} from '../../utils/tsurge/helpers/apply_import_manager';
+import {HtmlParser, RecursiveVisitor, visitAll} from '@angular/compiler';
 import {ImportManager, TypeScriptReflectionHost} from '@angular/compiler-cli/private/migrations';
+import ts from 'typescript';
+import {ProgramInfo, projectFile, ProjectFile, Replacement, TextUpdate} from '../../utils/tsurge';
+import {applyImportManagerChanges} from '../../utils/tsurge/helpers/apply_import_manager';
 import {getImportOfIdentifier} from '../../utils/typescript/imports';
 
 export interface TemplateAnalysis {
@@ -198,6 +199,18 @@ function analyzeTemplateContent(templateContent: string): TemplateAnalysis {
 
   try {
     analyzeTemplateWithRegex(templateContent, neededImports);
+
+    // A bare ngSwitchDefault can precede other attributes. Matching whitespace
+    // alone would also pick up the name in text and quoted attribute values.
+    if (templateContent.includes('ngSwitchDefault')) {
+      const visitor = new RecursiveVisitor();
+      visitor.visitAttribute = (attr) => {
+        if (attr.name === 'ngSwitchDefault' || attr.name === '*ngSwitchDefault') {
+          neededImports.add('NgSwitchDefault');
+        }
+      };
+      visitAll(visitor, new HtmlParser().parse(templateContent, '').rootNodes);
+    }
   } catch (error) {
     errors.push(`Failed to analyze template: ${error}`);
   }
