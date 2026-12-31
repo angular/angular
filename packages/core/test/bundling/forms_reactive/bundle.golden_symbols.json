@@ -549,6 +549,7 @@
       "getActiveConsumer",
       "getBaseElementHref",
       "getBeforeNodeForView",
+      "getBindingRoot",
       "getBindingsEnabled",
       "getClosestRElement",
       "getClosureSafeProperty",

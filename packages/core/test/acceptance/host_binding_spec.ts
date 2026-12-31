@@ -27,6 +27,7 @@ import {
   OnInit,
   provideZoneChangeDetection,
   QueryList,
+  signal,
   ViewChild,
   ViewChildren,
   ViewContainerRef,
@@ -1257,6 +1258,75 @@ describe('host bindings', () => {
     fixture.detectChanges();
     const div: HTMLElement = fixture.debugElement.nativeElement.firstChild;
     expect(div.id).toEqual('tmpl');
+  });
+
+  it('should not share binding slots between inherited host bindings with pure functions', async () => {
+    @Directive({
+      host: {
+        '[attr.grandparent]': '[grandParentValue()][0]',
+        '[style.width.px]': '[width()][0]',
+      },
+    })
+    class GrandParentDir {
+      grandParentValue = signal('grandparent');
+      width = signal(1);
+    }
+
+    @Directive({
+      host: {
+        '[attr.parent]': '[parentValue()][0]',
+        '[class.parent]': '[isParent()][0]',
+      },
+    })
+    class ParentDir extends GrandParentDir {
+      parentValue = signal('parent');
+      isParent = signal(true);
+    }
+
+    @Directive({
+      selector: '[child-dir]',
+      host: {
+        '[attr.child]': '[childValue()][0]',
+        '[class.child]': '[isChild()][0]',
+      },
+    })
+    class ChildDir extends ParentDir {
+      childValue = signal('child');
+      isChild = signal(true);
+    }
+
+    @Component({
+      template: '<div child-dir></div>',
+      imports: [ChildDir],
+    })
+    class App {
+      @ViewChild(ChildDir) dir!: ChildDir;
+    }
+
+    const fixture = TestBed.createComponent(App);
+    fixture.autoDetectChanges();
+    await fixture.whenStable();
+    const div: HTMLElement = fixture.nativeElement.querySelector('div');
+
+    expect(div.getAttribute('grandparent')).toBe('grandparent');
+    expect(div.getAttribute('parent')).toBe('parent');
+    expect(div.getAttribute('child')).toBe('child');
+    expect(div.style.width).toBe('1px');
+    expect(div.className).toBe('parent child');
+
+    const dir = fixture.componentInstance.dir;
+    dir.grandParentValue.set('a');
+    dir.width.set(2);
+    dir.parentValue.set('b');
+    dir.isParent.set(false);
+    dir.childValue.set('c');
+    await fixture.whenStable();
+
+    expect(div.getAttribute('grandparent')).toBe('a');
+    expect(div.getAttribute('parent')).toBe('b');
+    expect(div.getAttribute('child')).toBe('c');
+    expect(div.style.width).toBe('2px');
+    expect(div.className).toBe('child');
   });
 
   it('should work correctly with inherited directives with hostBindings', () => {

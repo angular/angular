@@ -22,6 +22,7 @@ import {
 } from '../interfaces/definition';
 import {TAttributes} from '../interfaces/node';
 import {isComponentDef} from '../interfaces/type_checks';
+import {getBindingRoot, getCurrentDirectiveIndex, setBindingRootForHostBindings} from '../state';
 import {mergeHostAttrs} from '../util/attrs_utils';
 import {stringifyForError} from '../util/stringify_utils';
 
@@ -85,7 +86,7 @@ export function ɵɵInheritDefinitionFeature(
 
         // Merge hostBindings
         const superHostBindings = superDef.hostBindings;
-        superHostBindings && inheritHostBindings(definition, superHostBindings);
+        superHostBindings && inheritHostBindings(definition, superHostBindings, superDef.hostVars);
 
         // Merge queries
         const superViewQuery = superDef.viewQuery;
@@ -215,11 +216,18 @@ function inheritContentQueries(
 function inheritHostBindings(
   definition: WritableDef,
   superHostBindings: HostBindingsFunction<any>,
+  superHostVars: number,
 ) {
   const prevHostBindings = definition.hostBindings;
   if (prevHostBindings) {
     definition.hostBindings = (rf: RenderFlags, ctx: any) => {
+      // Each compiled `hostBindings` function addresses its slots (e.g. for pure functions)
+      // relative to the binding root, so every class in the chain needs a root of its own.
+      const bindingRoot = rf & RenderFlags.Update ? getBindingRoot() : -1;
       superHostBindings(rf, ctx);
+      if (rf & RenderFlags.Update) {
+        setBindingRootForHostBindings(bindingRoot + superHostVars, getCurrentDirectiveIndex());
+      }
       prevHostBindings(rf, ctx);
     };
   } else {
