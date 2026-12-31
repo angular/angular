@@ -359,14 +359,22 @@ You can learn more about the base URL structure in the docs of a corresponding C
 
 ### Custom Loaders
 
-To use a **custom loader**, provide your loader function as a value for the `IMAGE_LOADER` DI token. In the example below, the custom loader function returns a URL starting with `https://example.com` that includes `src`, `width`, and `height` as URL parameters.
+To use a **custom loader**, provide your loader function as a value for the `IMAGE_LOADER` DI token. In the example below, the custom loader function returns a URL starting with `https://example.com` that includes `src`, and `width` and `height` when they are set, as URL parameters.
 
 ```ts
 providers: [
   {
     provide: IMAGE_LOADER,
     useValue: (config: ImageLoaderConfig) => {
-      return `https://example.com/images?src=${config.src}&width=${config.width}&height=${config.height}`;
+      let url = `https://example.com/images?src=${config.src}`;
+      // `width` and `height` are not set when the loader is called for the `src` attribute.
+      if (config.width) {
+        url += `&width=${config.width}`;
+      }
+      if (config.height) {
+        url += `&height=${config.height}`;
+      }
+      return url;
     },
   },
 ],

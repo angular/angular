@@ -240,7 +240,9 @@ export interface ImagePlaceholderConfig {
  *   {
  *      provide: IMAGE_LOADER,
  *      useValue: (config: ImageLoaderConfig) => {
- *        return `https://example.com/${config.src}-${config.width}.jpg`;
+ *        // `width` is not set when the loader is called for the `src` attribute.
+ *        const width = config.width ? `-${config.width}` : '';
+ *        return `https://example.com/${config.src}${width}.jpg`;
  *      }
  *   },
  * ],
