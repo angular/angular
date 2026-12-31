@@ -6,22 +6,42 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 
-import {ApplicationRef, NgModule, Component, DestroyRef, inject, Injectable} from '@angular/core';
+import {
+  ApplicationRef,
+  Component,
+  DestroyRef,
+  EnvironmentInjector,
+  inject,
+  Injectable,
+  InjectionToken,
+  NgModule,
+} from '@angular/core';
 import {TestBed} from '@angular/core/testing';
 import {By} from '@angular/platform-browser';
 import {
   ActivatedRouteSnapshot,
   BaseRouteReuseStrategy,
+  destroyDetachedRouteHandle,
   DetachedRouteHandle,
+  PreloadAllModules,
+  provideRouter,
   Route,
   RouteReuseStrategy,
   Router,
-  RouterOutlet,
-  provideRouter,
-  withAutoCleanupInjectors,
+  RouterFeatures,
   RouterModule,
-  destroyDetachedRouteHandle,
+  RouterOutlet,
+  RouterPreloader,
+  ROUTES,
+  UrlSerializer,
+  withAutoCleanupInjectors,
+  withPreloading,
 } from '@angular/router';
+
+import {timeout, useAutoTick} from '../../private/testing/src/utils';
+import {recognize} from '../src/recognize';
+import {RouterConfigLoader} from '../src/router_config_loader';
+import {RouterTestingHarness} from '../testing';
 
 describe('Route Injector Destruction', () => {
   @Component({
@@ -414,3 +434,168 @@ describe('Route Injector Destruction', () => {
 function whenStable() {
   return TestBed.inject(ApplicationRef).whenStable();
 }
+
+describe('Route Injector Destruction during in-flight loadChildren', () => {
+  useAutoTick();
+
+  const PARENT_TOKEN = new InjectionToken<string>('PARENT_TOKEN');
+  const CHILD_TOKEN = new InjectionToken<string>('CHILD_TOKEN');
+
+  @Component({template: 'away'})
+  class AwayCmp {}
+
+  @Component({template: '{{ parentVal }}'})
+  class LazyModuleCmp {
+    readonly parentVal = inject(PARENT_TOKEN);
+  }
+
+  @Component({template: '{{ parentVal }}:{{ childVal }}'})
+  class LeafCmp {
+    readonly parentVal = inject(PARENT_TOKEN);
+    readonly childVal = inject(CHILD_TOKEN);
+  }
+
+  async function setup(features: RouterFeatures[] = [], initialUrl?: string) {
+    let moduleConstructCount = 0;
+    let loadCount = 0;
+
+    @NgModule({
+      providers: [{provide: ROUTES, useValue: [{path: '', component: LazyModuleCmp}], multi: true}],
+    })
+    class LazyFeatureModule {
+      constructor() {
+        moduleConstructCount++;
+      }
+    }
+
+    const gate = Promise.withResolvers<typeof LazyFeatureModule | Route[]>();
+    const started = Promise.withResolvers<void>();
+
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter(
+          [
+            {path: 'away', component: AwayCmp},
+            {
+              path: 'parent',
+              providers: [{provide: PARENT_TOKEN, useValue: 'live-parent'}],
+              children: [
+                {path: '', component: AwayCmp},
+                {
+                  path: 'lazy',
+                  loadChildren: () => {
+                    loadCount++;
+                    started.resolve();
+                    return gate.promise;
+                  },
+                },
+              ],
+            },
+          ],
+          withAutoCleanupInjectors(),
+          ...features,
+        ),
+      ],
+    });
+
+    const harness = await RouterTestingHarness.create(initialUrl);
+    const router = TestBed.inject(Router);
+    return {
+      harness,
+      router,
+      started,
+      resolveModule: () => gate.resolve(LazyFeatureModule),
+      resolveStandaloneLeaf: () =>
+        gate.resolve([
+          {
+            path: 'leaf',
+            providers: [{provide: CHILD_TOKEN, useValue: 'live-child'}],
+            component: LeafCmp,
+          },
+        ]),
+      getModuleConstructCount: () => moduleConstructCount,
+      getLoadCount: () => loadCount,
+    };
+  }
+
+  it('does not instantiate or cache a lazy NgModule against a destroyed parent after a superseded navigation', async () => {
+    const {harness, router, started, resolveModule, getModuleConstructCount} = await setup();
+
+    const firstNav = router.navigateByUrl('/parent/lazy');
+    await started.promise;
+    await harness.navigateByUrl('/away');
+    await expectAsync(firstNav).toBeResolvedTo(false);
+
+    resolveModule();
+    await timeout();
+    expect(getModuleConstructCount()).toBe(0);
+
+    await harness.navigateByUrl('/parent/lazy');
+    expect(router.url).toBe('/parent/lazy');
+    expect(harness.routeNativeElement?.textContent).toBe('live-parent');
+    expect(getModuleConstructCount()).toBe(1);
+  });
+
+  it('shares the in-flight chunk for a new navigation and instantiates against its live parent injector', async () => {
+    const {harness, router, started, resolveModule, getModuleConstructCount, getLoadCount} =
+      await setup();
+
+    const firstNav = router.navigateByUrl('/parent/lazy');
+    await started.promise;
+    await harness.navigateByUrl('/away');
+    await expectAsync(firstNav).toBeResolvedTo(false);
+
+    const thirdNav = harness.navigateByUrl('/parent/lazy');
+    await timeout();
+
+    resolveModule();
+    await thirdNav;
+
+    expect(router.url).toBe('/parent/lazy');
+    expect(harness.routeNativeElement?.textContent).toBe('live-parent');
+    expect(getModuleConstructCount()).toBe(1);
+    expect(getLoadCount()).toBe(1);
+  });
+
+  it('does not cache a child route injector against a destroyed parent when RouterPreloader finishes standalone loadChildren', async () => {
+    const {harness, router, started, resolveStandaloneLeaf} = await setup(
+      [withPreloading(PreloadAllModules)],
+      '/parent',
+    );
+    const preloadSub = TestBed.inject(RouterPreloader).preload().subscribe();
+    await started.promise;
+
+    await harness.navigateByUrl('/away');
+    resolveStandaloneLeaf();
+    await timeout();
+    preloadSub.unsubscribe();
+
+    await harness.navigateByUrl('/parent/lazy/leaf');
+    expect(router.url).toBe('/parent/lazy/leaf');
+    expect(harness.routeNativeElement?.textContent).toBe('live-parent:live-child');
+  });
+
+  it('throws instead of caching a child route injector when parent injector is destroyed mid-recognize', async () => {
+    const {harness, router, started, resolveStandaloneLeaf} = await setup();
+
+    const recognizePromise = recognize(
+      TestBed.inject(EnvironmentInjector),
+      TestBed.inject(RouterConfigLoader),
+      null,
+      router.config,
+      router.parseUrl('/parent/lazy/leaf'),
+      TestBed.inject(UrlSerializer),
+      'emptyOnly',
+      new AbortController().signal,
+    );
+    await started.promise;
+
+    await harness.navigateByUrl('/away');
+    resolveStandaloneLeaf();
+    await expectAsync(recognizePromise).toBeRejectedWithError(/parent injector has been destroyed/);
+
+    await harness.navigateByUrl('/parent/lazy/leaf');
+    expect(router.url).toBe('/parent/lazy/leaf');
+    expect(harness.routeNativeElement?.textContent).toBe('live-parent:live-child');
+  });
+});
