@@ -122,7 +122,7 @@ export function cvaControlCreate(
     }
 
     for (const name of CONTROL_BINDING_NAMES) {
-      const value = readFieldStateBindingValue(fieldState, name);
+      const value = readFieldStateBindingValue(fieldState, name, parent.errors);
       if (bindingUpdated(bindings, name, value)) {
         const propertyWasSet = host.setInputOnDirectives(
           name,

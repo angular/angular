@@ -1062,6 +1062,106 @@ describe('field directive', () => {
         act(() => component.field.set(component.f.y));
         expect(component.customControl().errors()).toEqual([]);
       });
+
+      it('should isolate native input parse errors between sibling native inputs', async () => {
+        const validityMonitor = configureTestValidityMonitor();
+
+        @Directive({selector: '[errorDir]'})
+        class ErrorDir {
+          readonly errors = input<readonly WithOptionalFieldTree<ValidationError>[]>([]);
+        }
+
+        @Component({
+          imports: [FormField, ErrorDir],
+          template: `
+            <input type="number" [formField]="f" errorDir />
+            <input type="number" [formField]="f" errorDir />
+          `,
+          changeDetection: ChangeDetectionStrategy.OnPush,
+        })
+        class TestCmp {
+          readonly f = form(signal<number | null>(20), (p) => {
+            min(p, 10);
+          });
+          readonly dirs = viewChildren(ErrorDir);
+        }
+
+        const fixture = TestBed.createComponent(TestCmp);
+        await fixture.whenStable();
+
+        const [inputA, inputB] = Array.from(
+          fixture.nativeElement.querySelectorAll('input'),
+        ) as HTMLInputElement[];
+        const [dirA, dirB] = fixture.componentInstance.dirs();
+
+        expect(dirA.errors()).toEqual([]);
+        expect(dirB.errors()).toEqual([]);
+
+        // Trigger a parse error on inputA only.
+        validityMonitor.setInputState(inputA, '', true);
+        await fixture.whenStable();
+
+        expect(fixture.componentInstance.f().invalid()).toBe(true);
+        expect(dirA.errors()).toEqual([jasmine.objectContaining({kind: 'parse'})]);
+        expect(dirB.errors()).toEqual([]);
+
+        // Clear the parse error and trigger a field-level min error instead.
+        validityMonitor.setInputState(inputA, '5', false);
+        await fixture.whenStable();
+
+        expect(dirA.errors()).toEqual([jasmine.objectContaining({kind: 'min'})]);
+        expect(dirB.errors()).toEqual([jasmine.objectContaining({kind: 'min'})]);
+      });
+
+      it('should isolate native input parse errors from a sibling custom control', async () => {
+        const validityMonitor = configureTestValidityMonitor();
+
+        @Component({
+          selector: 'custom-number-control',
+          template: '',
+          changeDetection: ChangeDetectionStrategy.OnPush,
+        })
+        class CustomNumberControl implements FormValueControl<number | null> {
+          readonly value = model<number | null>(null);
+          readonly errors = input<readonly WithOptionalFieldTree<ValidationError>[]>([]);
+        }
+
+        @Component({
+          imports: [FormField, CustomNumberControl],
+          template: `
+            <input type="number" [formField]="f" />
+            <custom-number-control [formField]="f" />
+          `,
+          changeDetection: ChangeDetectionStrategy.OnPush,
+        })
+        class TestCmp {
+          readonly f = form(signal<number | null>(20), (p) => {
+            min(p, 10);
+          });
+          readonly customControl = viewChild.required(CustomNumberControl);
+        }
+
+        const fixture = TestBed.createComponent(TestCmp);
+        await fixture.whenStable();
+
+        const inputEl = fixture.nativeElement.querySelector('input') as HTMLInputElement;
+        const customControl = fixture.componentInstance.customControl();
+
+        expect(customControl.errors()).toEqual([]);
+
+        // Trigger a parse error on the native number input.
+        validityMonitor.setInputState(inputEl, '', true);
+        await fixture.whenStable();
+
+        expect(fixture.componentInstance.f().invalid()).toBe(true);
+        expect(customControl.errors()).toEqual([]);
+
+        // Clear the parse error and trigger a field-level min error instead.
+        validityMonitor.setInputState(inputEl, '5', false);
+        await fixture.whenStable();
+
+        expect(customControl.errors()).toEqual([jasmine.objectContaining({kind: 'min'})]);
+      });
     });
 
     describe('hidden', () => {
