@@ -587,6 +587,7 @@
       "getAllChildBuilders",
       "getBaseElementHref",
       "getBeforeNodeForView",
+      "getBindingRoot",
       "getBindingsEnabled",
       "getBoundPathDepth",
       "getClosestRElement",
