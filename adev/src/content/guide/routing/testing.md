@@ -208,7 +208,7 @@ Here's an example of testing a parent-child route structure:
 import {TestBed} from '@angular/core/testing';
 import {RouterTestingHarness} from '@angular/router/testing';
 import {provideRouter} from '@angular/router';
-import {Parent, Child} from './nested-components';
+import {Parent, Child} from './nested';
 
 describe('Nested Routes', () => {
   let harness: RouterTestingHarness;
