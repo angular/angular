@@ -41,7 +41,7 @@ import {Event, NavigationError, stringifyEvent} from './events';
 import {RedirectCommand, Routes} from './models';
 import {NAVIGATION_ERROR_HANDLER, NavigationTransitions} from './navigation_transition';
 import {setupAndRunResources} from './operators/setup_and_run_resources';
-import {ROUTE_INJECTOR_CLEANUP, routeInjectorCleanup} from './route_injector_cleanup';
+import {ROUTE_INJECTOR_CLEANUP, RouteInjectorCleanup} from './route_injector_cleanup';
 import {Router} from './router';
 import {
   ComponentInputBindingOptions,
@@ -765,7 +765,7 @@ export type AutoCleanupInjectorsFeature =
  */
 export function withAutoCleanupInjectors(): AutoCleanupInjectorsFeature {
   return routerFeature(RouterFeatureKind.AutoCleanupInjectorsFeature, [
-    {provide: ROUTE_INJECTOR_CLEANUP, useValue: routeInjectorCleanup},
+    {provide: ROUTE_INJECTOR_CLEANUP, useFactory: () => new RouteInjectorCleanup()},
   ]);
 }
 

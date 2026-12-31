@@ -83,6 +83,13 @@ export const routes: Routes = [
 ];
 ```
 
+## Preloading lazy routes
+
+Lazy loading keeps your initial bundle small, but users still wait for a chunk to download the first time they navigate to a lazy route. You can preload lazy routes ahead of navigation in two ways:
+
+- Configure a [preloading strategy](/guide/routing/customizing-route-behavior#preloading-strategy) with [`withPreloading`](/api/router/withPreloading) to preload routes in the background after initial navigation.
+- Use [`injectPreloadRoute`](/guide/routing/customizing-route-behavior#preloading-a-specific-url-on-demand) to preload the lazy code for a specific URL on demand, such as when a user hovers over or focuses a link.
+
 ## Should I use an eager or a lazy route?
 
 There are many factors to consider when deciding on whether a route should be eager or lazy.

@@ -17,10 +17,26 @@ import {ActivatedRouteSnapshot, RouterState} from './router_state';
  *
  * Cleans up `EnvironmentInjector`s assigned to `Route`s that are no longer in use.
  */
-export const ROUTE_INJECTOR_CLEANUP: InjectionToken<typeof routeInjectorCleanup> =
-  new InjectionToken<typeof routeInjectorCleanup>(
+export const ROUTE_INJECTOR_CLEANUP: InjectionToken<RouteInjectorCleanup> =
+  new InjectionToken<RouteInjectorCleanup>(
     typeof ngDevMode === 'undefined' || ngDevMode ? 'RouteInjectorCleanup' : '',
   );
+
+export class RouteInjectorCleanup {
+  /** Number of `injectPreloadRoute` preloads currently in flight. */
+  preloadsInFlight = 0;
+  /** Whether a navigation-end cleanup was deferred while preloads were in flight. */
+  pending = false;
+
+  cleanup(routeReuseStrategy: RouteReuseStrategy, routerState: RouterState, config: Routes): void {
+    if (this.preloadsInFlight > 0) {
+      this.pending = true;
+      return;
+    }
+    this.pending = false;
+    routeInjectorCleanup(routeReuseStrategy, routerState, config);
+  }
+}
 
 export function routeInjectorCleanup(
   routeReuseStrategy: RouteReuseStrategy,

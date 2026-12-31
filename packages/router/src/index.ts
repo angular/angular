@@ -135,6 +135,7 @@ export {
   PreloadingStrategy,
   RouterPreloader,
 } from './router_preloader';
+export {injectPreloadRoute, PreloadRouteFn} from './preload_route';
 export {
   ActivatedRoute,
   ActivatedRouteSnapshot,

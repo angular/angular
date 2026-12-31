@@ -381,6 +381,9 @@ export type InitialNavigation = 'disabled' | 'enabledBlocking' | 'enabledNonBloc
 export type InitialNavigationFeature = EnabledBlockingInitialNavigationFeature | DisabledInitialNavigationFeature;
 
 // @public
+export function injectPreloadRoute(): PreloadRouteFn;
+
+// @public
 export type InMemoryScrollingFeature = RouterFeature<RouterFeatureKind.InMemoryScrollingFeature>;
 
 // @public
@@ -613,6 +616,9 @@ export abstract class PreloadingStrategy {
     // (undocumented)
     abstract preload(route: Route, fn: () => Observable<any>): Observable<any>;
 }
+
+// @public
+export type PreloadRouteFn = (url: string | UrlTree) => Promise<void>;
 
 // @public
 export const PRIMARY_OUTLET = "primary";
