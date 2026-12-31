@@ -14,6 +14,7 @@ import {RouterTreeView} from '../../devtools-tabs/router-tree/router-tree-view-m
 
 export class SettingsMock extends Settings {
   showCommentNodes: WritableSignal<boolean> = signal(false);
+  showHydrationOverlays: WritableSignal<boolean> = signal(false);
   performanceTrack: WritableSignal<boolean> = signal(false);
   theme: WritableSignal<ThemePreference> = signal<ThemePreference>('system');
   activeTab: WritableSignal<string> = signal('Components');

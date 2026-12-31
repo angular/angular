@@ -13,9 +13,9 @@
 // The smaller the number, the higher the priority.
 export enum HighlightType {
   ChangeDetection = 0,
-  InspectElement = 1,
-  HydrationSkipped = 2,
-  HydrationMismatched = 3,
+  HydrationMismatched = 1,
+  InspectElement = 2,
+  HydrationSkipped = 3,
   HydrationCompleted = 4,
 }
 

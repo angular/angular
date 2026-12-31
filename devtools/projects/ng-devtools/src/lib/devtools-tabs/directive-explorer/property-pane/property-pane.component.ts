@@ -27,6 +27,7 @@ import {IndexedNode} from '../directive-forest/index-forest';
 import {PropertyPaneHeaderComponent} from './property-pane-header/property-pane-header.component';
 import {DeferViewComponent} from './defer-view/defer-view.component';
 import {ForLoopViewComponent} from './for-loop-view/for-loop-view.component';
+import {HydrationErrorViewComponent} from './hydration-error-view/hydration-error-view.component';
 import {PropertyViewComponent} from './property-view/property-view.component';
 import {FlatNode} from '../../../shared/object-tree-explorer/object-tree-types';
 import {DevtoolsSignalGraphNode} from '../../../shared/signal-graph';
@@ -42,11 +43,13 @@ import {SignalTransitiveDepsEvent} from '../signal-transitive-deps-pane/types';
     PropertyViewComponent,
     DeferViewComponent,
     ForLoopViewComponent,
+    HydrationErrorViewComponent,
   ],
 })
 export class PropertyPaneComponent {
   readonly currentSelectedElement: InputSignal<IndexedNode | null> =
     input.required<IndexedNode | null>();
+  readonly hasHydrationMismatch: InputSignal<boolean> = input(false);
 
   readonly viewSource: OutputEmitterRef<string> = output<string>();
   readonly inspect: OutputEmitterRef<{
@@ -57,6 +60,10 @@ export class PropertyPaneComponent {
     output<DevtoolsSignalGraphNode | null>();
   readonly showSignalTransitiveDeps: OutputEmitterRef<SignalTransitiveDepsEvent> =
     output<SignalTransitiveDepsEvent>();
+  readonly inspectHydrationNode: OutputEmitterRef<void> = output<void>();
+  readonly logHydrationNode: OutputEmitterRef<void> = output<void>();
+  readonly highlightHydrationNode: OutputEmitterRef<void> = output<void>();
+  readonly unhighlightHydrationNode: OutputEmitterRef<void> = output<void>();
 
   readonly BlockType: {
     isDeferBlock(node: ControlFlowBlock | null): node is DeferBlock;

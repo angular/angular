@@ -158,22 +158,29 @@ function hydrationStatus(element: Node): HydrationStatus | undefined {
     return undefined;
   }
 
+  const hydrationInfo = (element as HydrationNode).__ngDebugHydrationInfo__;
+  if (hydrationInfo?.status === 'mismatched') {
+    const actualNode = hydrationInfo.actualNode?.deref();
+    const hasActualNode = !!actualNode?.isConnected;
+    return {
+      status: 'mismatched',
+      expectedNodeDetails: hydrationInfo.expectedNodeDetails,
+      actualNodeDetails: hydrationInfo.actualNodeDetails,
+      ...(hydrationInfo.errorCode ? {errorCode: hydrationInfo.errorCode} : {}),
+      ...(hasActualNode ? {hasActualNode: true} : {}),
+      ...(hasActualNode && hydrationInfo.isParentFallback ? {isParentFallback: true} : {}),
+    };
+  }
+
   if (!!element.getAttribute('ngh')) {
     return {status: 'dehydrated'};
   }
 
-  const hydrationInfo = (element as HydrationNode).__ngDebugHydrationInfo__;
   switch (hydrationInfo?.status) {
     case 'hydrated':
       return {status: 'hydrated'};
     case 'skipped':
       return {status: 'skipped'};
-    case 'mismatched':
-      return {
-        status: 'mismatched',
-        expectedNodeDetails: hydrationInfo.expectedNodeDetails,
-        actualNodeDetails: hydrationInfo.actualNodeDetails,
-      };
     default:
       return undefined;
   }
