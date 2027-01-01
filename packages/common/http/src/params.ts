@@ -83,6 +83,9 @@ function paramParser(rawParams: string, codec: HttpParameterCodec): Map<string, 
     // may start with the `?` char, so we strip it if it's present.
     const params: string[] = rawParams.replace(/^\?/, '').split('&');
     params.forEach((param: string) => {
+      if (param === '') {
+        return;
+      }
       const eqIdx = param.indexOf('=');
       const [key, val]: string[] =
         eqIdx == -1
