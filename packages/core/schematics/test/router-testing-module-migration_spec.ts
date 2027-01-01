@@ -468,6 +468,84 @@ describe('Router testing migration', () => {
         `),
       );
     });
+
+    it('should keep the RouterTestingModule import if it is still used elsewhere in the file', async () => {
+      writeFile(
+        '/test.spec.ts',
+        `
+          import {TestBed} from '@angular/core/testing';
+          import {RouterTestingHarness, RouterTestingModule} from '@angular/router/testing';
+
+          const sharedImports = [RouterTestingModule];
+
+          it('test 1', () => {
+            TestBed.configureTestingModule({imports: [RouterTestingModule]});
+          });
+
+          it('test 2', () => {
+            TestBed.configureTestingModule({imports: sharedImports});
+          });
+        `,
+      );
+
+      await runMigration();
+
+      expect(stripWhitespace(tree.readContent('/test.spec.ts'))).toBe(
+        stripWhitespace(`
+          import {RouterModule} from '@angular/router';
+          import {TestBed} from '@angular/core/testing';
+          import {RouterTestingHarness, RouterTestingModule} from '@angular/router/testing';
+
+          const sharedImports = [RouterTestingModule];
+
+          it('test 1', () => {
+            TestBed.configureTestingModule({imports: [RouterModule]});
+          });
+
+          it('test 2', () => {
+            TestBed.configureTestingModule({imports: sharedImports});
+          });
+        `),
+      );
+    });
+
+    it('should only remove RouterTestingModule from an import with multiple symbols', async () => {
+      writeFile(
+        '/test.spec.ts',
+        `
+          import {TestBed} from '@angular/core/testing';
+          import {RouterTestingHarness, RouterTestingModule} from '@angular/router/testing';
+
+          it('test 1', () => {
+            TestBed.configureTestingModule({imports: [RouterTestingModule]});
+          });
+
+          it('test 2', async () => {
+            TestBed.configureTestingModule({imports: [RouterTestingModule.withRoutes([])]});
+            await RouterTestingHarness.create();
+          });
+        `,
+      );
+
+      await runMigration();
+
+      expect(stripWhitespace(tree.readContent('/test.spec.ts'))).toBe(
+        stripWhitespace(`
+          import {RouterModule} from '@angular/router';
+          import {TestBed} from '@angular/core/testing';
+          import {RouterTestingHarness} from '@angular/router/testing';
+
+          it('test 1', () => {
+            TestBed.configureTestingModule({imports: [RouterModule]});
+          });
+
+          it('test 2', async () => {
+            TestBed.configureTestingModule({imports: [RouterModule]});
+            await RouterTestingHarness.create();
+          });
+        `),
+      );
+    });
   });
 
   describe('No-op scenarios', () => {
@@ -916,6 +994,76 @@ describe('Router testing migration', () => {
             expect(spy.urlChanges).toBeDefined();
           });
         });
+        `),
+      );
+    });
+
+    it('should add provideLocationMocks to providers that are stored in a variable', async () => {
+      writeFile(
+        '/test.spec.ts',
+        `
+          import {TestBed} from '@angular/core/testing';
+          import {SpyLocation} from '@angular/common/testing';
+          import {RouterTestingModule} from '@angular/router/testing';
+
+          const providers = [{provide: 'token', useValue: 1}];
+
+          it('test', () => {
+            TestBed.configureTestingModule({imports: [RouterTestingModule], providers: providers});
+            expect(TestBed.inject(SpyLocation).urlChanges).toEqual([]);
+          });
+        `,
+      );
+
+      await runMigration();
+
+      expect(stripWhitespace(tree.readContent('/test.spec.ts'))).toBe(
+        stripWhitespace(`
+          import {RouterModule} from '@angular/router';
+          import {TestBed} from '@angular/core/testing';
+          import {SpyLocation, provideLocationMocks} from '@angular/common/testing';
+
+          const providers = [{provide: 'token', useValue: 1}];
+
+          it('test', () => {
+            TestBed.configureTestingModule({imports: [RouterModule], providers: [providers, provideLocationMocks()]});
+            expect(TestBed.inject(SpyLocation).urlChanges).toEqual([]);
+          });
+        `),
+      );
+    });
+
+    it('should add provideLocationMocks to providers that are passed as a shorthand property', async () => {
+      writeFile(
+        '/test.spec.ts',
+        `
+          import {TestBed} from '@angular/core/testing';
+          import {SpyLocation} from '@angular/common/testing';
+          import {RouterTestingModule} from '@angular/router/testing';
+
+          const providers = [{provide: 'token', useValue: 1}];
+
+          it('test', () => {
+            TestBed.configureTestingModule({imports: [RouterTestingModule], providers});
+            expect(TestBed.inject(SpyLocation).urlChanges).toEqual([]);
+          });
+        `,
+      );
+
+      await runMigration();
+
+      expect(stripWhitespace(tree.readContent('/test.spec.ts'))).toBe(
+        stripWhitespace(`
+          import {RouterModule} from '@angular/router';
+          import {TestBed} from '@angular/core/testing';
+          import {SpyLocation, provideLocationMocks} from '@angular/common/testing';
+
+          const providers = [{provide: 'token', useValue: 1}];
+
+          it('test', () => {
+            TestBed.configureTestingModule({imports: [RouterModule], providers: [providers, provideLocationMocks()]});
+            expect(TestBed.inject(SpyLocation).urlChanges).toEqual([]);
+          });
         `),
       );
     });

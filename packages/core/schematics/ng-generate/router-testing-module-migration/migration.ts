@@ -19,8 +19,11 @@ import {applyImportManagerChanges} from '../../utils/tsurge/helpers/apply_import
 
 import {MigrationConfig} from './types';
 import {
+  ANGULAR_ROUTER_TESTING,
   findRouterTestingModuleUsages,
+  hasRemainingRouterTestingModuleReferences,
   processRouterTestingModuleUsage,
+  ROUTER_TESTING_MODULE,
   RouterTestingModuleUsage,
 } from './utils';
 
@@ -67,6 +70,10 @@ export class RouterTestingModuleMigration extends TsurgeFunnelMigration<
         if (usage.usesSpyLocationUrlChanges) {
           filesWithLocationMocks.set(sourceFile.fileName, true);
         }
+      }
+
+      if (usages.length > 0 && !hasRemainingRouterTestingModuleReferences(sourceFile, usages)) {
+        importManager.removeImport(sourceFile, ROUTER_TESTING_MODULE, ANGULAR_ROUTER_TESTING);
       }
     }
 
