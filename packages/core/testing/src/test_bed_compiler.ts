@@ -385,6 +385,13 @@ export class TestBedCompiler {
     // Queue them again now that the metadata is available so provider overrides apply.
     this.queueTypesFromModulesArray([...pendingComponents, ...flatResolvedDeps]);
 
+    // `queueTypesFromModulesArray` only handles NgModules and standalone components,
+    // so a host that is declared in an NgModule would be skipped there. Queue the
+    // hosts explicitly to make sure they land in `seenComponents` as well.
+    for (const component of pendingComponents) {
+      this.queueType(component, null);
+    }
+
     // Loaded standalone components might contain imports of NgModules
     // with providers, make sure we override providers there too.
     for (const component of flatResolvedDeps) {

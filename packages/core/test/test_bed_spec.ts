@@ -2004,6 +2004,68 @@ describe('TestBed', () => {
       expect(fixture.componentInstance.service.label).toBe('mock');
     });
 
+    it('should override providers of a declared component with async metadata on the first compile', async () => {
+      @Injectable()
+      class LocalService {
+        label = 'real';
+      }
+
+      // AOT leaves class metadata unset until the async loader runs. This component is
+      // declared in an NgModule, so it is not standalone and `queueTypesFromModulesArray`
+      // does not pick it up once the metadata becomes available.
+      class HostComponent {
+        constructor(readonly service: LocalService) {}
+        static ɵfac = () => new HostComponent(directiveInject(LocalService));
+        static ɵcmp = defineComponent({
+          type: HostComponent,
+          selectors: [['host-cmp']],
+          standalone: false,
+          decls: 1,
+          vars: 0,
+          template: (rf: any) => {
+            if (rf & 1) {
+              text(0, 'host');
+            }
+          },
+          features: [ProvidersFeature([LocalService])],
+        });
+      }
+
+      setClassMetadataAsync(
+        HostComponent,
+        function () {
+          return [];
+        },
+        function () {
+          setClassMetadata(
+            HostComponent,
+            [
+              {
+                type: Component,
+                args: [
+                  {
+                    selector: 'host-cmp',
+                    providers: [LocalService],
+                    template:
+                      '@defer (on viewport) { <div>deferred</div> } @placeholder { <div>placeholder</div> }',
+                  },
+                ],
+              },
+            ],
+            null,
+            null,
+          );
+        },
+      );
+
+      TestBed.configureTestingModule({declarations: [HostComponent]});
+      TestBed.overrideProvider(LocalService, {useValue: {label: 'mock'}});
+      await TestBed.compileComponents();
+
+      const fixture = TestBed.createComponent(HostComponent);
+      expect(fixture.componentInstance.service.label).toBe('mock');
+    });
+
     it('should allow import overrides on components with async metadata', async () => {
       const DeferredComponent = getAOTCompiledComponent('deferred', [], []);
       const NestedAotComponent = getAOTCompiledComponent('nested-cmp', [], []);
