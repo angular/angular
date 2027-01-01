@@ -254,6 +254,20 @@ describe('Location Class', () => {
       expect(secondListener).toHaveBeenCalledTimes(1);
     });
 
+    it('should notify the next listener when a listener removes itself', () => {
+      const calls: string[] = [];
+      const remove = location.onUrlChange(() => {
+        calls.push('first');
+        remove();
+      });
+      location.onUrlChange((url) => calls.push(url));
+
+      location.go('/one');
+      location.go('/two');
+
+      expect(calls).toEqual(['first', '/one', '/two']);
+    });
+
     it('should only notify listeners once when multiple listeners are registered', () => {
       let notificationCount = 0;
 

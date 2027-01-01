@@ -251,7 +251,8 @@ export class Location implements OnDestroy {
 
   /** @internal */
   _notifyUrlChangeListeners(url: string = '', state: unknown) {
-    this._urlChangeListeners.forEach((fn) => fn(url, state));
+    // A listener can unsubscribe while handling the current URL change.
+    this._urlChangeListeners.slice().forEach((fn) => fn(url, state));
   }
 
   /**

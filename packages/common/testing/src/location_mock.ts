@@ -182,7 +182,7 @@ export class SpyLocation implements Location {
 
   /** @internal */
   _notifyUrlChangeListeners(url: string = '', state: unknown) {
-    this._urlChangeListeners.forEach((fn) => fn(url, state));
+    this._urlChangeListeners.slice().forEach((fn) => fn(url, state));
   }
 
   subscribe(
