@@ -21,6 +21,22 @@ describe('HttpUrlEncodedParams', () => {
       expect(body.getAll('c')).toEqual(['d', 'e']);
     });
 
+    it('should ignore empty segments between and around parameters', () => {
+      const params = new HttpParams({fromString: '&a=1&&a=2&'});
+      expect(params.toString()).toBe('a=1&a=2');
+    });
+
+    it('should parse a lone question mark as an empty query', () => {
+      expect(new HttpParams({fromString: '?'}).keys()).toEqual([]);
+    });
+
+    it('should keep explicitly empty names and values', () => {
+      const params = new HttpParams({fromString: '=value&key=&flag'});
+      expect(params.get('')).toBe('value');
+      expect(params.get('key')).toBe('');
+      expect(params.get('flag')).toBe('');
+    });
+
     it('should ignore question mark in a url', () => {
       const body = new HttpParams({fromString: '?a=b&c=d&c=e'});
       expect(body.getAll('a')).toEqual(['b']);
