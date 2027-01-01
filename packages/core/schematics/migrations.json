@@ -39,6 +39,11 @@
       "version": "22.0.0",
       "description": "Wraps optional chaining expressions in $safeNavigationMigration().",
       "factory": "./bundles/safe-optional-chaining.cjs#migrate"
+    },
+    "run-in-injection-context": {
+      "version": "23.0.0",
+      "description": "Replaces calls to EnvironmentInjector.runInContext() with runInInjectionContext().",
+      "factory": "./bundles/run-in-injection-context.cjs#migrate"
     }
   }
 }
