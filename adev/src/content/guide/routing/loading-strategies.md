@@ -60,6 +60,22 @@ If the lazily loaded file uses a `default` export, you can return the `import()`
 
 Lazily loading routes can significantly improve the load speed of your Angular application by removing large portions of JavaScript from the initial bundle. These portions of your code compile into separate JavaScript "chunks" that the router requests only when the user visits the corresponding route.
 
+### Recovering when a lazily loaded file is no longer available
+
+After you deploy a new version of your application, pages that users already have open still refer to the previous version's JavaScript files. If your server no longer has those files, navigating to a route that has not been loaded yet fails, and the user stays on the current page.
+
+Add [`withReloadOnLazyLoadFailure`](api/router/withReloadOnLazyLoadFailure) to have the router load the requested URL as a new page instead, which fetches the current version of your application:
+
+```ts
+import {provideRouter, withReloadOnLazyLoadFailure} from '@angular/router';
+
+bootstrapApplication(App, {
+  providers: [provideRouter(routes, withReloadOnLazyLoadFailure())],
+});
+```
+
+The router reloads only when the file could not be fetched, and only after at least one navigation has succeeded since the page was loaded. A page that fails on its first navigation was just fetched, so loading it again would not help. Because the reload is a full page load, any state the application holds in memory is lost.
+
 ## Injection context lazy loading
 
 The Router executes [`loadComponent`](/api/router/Route#loadComponent) and [`loadChildren`](/api/router/Route#loadChildren) within the **injection context of the current route**, allowing you to call [`inject`](/api/core/inject)inside these loader functions to access providers declared on that route, inherited from parent routes through hierarchical dependency injection, or available globally. This enables context-aware lazy loading.

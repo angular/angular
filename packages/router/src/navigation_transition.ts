@@ -71,6 +71,7 @@ import {
   navigationCancelingError,
   redirectingNavigationError,
 } from './navigation_canceling_error';
+import {isLazyLoadFetchFailure, LAZY_LOAD_FAILURE_RELOAD} from './lazy_load_failure';
 import {ActivateRoutes} from './operators/activate_routes';
 import {checkGuards} from './operators/check_guards';
 import {loadComponents} from './operators/load_components';
@@ -390,6 +391,7 @@ export class NavigationTransitions {
   private readonly urlHandlingStrategy = inject(UrlHandlingStrategy);
   private readonly createViewTransition = inject(CREATE_VIEW_TRANSITION, {optional: true});
   private readonly navigationErrorHandler = inject(NAVIGATION_ERROR_HANDLER, {optional: true});
+  private readonly lazyLoadFailureReload = inject(LAZY_LOAD_FAILURE_RELOAD, {optional: true});
   private readonly routerResourcesFeature = inject(ROUTER_RESOURCES_FEATURE, {
     optional: true,
   });
@@ -928,11 +930,28 @@ export class NavigationTransitions {
                 overallTransitionState.targetSnapshot ?? undefined,
               );
 
+              // The code for the route could not be fetched, most often because a new version
+              // of the application was deployed and the old files are gone. Loading the URL as a
+              // new document picks up the current version. A document that has not completed a
+              // navigation yet was itself just loaded, so loading it again would not help and
+              // could repeat forever.
+              const reloading =
+                !!this.lazyLoadFailureReload &&
+                this.lastSuccessfulNavigation() !== null &&
+                !overallTransitionState.extras.skipLocationChange &&
+                isLazyLoadFetchFailure(e);
+              if (reloading) {
+                this.lazyLoadFailureReload!(navigationError.url);
+              }
+
               try {
-                const navigationErrorHandlerResult = runInInjectionContext(
-                  this.environmentInjector,
-                  () => this.navigationErrorHandler?.(navigationError),
-                );
+                // The document is about to be replaced, so the application's handler is skipped:
+                // a redirect from it would start a navigation that can never finish.
+                const navigationErrorHandlerResult = reloading
+                  ? undefined
+                  : runInInjectionContext(this.environmentInjector, () =>
+                      this.navigationErrorHandler?.(navigationError),
+                    );
 
                 if (navigationErrorHandlerResult instanceof RedirectCommand) {
                   const {url, message, cancellationCode, navigationBehaviorOptions} =

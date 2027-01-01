@@ -109,6 +109,8 @@ export {
   withErrorBoundaries,
   ErrorBoundaryOptions,
   ErrorBoundariesFeature,
+  withReloadOnLazyLoadFailure,
+  ReloadOnLazyLoadFailureFeature,
 } from './provide_router';
 
 export {

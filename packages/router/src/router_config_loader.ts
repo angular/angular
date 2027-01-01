@@ -21,6 +21,7 @@ import {
 } from '@angular/core';
 
 import {standardizeConfig} from './components/empty_outlet';
+import {trackLazyLoadFailure} from './lazy_load_failure';
 import {LoadedRouterConfig, Route, Routes} from './models';
 import {wrapIntoPromise} from './utils/collection';
 import {
@@ -82,8 +83,8 @@ export class RouterConfigLoader {
       return Promise.resolve();
     }
     return this.load(this.configLoaders, route, async () => {
-      const loaded = await runInInjectionContext(this.environmentInjector, () =>
-        route.loadConfig!(),
+      const loaded = await trackLazyLoadFailure(() =>
+        runInInjectionContext(this.environmentInjector, () => route.loadConfig!()),
       );
       const config = await maybeResolveResources(maybeUnwrapDefaultExport(loaded));
 
@@ -122,9 +123,11 @@ export class RouterConfigLoader {
       return Promise.resolve(route._loadedComponent);
     }
     return this.load(this.componentLoaders, route, async () => {
-      const loaded = await wrapIntoPromise(
-        // g3-only runInInjectionContext(this.environmentInjector, () => route.loadComponent!()),
-        runInInjectionContext(injector, () => route.loadComponent!()), // 3p-only
+      const loaded = await trackLazyLoadFailure(() =>
+        wrapIntoPromise(
+          // g3-only runInInjectionContext(this.environmentInjector, () => route.loadComponent!()),
+          runInInjectionContext(injector, () => route.loadComponent!()), // 3p-only
+        ),
       );
       const component = await maybeResolveResources(maybeUnwrapDefaultExport(loaded));
 
@@ -186,9 +189,11 @@ export async function loadChildren(
   environmentInjector?: EnvironmentInjector,
   resolveParentInjector?: () => Promise<Injector>,
 ): Promise<LoadedRouterConfig> {
-  const loaded = await wrapIntoPromise(
-    // g3-only runInInjectionContext(environmentInjector ?? parentInjector, () => route.loadChildren!()),
-    runInInjectionContext(parentInjector, () => route.loadChildren!()), // 3p-only
+  const loaded = await trackLazyLoadFailure(() =>
+    wrapIntoPromise(
+      // g3-only runInInjectionContext(environmentInjector ?? parentInjector, () => route.loadChildren!()),
+      runInInjectionContext(parentInjector, () => route.loadChildren!()), // 3p-only
+    ),
   );
   const t = await maybeResolveResources(maybeUnwrapDefaultExport(loaded));
 

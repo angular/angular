@@ -18,6 +18,7 @@ import {
   APP_BOOTSTRAP_LISTENER,
   ApplicationRef,
   ComponentRef,
+  DOCUMENT,
   ENVIRONMENT_INITIALIZER,
   EnvironmentInjector,
   EnvironmentProviders,
@@ -38,6 +39,7 @@ import {of, Subject} from 'rxjs';
 
 import {INPUT_BINDER, RoutedComponentInputBinder} from './directives/router_outlet';
 import {Event, NavigationError, stringifyEvent} from './events';
+import {LAZY_LOAD_FAILURE_RELOAD} from './lazy_load_failure';
 import {RedirectCommand, Routes} from './models';
 import {NAVIGATION_ERROR_HANDLER, NavigationTransitions} from './navigation_transition';
 import {setupAndRunResources} from './operators/setup_and_run_resources';
@@ -738,6 +740,76 @@ export function withNavigationErrorHandler(
 }
 
 /**
+ * A type alias for providers returned by `withReloadOnLazyLoadFailure` for use with `provideRouter`.
+ *
+ * @see {@link withReloadOnLazyLoadFailure}
+ * @see {@link provideRouter}
+ *
+ * @publicApi
+ */
+export type ReloadOnLazyLoadFailureFeature =
+  RouterFeature<RouterFeatureKind.ReloadOnLazyLoadFailureFeature>;
+
+/**
+ * Reloads the page at the requested URL when a navigation fails because the code for a lazy route
+ * could not be fetched.
+ *
+ * @description
+ *
+ * After a new version of an application is deployed, pages that are already open still refer to
+ * the previous version's files. If those files are no longer served, navigating to a route whose
+ * `loadComponent`, `loadChildren` or `loadConfig` has not run yet fails, and the user stays on the
+ * current page. With this feature the router instead loads the URL the navigation was for as a new
+ * document, which fetches the current version of the application.
+ *
+ * The router reloads when the loading callback rejects with a `TypeError`, which is what a dynamic
+ * `import()` does when the module cannot be fetched, or with an error named `ChunkLoadError`.
+ * Being offline causes the same errors, so the reload then shows the browser's offline page unless
+ * a service worker serves the application.
+ *
+ * The router does not reload when:
+ * - no navigation has succeeded since the document was loaded. Such a document was itself just
+ *   fetched, so this also prevents reloading repeatedly when a file is permanently missing.
+ * - the navigation used `skipLocationChange`.
+ * - the application is not running in a browser.
+ *
+ * When the router reloads, it still emits `NavigationError` but does not call the function given to
+ * `withNavigationErrorHandler`. State held in memory is lost, as with any page load.
+ *
+ * @usageNotes
+ *
+ * ```ts
+ * bootstrapApplication(AppComponent, {
+ *   providers: [provideRouter(appRoutes, withReloadOnLazyLoadFailure())],
+ * });
+ * ```
+ *
+ * @see {@link provideRouter}
+ * @see {@link withNavigationErrorHandler}
+ *
+ * @returns A set of providers for use with `provideRouter`.
+ *
+ * @publicApi
+ */
+export function withReloadOnLazyLoadFailure(): ReloadOnLazyLoadFailureFeature {
+  const providers = [
+    {
+      provide: LAZY_LOAD_FAILURE_RELOAD,
+      useFactory: () => {
+        if (typeof ngServerMode !== 'undefined' && ngServerMode) {
+          return null;
+        }
+        const location = inject(Location);
+        const window = inject(DOCUMENT).defaultView;
+        // `prepareExternalUrl` adds the base href, or the `#` of the hash location strategy.
+        return (url: string) => window?.location.assign(location.prepareExternalUrl(url));
+      },
+    },
+  ];
+  return routerFeature(RouterFeatureKind.ReloadOnLazyLoadFailureFeature, providers);
+}
+
+/**
  * A type alias for providers returned by `withAutoCleanupInjectors` for use with `provideRouter`.
  *
  * @see {@link withAutoCleanupInjectors}
@@ -1044,7 +1116,8 @@ export type RouterFeatures =
   | RouterHashLocationFeature
   | ExperimentalPlatformNavigationFeature
   | RouterResourcesFeature
-  | ErrorBoundariesFeature;
+  | ErrorBoundariesFeature
+  | ReloadOnLazyLoadFailureFeature;
 
 /**
  * The list of features as an enum to uniquely type each feature.
@@ -1064,4 +1137,5 @@ export const enum RouterFeatureKind {
   ExperimentalPlatformNavigationFeature,
   RouterResourcesFeature,
   ErrorBoundariesFeature,
+  ReloadOnLazyLoadFailureFeature,
 }
