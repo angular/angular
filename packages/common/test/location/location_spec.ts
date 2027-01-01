@@ -416,5 +416,19 @@ describe('Location Class', () => {
       );
       expect(location.normalize('/en/page#folder/index.html')).toBe('/page#folder/index.html');
     });
+
+    it('should strip /index.html from the pathname when a query or fragment is present', () => {
+      const baseHref = '/en';
+
+      TestBed.configureTestingModule({providers: [{provide: APP_BASE_HREF, useValue: baseHref}]});
+
+      const location = TestBed.inject(Location);
+
+      expect(location.normalize('/en/page/index.html?tab=1')).toBe('/page?tab=1');
+      expect(location.normalize('/en/page/index.html#top')).toBe('/page#top');
+      expect(location.normalize('/en/page/index.html?next=/index.html')).toBe(
+        '/page?next=/index.html',
+      );
+    });
   });
 });

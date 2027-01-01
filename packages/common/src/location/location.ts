@@ -328,8 +328,12 @@ function _stripBasePath(basePath: string, url: string): string {
 }
 
 function _stripIndexHtml(url: string): string {
-  // A trailing `/index.html` after `?` or `#` belongs to a query or fragment value, not to the path.
-  return /[?#]/.test(url) ? url : url.replace(/\/index\.html$/, '');
+  // Only strip `/index.html` from the pathname. A trailing `/index.html` after
+  // `?` or `#` belongs to a query or fragment value, not to the path.
+  const suffixIndex = url.search(/[?#]/);
+  const pathname = suffixIndex === -1 ? url : url.slice(0, suffixIndex);
+  const suffix = suffixIndex === -1 ? '' : url.slice(suffixIndex);
+  return pathname.replace(/\/index\.html$/, '') + suffix;
 }
 
 function _stripOrigin(baseHref: string): string {
