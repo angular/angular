@@ -254,13 +254,12 @@ class _Tokenizer {
         ) {
           this._consumeBlockEnd(start);
         } else if (!(this._tokenizeIcu && this._tokenizeExpansionForm())) {
-          // In (possibly interpolated) text the end of the text is given by `isTextEnd()`, while
-          // the premature end of an interpolation is given by the start of a new HTML element.
+          // _consumeInterpolation checks for tags once it knows whether we're inside a string.
           this._consumeWithInterpolation(
             TokenType.TEXT,
             TokenType.INTERPOLATION,
             () => this._isTextEnd(),
-            () => this._isTagStart(),
+            null,
           );
         }
       } catch (e) {
@@ -1123,7 +1122,7 @@ class _Tokenizer {
     textTokenType: TokenType,
     interpolationTokenType: TokenType,
     endPredicate: () => boolean,
-    endInterpolation: () => boolean,
+    endInterpolation: (() => boolean) | null,
   ) {
     this._beginToken(textTokenType);
     const parts: string[] = [];
@@ -1179,7 +1178,7 @@ class _Tokenizer {
     ) {
       const current = this._cursor.clone();
 
-      if (this._isTagStart()) {
+      if (inQuote === null && this._isTagStart()) {
         // We are starting what looks like an HTML element in the middle of this interpolation.
         // Reset the cursor to before the `<` character and end the interpolation token.
         // (This is actually wrong but here for backward compatibility).

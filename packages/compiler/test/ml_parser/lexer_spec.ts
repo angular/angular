@@ -2061,6 +2061,31 @@ describe('HtmlLexer', () => {
       expect(tokenizeAndHumanizeParts('< a>')).toEqual([[TokenType.TEXT, '< a>'], [TokenType.EOF]]);
     });
 
+    it('should keep tags inside quoted interpolation expressions as text', () => {
+      for (const expression of ['item["<Label>k__BackingField"]', "'</div>'", '`<span>`']) {
+        expect(tokenizeAndHumanizeParts(`{{ ${expression} }}`)).toEqual([
+          [TokenType.TEXT, ''],
+          [TokenType.INTERPOLATION, '{{', ` ${expression} `, '}}'],
+          [TokenType.TEXT, ''],
+          [TokenType.EOF],
+        ]);
+      }
+    });
+
+    it('should keep tags inside quoted strings in attribute interpolations', () => {
+      expect(tokenizeAndHumanizeParts(`<p title="{{ '<b>' }}">`)).toEqual([
+        [TokenType.TAG_OPEN_START, '', 'p'],
+        [TokenType.ATTR_NAME, '', 'title'],
+        [TokenType.ATTR_QUOTE, '"'],
+        [TokenType.ATTR_VALUE_TEXT, ''],
+        [TokenType.ATTR_VALUE_INTERPOLATION, '{{', " '<b>' ", '}}'],
+        [TokenType.ATTR_VALUE_TEXT, ''],
+        [TokenType.ATTR_QUOTE, '"'],
+        [TokenType.TAG_OPEN_END],
+        [TokenType.EOF],
+      ]);
+    });
+
     it('should break out of interpolation in text token on valid start tag', () => {
       expect(tokenizeAndHumanizeParts('{{ a <b && c > d }}')).toEqual([
         [TokenType.TEXT, ''],
