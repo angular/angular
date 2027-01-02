@@ -60,3 +60,25 @@ export function escapeCssUrl(input: string): string {
       .replace(/"/g, '\\"')
   );
 }
+
+/**
+ * Escapes a URL that is used in a `srcset`, so that the browser requests the same image as it does
+ * for `src`.
+ */
+export function escapeSrcsetUrl(input: string): string {
+  return (
+    input
+      // `src` ignores C0 controls and spaces around the URL, and tabs and newlines anywhere in it
+      // (https://url.spec.whatwg.org/#concept-basic-url-parser). `trim()` would also remove
+      // Unicode whitespace, which is part of the URL. The group keeps the regex linear.
+      .replace(/^[\0-\x20]+|([^\0-\x20])[\0-\x20]+$/g, '$1')
+      .replace(/[\t\n\r]/g, '')
+      // The remaining ASCII whitespace would end the URL in a `srcset`
+      // (https://html.spec.whatwg.org/multipage/images.html#parsing-a-srcset-attribute).
+      .replace(/ /g, '%20')
+      .replace(/\f/g, '%0C')
+      // Commas at either end of the URL would be dropped as separators. Encoding the outermost
+      // ones is enough, since the others are then inside the URL.
+      .replace(/^,|,$/g, '%2C')
+  );
+}

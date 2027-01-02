@@ -40,7 +40,7 @@ import {
   resetImagePriorityCount,
 } from '../../src/directives/ng_optimized_image/ng_optimized_image';
 import {PRECONNECT_CHECK_BLOCKLIST} from '../../src/directives/ng_optimized_image/preconnect_link_checker';
-import {escapeCssUrl} from '../../src/directives/ng_optimized_image/url';
+import {escapeCssUrl, escapeSrcsetUrl} from '../../src/directives/ng_optimized_image/url';
 
 describe('Image directive', () => {
   const PLACEHOLDER_BLUR_AMOUNT = 15;
@@ -2730,6 +2730,25 @@ describe('Image directive', () => {
         );
       });
 
+      for (const {name, attrs, srcset} of [
+        {name: 'a fixed', attrs: '', srcset: ['?w=1000 1x', '?w=2000 2x']},
+        {name: 'a responsive', attrs: 'sizes="100vw"', srcset: ['?w=640 640w', '?w=750 750w']},
+        {name: 'an `ngSrcset`', attrs: 'ngSrcset="1x, 2x"', srcset: ['?w=1000 1x', '?w=2000 2x']},
+      ]) {
+        it(`should encode spaces of the image URL in ${name} srcset`, async () => {
+          setupTestingModule({imageLoader, imageConfig: {breakpoints: [640, 750]}});
+
+          const template = `<img ngSrc="Paris, New York.png" width="1000" height="500" ${attrs}>`;
+          const fixture = createTestComponent(template);
+          await fixture.whenStable();
+
+          const img = (fixture.nativeElement as HTMLElement).querySelector('img')!;
+          expect(img.getAttribute('srcset')).toBe(
+            srcset.map((value) => `${IMG_BASE_URL}/Paris,%20New%20York.png${value}`).join(', '),
+          );
+        });
+      }
+
       it('should not add a fixed srcset to the img element if height is too large', async () => {
         setupTestingModule({imageLoader});
 
@@ -2888,6 +2907,45 @@ describe('escapeCssUrl', () => {
     // The \ → \\ replacement runs first, so backslashes introduced by later
     // replacements are never accidentally escaped a second time.
     expect(escapeCssUrl('a\\b')).toBe('a\\\\b');
+  });
+});
+
+describe('escapeSrcsetUrl', () => {
+  it('encodes spaces, since they separate the URL from the descriptor', () => {
+    expect(escapeSrcsetUrl('http://x.com/my team photo.jpg')).toBe(
+      'http://x.com/my%20team%20photo.jpg',
+    );
+  });
+
+  it('does not encode a URL twice', () => {
+    expect(escapeSrcsetUrl('http://x.com/my%20photo.jpg')).toBe('http://x.com/my%20photo.jpg');
+  });
+
+  it('encodes form feeds and removes tabs and newlines, as the browser does for `src`', () => {
+    expect(escapeSrcsetUrl('http://x.com/a\fb.jpg')).toBe('http://x.com/a%0Cb.jpg');
+    expect(escapeSrcsetUrl('http://x.com/a\tb\nc\rd.jpg')).toBe('http://x.com/abcd.jpg');
+  });
+
+  it('drops surrounding C0 controls and spaces', () => {
+    expect(escapeSrcsetUrl(' \0\t\n\x1Fhttp://x.com/img.jpg\f\r\n ')).toBe('http://x.com/img.jpg');
+    expect(escapeSrcsetUrl(' \n ')).toBe('');
+  });
+
+  it('keeps surrounding Unicode whitespace, which is part of the URL', () => {
+    expect(escapeSrcsetUrl('\u00A0img.jpg\u00A0')).toBe('\u00A0img.jpg\u00A0');
+    expect(escapeSrcsetUrl('\uFEFFimg.jpg\u2003')).toBe('\uFEFFimg.jpg\u2003');
+  });
+
+  it('encodes leading and trailing commas, which are not part of the URL in a `srcset`', () => {
+    expect(escapeSrcsetUrl(',img.jpg')).toBe('%2Cimg.jpg');
+    expect(escapeSrcsetUrl('img.jpg,')).toBe('img.jpg%2C');
+    expect(escapeSrcsetUrl(' ,,img.jpg,, ')).toBe('%2C,img.jpg,%2C');
+  });
+
+  it('does not encode commas inside the URL', () => {
+    expect(escapeSrcsetUrl('http://x.com/f_auto,q_auto/img.jpg,')).toBe(
+      'http://x.com/f_auto,q_auto/img.jpg%2C',
+    );
   });
 });
 
