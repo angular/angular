@@ -18,6 +18,7 @@ import {
   ParseSpan,
   PropertyRead,
   SelectorMatcher,
+  splitNsName,
   TmplAstBoundAttribute,
   TmplAstBoundEvent,
   TmplAstElement,
@@ -49,6 +50,16 @@ export function getTextSpanOfNode(node: TmplAstNode | AST): TextSpan {
   } else {
     return toTextSpan(node.sourceSpan);
   }
+}
+
+/** Unlike `element.name.length`, excludes a namespace that isn't written out, e.g. `:svg:path`. */
+export function getSourceTagNameLength(element: TmplAstElement): number {
+  const [namespace, localName] = splitNsName(element.name);
+  const {file, offset} = element.startSourceSpan.start;
+  const prefixedName = `${namespace}:${localName}`;
+  return file.content.startsWith(prefixedName, offset + 1)
+    ? prefixedName.length
+    : localName.length;
 }
 
 export function toTextSpan(span: AbsoluteSourceSpan | ParseSourceSpan | ParseSpan): TextSpan {

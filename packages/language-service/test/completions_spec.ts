@@ -776,6 +776,16 @@ describe('completions', () => {
   });
 
   describe('element tag scope', () => {
+    it('should only replace the tag name of an element inside of an SVG', () => {
+      const {templateFile} = setup(`<svg><my class="a"></my></svg>`, '', {
+        MyDir: `@Directive({selector: 'my-dir', standalone: false}) export class MyDir {}`,
+      });
+      templateFile.moveCursorToText('<my¦');
+
+      const completions = templateFile.getCompletionsAtPosition();
+      expectReplacementText(completions, templateFile.contents, 'my');
+    });
+
     it('should not return DOM completions for external template', () => {
       const {templateFile} = setup(`<div>`, '');
       templateFile.moveCursorToText('<div¦>');
@@ -959,6 +969,18 @@ describe('completions', () => {
             completions,
             unsafeCastDisplayInfoKindToScriptElementKind(DisplayInfoKind.PROPERTY),
             ['[value]'],
+          );
+        });
+
+        it('should return dom property completions after the tag name of an SVG element', () => {
+          const {templateFile} = setup(`<svg ></svg>`, '');
+          templateFile.moveCursorToText('<svg ¦>');
+
+          const completions = templateFile.getCompletionsAtPosition();
+          expectContain(
+            completions,
+            unsafeCastDisplayInfoKindToScriptElementKind(DisplayInfoKind.PROPERTY),
+            ['[id]'],
           );
         });
 
