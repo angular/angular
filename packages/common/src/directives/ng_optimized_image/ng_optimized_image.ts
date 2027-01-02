@@ -49,7 +49,7 @@ import {netlifyLoaderInfo} from './image_loaders/netlify_loader';
 import {LCPImageObserver} from './lcp_image_observer';
 import {PreconnectLinkChecker} from './preconnect_link_checker';
 import {PreloadLinkCreator} from './preload-link-creator';
-import {escapeCssUrl} from './url';
+import {escapeCssUrl, escapeSrcsetUrl} from './url';
 
 /**
  * When a Base64-encoded image is passed as an input to the `NgOptimizedImage` directive,
@@ -694,7 +694,7 @@ export class NgOptimizedImage implements OnInit, OnChanges {
       .map((srcStr) => {
         srcStr = srcStr.trim();
         const width = widthSrcSet ? parseFloat(srcStr) : parseFloat(srcStr) * this.width!;
-        return `${this.callImageLoader({src: this.ngSrc, width})} ${srcStr}`;
+        return `${escapeSrcsetUrl(this.callImageLoader({src: this.ngSrc, width}))} ${srcStr}`;
       });
     return finalSrcs.join(', ');
   }
@@ -718,7 +718,7 @@ export class NgOptimizedImage implements OnInit, OnChanges {
     }
 
     const finalSrcs = filteredBreakpoints.map(
-      (bp) => `${this.callImageLoader({src: this.ngSrc, width: bp})} ${bp}w`,
+      (bp) => `${escapeSrcsetUrl(this.callImageLoader({src: this.ngSrc, width: bp}))} ${bp}w`,
     );
     return finalSrcs.join(', ');
   }
@@ -754,10 +754,12 @@ export class NgOptimizedImage implements OnInit, OnChanges {
   private getFixedSrcset(): string {
     const finalSrcs = DENSITY_SRCSET_MULTIPLIERS.map(
       (multiplier) =>
-        `${this.callImageLoader({
-          src: this.ngSrc,
-          width: this.width! * multiplier,
-        })} ${multiplier}x`,
+        `${escapeSrcsetUrl(
+          this.callImageLoader({
+            src: this.ngSrc,
+            width: this.width! * multiplier,
+          }),
+        )} ${multiplier}x`,
     );
     return finalSrcs.join(', ');
   }
