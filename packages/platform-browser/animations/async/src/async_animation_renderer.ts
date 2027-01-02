@@ -174,11 +174,14 @@ export class AsyncAnimationRendererFactory implements OnDestroy, RendererFactory
   /**
    * Used during HMR to clear any cached data about a component.
    * @param componentId ID of the component that is being replaced.
+   * @param hostElement Host element of the instance that is about to be re-created.
    */
-  protected componentReplaced(componentId: string): void {
+  protected componentReplaced(componentId: string, hostElement?: Element): void {
     // Flush the engine since the renderer destruction waits for animations to be done.
     this._engine?.flush();
-    (this.delegate as {componentReplaced?: (id: string) => void}).componentReplaced?.(componentId);
+    (
+      this.delegate as {componentReplaced?: (id: string, hostElement?: Element) => void}
+    ).componentReplaced?.(componentId, hostElement);
   }
 }
 

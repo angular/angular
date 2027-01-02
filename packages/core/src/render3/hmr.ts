@@ -40,7 +40,6 @@ import {cleanupLView as cleanupDehydratedLView} from '../hydration/cleanup';
 import {destroyLView, removeViewFromDOM} from './node_manipulation';
 import {RendererFactory} from './interfaces/renderer';
 import {NgZone} from '../zone';
-import {ViewEncapsulation} from '../metadata/view';
 import {NG_COMP_DEF} from './fields';
 import {
   createLView,
@@ -212,12 +211,22 @@ function recreateMatchingLViews(
  * synchronized with any definition metadata updates.
  * @param factory A RendererFactory2 instance.
  * @param def A ComponentDef instance.
+ * @param host Host element of the instance that is about to be re-created. The renderer
+ *   created next for it can reuse state that can't be re-created on the same element,
+ *   like a shadow root.
  */
-function clearRendererCache(factory: RendererFactory, def: ComponentDef<unknown>) {
+function clearRendererCache(
+  factory: RendererFactory,
+  def: ComponentDef<unknown>,
+  host: HTMLElement,
+) {
   // Cast to read a private field.
   // NOTE: This must be kept synchronized with the renderer factory implementation in
   // platform-browser and platform-browser/animations.
-  (factory as {componentReplaced?: (id: string) => void}).componentReplaced?.(def.id);
+  (factory as {componentReplaced?: (id: string, host: HTMLElement) => void}).componentReplaced?.(
+    def.id,
+    host,
+  );
 }
 
 /**
@@ -236,7 +245,7 @@ function recreateLView(
   lView: LView<unknown>,
 ): void {
   const instance = lView[CONTEXT];
-  let host = lView[HOST]! as HTMLElement;
+  const host = lView[HOST]! as HTMLElement;
   // In theory the parent can also be an LContainer, but it appears like that's
   // only the case for embedded views which we won't be replacing here.
   const parentLView = lView[PARENT] as LView;
@@ -246,19 +255,6 @@ function recreateLView(
   ngDevMode && assertNotEqual(newDef, oldDef, 'Expected different component definition');
   const zone = lView[INJECTOR].get(NgZone, null);
   const recreate = () => {
-    // If we're recreating a component with shadow DOM encapsulation, it will have attached a
-    // shadow root. The browser will throw if we attempt to attach another one and there's no way
-    // to detach it. Our only option is to make a clone only of the root node, replace the node
-    // with the clone and use it for the newly-created LView.
-    if (
-      oldDef.encapsulation === ViewEncapsulation.ShadowDom ||
-      oldDef.encapsulation === ViewEncapsulation.ExperimentalIsolatedShadowDom
-    ) {
-      const newHost = host.cloneNode(false) as HTMLElement;
-      host.replaceWith(newHost);
-      host = newHost;
-    }
-
     // Recreate the TView since the template might've changed.
     const newTView = getOrCreateComponentTView(newDef);
 
@@ -293,10 +289,12 @@ function recreateLView(
     // Always force the creation of a new renderer to ensure state captured during construction
     // stays consistent with the new component definition by clearing any old ached factories.
     const rendererFactory = lView[ENVIRONMENT].rendererFactory;
-    clearRendererCache(rendererFactory, oldDef);
+    clearRendererCache(rendererFactory, oldDef, host);
 
     // Patch a brand-new renderer onto the new view only after the old
     // view is destroyed so that the runtime doesn't try to reuse it.
+    // The host stays in place. With shadow DOM encapsulation, the new renderer
+    // empties the shadow root that is still attached to it and renders into it.
     newLView[RENDERER] = rendererFactory.createRenderer(host, newDef);
 
     // Remove the nodes associated with the destroyed LView. This removes the

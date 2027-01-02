@@ -35,6 +35,7 @@ import {
   runInInjectionContext,
   signal,
   ViewChild,
+  ViewEncapsulation,
 } from '@angular/core';
 import {TestBed} from '@angular/core/testing';
 import {el, isNode} from '@angular/private/testing';
@@ -387,6 +388,36 @@ type AnimationBrowserModule = typeof import('@angular/animations/browser');
         engine.flush();
         expect(engine.players.length).toEqual(1);
       });
+    });
+
+    it('should keep the content of a shadow DOM component created while the animations load', async () => {
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({providers: [provideAnimationsAsync()]});
+
+      @Component({
+        selector: 'shadow-cmp',
+        template: 'Hello',
+        encapsulation: ViewEncapsulation.ShadowDom,
+      })
+      class ShadowCmp {}
+
+      // The animations start loading when the root component is rendered,
+      // so the shadow DOM component is created before they're available.
+      @Component({
+        imports: [ShadowCmp],
+        template: '<shadow-cmp/>',
+        animations: [trigger('fade', [])],
+      })
+      class RootCmp {}
+
+      const fixture = TestBed.createComponent(RootCmp);
+      await fixture.whenStable();
+      const factory = TestBed.inject(RendererFactory2) as AsyncAnimationRendererFactory;
+      await (factory as any)._rendererFactoryPromise;
+      await fixture.whenStable();
+
+      const host = fixture.nativeElement.querySelector('shadow-cmp');
+      expect(host.shadowRoot.textContent).toBe('Hello');
     });
 
     describe('custom scheduling', () => {
