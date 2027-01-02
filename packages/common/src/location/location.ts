@@ -329,7 +329,11 @@ function _stripBasePath(basePath: string, url: string): string {
 
 function _stripIndexHtml(url: string): string {
   // A trailing `/index.html` after `?` or `#` belongs to a query or fragment value, not to the path.
-  return /[?#]/.test(url) ? url : url.replace(/\/index\.html$/, '');
+  const suffixIndex = url.search(/[?#]/);
+  if (suffixIndex === -1) {
+    return url.replace(/\/index\.html$/, '');
+  }
+  return url.slice(0, suffixIndex).replace(/\/index\.html$/, '') + url.slice(suffixIndex);
 }
 
 function _stripOrigin(baseHref: string): string {
