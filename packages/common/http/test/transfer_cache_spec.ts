@@ -126,6 +126,44 @@ describe('TransferCache', () => {
       return response;
     }
 
+    it('should not reuse cached responses for requests with different headers', () => {
+      configureInterceptor();
+      const firstRequest = new HttpRequest('GET', '/test-header-variant', null, {
+        headers: new HttpHeaders({'X-Tenant': 'tenant-a', 'X-API-Key': 'secret-a'}),
+      });
+      const secondRequest = new HttpRequest('GET', '/test-header-variant', null, {
+        headers: new HttpHeaders({'X-Tenant': 'tenant-b', 'X-API-Key': 'secret-b'}),
+      });
+      const repeatRequest = new HttpRequest('GET', '/test-header-variant', null, {
+        headers: new HttpHeaders({'x-api-key': 'secret-a', 'x-tenant': 'tenant-a'}),
+      });
+      const headerlessRequest = new HttpRequest('GET', '/test-header-variant');
+      const firstNext = jasmine
+        .createSpy('firstNext')
+        .and.returnValue(of(new HttpResponse({body: 'tenant-a-data'})));
+      const secondNext = jasmine
+        .createSpy('secondNext')
+        .and.returnValue(of(new HttpResponse({body: 'tenant-b-data'})));
+      const repeatNext = jasmine
+        .createSpy('repeatNext')
+        .and.returnValue(of(new HttpResponse({body: 'should-not-be-used'})));
+      const headerlessNext = jasmine
+        .createSpy('headerlessNext')
+        .and.returnValue(of(new HttpResponse({body: 'headerless-data'})));
+
+      runOnServer(() => {
+        expect(runInterceptor(firstRequest, firstNext).body).toBe('tenant-a-data');
+        expect(runInterceptor(secondRequest, secondNext).body).toBe('tenant-b-data');
+        expect(runInterceptor(repeatRequest, repeatNext).body).toBe('tenant-a-data');
+        expect(runInterceptor(headerlessRequest, headerlessNext).body).toBe('headerless-data');
+      });
+
+      expect(firstNext).toHaveBeenCalledTimes(1);
+      expect(secondNext).toHaveBeenCalledTimes(1);
+      expect(repeatNext).not.toHaveBeenCalled();
+      expect(headerlessNext).toHaveBeenCalledTimes(1);
+    });
+
     it('should not reuse cached responses for Cookie-bearing requests by default', () => {
       configureInterceptor();
 
