@@ -441,6 +441,18 @@ function makeCacheKey(
 ): StateKey<TransferHttpResponse> | null {
   const {params, method, responseType} = request;
   const encodedParams = sortAndConcatParams(params);
+  // Include request headers so that requests which differ only by a header
+  // (for example a tenant or API-key header) do not share a cache entry.
+  // Header names are lower-cased and sorted so that equivalent requests
+  // produce the same key regardless of header order or casing. The key is
+  // hashed below, so header values are not exposed in the transfer state.
+  const serializedHeaders = JSON.stringify(
+    request.headers
+      .keys()
+      .map((name) => name.toLowerCase())
+      .sort()
+      .map((name) => [name, request.headers.getAll(name) ?? []]),
+  );
 
   let serializedBody = request.serializeBody();
   if (serializedBody instanceof URLSearchParams) {
@@ -456,7 +468,14 @@ function makeCacheKey(
   // Joining with `|` lets a shifted field boundary (url `/a` + body `b|c` vs url `/a|b` + body `c`)
   // collapse to the same string and thus the same hash. `\0` cannot occur in a valid url or in
   // encoded params, so the field boundaries can't be forged by field content.
-  const key = [method, responseType, mappedRequestUrl, serializedBody, encodedParams].join('\0');
+  const key = [
+    method,
+    responseType,
+    mappedRequestUrl,
+    serializedBody,
+    encodedParams,
+    ...(serializedHeaders === '[]' ? [] : [serializedHeaders]),
+  ].join('\0');
   const hash = generateHash(key);
 
   return makeStateKey(hash);
