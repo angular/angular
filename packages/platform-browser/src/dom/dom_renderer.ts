@@ -166,6 +166,7 @@ export class DomRendererFactory2 implements RendererFactory2, OnDestroy {
     string,
     EmulatedEncapsulationDomRenderer2 | NoneEncapsulationDomRenderer
   >();
+  private readonly hostsBeingReplaced = new WeakSet<Element>();
   private readonly defaultRenderer: Renderer2;
   private readonly cssVarNamespace: string;
 
@@ -255,6 +256,7 @@ export class DomRendererFactory2 implements RendererFactory2, OnDestroy {
             this.nonce,
             tracingService,
             this.cssVarNamespace,
+            this.hostsBeingReplaced.delete(element),
             sharedStylesHost,
           );
         case ViewEncapsulation.ExperimentalIsolatedShadowDom:
@@ -267,6 +269,7 @@ export class DomRendererFactory2 implements RendererFactory2, OnDestroy {
             this.nonce,
             tracingService,
             this.cssVarNamespace,
+            this.hostsBeingReplaced.delete(element),
           );
 
         default:
@@ -296,9 +299,13 @@ export class DomRendererFactory2 implements RendererFactory2, OnDestroy {
   /**
    * Used during HMR to clear any cached data about a component.
    * @param componentId ID of the component that is being replaced.
+   * @param hostElement Host element of the instance that is about to be re-created.
    */
-  protected componentReplaced(componentId: string): void {
+  protected componentReplaced(componentId: string, hostElement?: Element): void {
     this.rendererByCompId.delete(componentId);
+    if (hostElement) {
+      this.hostsBeingReplaced.add(hostElement);
+    }
   }
 }
 
@@ -598,6 +605,9 @@ function getStyleDeclaration(el: any): CSSStyleDeclaration {
 }
 
 class ShadowDomRenderer extends DefaultDomRenderer2 {
+  /** Renderers that took over the shadow root of a component re-created during HMR. */
+  private static readonly renderersByShadowRoot = new WeakMap<ShadowRoot, ShadowDomRenderer>();
+
   private readonly shadowRoot: ShadowRoot;
 
   constructor(
@@ -609,10 +619,22 @@ class ShadowDomRenderer extends DefaultDomRenderer2 {
     nonce: string | null,
     tracingService: TracingService<TracingSnapshot> | null,
     cssVarNamespace: string,
+    isReplacement: boolean,
     private sharedStylesHost?: SharedStylesHost,
   ) {
     super(eventManager, doc, ngZone, tracingService, cssVarNamespace);
-    this.shadowRoot = hostEl.attachShadow({mode: 'open'});
+    const existingShadowRoot = isReplacement ? hostEl.shadowRoot : null;
+    if (existingShadowRoot) {
+      // A shadow root can't be detached, so a component re-created during HMR renders into the
+      // one that is still attached to its host. The previous renderer may not be destroyed yet
+      // (animations defer it), so its shared styles and content are cleared here.
+      this.sharedStylesHost?.removeHost(existingShadowRoot);
+      existingShadowRoot.replaceChildren();
+      ShadowDomRenderer.renderersByShadowRoot.set(existingShadowRoot, this);
+      this.shadowRoot = existingShadowRoot;
+    } else {
+      this.shadowRoot = hostEl.attachShadow({mode: 'open'});
+    }
 
     // SharedStylesHost is used to add styles to the shadow root by ShadowDom.
     // This is optional as it is not used by ExperimentalIsolatedShadowDom.
@@ -680,6 +702,12 @@ class ShadowDomRenderer extends DefaultDomRenderer2 {
   }
 
   override destroy() {
+    // Leave the shadow root alone if a newer renderer has taken it over.
+    const currentRenderer = ShadowDomRenderer.renderersByShadowRoot.get(this.shadowRoot);
+    if (currentRenderer !== undefined && currentRenderer !== this) {
+      return;
+    }
+    ShadowDomRenderer.renderersByShadowRoot.delete(this.shadowRoot);
     if (this.sharedStylesHost) {
       this.sharedStylesHost.removeHost(this.shadowRoot);
     }

@@ -10,6 +10,7 @@ import {computeMsgId} from '@angular/compiler';
 import {TestBed} from '@angular/core/testing';
 import {clearTranslations, loadTranslations} from '@angular/localize';
 import {EVENT_MANAGER_PLUGINS} from '@angular/platform-browser';
+import {provideNoopAnimations} from '@angular/platform-browser/animations';
 import {isNode} from '@angular/private/testing';
 import {
   ChangeDetectionStrategy,
@@ -311,15 +312,281 @@ describe('hot module replacement', () => {
     });
     fixture.detectChanges();
 
-    verifyNodesWereRecreated([
-      fixture.nativeElement.querySelector('child-cmp'),
-      ...childrenOf(getShadowRoot()),
-    ]);
+    verifyNodesWereRecreated(childrenOf(getShadowRoot()));
 
     expectHTML(
       getShadowRoot(),
       `<style>strong {background: pink;}</style>Changed <strong>1</strong>!`,
     );
+  });
+
+  it('should keep the host element of a component using shadow DOM encapsulation', async () => {
+    // Domino doesn't support shadow DOM.
+    if (isNode) {
+      return;
+    }
+
+    let childInstance!: ChildCmp;
+    let dirInstance!: HostDir;
+    const initialMetadata: Component = {
+      encapsulation: ViewEncapsulation.ShadowDom,
+      selector: 'child-cmp',
+      template: 'Hello',
+    };
+
+    @Component(initialMetadata)
+    class ChildCmp {
+      elementRef = inject(ElementRef);
+
+      constructor() {
+        childInstance = this;
+      }
+    }
+
+    @Directive({selector: '[hostDir]'})
+    class HostDir {
+      elementRef = inject(ElementRef);
+
+      constructor() {
+        dirInstance = this;
+      }
+    }
+
+    @Component({
+      imports: [ChildCmp, HostDir],
+      template: '<child-cmp hostDir/>',
+    })
+    class RootCmp {}
+
+    const fixture = TestBed.createComponent(RootCmp);
+    await fixture.whenStable();
+    const host = fixture.nativeElement.querySelector('child-cmp');
+
+    replaceMetadata(ChildCmp, {...initialMetadata, template: 'Changed'});
+    await fixture.whenStable();
+
+    expect(fixture.nativeElement.querySelector('child-cmp')).toBe(host);
+    expectHTML(host.shadowRoot, 'Changed');
+    expect(childInstance.elementRef.nativeElement).toBe(host);
+    expect(dirInstance.elementRef.nativeElement).toBe(host);
+  });
+
+  it('should keep listening to events on the host of a component using shadow DOM encapsulation', async () => {
+    // Domino doesn't support shadow DOM.
+    if (isNode) {
+      return;
+    }
+
+    let hostClicks = 0;
+    let parentClicks = 0;
+    const initialMetadata: Component = {
+      encapsulation: ViewEncapsulation.ShadowDom,
+      selector: 'child-cmp',
+      template: 'Hello',
+      host: {'(click)': 'onClick()'},
+    };
+
+    @Component(initialMetadata)
+    class ChildCmp {
+      onClick() {
+        hostClicks++;
+      }
+    }
+
+    @Component({
+      imports: [ChildCmp],
+      template: '<child-cmp (click)="onClick()"/>',
+    })
+    class RootCmp {
+      onClick() {
+        parentClicks++;
+      }
+    }
+
+    const fixture = TestBed.createComponent(RootCmp);
+    await fixture.whenStable();
+    fixture.nativeElement.querySelector('child-cmp').click();
+    expect(hostClicks).toBe(1);
+    expect(parentClicks).toBe(1);
+
+    replaceMetadata(ChildCmp, {...initialMetadata, template: 'Changed'});
+    await fixture.whenStable();
+
+    fixture.nativeElement.querySelector('child-cmp').click();
+    expect(hostClicks).toBe(2);
+    expect(parentClicks).toBe(2);
+  });
+
+  it('should re-project content into a component using shadow DOM encapsulation', async () => {
+    // Domino doesn't support shadow DOM.
+    if (isNode) {
+      return;
+    }
+
+    let clicks = 0;
+    const initialMetadata: Component = {
+      encapsulation: ViewEncapsulation.ShadowDom,
+      selector: 'child-cmp',
+      template: '<ng-content/>',
+    };
+
+    @Component(initialMetadata)
+    class ChildCmp {}
+
+    @Component({
+      imports: [ChildCmp],
+      template: '<child-cmp><button (click)="onClick()">Click</button></child-cmp>',
+    })
+    class RootCmp {
+      onClick() {
+        clicks++;
+      }
+    }
+
+    const fixture = TestBed.createComponent(RootCmp);
+    await fixture.whenStable();
+    const host = fixture.nativeElement.querySelector('child-cmp');
+    const button = host.shadowRoot.querySelector('button');
+
+    replaceMetadata(ChildCmp, {...initialMetadata, template: 'Before <ng-content/> after'});
+    await fixture.whenStable();
+
+    expectHTML(host.shadowRoot, 'Before <button>Click</button> after');
+    expect(host.shadowRoot.querySelector('button')).toBe(button);
+    button.click();
+    expect(clicks).toBe(1);
+  });
+
+  it('should keep the styles of child components in a shadow root when animations are enabled', async () => {
+    // Domino doesn't support shadow DOM.
+    if (isNode) {
+      return;
+    }
+
+    // With animations, the previous renderer of the host is only destroyed after the new one
+    // has been created.
+    TestBed.configureTestingModule({providers: [provideNoopAnimations()]});
+
+    @Component({
+      selector: 'styled-cmp',
+      template: '<strong>Styled</strong>',
+      styles: `
+        strong {
+          color: red;
+        }
+      `,
+    })
+    class StyledCmp {}
+
+    const initialMetadata: Component = {
+      encapsulation: ViewEncapsulation.ShadowDom,
+      selector: 'child-cmp',
+      imports: [StyledCmp],
+      template: '<styled-cmp/>',
+    };
+
+    @Component(initialMetadata)
+    class ChildCmp {}
+
+    @Component({
+      imports: [ChildCmp],
+      template: '<child-cmp/>',
+    })
+    class RootCmp {}
+
+    const fixture = TestBed.createComponent(RootCmp);
+    await fixture.whenStable();
+    const shadowRoot = fixture.nativeElement.querySelector('child-cmp').shadowRoot;
+    const getColor = () => getComputedStyle(shadowRoot.querySelector('strong')).color;
+    expect(getColor()).toBe('rgb(255, 0, 0)');
+
+    replaceMetadata(ChildCmp, {...initialMetadata, template: '<styled-cmp/>!'});
+    await fixture.whenStable();
+
+    expect(shadowRoot.textContent).toContain('Styled!');
+    expect(getColor()).toBe('rgb(255, 0, 0)');
+  });
+
+  it('should keep the defer triggers on the host of a component using shadow DOM encapsulation', async () => {
+    // Domino doesn't support shadow DOM.
+    if (isNode) {
+      return;
+    }
+
+    const initialMetadata: Component = {
+      encapsulation: ViewEncapsulation.ShadowDom,
+      selector: 'child-cmp',
+      template: 'Show',
+    };
+
+    @Component(initialMetadata)
+    class ChildCmp {}
+
+    @Component({
+      imports: [ChildCmp],
+      template: `
+        @defer (on interaction) {
+          <p class="content">Loaded</p>
+        } @placeholder {
+          <child-cmp />
+        }
+      `,
+    })
+    class RootCmp {}
+
+    const fixture = TestBed.createComponent(RootCmp);
+    await fixture.whenStable();
+
+    replaceMetadata(ChildCmp, {...initialMetadata, template: 'Show more'});
+    await fixture.whenStable();
+
+    fixture.nativeElement.querySelector('child-cmp').click();
+    await fixture.whenStable();
+    expect(fixture.nativeElement.querySelector('.content')).not.toBeNull();
+  });
+
+  it('should keep the host element of a component using isolated shadow DOM encapsulation', async () => {
+    // Domino doesn't support shadow DOM.
+    if (isNode) {
+      return;
+    }
+
+    let clicks = 0;
+    const initialMetadata: Component = {
+      encapsulation: ViewEncapsulation.ExperimentalIsolatedShadowDom,
+      selector: 'child-cmp',
+      template: 'Hello',
+      styles: `:host {color: red;}`,
+    };
+
+    @Component(initialMetadata)
+    class ChildCmp {}
+
+    @Component({
+      imports: [ChildCmp],
+      template: '<child-cmp (click)="onClick()"/>',
+    })
+    class RootCmp {
+      onClick() {
+        clicks++;
+      }
+    }
+
+    const fixture = TestBed.createComponent(RootCmp);
+    await fixture.whenStable();
+    const host = fixture.nativeElement.querySelector('child-cmp');
+
+    replaceMetadata(ChildCmp, {
+      ...initialMetadata,
+      template: 'Changed',
+      styles: `:host {color: blue;}`,
+    });
+    await fixture.whenStable();
+
+    expect(fixture.nativeElement.querySelector('child-cmp')).toBe(host);
+    expectHTML(host.shadowRoot, '<style>:host {color: blue;}</style>Changed');
+    host.click();
+    expect(clicks).toBe(1);
   });
 
   it('should continue binding inputs to a component that is replaced', () => {
