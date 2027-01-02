@@ -9,7 +9,7 @@
 import {TmplAstElement, TmplAstNode} from '@angular/compiler';
 
 import {getTargetAtPosition, TargetNodeKind} from './template_target';
-import {TextSpan} from './template_utils';
+import {getSourceTagNameLength, TextSpan} from './template_utils';
 
 export interface TemplateLinkedEditingRanges {
   ranges: TextSpan[];
@@ -87,7 +87,7 @@ function isOnTagName(element: TmplAstElement, position: number): boolean {
  */
 function isOnOpeningTagName(element: TmplAstElement, position: number): boolean {
   const tagStart = element.startSourceSpan.start.offset + 1; // Skip '<'
-  const tagEnd = tagStart + element.name.length;
+  const tagEnd = tagStart + getSourceTagNameLength(element);
   return position >= tagStart && position <= tagEnd;
 }
 
@@ -99,7 +99,7 @@ function isOnClosingTagName(element: TmplAstElement, position: number): boolean 
     return false;
   }
   const tagStart = element.endSourceSpan.start.offset + 2; // Skip '</'
-  const tagEnd = tagStart + element.name.length;
+  const tagEnd = tagStart + getSourceTagNameLength(element);
   return position >= tagStart && position <= tagEnd;
 }
 
@@ -114,7 +114,7 @@ function getLinkedTagNameRanges(element: TmplAstElement): TextSpan[] {
   const openStart = element.startSourceSpan.start.offset + 1; // Skip '<'
   ranges.push({
     start: openStart,
-    length: element.name.length,
+    length: getSourceTagNameLength(element),
   });
 
   // Closing tag: </tagname>
@@ -122,7 +122,7 @@ function getLinkedTagNameRanges(element: TmplAstElement): TextSpan[] {
     const closeStart = element.endSourceSpan.start.offset + 2; // Skip '</'
     ranges.push({
       start: closeStart,
-      length: element.name.length,
+      length: getSourceTagNameLength(element),
     });
   }
 

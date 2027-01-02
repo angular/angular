@@ -54,6 +54,7 @@ import {
 } from '@angular/compiler';
 
 import {
+  getSourceTagNameLength,
   isBoundEventWithSyntheticHandler,
   isTemplateNodeWithKeyAndValue,
   isWithin,
@@ -656,6 +657,8 @@ function isWithinNode(position: number, node: TmplAstNode): boolean {
 function isWithinTagBody(position: number, node: TmplAstElement): boolean {
   // Calculate the end of the element tag name. Any position beyond this is in the body.
   const tagEndPos =
-    node.sourceSpan.start.offset + 1 /* '<' is the opening character */ + node.name.length;
+    node.sourceSpan.start.offset +
+    1 /* '<' is the opening character */ +
+    getSourceTagNameLength(node);
   return position > tagEndPos;
 }

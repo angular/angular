@@ -61,6 +61,7 @@ import {
   shouldIncludeAttributeCompletion,
   stripBindingSugar,
 } from './shared/completion_utils';
+import {getSourceTagNameLength} from './shared/template_utils';
 import {
   DisplayInfo,
   DisplayInfoKind,
@@ -730,7 +731,7 @@ export class CompletionBuilder<N extends TmplAstNode | AST> {
     if (this.node instanceof TmplAstElement) {
       // The replacementSpan is the tag name.
       start = this.node.sourceSpan.start.offset + 1; // account for leading '<'
-      length = this.node.name.length;
+      length = getSourceTagNameLength(this.node);
     } else {
       const positionInTextNode = this.position - this.node.sourceSpan.start.offset;
       const textToLeftOfPosition = this.node.value.substring(0, positionInTextNode);

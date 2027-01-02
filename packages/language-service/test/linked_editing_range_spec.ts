@@ -67,6 +67,32 @@ describe('linked editing ranges', () => {
       expect(linkedRanges!.ranges.length).toBe(2);
     });
 
+    it('should only cover the tag name as written for namespaced elements', () => {
+      const files = {
+        'app.ts': `
+          import {Component} from '@angular/core';
+
+          @Component({
+            selector: 'my-app',
+            templateUrl: './app.html',
+          })
+          export class AppComponent {}
+        `,
+        'app.html': '<svg><path></path><svg:g></svg:g></svg>',
+      };
+
+      const project = createModuleAndProjectWithDeclarations(env, 'test', files);
+
+      expect(project.getLinkedEditingRangeAtPosition('app.html', 7)!.ranges).toEqual([
+        {start: 6, length: 4},
+        {start: 13, length: 4},
+      ]);
+      expect(project.getLinkedEditingRangeAtPosition('app.html', 20)!.ranges).toEqual([
+        {start: 19, length: 5},
+        {start: 27, length: 5},
+      ]);
+    });
+
     it('should return null for void elements', () => {
       const files = {
         'app.ts': `
